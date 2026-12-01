@@ -1,0 +1,335 @@
+{
+  "version": "1.2.0",
+  "date": "2026-11-20",
+  "assets": [
+    {
+      "file": "assets/chain-avatar-black.svg",
+      "sha256": "a9042262b1defa42b4f456794dcdba5729a8fbca4e6821565b281f3896119633",
+      "origin": "Current Chain vector export from the traced master contour, or typed design tokens",
+      "credentials": "none",
+      "is_product_screenshot": false
+    },
+    {
+      "file": "assets/chain-avatar-gold-4096.png",
+      "sha256": "90fdf93ab417e3e4fcd01bf07e29d886cabb96baf286d021f42130e455a88376",
+      "origin": "Generated gold or silver product-icon artwork",
+      "credentials": "none",
+      "is_product_screenshot": false,
+      "source": "assets/chain-avatar-gold.png",
+      "export": "4096px resampling of centered 1280px generated artwork; no claim of new native detail"
+    },
+    {
+      "file": "assets/chain-avatar-gold.png",
+      "sha256": "d3a38b1eae21ddc3d3e3b1ed2a028d74309ed6eb7226889ae65a64b2b42a0086",
+      "origin": "Generated gold or silver product-icon artwork",
+      "credentials": "none",
+      "is_product_screenshot": false
+    },
+    {
+      "file": "assets/chain-avatar-silver-4096.png",
+      "sha256": "bc02df3b163d5cb7759bbf72933673246dbece02d3b3b1ad5e1c120e96bd7e34",
+      "origin": "Generated gold or silver product-icon artwork",
+      "credentials": "none",
+      "is_product_screenshot": false,
+      "source": "assets/chain-avatar-silver.png",
+      "export": "4096px resampling of centered 1280px generated artwork; no claim of new native detail"
+    },
+    {
+      "file": "assets/chain-avatar-silver.png",
+      "sha256": "cee4af7fd23bfefbf1f638a723c43087354b628e9a337b471196d1f97e949d4f",
+      "origin": "Generated gold or silver product-icon artwork",
+      "credentials": "none",
+      "is_product_screenshot": false
+    },
+    {
+      "file": "assets/chain-avatar-white.svg",
+      "sha256": "a33c1287c2300ea10c9892732b5e412daeefff90b95cadeab759f25432fca61f",
+      "origin": "Current Chain vector export from the traced master contour, or typed design tokens",
+      "credentials": "none",
+      "is_product_screenshot": false
+    },
+    {
+      "file": "assets/chain-gold.png",
+      "sha256": "d3a38b1eae21ddc3d3e3b1ed2a028d74309ed6eb7226889ae65a64b2b42a0086",
+      "origin": "Generated gold or silver product-icon artwork",
+      "credentials": "none",
+      "is_product_screenshot": false
+    },
+    {
+      "file": "assets/chain-link-gold.glb",
+      "sha256": "cc44a85a50c754d85d38aa9d402d6b099c760aac021daf827bf85014ba0d53f5",
+      "origin": "Material-only copy of current plate construction with rounded contact joins; shared geometry BIN unchanged",
+      "credentials": "none",
+      "is_product_screenshot": false
+    },
+    {
+      "file": "assets/chain-link-silver.glb",
+      "sha256": "a8bd60faf8346ea4f71fd11aa438be276bdc3362a3a38b7915756a6202141916",
+      "origin": "Material-only copy of current plate construction with rounded contact joins; shared geometry BIN unchanged",
+      "credentials": "none",
+      "is_product_screenshot": false
+    },
+    {
+      "file": "assets/chain-lockup-black.svg",
+      "sha256": "f2cb83c2f1d28354f1484c288b394d5991ee94a94831fa998b5da7c7ce8d4b67",
+      "origin": "Current Chain vector export from the traced master contour, or typed design tokens",
+      "credentials": "none",
+      "is_product_screenshot": false
+    },
+    {
+      "file": "assets/chain-lockup-white.svg",
+      "sha256": "8531cd5d0bc61460ee47b8c7a1f09f6973efdf697578f1f89a2ddbbd5b4d5251",
+      "origin": "Current Chain vector export from the traced master contour, or typed design tokens",
+      "credentials": "none",
+      "is_product_screenshot": false
+    },
+    {
+      "file": "assets/chain-mark-black.svg",
+      "sha256": "32c228559a8acfe428a4672e818226b1827e5aaa76e55e096d4a90ebd31a2fd3",
+      "origin": "Current Chain vector export from the traced master contour, or typed design tokens",
+      "credentials": "none",
+      "is_product_screenshot": false
+    },
+    {
+      "file": "assets/chain-mark-flat-gold.svg",
+      "sha256": "093f7c2e76c569b449faffc9e56ae698ced41f9ae3c7be806546f0aa1f73873d",
+      "origin": "Current Chain vector export from the traced master contour, or typed design tokens",
+      "credentials": "none",
+      "is_product_screenshot": false
+    },
+    {
+      "file": "assets/chain-mark-mono.svg",
+      "sha256": "0c73236e8b6d32ca17c5b45b9808c32e8f89b034171a420dfb7e43501c4ceb1f",
+      "origin": "Current Chain vector export from the traced master contour, or typed design tokens",
+      "credentials": "none",
+      "is_product_screenshot": false
+    },
+    {
+      "file": "assets/chain-mark-silver.svg",
+      "sha256": "2d2a5b96b9971df340a94556820713fbeaf74e2325663f010dcb47dc1849f557",
+      "origin": "Current Chain vector export from the traced master contour, or typed design tokens",
+      "credentials": "none",
+      "is_product_screenshot": false
+    },
+    {
+      "file": "assets/chain-mark-white.svg",
+      "sha256": "3c583bfea4a7c28a4563c86eb67b2a4241ca877ffd8cc118a8e8274309b496a5",
+      "origin": "Current Chain vector export from the traced master contour, or typed design tokens",
+      "credentials": "none",
+      "is_product_screenshot": false
+    },
+    {
+      "file": "assets/chain-silver.png",
+      "sha256": "cee4af7fd23bfefbf1f638a723c43087354b628e9a337b471196d1f97e949d4f",
+      "origin": "Generated gold or silver product-icon artwork",
+      "credentials": "none",
+      "is_product_screenshot": false
+    },
+    {
+      "file": "assets/fonts/Geist.woff2",
+      "sha256": "3626eba547294501c8a4d662c7d9ea3b49734409a4c5a1ccf12fa86429b1687e",
+      "origin": "Official Geist 1.9.2 npm package; SIL OFL; see THIRD-PARTY.md",
+      "credentials": "none",
+      "is_product_screenshot": false
+    },
+    {
+      "file": "assets/fonts/GeistMono.woff2",
+      "sha256": "5d93ee62680bbec1abc5405c2658311f9396f6f9a821ef8551ec463887e600d4",
+      "origin": "Official Geist 1.9.2 npm package; SIL OFL; see THIRD-PARTY.md",
+      "credentials": "none",
+      "is_product_screenshot": false
+    },
+    {
+      "file": "assets/fonts/OFL.txt",
+      "sha256": "930853ee1daa68554d9e35c8a9175affb74f699fad9a5da6ee5ebe76379d9137",
+      "origin": "Official Geist 1.9.2 npm package; SIL OFL; see THIRD-PARTY.md",
+      "credentials": "none",
+      "is_product_screenshot": false
+    },
+    {
+      "file": "assets/icons/arrow.svg",
+      "sha256": "f38727c92dfbe3f617272715a1a2325f985402717048c2d2222090d50e681464",
+      "origin": "Original authored UI vector symbols",
+      "credentials": "none",
+      "is_product_screenshot": false
+    },
+    {
+      "file": "assets/icons/authenticator.svg",
+      "sha256": "d2049b89b8a2d4fe6ffa5f3f9af6aa1a35401f97870c12acf39515f18378c6a2",
+      "origin": "Original authored UI vector symbols",
+      "credentials": "none",
+      "is_product_screenshot": false
+    },
+    {
+      "file": "assets/icons/card.svg",
+      "sha256": "d406b84dd2769f8503ff9067ca2bea6a23b27b333d1f5d0e9ae4f225748915c4",
+      "origin": "Original authored UI vector symbols",
+      "credentials": "none",
+      "is_product_screenshot": false
+    },
+    {
+      "file": "assets/icons/check.svg",
+      "sha256": "a3a540dffe467fb52082dd9d5b06f3ebd40f0177ca7933a43ff2319addf913c7",
+      "origin": "Original authored UI vector symbols",
+      "credentials": "none",
+      "is_product_screenshot": false
+    },
+    {
+      "file": "assets/icons/copy.svg",
+      "sha256": "1957868e2f4680001f183cbcfb00b870196569d251182c3b763ee8a372edfc49",
+      "origin": "Original authored UI vector symbols",
+      "credentials": "none",
+      "is_product_screenshot": false
+    },
+    {
+      "file": "assets/icons/download.svg",
+      "sha256": "acb4241dccff6c44c4c6490222eca3171301f1a2cee520d8349d62eae36daa57",
+      "origin": "Original authored UI vector symbols",
+      "credentials": "none",
+      "is_product_screenshot": false
+    },
+    {
+      "file": "assets/icons/error.svg",
+      "sha256": "fcd2d8f9c487cbf37ad1bf3e8d6e5b93c91e8f6db218a3af8c701de6e1bd3b1c",
+      "origin": "Original authored UI vector symbols",
+      "credentials": "none",
+      "is_product_screenshot": false
+    },
+    {
+      "file": "assets/icons/eye.svg",
+      "sha256": "551ba6be6221b5c2e5e5e156d6609fd6192d6a3dabbad5215adb0d830cfce1e5",
+      "origin": "Original authored UI vector symbols",
+      "credentials": "none",
+      "is_product_screenshot": false
+    },
+    {
+      "file": "assets/icons/folder.svg",
+      "sha256": "b23128a6deb09d3ca034ec3fdecfeb5ae5667a6ca5d6dbc1d9545b3610d8febe",
+      "origin": "Original authored UI vector symbols",
+      "credentials": "none",
+      "is_product_screenshot": false
+    },
+    {
+      "file": "assets/icons/info.svg",
+      "sha256": "79cc05621d052107a854a505686b2786d18731f822d005d29fe81ce5871e3636",
+      "origin": "Original authored UI vector symbols",
+      "credentials": "none",
+      "is_product_screenshot": false
+    },
+    {
+      "file": "assets/icons/key.svg",
+      "sha256": "61779fcd887f3950452426ea620f7c8d5d375df7220ef8ef7cab9a6206c4162c",
+      "origin": "Original authored UI vector symbols",
+      "credentials": "none",
+      "is_product_screenshot": false
+    },
+    {
+      "file": "assets/icons/lock.svg",
+      "sha256": "b45e76cbdd74d18a6fcf75491a0c422db6d97d9a9fda35ad243683bde618a274",
+      "origin": "Original authored UI vector symbols",
+      "credentials": "none",
+      "is_product_screenshot": false
+    },
+    {
+      "file": "assets/icons/menu.svg",
+      "sha256": "c0ea0f94f209cae78b836f13ab8c3b6589dfdac526f7be89f4e69f36b4788b93",
+      "origin": "Original authored UI vector symbols",
+      "credentials": "none",
+      "is_product_screenshot": false
+    },
+    {
+      "file": "assets/icons/note.svg",
+      "sha256": "a3b1c0f6dd7e6067652640a75340de4600cf51ffa358fea1f0018ff4e648ca96",
+      "origin": "Original authored UI vector symbols",
+      "credentials": "none",
+      "is_product_screenshot": false
+    },
+    {
+      "file": "assets/icons/search.svg",
+      "sha256": "36c65471b8ec0e0d433603ce7b3c4543bf4bb517e6c8a039607e7d01dce67ec9",
+      "origin": "Original authored UI vector symbols",
+      "credentials": "none",
+      "is_product_screenshot": false
+    },
+    {
+      "file": "assets/icons/sprite.svg",
+      "sha256": "6da3fd4bb070b539f217872d060ce880763107795647809e807bd2154e69805c",
+      "origin": "Original authored UI vector symbols",
+      "credentials": "none",
+      "is_product_screenshot": false
+    },
+    {
+      "file": "assets/icons/sun.svg",
+      "sha256": "2850601a846c9ca2c944d7297b666265642c3a291a1186c2cf9a73f9e418f288",
+      "origin": "Original authored UI vector symbols",
+      "credentials": "none",
+      "is_product_screenshot": false
+    },
+    {
+      "file": "assets/icons/vault.svg",
+      "sha256": "19fd39bfb6e972c649b1c94929d2c75fd4422fd36f2d66767224c5af64fe8bfd",
+      "origin": "Original authored UI vector symbols",
+      "credentials": "none",
+      "is_product_screenshot": false
+    },
+    {
+      "file": "assets/icons/warning.svg",
+      "sha256": "b5ad4e44660785760fb19a5d2b80b73daba8a907f5e9a82a050b4cdfbb085479",
+      "origin": "Original authored UI vector symbols",
+      "credentials": "none",
+      "is_product_screenshot": false
+    },
+    {
+      "file": "assets/licenses/compute-scroll-into-view.txt",
+      "sha256": "dfe2b2d612c7c1de1f32dcab5969bd68ecac0022a7582ca8cd4594729b9c8664",
+      "origin": "Unmodified upstream MIT license; see THIRD-PARTY.md",
+      "credentials": "none",
+      "is_product_screenshot": false
+    },
+    {
+      "file": "assets/licenses/fumadocs-core.txt",
+      "sha256": "6d36549f2f0312586bb6d75c41b8007ea7557482aecfce6378f7713ced76766e",
+      "origin": "Unmodified upstream MIT license; see THIRD-PARTY.md",
+      "credentials": "none",
+      "is_product_screenshot": false
+    },
+    {
+      "file": "assets/licenses/react-dom.txt",
+      "sha256": "da6d3703ed11cbe42bd212c725957c98da23cbff1998c05fa4b3d976d1a58e93",
+      "origin": "Unmodified upstream MIT license; see THIRD-PARTY.md",
+      "credentials": "none",
+      "is_product_screenshot": false
+    },
+    {
+      "file": "assets/licenses/react.txt",
+      "sha256": "da6d3703ed11cbe42bd212c725957c98da23cbff1998c05fa4b3d976d1a58e93",
+      "origin": "Unmodified upstream MIT license; see THIRD-PARTY.md",
+      "credentials": "none",
+      "is_product_screenshot": false
+    },
+    {
+      "file": "assets/licenses/scheduler.txt",
+      "sha256": "da6d3703ed11cbe42bd212c725957c98da23cbff1998c05fa4b3d976d1a58e93",
+      "origin": "Unmodified upstream MIT license; see THIRD-PARTY.md",
+      "credentials": "none",
+      "is_product_screenshot": false
+    },
+    {
+      "file": "assets/licenses/scroll-into-view-if-needed.txt",
+      "sha256": "62b9f69bb4ccf131e7e4cc8ce6ec5b4acf3d9848f0ac73c3c2f285d716ff1b5c",
+      "origin": "Unmodified upstream MIT license; see THIRD-PARTY.md",
+      "credentials": "none",
+      "is_product_screenshot": false
+    },
+    {
+      "file": "assets/terminal-theme.json",
+      "sha256": "ac1283280ef4eccb5c59ef100856ecc1914b7501b16cc274ba0d573762dd22c5",
+      "origin": "Current Chain vector export from the traced master contour, or typed design tokens",
+      "credentials": "none",
+      "is_product_screenshot": false
+    }
+  ],
+  "geometrySourceSha256": "c4cfed74a5186c9b7e3336b1238694870777c8bae756f4756fc675884ce9b4fa",
+  "referenceUse": "Custom reconstruction informed by flat Cuban jewelry photographs. Reference photographs are not included.",
+  "generatedArt": "Gold and silver raster icons are generated artwork. The vector marks and 3D model share a geometric profile with mirrored raised faces and rounded contact joins."
+}

@@ -1,0 +1,7 @@
+# Optional artwork rebuild only. Site builds use the exported mesh.
+numpy==2.5.5
+trimesh==5.2.1
+cadquery-ocp==8.0.1.1.0
+scipy==1.18.1
+# SVG export tools use this separately from the CAD model.
+shapely==2.2.0

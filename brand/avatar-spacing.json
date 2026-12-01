@@ -1,0 +1,38 @@
+[
+  {
+    "metal": "gold",
+    "source": "assets/chain-avatar-gold.png",
+    "nativeCanvas": 1280,
+    "exportCanvas": 4096,
+    "export": "Resampled, not native 4096 detail",
+    "visibleBounds": {
+      "width": 714,
+      "height": 700
+    },
+    "margins": {
+      "left": 283,
+      "right": 283,
+      "top": 290,
+      "bottom": 290
+    },
+    "threshold": 32
+  },
+  {
+    "metal": "silver",
+    "source": "assets/chain-avatar-silver.png",
+    "nativeCanvas": 1280,
+    "exportCanvas": 4096,
+    "export": "Resampled, not native 4096 detail",
+    "visibleBounds": {
+      "width": 716,
+      "height": 698
+    },
+    "margins": {
+      "left": 282,
+      "right": 282,
+      "top": 291,
+      "bottom": 291
+    },
+    "threshold": 32
+  }
+]

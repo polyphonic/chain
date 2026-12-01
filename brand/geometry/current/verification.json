@@ -1,0 +1,47 @@
+{
+  "status": "Restored plate construction with rounded contacts; ready for visual review",
+  "construction": "Mirrored planar plates with rounded contact fillets",
+  "watertight": true,
+  "components": 1,
+  "euler": 0,
+  "symmetry_method": "Exact half-turn opposites; quarter-turn/reverse-depth contact blends checked to 0.01 world units",
+  "blend_tolerance": 0.01,
+  "half_turn_control_vertex_error": 8.881784197001252e-15,
+  "front_back_surface_error": 0.005719876208022327,
+  "dimensions": [
+    24.500000000000007,
+    24.500279560450963,
+    1.8
+  ],
+  "aperture_dimensions": [
+    14.750837218464774,
+    14.750837218464774
+  ],
+  "outer_profile": {
+    "width": 24.5,
+    "corner_setback": 4.9,
+    "straight_side": 14.700000000000001,
+    "diagonal_corner": 6.929646455628166
+  },
+  "filed_face": {
+    "long_horizontal_edge": 14.700000000000001,
+    "short_vertical_edge": 10.100000000000001,
+    "aligned_tip_error": 0.0,
+    "opposite_tip_offset": 4.6000000000000005
+  },
+  "parameters": {
+    "scale": 0.05,
+    "faceTop": 0.9,
+    "faceBottom": 0.2,
+    "contactRadius": 0.16,
+    "edgeRadius": 0.055,
+    "meshDeflection": 0.005,
+    "meshAngle": 0.1
+  },
+  "normals": "Analytic CAD surface derivatives, with planar face normals preserved",
+  "triangles": 52196,
+  "sha256": "c4cfed74a5186c9b7e3336b1238694870777c8bae756f4756fc675884ce9b4fa",
+  "limitations": [
+    "Design visualization, not manufacturing or mechanical articulation certification."
+  ]
+}

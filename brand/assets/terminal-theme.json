@@ -1,0 +1,15 @@
+{
+  "preset": "Chain",
+  "truecolor": "#E5C45B",
+  "ansi256": 185,
+  "ansi16": "bright yellow",
+  "background": "terminal default in limited-color mode",
+  "monochrome": "bold labels and reverse-video selection",
+  "savedPreferences": "preserved",
+  "silver": {
+    "truecolor": "#C3C8D0",
+    "lightInk": "#505864",
+    "ansi256": 251,
+    "ansi16": "bright white"
+  }
+}

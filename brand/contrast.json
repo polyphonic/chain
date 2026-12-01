@@ -1,0 +1,938 @@
+[
+  {
+    "theme": "gold",
+    "mode": "dark",
+    "foreground": "text",
+    "background": "canvas",
+    "ratio": 16.39,
+    "minimum": 4.5,
+    "pass_": true
+  },
+  {
+    "theme": "gold",
+    "mode": "dark",
+    "foreground": "secondary",
+    "background": "canvas",
+    "ratio": 7.85,
+    "minimum": 4.5,
+    "pass_": true
+  },
+  {
+    "theme": "gold",
+    "mode": "dark",
+    "foreground": "accent",
+    "background": "canvas",
+    "ratio": 11.74,
+    "minimum": 4.5,
+    "pass_": true
+  },
+  {
+    "theme": "gold",
+    "mode": "dark",
+    "foreground": "success",
+    "background": "canvas",
+    "ratio": 10.79,
+    "minimum": 4.5,
+    "pass_": true
+  },
+  {
+    "theme": "gold",
+    "mode": "dark",
+    "foreground": "danger",
+    "background": "canvas",
+    "ratio": 9.08,
+    "minimum": 4.5,
+    "pass_": true
+  },
+  {
+    "theme": "gold",
+    "mode": "dark",
+    "foreground": "warning",
+    "background": "canvas",
+    "ratio": 11.61,
+    "minimum": 4.5,
+    "pass_": true
+  },
+  {
+    "theme": "gold",
+    "mode": "dark",
+    "foreground": "info",
+    "background": "canvas",
+    "ratio": 10.0,
+    "minimum": 4.5,
+    "pass_": true
+  },
+  {
+    "theme": "gold",
+    "mode": "dark",
+    "foreground": "controlBorder",
+    "background": "canvas",
+    "ratio": 4.55,
+    "minimum": 3,
+    "pass_": true
+  },
+  {
+    "theme": "gold",
+    "mode": "dark",
+    "foreground": "text",
+    "background": "surface",
+    "ratio": 14.88,
+    "minimum": 4.5,
+    "pass_": true
+  },
+  {
+    "theme": "gold",
+    "mode": "dark",
+    "foreground": "secondary",
+    "background": "surface",
+    "ratio": 7.13,
+    "minimum": 4.5,
+    "pass_": true
+  },
+  {
+    "theme": "gold",
+    "mode": "dark",
+    "foreground": "accent",
+    "background": "surface",
+    "ratio": 10.66,
+    "minimum": 4.5,
+    "pass_": true
+  },
+  {
+    "theme": "gold",
+    "mode": "dark",
+    "foreground": "success",
+    "background": "surface",
+    "ratio": 9.8,
+    "minimum": 4.5,
+    "pass_": true
+  },
+  {
+    "theme": "gold",
+    "mode": "dark",
+    "foreground": "danger",
+    "background": "surface",
+    "ratio": 8.25,
+    "minimum": 4.5,
+    "pass_": true
+  },
+  {
+    "theme": "gold",
+    "mode": "dark",
+    "foreground": "warning",
+    "background": "surface",
+    "ratio": 10.55,
+    "minimum": 4.5,
+    "pass_": true
+  },
+  {
+    "theme": "gold",
+    "mode": "dark",
+    "foreground": "info",
+    "background": "surface",
+    "ratio": 9.08,
+    "minimum": 4.5,
+    "pass_": true
+  },
+  {
+    "theme": "gold",
+    "mode": "dark",
+    "foreground": "controlBorder",
+    "background": "surface",
+    "ratio": 4.13,
+    "minimum": 3,
+    "pass_": true
+  },
+  {
+    "theme": "gold",
+    "mode": "dark",
+    "foreground": "text",
+    "background": "raised",
+    "ratio": 13.58,
+    "minimum": 4.5,
+    "pass_": true
+  },
+  {
+    "theme": "gold",
+    "mode": "dark",
+    "foreground": "secondary",
+    "background": "raised",
+    "ratio": 6.5,
+    "minimum": 4.5,
+    "pass_": true
+  },
+  {
+    "theme": "gold",
+    "mode": "dark",
+    "foreground": "accent",
+    "background": "raised",
+    "ratio": 9.73,
+    "minimum": 4.5,
+    "pass_": true
+  },
+  {
+    "theme": "gold",
+    "mode": "dark",
+    "foreground": "success",
+    "background": "raised",
+    "ratio": 8.94,
+    "minimum": 4.5,
+    "pass_": true
+  },
+  {
+    "theme": "gold",
+    "mode": "dark",
+    "foreground": "danger",
+    "background": "raised",
+    "ratio": 7.53,
+    "minimum": 4.5,
+    "pass_": true
+  },
+  {
+    "theme": "gold",
+    "mode": "dark",
+    "foreground": "warning",
+    "background": "raised",
+    "ratio": 9.62,
+    "minimum": 4.5,
+    "pass_": true
+  },
+  {
+    "theme": "gold",
+    "mode": "dark",
+    "foreground": "info",
+    "background": "raised",
+    "ratio": 8.28,
+    "minimum": 4.5,
+    "pass_": true
+  },
+  {
+    "theme": "gold",
+    "mode": "dark",
+    "foreground": "controlBorder",
+    "background": "raised",
+    "ratio": 3.77,
+    "minimum": 3,
+    "pass_": true
+  },
+  {
+    "theme": "gold",
+    "mode": "dark",
+    "foreground": "onPrimary",
+    "background": "primary",
+    "ratio": 16.39,
+    "minimum": 4.5,
+    "pass_": true
+  },
+  {
+    "theme": "gold",
+    "mode": "dark",
+    "foreground": "onAccent",
+    "background": "accent",
+    "ratio": 11.74,
+    "minimum": 4.5,
+    "pass_": true
+  },
+  {
+    "theme": "gold",
+    "mode": "light",
+    "foreground": "text",
+    "background": "canvas",
+    "ratio": 17.01,
+    "minimum": 4.5,
+    "pass_": true
+  },
+  {
+    "theme": "gold",
+    "mode": "light",
+    "foreground": "secondary",
+    "background": "canvas",
+    "ratio": 5.61,
+    "minimum": 4.5,
+    "pass_": true
+  },
+  {
+    "theme": "gold",
+    "mode": "light",
+    "foreground": "accent",
+    "background": "canvas",
+    "ratio": 6.41,
+    "minimum": 4.5,
+    "pass_": true
+  },
+  {
+    "theme": "gold",
+    "mode": "light",
+    "foreground": "success",
+    "background": "canvas",
+    "ratio": 6.49,
+    "minimum": 4.5,
+    "pass_": true
+  },
+  {
+    "theme": "gold",
+    "mode": "light",
+    "foreground": "danger",
+    "background": "canvas",
+    "ratio": 6.2,
+    "minimum": 4.5,
+    "pass_": true
+  },
+  {
+    "theme": "gold",
+    "mode": "light",
+    "foreground": "warning",
+    "background": "canvas",
+    "ratio": 6.34,
+    "minimum": 4.5,
+    "pass_": true
+  },
+  {
+    "theme": "gold",
+    "mode": "light",
+    "foreground": "info",
+    "background": "canvas",
+    "ratio": 6.62,
+    "minimum": 4.5,
+    "pass_": true
+  },
+  {
+    "theme": "gold",
+    "mode": "light",
+    "foreground": "controlBorder",
+    "background": "canvas",
+    "ratio": 4.2,
+    "minimum": 3,
+    "pass_": true
+  },
+  {
+    "theme": "gold",
+    "mode": "light",
+    "foreground": "text",
+    "background": "surface",
+    "ratio": 17.75,
+    "minimum": 4.5,
+    "pass_": true
+  },
+  {
+    "theme": "gold",
+    "mode": "light",
+    "foreground": "secondary",
+    "background": "surface",
+    "ratio": 5.86,
+    "minimum": 4.5,
+    "pass_": true
+  },
+  {
+    "theme": "gold",
+    "mode": "light",
+    "foreground": "accent",
+    "background": "surface",
+    "ratio": 6.69,
+    "minimum": 4.5,
+    "pass_": true
+  },
+  {
+    "theme": "gold",
+    "mode": "light",
+    "foreground": "success",
+    "background": "surface",
+    "ratio": 6.77,
+    "minimum": 4.5,
+    "pass_": true
+  },
+  {
+    "theme": "gold",
+    "mode": "light",
+    "foreground": "danger",
+    "background": "surface",
+    "ratio": 6.47,
+    "minimum": 4.5,
+    "pass_": true
+  },
+  {
+    "theme": "gold",
+    "mode": "light",
+    "foreground": "warning",
+    "background": "surface",
+    "ratio": 6.62,
+    "minimum": 4.5,
+    "pass_": true
+  },
+  {
+    "theme": "gold",
+    "mode": "light",
+    "foreground": "info",
+    "background": "surface",
+    "ratio": 6.91,
+    "minimum": 4.5,
+    "pass_": true
+  },
+  {
+    "theme": "gold",
+    "mode": "light",
+    "foreground": "controlBorder",
+    "background": "surface",
+    "ratio": 4.38,
+    "minimum": 3,
+    "pass_": true
+  },
+  {
+    "theme": "gold",
+    "mode": "light",
+    "foreground": "text",
+    "background": "raised",
+    "ratio": 15.84,
+    "minimum": 4.5,
+    "pass_": true
+  },
+  {
+    "theme": "gold",
+    "mode": "light",
+    "foreground": "secondary",
+    "background": "raised",
+    "ratio": 5.23,
+    "minimum": 4.5,
+    "pass_": true
+  },
+  {
+    "theme": "gold",
+    "mode": "light",
+    "foreground": "accent",
+    "background": "raised",
+    "ratio": 5.97,
+    "minimum": 4.5,
+    "pass_": true
+  },
+  {
+    "theme": "gold",
+    "mode": "light",
+    "foreground": "success",
+    "background": "raised",
+    "ratio": 6.04,
+    "minimum": 4.5,
+    "pass_": true
+  },
+  {
+    "theme": "gold",
+    "mode": "light",
+    "foreground": "danger",
+    "background": "raised",
+    "ratio": 5.77,
+    "minimum": 4.5,
+    "pass_": true
+  },
+  {
+    "theme": "gold",
+    "mode": "light",
+    "foreground": "warning",
+    "background": "raised",
+    "ratio": 5.9,
+    "minimum": 4.5,
+    "pass_": true
+  },
+  {
+    "theme": "gold",
+    "mode": "light",
+    "foreground": "info",
+    "background": "raised",
+    "ratio": 6.16,
+    "minimum": 4.5,
+    "pass_": true
+  },
+  {
+    "theme": "gold",
+    "mode": "light",
+    "foreground": "controlBorder",
+    "background": "raised",
+    "ratio": 3.91,
+    "minimum": 3,
+    "pass_": true
+  },
+  {
+    "theme": "gold",
+    "mode": "light",
+    "foreground": "onPrimary",
+    "background": "primary",
+    "ratio": 17.75,
+    "minimum": 4.5,
+    "pass_": true
+  },
+  {
+    "theme": "gold",
+    "mode": "light",
+    "foreground": "onAccent",
+    "background": "accent",
+    "ratio": 6.69,
+    "minimum": 4.5,
+    "pass_": true
+  },
+  {
+    "theme": "silver",
+    "mode": "dark",
+    "foreground": "text",
+    "background": "canvas",
+    "ratio": 16.39,
+    "minimum": 4.5,
+    "pass_": true
+  },
+  {
+    "theme": "silver",
+    "mode": "dark",
+    "foreground": "secondary",
+    "background": "canvas",
+    "ratio": 7.85,
+    "minimum": 4.5,
+    "pass_": true
+  },
+  {
+    "theme": "silver",
+    "mode": "dark",
+    "foreground": "accent",
+    "background": "canvas",
+    "ratio": 11.85,
+    "minimum": 4.5,
+    "pass_": true
+  },
+  {
+    "theme": "silver",
+    "mode": "dark",
+    "foreground": "success",
+    "background": "canvas",
+    "ratio": 10.79,
+    "minimum": 4.5,
+    "pass_": true
+  },
+  {
+    "theme": "silver",
+    "mode": "dark",
+    "foreground": "danger",
+    "background": "canvas",
+    "ratio": 9.08,
+    "minimum": 4.5,
+    "pass_": true
+  },
+  {
+    "theme": "silver",
+    "mode": "dark",
+    "foreground": "warning",
+    "background": "canvas",
+    "ratio": 11.61,
+    "minimum": 4.5,
+    "pass_": true
+  },
+  {
+    "theme": "silver",
+    "mode": "dark",
+    "foreground": "info",
+    "background": "canvas",
+    "ratio": 10.0,
+    "minimum": 4.5,
+    "pass_": true
+  },
+  {
+    "theme": "silver",
+    "mode": "dark",
+    "foreground": "controlBorder",
+    "background": "canvas",
+    "ratio": 4.55,
+    "minimum": 3,
+    "pass_": true
+  },
+  {
+    "theme": "silver",
+    "mode": "dark",
+    "foreground": "text",
+    "background": "surface",
+    "ratio": 14.88,
+    "minimum": 4.5,
+    "pass_": true
+  },
+  {
+    "theme": "silver",
+    "mode": "dark",
+    "foreground": "secondary",
+    "background": "surface",
+    "ratio": 7.13,
+    "minimum": 4.5,
+    "pass_": true
+  },
+  {
+    "theme": "silver",
+    "mode": "dark",
+    "foreground": "accent",
+    "background": "surface",
+    "ratio": 10.76,
+    "minimum": 4.5,
+    "pass_": true
+  },
+  {
+    "theme": "silver",
+    "mode": "dark",
+    "foreground": "success",
+    "background": "surface",
+    "ratio": 9.8,
+    "minimum": 4.5,
+    "pass_": true
+  },
+  {
+    "theme": "silver",
+    "mode": "dark",
+    "foreground": "danger",
+    "background": "surface",
+    "ratio": 8.25,
+    "minimum": 4.5,
+    "pass_": true
+  },
+  {
+    "theme": "silver",
+    "mode": "dark",
+    "foreground": "warning",
+    "background": "surface",
+    "ratio": 10.55,
+    "minimum": 4.5,
+    "pass_": true
+  },
+  {
+    "theme": "silver",
+    "mode": "dark",
+    "foreground": "info",
+    "background": "surface",
+    "ratio": 9.08,
+    "minimum": 4.5,
+    "pass_": true
+  },
+  {
+    "theme": "silver",
+    "mode": "dark",
+    "foreground": "controlBorder",
+    "background": "surface",
+    "ratio": 4.13,
+    "minimum": 3,
+    "pass_": true
+  },
+  {
+    "theme": "silver",
+    "mode": "dark",
+    "foreground": "text",
+    "background": "raised",
+    "ratio": 13.58,
+    "minimum": 4.5,
+    "pass_": true
+  },
+  {
+    "theme": "silver",
+    "mode": "dark",
+    "foreground": "secondary",
+    "background": "raised",
+    "ratio": 6.5,
+    "minimum": 4.5,
+    "pass_": true
+  },
+  {
+    "theme": "silver",
+    "mode": "dark",
+    "foreground": "accent",
+    "background": "raised",
+    "ratio": 9.82,
+    "minimum": 4.5,
+    "pass_": true
+  },
+  {
+    "theme": "silver",
+    "mode": "dark",
+    "foreground": "success",
+    "background": "raised",
+    "ratio": 8.94,
+    "minimum": 4.5,
+    "pass_": true
+  },
+  {
+    "theme": "silver",
+    "mode": "dark",
+    "foreground": "danger",
+    "background": "raised",
+    "ratio": 7.53,
+    "minimum": 4.5,
+    "pass_": true
+  },
+  {
+    "theme": "silver",
+    "mode": "dark",
+    "foreground": "warning",
+    "background": "raised",
+    "ratio": 9.62,
+    "minimum": 4.5,
+    "pass_": true
+  },
+  {
+    "theme": "silver",
+    "mode": "dark",
+    "foreground": "info",
+    "background": "raised",
+    "ratio": 8.28,
+    "minimum": 4.5,
+    "pass_": true
+  },
+  {
+    "theme": "silver",
+    "mode": "dark",
+    "foreground": "controlBorder",
+    "background": "raised",
+    "ratio": 3.77,
+    "minimum": 3,
+    "pass_": true
+  },
+  {
+    "theme": "silver",
+    "mode": "dark",
+    "foreground": "onPrimary",
+    "background": "primary",
+    "ratio": 16.39,
+    "minimum": 4.5,
+    "pass_": true
+  },
+  {
+    "theme": "silver",
+    "mode": "dark",
+    "foreground": "onAccent",
+    "background": "accent",
+    "ratio": 11.85,
+    "minimum": 4.5,
+    "pass_": true
+  },
+  {
+    "theme": "silver",
+    "mode": "light",
+    "foreground": "text",
+    "background": "canvas",
+    "ratio": 17.01,
+    "minimum": 4.5,
+    "pass_": true
+  },
+  {
+    "theme": "silver",
+    "mode": "light",
+    "foreground": "secondary",
+    "background": "canvas",
+    "ratio": 5.61,
+    "minimum": 4.5,
+    "pass_": true
+  },
+  {
+    "theme": "silver",
+    "mode": "light",
+    "foreground": "accent",
+    "background": "canvas",
+    "ratio": 6.89,
+    "minimum": 4.5,
+    "pass_": true
+  },
+  {
+    "theme": "silver",
+    "mode": "light",
+    "foreground": "success",
+    "background": "canvas",
+    "ratio": 6.49,
+    "minimum": 4.5,
+    "pass_": true
+  },
+  {
+    "theme": "silver",
+    "mode": "light",
+    "foreground": "danger",
+    "background": "canvas",
+    "ratio": 6.2,
+    "minimum": 4.5,
+    "pass_": true
+  },
+  {
+    "theme": "silver",
+    "mode": "light",
+    "foreground": "warning",
+    "background": "canvas",
+    "ratio": 6.34,
+    "minimum": 4.5,
+    "pass_": true
+  },
+  {
+    "theme": "silver",
+    "mode": "light",
+    "foreground": "info",
+    "background": "canvas",
+    "ratio": 6.62,
+    "minimum": 4.5,
+    "pass_": true
+  },
+  {
+    "theme": "silver",
+    "mode": "light",
+    "foreground": "controlBorder",
+    "background": "canvas",
+    "ratio": 4.2,
+    "minimum": 3,
+    "pass_": true
+  },
+  {
+    "theme": "silver",
+    "mode": "light",
+    "foreground": "text",
+    "background": "surface",
+    "ratio": 17.75,
+    "minimum": 4.5,
+    "pass_": true
+  },
+  {
+    "theme": "silver",
+    "mode": "light",
+    "foreground": "secondary",
+    "background": "surface",
+    "ratio": 5.86,
+    "minimum": 4.5,
+    "pass_": true
+  },
+  {
+    "theme": "silver",
+    "mode": "light",
+    "foreground": "accent",
+    "background": "surface",
+    "ratio": 7.19,
+    "minimum": 4.5,
+    "pass_": true
+  },
+  {
+    "theme": "silver",
+    "mode": "light",
+    "foreground": "success",
+    "background": "surface",
+    "ratio": 6.77,
+    "minimum": 4.5,
+    "pass_": true
+  },
+  {
+    "theme": "silver",
+    "mode": "light",
+    "foreground": "danger",
+    "background": "surface",
+    "ratio": 6.47,
+    "minimum": 4.5,
+    "pass_": true
+  },
+  {
+    "theme": "silver",
+    "mode": "light",
+    "foreground": "warning",
+    "background": "surface",
+    "ratio": 6.62,
+    "minimum": 4.5,
+    "pass_": true
+  },
+  {
+    "theme": "silver",
+    "mode": "light",
+    "foreground": "info",
+    "background": "surface",
+    "ratio": 6.91,
+    "minimum": 4.5,
+    "pass_": true
+  },
+  {
+    "theme": "silver",
+    "mode": "light",
+    "foreground": "controlBorder",
+    "background": "surface",
+    "ratio": 4.38,
+    "minimum": 3,
+    "pass_": true
+  },
+  {
+    "theme": "silver",
+    "mode": "light",
+    "foreground": "text",
+    "background": "raised",
+    "ratio": 15.84,
+    "minimum": 4.5,
+    "pass_": true
+  },
+  {
+    "theme": "silver",
+    "mode": "light",
+    "foreground": "secondary",
+    "background": "raised",
+    "ratio": 5.23,
+    "minimum": 4.5,
+    "pass_": true
+  },
+  {
+    "theme": "silver",
+    "mode": "light",
+    "foreground": "accent",
+    "background": "raised",
+    "ratio": 6.41,
+    "minimum": 4.5,
+    "pass_": true
+  },
+  {
+    "theme": "silver",
+    "mode": "light",
+    "foreground": "success",
+    "background": "raised",
+    "ratio": 6.04,
+    "minimum": 4.5,
+    "pass_": true
+  },
+  {
+    "theme": "silver",
+    "mode": "light",
+    "foreground": "danger",
+    "background": "raised",
+    "ratio": 5.77,
+    "minimum": 4.5,
+    "pass_": true
+  },
+  {
+    "theme": "silver",
+    "mode": "light",
+    "foreground": "warning",
+    "background": "raised",
+    "ratio": 5.9,
+    "minimum": 4.5,
+    "pass_": true
+  },
+  {
+    "theme": "silver",
+    "mode": "light",
+    "foreground": "info",
+    "background": "raised",
+    "ratio": 6.16,
+    "minimum": 4.5,
+    "pass_": true
+  },
+  {
+    "theme": "silver",
+    "mode": "light",
+    "foreground": "controlBorder",
+    "background": "raised",
+    "ratio": 3.91,
+    "minimum": 3,
+    "pass_": true
+  },
+  {
+    "theme": "silver",
+    "mode": "light",
+    "foreground": "onPrimary",
+    "background": "primary",
+    "ratio": 17.75,
+    "minimum": 4.5,
+    "pass_": true
+  },
+  {
+    "theme": "silver",
+    "mode": "light",
+    "foreground": "onAccent",
+    "background": "accent",
+    "ratio": 7.19,
+    "minimum": 4.5,
+    "pass_": true
+  }
+]
