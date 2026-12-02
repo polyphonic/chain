@@ -1,0 +1,13 @@
+[workspace]
+members = ["chain-engine", "chain-audit", "chain-windows", "chain-owner-client", "chain-apple-library"]
+resolver = "2"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.81"
+license = "GPL-3.0-only"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1

@@ -1,0 +1,404 @@
+{
+  "responses": [
+    [
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"result\":{\"capabilities\":{\"tools\":{\"listChanged\":false}},\"instructions\":\"Only active, human-created item and field grants permit disclosure; on-use grants require fresh native owner approval. Never ask for broader access through tool input.\",\"protocolVersion\":\"2025-11-25\",\"serverInfo\":{\"name\":\"chain\",\"version\":\"0.1.0-alpha.1\"}}}",
+      "silent",
+      "{\"id\":2,\"jsonrpc\":\"2.0\",\"result\":{\"tools\":[{\"annotations\":{\"destructiveHint\":false,\"idempotentHint\":false,\"openWorldHint\":false,\"readOnlyHint\":false},\"description\":\"List metadata for items granted to this server's configured agent. Appends audit receipts. Set limit (1-100) for pages; pass nextCursor as cursor. Cursor and includeFields require limit. includeFields adds granted field names, string value types and scope expiry; reads still revalidate actual fields and approval.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"category\":{\"enum\":[\"password\",\"api-key\",\"secure-note\",\"credit-card\",\"wallet-recovery\",\"totp\",\"environment-key\",\"vault-password\",\"wifi\",\"recovery-code\",\"deleted\",\"passkey\",\"debit-card\",\"loyalty-card\",\"drivers-license\",\"identity-document\",\"passport\",\"bank-account\",\"server-connection\",\"database-connection\",\"software-license\"],\"type\":\"string\"},\"cursor\":{\"format\":\"uuid\",\"type\":\"string\"},\"includeFields\":{\"type\":\"boolean\"},\"limit\":{\"maximum\":100,\"minimum\":1,\"type\":\"integer\"},\"search\":{\"maxLength\":256,\"type\":\"string\"}},\"type\":\"object\"},\"name\":\"chain_list\"},{\"annotations\":{\"destructiveHint\":false,\"idempotentHint\":false,\"openWorldHint\":false,\"readOnlyHint\":false},\"description\":\"Disclose one explicitly granted field. Returned values can enter host\\/model logs. Appends audit receipts; may request native owner approval.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"field\":{\"maxLength\":64,\"minLength\":1,\"type\":\"string\"},\"id\":{\"format\":\"uuid\",\"type\":\"string\"}},\"required\":[\"id\",\"field\"],\"type\":\"object\"},\"name\":\"chain_read\"},{\"annotations\":{\"destructiveHint\":false,\"idempotentHint\":false,\"openWorldHint\":false,\"readOnlyHint\":false},\"description\":\"Read this agent's recent audit receipts. Appends receipts for this query.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{},\"type\":\"object\"},\"name\":\"chain_audit\"}]}}",
+      "{\"id\":\"s\",\"jsonrpc\":\"2.0\",\"result\":{}}",
+      "{\"id\":3,\"jsonrpc\":\"2.0\",\"result\":{\"content\":[{\"text\":\"[]\",\"type\":\"text\"}]}}",
+      "{\"id\":4,\"jsonrpc\":\"2.0\",\"result\":{\"content\":[{\"text\":\"[]\",\"type\":\"text\"}]}}",
+      "{\"id\":5,\"jsonrpc\":\"2.0\",\"result\":{\"content\":[{\"text\":\"invalidInput\",\"type\":\"text\"}],\"isError\":true,\"structuredContent\":{\"error\":{\"code\":\"invalidInput\",\"message\":\"Check the tool schema and bounds; reduce the page size or narrow filters if needed. Do not expand permission scope.\",\"retry\":\"correctInput\"}}}}",
+      "{\"id\":6,\"jsonrpc\":\"2.0\",\"result\":{\"content\":[{\"text\":\"invalidInput\",\"type\":\"text\"}],\"isError\":true,\"structuredContent\":{\"error\":{\"code\":\"invalidInput\",\"message\":\"Check the tool schema and bounds; reduce the page size or narrow filters if needed. Do not expand permission scope.\",\"retry\":\"correctInput\"}}}}",
+      "{\"id\":7,\"jsonrpc\":\"2.0\",\"result\":{\"content\":[{\"text\":\"invalidInput\",\"type\":\"text\"}],\"isError\":true,\"structuredContent\":{\"error\":{\"code\":\"invalidInput\",\"message\":\"Check the tool schema and bounds; reduce the page size or narrow filters if needed. Do not expand permission scope.\",\"retry\":\"correctInput\"}}}}",
+      "{\"id\":8,\"jsonrpc\":\"2.0\",\"result\":{\"content\":[{\"text\":\"invalidInput\",\"type\":\"text\"}],\"isError\":true,\"structuredContent\":{\"error\":{\"code\":\"invalidInput\",\"message\":\"Check the tool schema and bounds; reduce the page size or narrow filters if needed. Do not expand permission scope.\",\"retry\":\"correctInput\"}}}}",
+      "{\"id\":9,\"jsonrpc\":\"2.0\",\"result\":{\"content\":[{\"text\":\"denied\",\"type\":\"text\"}],\"isError\":true,\"structuredContent\":{\"error\":{\"code\":\"denied\",\"message\":\"Permission may be missing, expired or revoked. Ask the owner to review the existing scope; do not request broader access.\",\"retry\":\"ownerReview\"}}}}",
+      "{\"id\":10,\"jsonrpc\":\"2.0\",\"result\":{\"content\":[{\"text\":\"invalidInput\",\"type\":\"text\"}],\"isError\":true,\"structuredContent\":{\"error\":{\"code\":\"invalidInput\",\"message\":\"Check the tool schema and bounds; reduce the page size or narrow filters if needed. Do not expand permission scope.\",\"retry\":\"correctInput\"}}}}",
+      "{\"id\":11,\"jsonrpc\":\"2.0\",\"result\":{\"content\":[{\"text\":\"invalidInput\",\"type\":\"text\"}],\"isError\":true,\"structuredContent\":{\"error\":{\"code\":\"invalidInput\",\"message\":\"Check the tool schema and bounds; reduce the page size or narrow filters if needed. Do not expand permission scope.\",\"retry\":\"correctInput\"}}}}",
+      "{\"id\":12,\"jsonrpc\":\"2.0\",\"result\":{\"content\":[{\"text\":\"invalidInput\",\"type\":\"text\"}],\"isError\":true,\"structuredContent\":{\"error\":{\"code\":\"invalidInput\",\"message\":\"Check the tool schema and bounds; reduce the page size or narrow filters if needed. Do not expand permission scope.\",\"retry\":\"correctInput\"}}}}",
+      "{\"id\":13,\"jsonrpc\":\"2.0\",\"result\":{\"content\":[{\"text\":\"invalidInput\",\"type\":\"text\"}],\"isError\":true,\"structuredContent\":{\"error\":{\"code\":\"invalidInput\",\"message\":\"Check the tool schema and bounds; reduce the page size or narrow filters if needed. Do not expand permission scope.\",\"retry\":\"correctInput\"}}}}",
+      "{\"id\":14,\"jsonrpc\":\"2.0\",\"result\":{\"content\":[{\"text\":\"invalidInput\",\"type\":\"text\"}],\"isError\":true,\"structuredContent\":{\"error\":{\"code\":\"invalidInput\",\"message\":\"Check the tool schema and bounds; reduce the page size or narrow filters if needed. Do not expand permission scope.\",\"retry\":\"correctInput\"}}}}",
+      "{\"error\":{\"code\":-32602,\"message\":\"Unknown tool\"},\"id\":15,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32602,\"message\":\"Invalid arguments\"},\"id\":16,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32602,\"message\":\"Missing tool name\"},\"id\":17,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32602,\"message\":\"Invalid params\"},\"id\":18,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32602,\"message\":\"Invalid params\"},\"id\":19,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32601,\"message\":\"Method not found\"},\"id\":20,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32602,\"message\":\"Invalid initialization\"},\"id\":21,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32600,\"message\":\"Invalid id\"},\"id\":null,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32600,\"message\":\"Invalid id\"},\"id\":null,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32600,\"message\":\"Invalid id\"},\"id\":null,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32600,\"message\":\"Invalid id\"},\"id\":null,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32600,\"message\":\"Invalid request\"},\"id\":null,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32600,\"message\":\"Invalid request\"},\"id\":null,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32602,\"message\":\"Invalid params\"},\"id\":24,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32600,\"message\":\"Invalid request\"},\"id\":null,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32600,\"message\":\"Invalid id\"},\"id\":null,\"jsonrpc\":\"2.0\"}",
+      "{\"id\":2,\"jsonrpc\":\"2.0\",\"result\":{}}",
+      "{\"id\":\"a\\/b\\\"\\\\\",\"jsonrpc\":\"2.0\",\"result\":{}}",
+      "{\"id\":-7,\"jsonrpc\":\"2.0\",\"result\":{}}",
+      "{\"error\":{\"code\":-32700,\"message\":\"Parse error\"},\"id\":null,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32700,\"message\":\"Parse error\"},\"id\":null,\"jsonrpc\":\"2.0\"}",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"result\":{}}",
+      "{\"error\":{\"code\":-32700,\"message\":\"Parse error\"},\"id\":null,\"jsonrpc\":\"2.0\"}"
+    ],
+    [
+      "{\"error\":{\"code\":-32600,\"message\":\"Initialize first\"},\"id\":1,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32600,\"message\":\"Initialize first\"},\"id\":2,\"jsonrpc\":\"2.0\"}",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"result\":{\"capabilities\":{\"tools\":{\"listChanged\":false}},\"instructions\":\"Only active, human-created item and field grants permit disclosure; on-use grants require fresh native owner approval. Never ask for broader access through tool input.\",\"protocolVersion\":\"2025-11-25\",\"serverInfo\":{\"name\":\"chain\",\"version\":\"0.1.0-alpha.1\"}}}",
+      "{\"error\":{\"code\":-32600,\"message\":\"Initialize first\"},\"id\":3,\"jsonrpc\":\"2.0\"}",
+      "silent",
+      "{\"error\":{\"code\":-32600,\"message\":\"Initialize first\"},\"id\":4,\"jsonrpc\":\"2.0\"}",
+      "silent",
+      "{\"id\":5,\"jsonrpc\":\"2.0\",\"result\":{\"content\":[{\"text\":\"[]\",\"type\":\"text\"}]}}"
+    ],
+    [
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"result\":{\"capabilities\":{\"tools\":{\"listChanged\":false}},\"instructions\":\"Only active, human-created item and field grants permit disclosure; on-use grants require fresh native owner approval. Never ask for broader access through tool input.\",\"protocolVersion\":\"2025-11-25\",\"serverInfo\":{\"name\":\"chain\",\"version\":\"0.1.0-alpha.1\"}}}",
+      "silent",
+      "{\"id\":2,\"jsonrpc\":\"2.0\",\"result\":{\"content\":[{\"text\":\"[]\",\"type\":\"text\"}]}}"
+    ],
+    [
+      "{\"error\":{\"code\":-32602,\"message\":\"Invalid initialization\"},\"id\":1,\"jsonrpc\":\"2.0\"}",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"result\":{\"capabilities\":{\"tools\":{\"listChanged\":false}},\"instructions\":\"Only active, human-created item and field grants permit disclosure; on-use grants require fresh native owner approval. Never ask for broader access through tool input.\",\"protocolVersion\":\"2025-11-25\",\"serverInfo\":{\"name\":\"chain\",\"version\":\"0.1.0-alpha.1\"}}}",
+      "silent"
+    ],
+    [
+      "{\"error\":{\"code\":-32600,\"message\":\"Initialize first\"},\"id\":12,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32600,\"message\":\"Initialize first\"},\"id\":14,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32700,\"message\":\"Parse error\"},\"id\":null,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32600,\"message\":\"Initialize first\"},\"id\":14,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32600,\"message\":\"Initialize first\"},\"id\":10,\"jsonrpc\":\"2.0\"}",
+      "{\"id\":-7,\"jsonrpc\":\"2.0\",\"result\":{}}"
+    ],
+    [
+      "{\"error\":{\"code\":-32700,\"message\":\"Parse error\"},\"id\":null,\"jsonrpc\":\"2.0\"}",
+      "silent",
+      "{\"error\":{\"code\":-32600,\"message\":\"Initialize first\"},\"id\":4,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32600,\"message\":\"Initialize first\"},\"id\":14,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32601,\"message\":\"Method not found\"},\"id\":20,\"jsonrpc\":\"2.0\"}",
+      "{\"id\":-7,\"jsonrpc\":\"2.0\",\"result\":{}}"
+    ],
+    [
+      "{\"error\":{\"code\":-32600,\"message\":\"Initialize first\"},\"id\":19,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32700,\"message\":\"Parse error\"},\"id\":null,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32600,\"message\":\"Initialize first\"},\"id\":17,\"jsonrpc\":\"2.0\"}"
+    ],
+    [
+      "{\"error\":{\"code\":-32600,\"message\":\"Initialize first\"},\"id\":16,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32600,\"message\":\"Initialize first\"},\"id\":3,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32600,\"message\":\"Initialize first\"},\"id\":3,\"jsonrpc\":\"2.0\"}"
+    ],
+    [
+      "{\"error\":{\"code\":-32600,\"message\":\"Initialize first\"},\"id\":15,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32600,\"message\":\"Initialize first\"},\"id\":13,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32600,\"message\":\"Initialize first\"},\"id\":7,\"jsonrpc\":\"2.0\"}",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"result\":{\"capabilities\":{\"tools\":{\"listChanged\":false}},\"instructions\":\"Only active, human-created item and field grants permit disclosure; on-use grants require fresh native owner approval. Never ask for broader access through tool input.\",\"protocolVersion\":\"2025-11-25\",\"serverInfo\":{\"name\":\"chain\",\"version\":\"0.1.0-alpha.1\"}}}",
+      "{\"id\":-7,\"jsonrpc\":\"2.0\",\"result\":{}}",
+      "{\"error\":{\"code\":-32600,\"message\":\"Invalid request\"},\"id\":null,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32600,\"message\":\"Initialize first\"},\"id\":2,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32600,\"message\":\"Initialize first\"},\"id\":8,\"jsonrpc\":\"2.0\"}"
+    ],
+    [
+      "{\"error\":{\"code\":-32600,\"message\":\"Initialize first\"},\"id\":3,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32600,\"message\":\"Invalid request\"},\"id\":null,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32600,\"message\":\"Invalid request\"},\"id\":null,\"jsonrpc\":\"2.0\"}",
+      "{\"id\":\"a\\/b\\\"\\\\\",\"jsonrpc\":\"2.0\",\"result\":{}}",
+      "{\"error\":{\"code\":-32600,\"message\":\"Initialize first\"},\"id\":5,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32600,\"message\":\"Initialize first\"},\"id\":8,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32600,\"message\":\"Initialize first\"},\"id\":14,\"jsonrpc\":\"2.0\"}"
+    ],
+    [
+      "{\"error\":{\"code\":-32600,\"message\":\"Invalid request\"},\"id\":null,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32600,\"message\":\"Invalid id\"},\"id\":null,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32600,\"message\":\"Initialize first\"},\"id\":13,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32700,\"message\":\"Parse error\"},\"id\":null,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32700,\"message\":\"Parse error\"},\"id\":null,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32600,\"message\":\"Initialize first\"},\"id\":4,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32600,\"message\":\"Invalid id\"},\"id\":null,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32600,\"message\":\"Initialize first\"},\"id\":18,\"jsonrpc\":\"2.0\"}"
+    ],
+    [
+      "{\"error\":{\"code\":-32600,\"message\":\"Invalid request\"},\"id\":null,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32700,\"message\":\"Parse error\"},\"id\":null,\"jsonrpc\":\"2.0\"}",
+      "silent",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"result\":{}}",
+      "{\"id\":21,\"jsonrpc\":\"2.0\",\"result\":{\"capabilities\":{\"tools\":{\"listChanged\":false}},\"instructions\":\"Only active, human-created item and field grants permit disclosure; on-use grants require fresh native owner approval. Never ask for broader access through tool input.\",\"protocolVersion\":\"2025-11-25\",\"serverInfo\":{\"name\":\"chain\",\"version\":\"0.1.0-alpha.1\"}}}",
+      "{\"error\":{\"code\":-32602,\"message\":\"Invalid initialization\"},\"id\":21,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32600,\"message\":\"Initialize first\"},\"id\":19,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32600,\"message\":\"Initialize first\"},\"id\":2,\"jsonrpc\":\"2.0\"}"
+    ],
+    [
+      "{\"error\":{\"code\":-32600,\"message\":\"Invalid request\"},\"id\":null,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32600,\"message\":\"Initialize first\"},\"id\":9,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32600,\"message\":\"Initialize first\"},\"id\":2,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32600,\"message\":\"Invalid id\"},\"id\":null,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32600,\"message\":\"Initialize first\"},\"id\":11,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32600,\"message\":\"Invalid id\"},\"id\":null,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32601,\"message\":\"Method not found\"},\"id\":20,\"jsonrpc\":\"2.0\"}",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"result\":{}}",
+      "{\"error\":{\"code\":-32600,\"message\":\"Invalid id\"},\"id\":null,\"jsonrpc\":\"2.0\"}",
+      "{\"id\":2,\"jsonrpc\":\"2.0\",\"result\":{}}",
+      "{\"error\":{\"code\":-32600,\"message\":\"Initialize first\"},\"id\":9,\"jsonrpc\":\"2.0\"}",
+      "{\"id\":\"s\",\"jsonrpc\":\"2.0\",\"result\":{}}"
+    ],
+    [
+      "{\"id\":21,\"jsonrpc\":\"2.0\",\"result\":{\"capabilities\":{\"tools\":{\"listChanged\":false}},\"instructions\":\"Only active, human-created item and field grants permit disclosure; on-use grants require fresh native owner approval. Never ask for broader access through tool input.\",\"protocolVersion\":\"2025-11-25\",\"serverInfo\":{\"name\":\"chain\",\"version\":\"0.1.0-alpha.1\"}}}",
+      "{\"error\":{\"code\":-32600,\"message\":\"Initialize first\"},\"id\":14,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32600,\"message\":\"Invalid id\"},\"id\":null,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32600,\"message\":\"Invalid request\"},\"id\":null,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32600,\"message\":\"Initialize first\"},\"id\":13,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32700,\"message\":\"Parse error\"},\"id\":null,\"jsonrpc\":\"2.0\"}",
+      "{\"id\":\"s\",\"jsonrpc\":\"2.0\",\"result\":{}}",
+      "{\"id\":\"s\",\"jsonrpc\":\"2.0\",\"result\":{}}"
+    ],
+    [
+      "{\"error\":{\"code\":-32700,\"message\":\"Parse error\"},\"id\":null,\"jsonrpc\":\"2.0\"}",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"result\":{\"capabilities\":{\"tools\":{\"listChanged\":false}},\"instructions\":\"Only active, human-created item and field grants permit disclosure; on-use grants require fresh native owner approval. Never ask for broader access through tool input.\",\"protocolVersion\":\"2025-11-25\",\"serverInfo\":{\"name\":\"chain\",\"version\":\"0.1.0-alpha.1\"}}}",
+      "{\"error\":{\"code\":-32601,\"message\":\"Method not found\"},\"id\":20,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32600,\"message\":\"Invalid request\"},\"id\":null,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32600,\"message\":\"Invalid request\"},\"id\":null,\"jsonrpc\":\"2.0\"}"
+    ],
+    [
+      "{\"id\":\"a\\/b\\\"\\\\\",\"jsonrpc\":\"2.0\",\"result\":{}}",
+      "{\"error\":{\"code\":-32600,\"message\":\"Invalid request\"},\"id\":null,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32600,\"message\":\"Initialize first\"},\"id\":7,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32600,\"message\":\"Invalid id\"},\"id\":null,\"jsonrpc\":\"2.0\"}"
+    ],
+    [
+      "{\"error\":{\"code\":-32700,\"message\":\"Parse error\"},\"id\":null,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32700,\"message\":\"Parse error\"},\"id\":null,\"jsonrpc\":\"2.0\"}",
+      "{\"id\":-7,\"jsonrpc\":\"2.0\",\"result\":{}}",
+      "{\"error\":{\"code\":-32601,\"message\":\"Method not found\"},\"id\":20,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32600,\"message\":\"Initialize first\"},\"id\":13,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32600,\"message\":\"Invalid id\"},\"id\":null,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32700,\"message\":\"Parse error\"},\"id\":null,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32600,\"message\":\"Invalid id\"},\"id\":null,\"jsonrpc\":\"2.0\"}"
+    ],
+    [
+      "{\"error\":{\"code\":-32600,\"message\":\"Invalid id\"},\"id\":null,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32600,\"message\":\"Initialize first\"},\"id\":12,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32600,\"message\":\"Initialize first\"},\"id\":11,\"jsonrpc\":\"2.0\"}",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"result\":{}}",
+      "{\"error\":{\"code\":-32600,\"message\":\"Initialize first\"},\"id\":13,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32600,\"message\":\"Initialize first\"},\"id\":15,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32600,\"message\":\"Initialize first\"},\"id\":4,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32600,\"message\":\"Initialize first\"},\"id\":2,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32600,\"message\":\"Initialize first\"},\"id\":15,\"jsonrpc\":\"2.0\"}",
+      "{\"id\":21,\"jsonrpc\":\"2.0\",\"result\":{\"capabilities\":{\"tools\":{\"listChanged\":false}},\"instructions\":\"Only active, human-created item and field grants permit disclosure; on-use grants require fresh native owner approval. Never ask for broader access through tool input.\",\"protocolVersion\":\"2025-11-25\",\"serverInfo\":{\"name\":\"chain\",\"version\":\"0.1.0-alpha.1\"}}}",
+      "{\"error\":{\"code\":-32600,\"message\":\"Initialize first\"},\"id\":15,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32600,\"message\":\"Initialize first\"},\"id\":4,\"jsonrpc\":\"2.0\"}"
+    ],
+    [
+      "{\"error\":{\"code\":-32600,\"message\":\"Initialize first\"},\"id\":2,\"jsonrpc\":\"2.0\"}",
+      "silent",
+      "{\"error\":{\"code\":-32600,\"message\":\"Invalid id\"},\"id\":null,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32700,\"message\":\"Parse error\"},\"id\":null,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32600,\"message\":\"Invalid id\"},\"id\":null,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32600,\"message\":\"Initialize first\"},\"id\":7,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32600,\"message\":\"Initialize first\"},\"id\":2,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32600,\"message\":\"Initialize first\"},\"id\":16,\"jsonrpc\":\"2.0\"}",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"result\":{\"capabilities\":{\"tools\":{\"listChanged\":false}},\"instructions\":\"Only active, human-created item and field grants permit disclosure; on-use grants require fresh native owner approval. Never ask for broader access through tool input.\",\"protocolVersion\":\"2025-11-25\",\"serverInfo\":{\"name\":\"chain\",\"version\":\"0.1.0-alpha.1\"}}}",
+      "{\"error\":{\"code\":-32600,\"message\":\"Invalid id\"},\"id\":null,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32600,\"message\":\"Initialize first\"},\"id\":19,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32600,\"message\":\"Invalid id\"},\"id\":null,\"jsonrpc\":\"2.0\"}"
+    ],
+    [
+      "{\"error\":{\"code\":-32600,\"message\":\"Initialize first\"},\"id\":14,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32600,\"message\":\"Initialize first\"},\"id\":7,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32600,\"message\":\"Invalid id\"},\"id\":null,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32600,\"message\":\"Invalid request\"},\"id\":null,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32600,\"message\":\"Initialize first\"},\"id\":8,\"jsonrpc\":\"2.0\"}"
+    ],
+    [
+      "{\"error\":{\"code\":-32600,\"message\":\"Invalid id\"},\"id\":null,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32700,\"message\":\"Parse error\"},\"id\":null,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32600,\"message\":\"Invalid id\"},\"id\":null,\"jsonrpc\":\"2.0\"}",
+      "{\"id\":-7,\"jsonrpc\":\"2.0\",\"result\":{}}",
+      "{\"error\":{\"code\":-32600,\"message\":\"Invalid id\"},\"id\":null,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32600,\"message\":\"Invalid id\"},\"id\":null,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32600,\"message\":\"Initialize first\"},\"id\":9,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32600,\"message\":\"Invalid request\"},\"id\":null,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32600,\"message\":\"Invalid id\"},\"id\":null,\"jsonrpc\":\"2.0\"}"
+    ],
+    [
+      "{\"error\":{\"code\":-32600,\"message\":\"Initialize first\"},\"id\":11,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32600,\"message\":\"Initialize first\"},\"id\":13,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32600,\"message\":\"Initialize first\"},\"id\":6,\"jsonrpc\":\"2.0\"}"
+    ],
+    [
+      "{\"error\":{\"code\":-32600,\"message\":\"Initialize first\"},\"id\":19,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32700,\"message\":\"Parse error\"},\"id\":null,\"jsonrpc\":\"2.0\"}",
+      "{\"id\":2,\"jsonrpc\":\"2.0\",\"result\":{}}",
+      "{\"id\":\"a\\/b\\\"\\\\\",\"jsonrpc\":\"2.0\",\"result\":{}}",
+      "{\"error\":{\"code\":-32600,\"message\":\"Initialize first\"},\"id\":2,\"jsonrpc\":\"2.0\"}"
+    ],
+    [
+      "{\"error\":{\"code\":-32600,\"message\":\"Invalid id\"},\"id\":null,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32602,\"message\":\"Invalid params\"},\"id\":24,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32600,\"message\":\"Initialize first\"},\"id\":15,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32600,\"message\":\"Initialize first\"},\"id\":13,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32600,\"message\":\"Invalid id\"},\"id\":null,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32600,\"message\":\"Initialize first\"},\"id\":15,\"jsonrpc\":\"2.0\"}"
+    ],
+    [
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"result\":{\"capabilities\":{\"tools\":{\"listChanged\":false}},\"instructions\":\"Only active, human-created item and field grants permit disclosure; on-use grants require fresh native owner approval. Never ask for broader access through tool input.\",\"protocolVersion\":\"2025-11-25\",\"serverInfo\":{\"name\":\"chain\",\"version\":\"0.1.0-alpha.1\"}}}",
+      "{\"error\":{\"code\":-32600,\"message\":\"Initialize first\"},\"id\":4,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32600,\"message\":\"Invalid id\"},\"id\":null,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32602,\"message\":\"Invalid params\"},\"id\":24,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32601,\"message\":\"Method not found\"},\"id\":20,\"jsonrpc\":\"2.0\"}",
+      "{\"id\":\"s\",\"jsonrpc\":\"2.0\",\"result\":{}}",
+      "{\"error\":{\"code\":-32602,\"message\":\"Invalid params\"},\"id\":24,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32600,\"message\":\"Invalid request\"},\"id\":null,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32601,\"message\":\"Method not found\"},\"id\":20,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32602,\"message\":\"Invalid initialization\"},\"id\":21,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32602,\"message\":\"Invalid initialization\"},\"id\":21,\"jsonrpc\":\"2.0\"}"
+    ],
+    [
+      "{\"error\":{\"code\":-32600,\"message\":\"Invalid request\"},\"id\":null,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32602,\"message\":\"Invalid params\"},\"id\":24,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32600,\"message\":\"Initialize first\"},\"id\":14,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32600,\"message\":\"Initialize first\"},\"id\":11,\"jsonrpc\":\"2.0\"}",
+      "{\"id\":\"s\",\"jsonrpc\":\"2.0\",\"result\":{}}",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"result\":{\"capabilities\":{\"tools\":{\"listChanged\":false}},\"instructions\":\"Only active, human-created item and field grants permit disclosure; on-use grants require fresh native owner approval. Never ask for broader access through tool input.\",\"protocolVersion\":\"2025-11-25\",\"serverInfo\":{\"name\":\"chain\",\"version\":\"0.1.0-alpha.1\"}}}",
+      "{\"error\":{\"code\":-32600,\"message\":\"Initialize first\"},\"id\":12,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32601,\"message\":\"Method not found\"},\"id\":20,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32600,\"message\":\"Initialize first\"},\"id\":2,\"jsonrpc\":\"2.0\"}"
+    ],
+    [
+      "{\"id\":-7,\"jsonrpc\":\"2.0\",\"result\":{}}",
+      "{\"error\":{\"code\":-32700,\"message\":\"Parse error\"},\"id\":null,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32600,\"message\":\"Invalid id\"},\"id\":null,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32600,\"message\":\"Initialize first\"},\"id\":14,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32600,\"message\":\"Initialize first\"},\"id\":19,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32600,\"message\":\"Initialize first\"},\"id\":4,\"jsonrpc\":\"2.0\"}"
+    ],
+    [
+      "{\"error\":{\"code\":-32600,\"message\":\"Initialize first\"},\"id\":11,\"jsonrpc\":\"2.0\"}",
+      "{\"id\":\"a\\/b\\\"\\\\\",\"jsonrpc\":\"2.0\",\"result\":{}}",
+      "{\"error\":{\"code\":-32600,\"message\":\"Initialize first\"},\"id\":17,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32600,\"message\":\"Invalid request\"},\"id\":null,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32601,\"message\":\"Method not found\"},\"id\":20,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32600,\"message\":\"Invalid request\"},\"id\":null,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32600,\"message\":\"Initialize first\"},\"id\":2,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32600,\"message\":\"Initialize first\"},\"id\":13,\"jsonrpc\":\"2.0\"}",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"result\":{\"capabilities\":{\"tools\":{\"listChanged\":false}},\"instructions\":\"Only active, human-created item and field grants permit disclosure; on-use grants require fresh native owner approval. Never ask for broader access through tool input.\",\"protocolVersion\":\"2025-11-25\",\"serverInfo\":{\"name\":\"chain\",\"version\":\"0.1.0-alpha.1\"}}}",
+      "{\"error\":{\"code\":-32600,\"message\":\"Initialize first\"},\"id\":15,\"jsonrpc\":\"2.0\"}",
+      "{\"id\":\"s\",\"jsonrpc\":\"2.0\",\"result\":{}}",
+      "silent"
+    ],
+    [
+      "{\"error\":{\"code\":-32600,\"message\":\"Initialize first\"},\"id\":8,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32600,\"message\":\"Invalid request\"},\"id\":null,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32600,\"message\":\"Initialize first\"},\"id\":2,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32600,\"message\":\"Invalid request\"},\"id\":null,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32600,\"message\":\"Initialize first\"},\"id\":14,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32600,\"message\":\"Initialize first\"},\"id\":5,\"jsonrpc\":\"2.0\"}",
+      "{\"error\":{\"code\":-32600,\"message\":\"Initialize first\"},\"id\":6,\"jsonrpc\":\"2.0\"}"
+    ],
+    [
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"result\":{\"capabilities\":{\"tools\":{\"listChanged\":false}},\"instructions\":\"Only active, human-created item and field grants permit disclosure; on-use grants require fresh native owner approval. Never ask for broader access through tool input.\",\"protocolVersion\":\"2025-11-25\",\"serverInfo\":{\"name\":\"chain\",\"version\":\"0.1.0-alpha.1\"}}}",
+      "silent",
+      "{\"id\":2,\"jsonrpc\":\"2.0\",\"result\":{\"content\":[{\"text\":\"invalidInput\",\"type\":\"text\"}],\"isError\":true,\"structuredContent\":{\"error\":{\"code\":\"invalidInput\",\"message\":\"Check the tool schema and bounds; reduce the page size or narrow filters if needed. Do not expand permission scope.\",\"retry\":\"correctInput\"}}}}"
+    ],
+    [
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"result\":{\"capabilities\":{\"tools\":{\"listChanged\":false}},\"instructions\":\"Only active, human-created item and field grants permit disclosure; on-use grants require fresh native owner approval. Never ask for broader access through tool input.\",\"protocolVersion\":\"2025-11-25\",\"serverInfo\":{\"name\":\"chain\",\"version\":\"0.1.0-alpha.1\"}}}",
+      "silent",
+      "{\"id\":2,\"jsonrpc\":\"2.0\",\"result\":{\"content\":[{\"text\":\"invalidInput\",\"type\":\"text\"}],\"isError\":true,\"structuredContent\":{\"error\":{\"code\":\"invalidInput\",\"message\":\"Check the tool schema and bounds; reduce the page size or narrow filters if needed. Do not expand permission scope.\",\"retry\":\"correctInput\"}}}}"
+    ],
+    [
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"result\":{\"capabilities\":{\"tools\":{\"listChanged\":false}},\"instructions\":\"Only active, human-created item and field grants permit disclosure; on-use grants require fresh native owner approval. Never ask for broader access through tool input.\",\"protocolVersion\":\"2025-11-25\",\"serverInfo\":{\"name\":\"chain\",\"version\":\"0.1.0-alpha.1\"}}}",
+      "silent",
+      "{\"id\":2,\"jsonrpc\":\"2.0\",\"result\":{\"content\":[{\"text\":\"{\\\"items\\\":[],\\\"nextCursor\\\":null}\",\"type\":\"text\"}]}}"
+    ],
+    [
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"result\":{\"capabilities\":{\"tools\":{\"listChanged\":false}},\"instructions\":\"Only active, human-created item and field grants permit disclosure; on-use grants require fresh native owner approval. Never ask for broader access through tool input.\",\"protocolVersion\":\"2025-11-25\",\"serverInfo\":{\"name\":\"chain\",\"version\":\"0.1.0-alpha.1\"}}}",
+      "silent",
+      "{\"id\":2,\"jsonrpc\":\"2.0\",\"result\":{\"content\":[{\"text\":\"{\\\"items\\\":[],\\\"nextCursor\\\":null}\",\"type\":\"text\"}]}}"
+    ],
+    [
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"result\":{\"capabilities\":{\"tools\":{\"listChanged\":false}},\"instructions\":\"Only active, human-created item and field grants permit disclosure; on-use grants require fresh native owner approval. Never ask for broader access through tool input.\",\"protocolVersion\":\"2025-11-25\",\"serverInfo\":{\"name\":\"chain\",\"version\":\"0.1.0-alpha.1\"}}}",
+      "silent",
+      "{\"id\":2,\"jsonrpc\":\"2.0\",\"result\":{\"content\":[{\"text\":\"invalidInput\",\"type\":\"text\"}],\"isError\":true,\"structuredContent\":{\"error\":{\"code\":\"invalidInput\",\"message\":\"Check the tool schema and bounds; reduce the page size or narrow filters if needed. Do not expand permission scope.\",\"retry\":\"correctInput\"}}}}"
+    ],
+    [
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"result\":{\"capabilities\":{\"tools\":{\"listChanged\":false}},\"instructions\":\"Only active, human-created item and field grants permit disclosure; on-use grants require fresh native owner approval. Never ask for broader access through tool input.\",\"protocolVersion\":\"2025-11-25\",\"serverInfo\":{\"name\":\"chain\",\"version\":\"0.1.0-alpha.1\"}}}",
+      "silent",
+      "{\"id\":2,\"jsonrpc\":\"2.0\",\"result\":{\"content\":[{\"text\":\"invalidInput\",\"type\":\"text\"}],\"isError\":true,\"structuredContent\":{\"error\":{\"code\":\"invalidInput\",\"message\":\"Check the tool schema and bounds; reduce the page size or narrow filters if needed. Do not expand permission scope.\",\"retry\":\"correctInput\"}}}}"
+    ],
+    [
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"result\":{\"capabilities\":{\"tools\":{\"listChanged\":false}},\"instructions\":\"Only active, human-created item and field grants permit disclosure; on-use grants require fresh native owner approval. Never ask for broader access through tool input.\",\"protocolVersion\":\"2025-11-25\",\"serverInfo\":{\"name\":\"chain\",\"version\":\"0.1.0-alpha.1\"}}}",
+      "silent",
+      "{\"id\":2,\"jsonrpc\":\"2.0\",\"result\":{\"content\":[{\"text\":\"invalidInput\",\"type\":\"text\"}],\"isError\":true,\"structuredContent\":{\"error\":{\"code\":\"invalidInput\",\"message\":\"Check the tool schema and bounds; reduce the page size or narrow filters if needed. Do not expand permission scope.\",\"retry\":\"correctInput\"}}}}"
+    ],
+    [
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"result\":{\"capabilities\":{\"tools\":{\"listChanged\":false}},\"instructions\":\"Only active, human-created item and field grants permit disclosure; on-use grants require fresh native owner approval. Never ask for broader access through tool input.\",\"protocolVersion\":\"2025-11-25\",\"serverInfo\":{\"name\":\"chain\",\"version\":\"0.1.0-alpha.1\"}}}",
+      "silent",
+      "{\"id\":2,\"jsonrpc\":\"2.0\",\"result\":{\"content\":[{\"text\":\"{\\\"items\\\":[],\\\"nextCursor\\\":null}\",\"type\":\"text\"}]}}"
+    ],
+    [
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"result\":{\"capabilities\":{\"tools\":{\"listChanged\":false}},\"instructions\":\"Only active, human-created item and field grants permit disclosure; on-use grants require fresh native owner approval. Never ask for broader access through tool input.\",\"protocolVersion\":\"2025-11-25\",\"serverInfo\":{\"name\":\"chain\",\"version\":\"0.1.0-alpha.1\"}}}",
+      "silent",
+      "{\"id\":2,\"jsonrpc\":\"2.0\",\"result\":{\"content\":[{\"text\":\"{\\\"items\\\":[],\\\"nextCursor\\\":null}\",\"type\":\"text\"}]}}"
+    ],
+    [
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"result\":{\"capabilities\":{\"tools\":{\"listChanged\":false}},\"instructions\":\"Only active, human-created item and field grants permit disclosure; on-use grants require fresh native owner approval. Never ask for broader access through tool input.\",\"protocolVersion\":\"2025-11-25\",\"serverInfo\":{\"name\":\"chain\",\"version\":\"0.1.0-alpha.1\"}}}",
+      "silent",
+      "{\"id\":2,\"jsonrpc\":\"2.0\",\"result\":{\"content\":[{\"text\":\"{\\\"items\\\":[],\\\"nextCursor\\\":null}\",\"type\":\"text\"}]}}"
+    ],
+    [
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"result\":{\"capabilities\":{\"tools\":{\"listChanged\":false}},\"instructions\":\"Only active, human-created item and field grants permit disclosure; on-use grants require fresh native owner approval. Never ask for broader access through tool input.\",\"protocolVersion\":\"2025-11-25\",\"serverInfo\":{\"name\":\"chain\",\"version\":\"0.1.0-alpha.1\"}}}",
+      "silent",
+      "{\"id\":2,\"jsonrpc\":\"2.0\",\"result\":{\"content\":[{\"text\":\"invalidInput\",\"type\":\"text\"}],\"isError\":true,\"structuredContent\":{\"error\":{\"code\":\"invalidInput\",\"message\":\"Check the tool schema and bounds; reduce the page size or narrow filters if needed. Do not expand permission scope.\",\"retry\":\"correctInput\"}}}}"
+    ],
+    [
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"result\":{\"capabilities\":{\"tools\":{\"listChanged\":false}},\"instructions\":\"Only active, human-created item and field grants permit disclosure; on-use grants require fresh native owner approval. Never ask for broader access through tool input.\",\"protocolVersion\":\"2025-11-25\",\"serverInfo\":{\"name\":\"chain\",\"version\":\"0.1.0-alpha.1\"}}}",
+      "silent",
+      "{\"id\":2,\"jsonrpc\":\"2.0\",\"result\":{\"content\":[{\"text\":\"invalidInput\",\"type\":\"text\"}],\"isError\":true,\"structuredContent\":{\"error\":{\"code\":\"invalidInput\",\"message\":\"Check the tool schema and bounds; reduce the page size or narrow filters if needed. Do not expand permission scope.\",\"retry\":\"correctInput\"}}}}"
+    ],
+    [
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"result\":{\"capabilities\":{\"tools\":{\"listChanged\":false}},\"instructions\":\"Only active, human-created item and field grants permit disclosure; on-use grants require fresh native owner approval. Never ask for broader access through tool input.\",\"protocolVersion\":\"2025-11-25\",\"serverInfo\":{\"name\":\"chain\",\"version\":\"0.1.0-alpha.1\"}}}",
+      "silent",
+      "{\"id\":2,\"jsonrpc\":\"2.0\",\"result\":{\"content\":[{\"text\":\"invalidInput\",\"type\":\"text\"}],\"isError\":true,\"structuredContent\":{\"error\":{\"code\":\"invalidInput\",\"message\":\"Check the tool schema and bounds; reduce the page size or narrow filters if needed. Do not expand permission scope.\",\"retry\":\"correctInput\"}}}}"
+    ],
+    [
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"result\":{\"capabilities\":{\"tools\":{\"listChanged\":false}},\"instructions\":\"Only active, human-created item and field grants permit disclosure; on-use grants require fresh native owner approval. Never ask for broader access through tool input.\",\"protocolVersion\":\"2025-11-25\",\"serverInfo\":{\"name\":\"chain\",\"version\":\"0.1.0-alpha.1\"}}}",
+      "silent",
+      "{\"id\":2,\"jsonrpc\":\"2.0\",\"result\":{\"content\":[{\"text\":\"invalidInput\",\"type\":\"text\"}],\"isError\":true,\"structuredContent\":{\"error\":{\"code\":\"invalidInput\",\"message\":\"Check the tool schema and bounds; reduce the page size or narrow filters if needed. Do not expand permission scope.\",\"retry\":\"correctInput\"}}}}"
+    ],
+    [
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"result\":{\"capabilities\":{\"tools\":{\"listChanged\":false}},\"instructions\":\"Only active, human-created item and field grants permit disclosure; on-use grants require fresh native owner approval. Never ask for broader access through tool input.\",\"protocolVersion\":\"2025-11-25\",\"serverInfo\":{\"name\":\"chain\",\"version\":\"0.1.0-alpha.1\"}}}",
+      "silent",
+      "{\"id\":2,\"jsonrpc\":\"2.0\",\"result\":{\"content\":[{\"text\":\"invalidInput\",\"type\":\"text\"}],\"isError\":true,\"structuredContent\":{\"error\":{\"code\":\"invalidInput\",\"message\":\"Check the tool schema and bounds; reduce the page size or narrow filters if needed. Do not expand permission scope.\",\"retry\":\"correctInput\"}}}}"
+    ],
+    [
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"result\":{\"capabilities\":{\"tools\":{\"listChanged\":false}},\"instructions\":\"Only active, human-created item and field grants permit disclosure; on-use grants require fresh native owner approval. Never ask for broader access through tool input.\",\"protocolVersion\":\"2025-11-25\",\"serverInfo\":{\"name\":\"chain\",\"version\":\"0.1.0-alpha.1\"}}}",
+      "silent",
+      "{\"id\":2,\"jsonrpc\":\"2.0\",\"result\":{\"content\":[{\"text\":\"invalidInput\",\"type\":\"text\"}],\"isError\":true,\"structuredContent\":{\"error\":{\"code\":\"invalidInput\",\"message\":\"Check the tool schema and bounds; reduce the page size or narrow filters if needed. Do not expand permission scope.\",\"retry\":\"correctInput\"}}}}"
+    ],
+    [
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"result\":{\"capabilities\":{\"tools\":{\"listChanged\":false}},\"instructions\":\"Only active, human-created item and field grants permit disclosure; on-use grants require fresh native owner approval. Never ask for broader access through tool input.\",\"protocolVersion\":\"2025-11-25\",\"serverInfo\":{\"name\":\"chain\",\"version\":\"0.1.0-alpha.1\"}}}",
+      "silent",
+      "{\"id\":2,\"jsonrpc\":\"2.0\",\"result\":{\"content\":[{\"text\":\"{\\\"items\\\":[],\\\"nextCursor\\\":null}\",\"type\":\"text\"}]}}"
+    ],
+    [
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"result\":{\"capabilities\":{\"tools\":{\"listChanged\":false}},\"instructions\":\"Only active, human-created item and field grants permit disclosure; on-use grants require fresh native owner approval. Never ask for broader access through tool input.\",\"protocolVersion\":\"2025-11-25\",\"serverInfo\":{\"name\":\"chain\",\"version\":\"0.1.0-alpha.1\"}}}",
+      "silent",
+      "{\"id\":2,\"jsonrpc\":\"2.0\",\"result\":{\"content\":[{\"text\":\"{\\\"items\\\":[],\\\"nextCursor\\\":null}\",\"type\":\"text\"}]}}"
+    ],
+    [
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"result\":{\"capabilities\":{\"tools\":{\"listChanged\":false}},\"instructions\":\"Only active, human-created item and field grants permit disclosure; on-use grants require fresh native owner approval. Never ask for broader access through tool input.\",\"protocolVersion\":\"2025-11-25\",\"serverInfo\":{\"name\":\"chain\",\"version\":\"0.1.0-alpha.1\"}}}",
+      "silent",
+      "{\"id\":2,\"jsonrpc\":\"2.0\",\"result\":{\"content\":[{\"text\":\"invalidInput\",\"type\":\"text\"}],\"isError\":true,\"structuredContent\":{\"error\":{\"code\":\"invalidInput\",\"message\":\"Check the tool schema and bounds; reduce the page size or narrow filters if needed. Do not expand permission scope.\",\"retry\":\"correctInput\"}}}}"
+    ],
+    [
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"result\":{\"capabilities\":{\"tools\":{\"listChanged\":false}},\"instructions\":\"Only active, human-created item and field grants permit disclosure; on-use grants require fresh native owner approval. Never ask for broader access through tool input.\",\"protocolVersion\":\"2025-11-25\",\"serverInfo\":{\"name\":\"chain\",\"version\":\"0.1.0-alpha.1\"}}}",
+      "silent",
+      "{\"id\":2,\"jsonrpc\":\"2.0\",\"result\":{\"content\":[{\"text\":\"invalidInput\",\"type\":\"text\"}],\"isError\":true,\"structuredContent\":{\"error\":{\"code\":\"invalidInput\",\"message\":\"Check the tool schema and bounds; reduce the page size or narrow filters if needed. Do not expand permission scope.\",\"retry\":\"correctInput\"}}}}"
+    ],
+    [
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"result\":{\"capabilities\":{\"tools\":{\"listChanged\":false}},\"instructions\":\"Only active, human-created item and field grants permit disclosure; on-use grants require fresh native owner approval. Never ask for broader access through tool input.\",\"protocolVersion\":\"2025-11-25\",\"serverInfo\":{\"name\":\"chain\",\"version\":\"0.1.0-alpha.1\"}}}",
+      "silent",
+      "{\"id\":2,\"jsonrpc\":\"2.0\",\"result\":{\"content\":[{\"text\":\"invalidInput\",\"type\":\"text\"}],\"isError\":true,\"structuredContent\":{\"error\":{\"code\":\"invalidInput\",\"message\":\"Check the tool schema and bounds; reduce the page size or narrow filters if needed. Do not expand permission scope.\",\"retry\":\"correctInput\"}}}}"
+    ]
+  ],
+  "version": 1
+}

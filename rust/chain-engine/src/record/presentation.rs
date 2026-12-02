@@ -1,0 +1,152 @@
+//! Human display and clipboard values. Agent reads use their own disclosure policy.
+use super::{date, field_type_name, json, text, validate, Code, Item, Json, Result};
+use crate::policy::{Category, FieldType};
+
+pub struct PresentedField<'a> {
+    pub key: &'a str,
+    pub kind: FieldType,
+    pub value: Option<String>,
+    pub concealed: bool,
+    pub expires_at: Option<f64>,
+}
+
+impl PresentedField<'_> {
+    fn encode(&self) -> String {
+        let mut fields = vec![
+            ("key".into(), json::encode_string(self.key)),
+            (
+                "type".into(),
+                json::encode_string(field_type_name(self.kind)),
+            ),
+            ("concealed".into(), self.concealed.to_string()),
+        ];
+        if let Some(value) = &self.value {
+            fields.push(("value".into(), json::encode_string(value)));
+        }
+        if let Some(expiry) = self.expires_at {
+            fields.push((
+                "expiresAt".into(),
+                json::encode_string(&date::encode(expiry)),
+            ));
+        }
+        json::encode_object(fields)
+    }
+}
+
+fn present<'a>(item: &Item, key: &'a str, reveal: bool, time: f64) -> Result<PresentedField<'a>> {
+    let raw = item.field(key).ok_or(Code::NotFound)?;
+    let kind = item.field_type(key);
+    let concealed = kind.concealed() && !reveal;
+    let mut expires_at = None;
+    let value = match kind {
+        _ if concealed => None,
+        FieldType::Mfa => {
+            let otp = if item.summary.category == Category::Totp && key == "value" {
+                validate::totp_from_item(item)?
+            } else if raw.starts_with("otpauth://") {
+                validate::totp_from_uri(raw)?
+            } else {
+                validate::OtpProfile::new(raw, "SHA1", 6, 30, "", "")?
+            };
+            let code =
+                validate::otp_code(&otp.secret, otp.algorithm, otp.digits, otp.period, time)?;
+            let period = otp.period as f64;
+            expires_at = Some(((time / period).floor() + 1.0) * period);
+            Some(code)
+        }
+        FieldType::Attachment => {
+            let (name, bytes) = validate::attachment(raw)?;
+            Some(format!("{name} · {} bytes", bytes.len()))
+        }
+        _ => Some(raw.to_owned()),
+    };
+    Ok(PresentedField {
+        key,
+        kind,
+        value,
+        concealed,
+        expires_at,
+    })
+}
+
+pub fn copyable<'a>(item: &Item, key: &'a str, time: f64) -> Result<PresentedField<'a>> {
+    if key.is_empty() || key.len() > 64 {
+        return Err(Code::InvalidInput);
+    }
+    if item.field(key).is_none() {
+        return Err(Code::NotFound);
+    }
+    if item.field_type(key) == FieldType::Attachment {
+        return Err(Code::Unsupported);
+    }
+    present(item, key, true, time)
+}
+
+/// A portable suggested share name, never a destination path. Preserve the
+/// stored name where safe. Some valid Keychain names are reserved on Windows.
+pub fn share_filename(name: &str) -> Result<String> {
+    if name.is_empty()
+        || name.len() > 128
+        || text::has_control(name)
+        || name.contains(['/', '\\'])
+        || matches!(name, "." | "..")
+    {
+        return Err(Code::InvalidInput);
+    }
+    let leaf: String = name
+        .chars()
+        .map(|c| if "<>:\"|?*".contains(c) { '_' } else { c })
+        .collect();
+    let leaf = leaf.trim_end_matches(['.', ' ']);
+    if leaf.is_empty() {
+        return Ok("Attachment".to_owned());
+    }
+    let stem = leaf
+        .split('.')
+        .next()
+        .unwrap_or(leaf)
+        .trim_end()
+        .to_uppercase();
+    let device = matches!(
+        stem.as_str(),
+        "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$"
+    ) || ["COM", "LPT"].iter().any(|p| {
+        stem.strip_prefix(p).is_some_and(|n| {
+            matches!(
+                n,
+                "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³"
+            )
+        })
+    });
+    Ok(if device {
+        format!("_{leaf}")
+    } else {
+        leaf.to_owned()
+    })
+}
+
+pub(super) fn request(args: &Json) -> Result<String> {
+    args.only_keys(&["item", "reveal", "time", "field"])?;
+    let item = Item::from_json(args.get("item").ok_or(Code::InvalidInput)?)?;
+    let time = args.get("time").ok_or(Code::InvalidInput)?.double()?;
+    match (args.get("field"), args.get("reveal")) {
+        (Some(key), None) => Ok(copyable(&item, key.str()?, time)?.encode()),
+        (None, Some(Json::Bool(reveal))) => {
+            let mut keys: Vec<_> = item.fields.keys().collect();
+            keys.sort_by_cached_key(|key| text::canonical(key));
+            let fields = keys
+                .into_iter()
+                .map(|key| present(&item, key, *reveal, time).map(|f| f.encode()))
+                .collect::<Result<Vec<_>>>()?;
+            Ok(json::encode_object(vec![
+                ("item".into(), item.summary.encode()),
+                ("fields".into(), json::encode_array(fields)),
+                (
+                    "tags".into(),
+                    json::encode_array(item.tags.iter().map(|tag| json::encode_string(tag))),
+                ),
+            ]))
+        }
+        _ => Err(Code::InvalidInput),
+    }
+}

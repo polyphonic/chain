@@ -1,0 +1,4730 @@
+{
+  "note": "Synthetic invocations only; recorded from a Swift-engine chain before the Swift engine was retired.",
+  "cases": [
+    {
+      "args": ["--help"],
+      "status": 0,
+      "stdout": "Chain — passwords and project secrets for humans and agents (macOS POC)\n\nchain                              Authenticate and open the terminal vault manager\nchain tui [--demo | --kdbx PATH]     Rust vault selector, synthetic demo or encrypted file\nchain capabilities --json           Machine-readable backend features and limits\nchain serve --stdio                  Private owner JSON-RPC session; starts locked\nchain project list                  Project IDs, names and catalog revision\nchain project assign ITEM_ID (--project PROJECT_ID | --clear) --expected-revision TOKEN\n                                    Supports the same operations as folder\nchain folder list                   Folder IDs, names and catalog revision\nchain folder create --name NAME\nchain folder rename ID --name NAME --expected-revision TOKEN\nchain folder delete ID --expected-revision TOKEN --yes  Keeps credentials\nchain folder assign ITEM_ID (--folder FOLDER_ID | --clear) --expected-revision TOKEN\nchain favorite list | get ITEM_ID\nchain favorite add|remove ITEM_ID --expected-revision TOKEN\nchain folder repair --expected-revision TOKEN --preserve-as UUID --yes\nchain doctor                        Report capabilities and limitations\nchain engine self-test [--require-rust]  Check synthetic OTP vectors; no vault access\nchain demo                          Exercise synthetic items/grants/audit in memory\nchain item list [--search TEXT] [--category CATEGORY]\nchain search TEXT [--category CATEGORY]  Authenticate; search titles, tags, usernames and domains\nchain item create --stdin-json [--allow-duplicate]\nchain item inspect ID               Field names and metadata only\nchain item get ID --field FIELD --reveal\nchain item edit ID --stdin-json      Validated replacement; retain ID/category\nchain item delete ID --yes\nchain setup [--name Personal] [--login GitHub --url https://github.com]\nchain login add --label NAME [--url HTTP_OR_HTTPS_URL] [--stdin-json]\nchain login list                    List password item metadata\nchain login verify ID               Check stored login without revealing values\nchain vault init [--name NAME]       Create/adopt your Chain-owned Keychain vault\nchain vault list                    List named iCloud Keychain vaults\nchain vault drive-folder            Locate the provisioned Chain iCloud Drive folder\nchain vault create --name NAME       Create another vault; returns its UUID\nchain vault rename --name NAME       Rename selected vault and reindex labels\nchain vault delete --yes             Delete selected vault only when empty\nchain vault migrate-legacy [--apply]  Copy old com.polyphonic.chain records; retain originals\nchain vault status                  Show vault identity and item/grant counts\nchain backup --output PATH [--password-stdin]          Encrypt Chain records with a recovery password\nchain restore --file PATH [--apply] [--password-stdin]  Preview or restore; never restores agent grants\nchain import FORMAT (--file PATH | --stdin) [--apply]  Preview/import browser CSV or chain-json records\nchain secret list [--search TEXT] [--category CATEGORY]\nchain record add --stdin-json [--id UUID] [--allow-duplicate]\nchain record replace ID --stdin-json [--expected-revision TOKEN] [--allow-category-change] [--allow-storage-policy-change]\nchain record get ID --reveal          Whole record, metadata and revision\nchain export --json --reveal --output PATH [--format snapshot-json|chain-json]\nchain attachment export ID --field FIELD --output PATH --reveal  Save original bytes; never overwrite\nchain wifi add --label NAME --ssid SSID --authentication WPA|WEP|nopass [--hidden] --stdin\nchain wifi list\nchain wifi qr ID --output NEW.png --reveal  Export a QR code containing the password\nchain recovery-code add --label NAME [--service NAME] [--account NAME] --stdin\nchain recovery-code list\nchain recovery-code use ID --yes --reveal [--expected-revision TOKEN]\nchain trash list [--summaries]\nchain trash inspect ID [--expected-revision TOKEN]\nchain trash restore ID --yes [--expected-revision TOKEN]\nchain trash purge ID --yes [--expected-revision TOKEN]  Permanent deletion\nchain record inspect ID               Show field names/tags, never values\nchain generate --reveal [--kind password|pin|passphrase] [--length N] [--no-symbols] [--no-digits] [--words 6]\nchain security check [--breaches]    Local warnings; optional padded Pwned Passwords lookup\nchain totp import --label NAME --stdin [--login ID]\nchain totp import --label NAME --qr-file PRIVATE.png [--login ID]\nchain totp link ID --login ID        Link OTP to login without exposing its seed\nchain totp unlink ID\nchain secret add --label NAME --category api-key --stdin [--field value]\nchain secret get ID --field FIELD --reveal\nchain secret update ID --field FIELD --stdin [--label NAME]\nchain secret totp ID                  Generate a code using the stored TOTP profile\nchain secret delete ID --yes [--permanent]  Move to Recently Deleted by default\nchain grant add --agent NAME --items ID,ID --fields value --ttl 900\nchain grant preview --agent NAME --items ID,ID --fields value --ttl 900\nchain grant add (--agent NAME | --any-agent) --items ID --fields value --until-revoked [--approve-on-use]\nchain grant add --agent NAME --items ID --fields value --ttl 2592000 --long-lived\nchain grant list [--agent NAME]\nchain grant revoke ID\nchain grant revoke-agent --agent NAME   Preview all applicable grants, including shared grants\nchain grant revoke-agent --agent NAME --expected-revision TOKEN --yes [--include-any-agent]\n                                    Shared grants affect every agent; explicit confirmation required\nchain audit [--actor human|agent:NAME] [--item ID] [--outcome denied]\n            [--since ISO_DATE] [--until ISO_DATE] [--limit 100]\nchain audit verify                  Check local links and identify unfinished operations\nchain audit rotate                  Preserve receipts and start a new log segment\nchain init [PATH] [--recursive] [--apply]\nchain env migrate [PATH] [--recursive] [--apply]\nchain env migrate --file PATH [--apply]\nchain env recover --stage PATH [--apply]  Preview/resume retained encryption staging\nchain env run                        Disabled: upstream custody is local-only\nchain files inspect PATH\nchain files add PATH --label NAME --stdin\nchain files list                    List registered file vaults\nchain files mounters --engine /absolute/cryptomator-cli\nchain files unlock ID --engine /absolute/cryptomator-cli\n                   --mounter PROVIDER [--mount /empty/directory]\n  Filesystem mounters require --mount; WebDAV FallbackMounter omits it.\nchain mcp --agent NAME               Start stdio MCP with exact field grants\nchain mcp --kdbx-vault UUID --agent NAME   Use a device-local KDBX sharing window\n  --no-prompt denies reads that require owner approval without showing a prompt.\n\nApple Keychain storage uses the Polyphonic shared access group.\n--json-errors writes stable JSON errors to stderr.\n--vault UUID selects a vault for every credential command and MCP process.\niCloud Keychain requires signing/provisioning; credentials never fall back to local-only.\nLogin commands prompt privately; --stdin-json accepts username/password JSON.\nEnvironment previews remain available; local-only dotenvx apply/run paths are disabled.\ninit previews by default. Secrets never belong in command arguments.\nHuman secret access uses macOS authentication; delegated reads use grants.\nExisting Apple Passwords are NOT automatically available. See docs/threat-model.md.\nVersion 0.1.0-alpha.1. Source POC; not a production password manager.\n",
+      "stderr": ""
+    },
+    {
+      "args": ["help"],
+      "status": 0,
+      "stdout": "Chain — passwords and project secrets for humans and agents (macOS POC)\n\nchain                              Authenticate and open the terminal vault manager\nchain tui [--demo | --kdbx PATH]     Rust vault selector, synthetic demo or encrypted file\nchain capabilities --json           Machine-readable backend features and limits\nchain serve --stdio                  Private owner JSON-RPC session; starts locked\nchain project list                  Project IDs, names and catalog revision\nchain project assign ITEM_ID (--project PROJECT_ID | --clear) --expected-revision TOKEN\n                                    Supports the same operations as folder\nchain folder list                   Folder IDs, names and catalog revision\nchain folder create --name NAME\nchain folder rename ID --name NAME --expected-revision TOKEN\nchain folder delete ID --expected-revision TOKEN --yes  Keeps credentials\nchain folder assign ITEM_ID (--folder FOLDER_ID | --clear) --expected-revision TOKEN\nchain favorite list | get ITEM_ID\nchain favorite add|remove ITEM_ID --expected-revision TOKEN\nchain folder repair --expected-revision TOKEN --preserve-as UUID --yes\nchain doctor                        Report capabilities and limitations\nchain engine self-test [--require-rust]  Check synthetic OTP vectors; no vault access\nchain demo                          Exercise synthetic items/grants/audit in memory\nchain item list [--search TEXT] [--category CATEGORY]\nchain search TEXT [--category CATEGORY]  Authenticate; search titles, tags, usernames and domains\nchain item create --stdin-json [--allow-duplicate]\nchain item inspect ID               Field names and metadata only\nchain item get ID --field FIELD --reveal\nchain item edit ID --stdin-json      Validated replacement; retain ID/category\nchain item delete ID --yes\nchain setup [--name Personal] [--login GitHub --url https://github.com]\nchain login add --label NAME [--url HTTP_OR_HTTPS_URL] [--stdin-json]\nchain login list                    List password item metadata\nchain login verify ID               Check stored login without revealing values\nchain vault init [--name NAME]       Create/adopt your Chain-owned Keychain vault\nchain vault list                    List named iCloud Keychain vaults\nchain vault drive-folder            Locate the provisioned Chain iCloud Drive folder\nchain vault create --name NAME       Create another vault; returns its UUID\nchain vault rename --name NAME       Rename selected vault and reindex labels\nchain vault delete --yes             Delete selected vault only when empty\nchain vault migrate-legacy [--apply]  Copy old com.polyphonic.chain records; retain originals\nchain vault status                  Show vault identity and item/grant counts\nchain backup --output PATH [--password-stdin]          Encrypt Chain records with a recovery password\nchain restore --file PATH [--apply] [--password-stdin]  Preview or restore; never restores agent grants\nchain import FORMAT (--file PATH | --stdin) [--apply]  Preview/import browser CSV or chain-json records\nchain secret list [--search TEXT] [--category CATEGORY]\nchain record add --stdin-json [--id UUID] [--allow-duplicate]\nchain record replace ID --stdin-json [--expected-revision TOKEN] [--allow-category-change] [--allow-storage-policy-change]\nchain record get ID --reveal          Whole record, metadata and revision\nchain export --json --reveal --output PATH [--format snapshot-json|chain-json]\nchain attachment export ID --field FIELD --output PATH --reveal  Save original bytes; never overwrite\nchain wifi add --label NAME --ssid SSID --authentication WPA|WEP|nopass [--hidden] --stdin\nchain wifi list\nchain wifi qr ID --output NEW.png --reveal  Export a QR code containing the password\nchain recovery-code add --label NAME [--service NAME] [--account NAME] --stdin\nchain recovery-code list\nchain recovery-code use ID --yes --reveal [--expected-revision TOKEN]\nchain trash list [--summaries]\nchain trash inspect ID [--expected-revision TOKEN]\nchain trash restore ID --yes [--expected-revision TOKEN]\nchain trash purge ID --yes [--expected-revision TOKEN]  Permanent deletion\nchain record inspect ID               Show field names/tags, never values\nchain generate --reveal [--kind password|pin|passphrase] [--length N] [--no-symbols] [--no-digits] [--words 6]\nchain security check [--breaches]    Local warnings; optional padded Pwned Passwords lookup\nchain totp import --label NAME --stdin [--login ID]\nchain totp import --label NAME --qr-file PRIVATE.png [--login ID]\nchain totp link ID --login ID        Link OTP to login without exposing its seed\nchain totp unlink ID\nchain secret add --label NAME --category api-key --stdin [--field value]\nchain secret get ID --field FIELD --reveal\nchain secret update ID --field FIELD --stdin [--label NAME]\nchain secret totp ID                  Generate a code using the stored TOTP profile\nchain secret delete ID --yes [--permanent]  Move to Recently Deleted by default\nchain grant add --agent NAME --items ID,ID --fields value --ttl 900\nchain grant preview --agent NAME --items ID,ID --fields value --ttl 900\nchain grant add (--agent NAME | --any-agent) --items ID --fields value --until-revoked [--approve-on-use]\nchain grant add --agent NAME --items ID --fields value --ttl 2592000 --long-lived\nchain grant list [--agent NAME]\nchain grant revoke ID\nchain grant revoke-agent --agent NAME   Preview all applicable grants, including shared grants\nchain grant revoke-agent --agent NAME --expected-revision TOKEN --yes [--include-any-agent]\n                                    Shared grants affect every agent; explicit confirmation required\nchain audit [--actor human|agent:NAME] [--item ID] [--outcome denied]\n            [--since ISO_DATE] [--until ISO_DATE] [--limit 100]\nchain audit verify                  Check local links and identify unfinished operations\nchain audit rotate                  Preserve receipts and start a new log segment\nchain init [PATH] [--recursive] [--apply]\nchain env migrate [PATH] [--recursive] [--apply]\nchain env migrate --file PATH [--apply]\nchain env recover --stage PATH [--apply]  Preview/resume retained encryption staging\nchain env run                        Disabled: upstream custody is local-only\nchain files inspect PATH\nchain files add PATH --label NAME --stdin\nchain files list                    List registered file vaults\nchain files mounters --engine /absolute/cryptomator-cli\nchain files unlock ID --engine /absolute/cryptomator-cli\n                   --mounter PROVIDER [--mount /empty/directory]\n  Filesystem mounters require --mount; WebDAV FallbackMounter omits it.\nchain mcp --agent NAME               Start stdio MCP with exact field grants\nchain mcp --kdbx-vault UUID --agent NAME   Use a device-local KDBX sharing window\n  --no-prompt denies reads that require owner approval without showing a prompt.\n\nApple Keychain storage uses the Polyphonic shared access group.\n--json-errors writes stable JSON errors to stderr.\n--vault UUID selects a vault for every credential command and MCP process.\niCloud Keychain requires signing/provisioning; credentials never fall back to local-only.\nLogin commands prompt privately; --stdin-json accepts username/password JSON.\nEnvironment previews remain available; local-only dotenvx apply/run paths are disabled.\ninit previews by default. Secrets never belong in command arguments.\nHuman secret access uses macOS authentication; delegated reads use grants.\nExisting Apple Passwords are NOT automatically available. See docs/threat-model.md.\nVersion 0.1.0-alpha.1. Source POC; not a production password manager.\n",
+      "stderr": ""
+    },
+    {
+      "args": ["item", "--help"],
+      "status": 0,
+      "stdout": "Chain — passwords and project secrets for humans and agents (macOS POC)\n\nchain                              Authenticate and open the terminal vault manager\nchain tui [--demo | --kdbx PATH]     Rust vault selector, synthetic demo or encrypted file\nchain capabilities --json           Machine-readable backend features and limits\nchain serve --stdio                  Private owner JSON-RPC session; starts locked\nchain project list                  Project IDs, names and catalog revision\nchain project assign ITEM_ID (--project PROJECT_ID | --clear) --expected-revision TOKEN\n                                    Supports the same operations as folder\nchain folder list                   Folder IDs, names and catalog revision\nchain folder create --name NAME\nchain folder rename ID --name NAME --expected-revision TOKEN\nchain folder delete ID --expected-revision TOKEN --yes  Keeps credentials\nchain folder assign ITEM_ID (--folder FOLDER_ID | --clear) --expected-revision TOKEN\nchain favorite list | get ITEM_ID\nchain favorite add|remove ITEM_ID --expected-revision TOKEN\nchain folder repair --expected-revision TOKEN --preserve-as UUID --yes\nchain doctor                        Report capabilities and limitations\nchain engine self-test [--require-rust]  Check synthetic OTP vectors; no vault access\nchain demo                          Exercise synthetic items/grants/audit in memory\nchain item list [--search TEXT] [--category CATEGORY]\nchain search TEXT [--category CATEGORY]  Authenticate; search titles, tags, usernames and domains\nchain item create --stdin-json [--allow-duplicate]\nchain item inspect ID               Field names and metadata only\nchain item get ID --field FIELD --reveal\nchain item edit ID --stdin-json      Validated replacement; retain ID/category\nchain item delete ID --yes\nchain setup [--name Personal] [--login GitHub --url https://github.com]\nchain login add --label NAME [--url HTTP_OR_HTTPS_URL] [--stdin-json]\nchain login list                    List password item metadata\nchain login verify ID               Check stored login without revealing values\nchain vault init [--name NAME]       Create/adopt your Chain-owned Keychain vault\nchain vault list                    List named iCloud Keychain vaults\nchain vault drive-folder            Locate the provisioned Chain iCloud Drive folder\nchain vault create --name NAME       Create another vault; returns its UUID\nchain vault rename --name NAME       Rename selected vault and reindex labels\nchain vault delete --yes             Delete selected vault only when empty\nchain vault migrate-legacy [--apply]  Copy old com.polyphonic.chain records; retain originals\nchain vault status                  Show vault identity and item/grant counts\nchain backup --output PATH [--password-stdin]          Encrypt Chain records with a recovery password\nchain restore --file PATH [--apply] [--password-stdin]  Preview or restore; never restores agent grants\nchain import FORMAT (--file PATH | --stdin) [--apply]  Preview/import browser CSV or chain-json records\nchain secret list [--search TEXT] [--category CATEGORY]\nchain record add --stdin-json [--id UUID] [--allow-duplicate]\nchain record replace ID --stdin-json [--expected-revision TOKEN] [--allow-category-change] [--allow-storage-policy-change]\nchain record get ID --reveal          Whole record, metadata and revision\nchain export --json --reveal --output PATH [--format snapshot-json|chain-json]\nchain attachment export ID --field FIELD --output PATH --reveal  Save original bytes; never overwrite\nchain wifi add --label NAME --ssid SSID --authentication WPA|WEP|nopass [--hidden] --stdin\nchain wifi list\nchain wifi qr ID --output NEW.png --reveal  Export a QR code containing the password\nchain recovery-code add --label NAME [--service NAME] [--account NAME] --stdin\nchain recovery-code list\nchain recovery-code use ID --yes --reveal [--expected-revision TOKEN]\nchain trash list [--summaries]\nchain trash inspect ID [--expected-revision TOKEN]\nchain trash restore ID --yes [--expected-revision TOKEN]\nchain trash purge ID --yes [--expected-revision TOKEN]  Permanent deletion\nchain record inspect ID               Show field names/tags, never values\nchain generate --reveal [--kind password|pin|passphrase] [--length N] [--no-symbols] [--no-digits] [--words 6]\nchain security check [--breaches]    Local warnings; optional padded Pwned Passwords lookup\nchain totp import --label NAME --stdin [--login ID]\nchain totp import --label NAME --qr-file PRIVATE.png [--login ID]\nchain totp link ID --login ID        Link OTP to login without exposing its seed\nchain totp unlink ID\nchain secret add --label NAME --category api-key --stdin [--field value]\nchain secret get ID --field FIELD --reveal\nchain secret update ID --field FIELD --stdin [--label NAME]\nchain secret totp ID                  Generate a code using the stored TOTP profile\nchain secret delete ID --yes [--permanent]  Move to Recently Deleted by default\nchain grant add --agent NAME --items ID,ID --fields value --ttl 900\nchain grant preview --agent NAME --items ID,ID --fields value --ttl 900\nchain grant add (--agent NAME | --any-agent) --items ID --fields value --until-revoked [--approve-on-use]\nchain grant add --agent NAME --items ID --fields value --ttl 2592000 --long-lived\nchain grant list [--agent NAME]\nchain grant revoke ID\nchain grant revoke-agent --agent NAME   Preview all applicable grants, including shared grants\nchain grant revoke-agent --agent NAME --expected-revision TOKEN --yes [--include-any-agent]\n                                    Shared grants affect every agent; explicit confirmation required\nchain audit [--actor human|agent:NAME] [--item ID] [--outcome denied]\n            [--since ISO_DATE] [--until ISO_DATE] [--limit 100]\nchain audit verify                  Check local links and identify unfinished operations\nchain audit rotate                  Preserve receipts and start a new log segment\nchain init [PATH] [--recursive] [--apply]\nchain env migrate [PATH] [--recursive] [--apply]\nchain env migrate --file PATH [--apply]\nchain env recover --stage PATH [--apply]  Preview/resume retained encryption staging\nchain env run                        Disabled: upstream custody is local-only\nchain files inspect PATH\nchain files add PATH --label NAME --stdin\nchain files list                    List registered file vaults\nchain files mounters --engine /absolute/cryptomator-cli\nchain files unlock ID --engine /absolute/cryptomator-cli\n                   --mounter PROVIDER [--mount /empty/directory]\n  Filesystem mounters require --mount; WebDAV FallbackMounter omits it.\nchain mcp --agent NAME               Start stdio MCP with exact field grants\nchain mcp --kdbx-vault UUID --agent NAME   Use a device-local KDBX sharing window\n  --no-prompt denies reads that require owner approval without showing a prompt.\n\nApple Keychain storage uses the Polyphonic shared access group.\n--json-errors writes stable JSON errors to stderr.\n--vault UUID selects a vault for every credential command and MCP process.\niCloud Keychain requires signing/provisioning; credentials never fall back to local-only.\nLogin commands prompt privately; --stdin-json accepts username/password JSON.\nEnvironment previews remain available; local-only dotenvx apply/run paths are disabled.\ninit previews by default. Secrets never belong in command arguments.\nHuman secret access uses macOS authentication; delegated reads use grants.\nExisting Apple Passwords are NOT automatically available. See docs/threat-model.md.\nVersion 0.1.0-alpha.1. Source POC; not a production password manager.\n",
+      "stderr": ""
+    },
+    {
+      "args": ["--version"],
+      "status": 0,
+      "stdout": "0.1.0-alpha.1\n",
+      "stderr": ""
+    },
+    {
+      "args": ["capabilities", "--json"],
+      "status": 0,
+      "stdout": "{\"appMustForwardLockEvents\":true,\"approveOnUse\":true,\"attachmentBytes\":8192,\"autoFillReader\":true,\"batchCreate\":true,\"categories\":[\"password\",\"api-key\",\"secure-note\",\"credit-card\",\"wallet-recovery\",\"totp\",\"environment-key\",\"vault-password\",\"wifi\",\"recovery-code\",\"deleted\",\"passkey\",\"debit-card\",\"loyalty-card\",\"drivers-license\",\"identity-document\",\"passport\",\"bank-account\",\"server-connection\",\"database-connection\",\"software-license\"],\"changeTokens\":true,\"clientChosenIDs\":true,\"clientGrantRevocation\":true,\"conditionalWrites\":true,\"favorites\":true,\"fieldBytes\":16384,\"folderCatalog\":true,\"generatorKinds\":[\"password\",\"pin\",\"passphrase\"],\"grantVersions\":[1,2],\"httpURLs\":true,\"idleTimeoutSeconds\":300,\"importFormats\":[\"apple-csv\",\"chrome-csv\",\"firefox-csv\",\"generic-csv\"],\"itemGrantPolicy\":true,\"jsonErrors\":true,\"linkedOTPLocalOnly\":true,\"localOnlyCredentials\":true,\"maximumSessionSeconds\":3600,\"metadataBytes\":16384,\"metadataSearch\":true,\"methods\":[\"audit.list\",\"autofill.code\",\"autofill.identities\",\"autofill.password\",\"capabilities\",\"favorite.get\",\"favorite.list\",\"favorite.set\",\"field.copy\",\"folder.assign\",\"folder.list\",\"folder.repair\",\"folder.replace\",\"generate\",\"grant.create\",\"grant.list\",\"grant.replaceForItem\",\"grant.revocationPlan\",\"grant.revoke\",\"grant.revokeAgent\",\"grant.revokeReviewed\",\"import.apply\",\"import.preview\",\"initialize\",\"record.batchCreate\",\"record.create\",\"record.delete\",\"record.disclose\",\"record.get\",\"record.inspect\",\"record.list\",\"record.password.edit\",\"record.present\",\"record.replace\",\"record.search\",\"record.validate\",\"recoveryCode.use\",\"security.check\",\"session.activity\",\"session.lock\",\"session.status\",\"session.unlock\",\"totp.get\",\"totp.import\",\"totp.link\",\"totp.parse\",\"trash.inspect\",\"trash.list\",\"trash.move\",\"trash.purge\",\"trash.restore\",\"trash.summaries\",\"vault.changeToken\",\"vault.delete\",\"vault.initialize\",\"vault.rename\",\"vault.snapshot\",\"vault.status\"],\"namespaceConfiguration\":true,\"opaqueMetadata\":true,\"optionalUsernames\":true,\"ownerSession\":true,\"passkeyRecords\":true,\"passkeys\":false,\"passwordHealth\":true,\"passwordStdin\":true,\"persistentAgentGrants\":true,\"protocolVersion\":1,\"queryURLs\":true,\"recentlyDeleted\":true,\"recordVersions\":[1,2,3,4],\"recoveryCodes\":true,\"signedIntegrationVerified\":false,\"trashRecoveryDays\":30,\"vaultSnapshots\":true,\"wholeRecordReads\":true,\"wifiCredentials\":true,\"wildcardAgents\":true}\n",
+      "stderr": ""
+    },
+    {
+      "args": ["capabilities"],
+      "status": 0,
+      "stdout": "{\"appMustForwardLockEvents\":true,\"approveOnUse\":true,\"attachmentBytes\":8192,\"autoFillReader\":true,\"batchCreate\":true,\"categories\":[\"password\",\"api-key\",\"secure-note\",\"credit-card\",\"wallet-recovery\",\"totp\",\"environment-key\",\"vault-password\",\"wifi\",\"recovery-code\",\"deleted\",\"passkey\",\"debit-card\",\"loyalty-card\",\"drivers-license\",\"identity-document\",\"passport\",\"bank-account\",\"server-connection\",\"database-connection\",\"software-license\"],\"changeTokens\":true,\"clientChosenIDs\":true,\"clientGrantRevocation\":true,\"conditionalWrites\":true,\"favorites\":true,\"fieldBytes\":16384,\"folderCatalog\":true,\"generatorKinds\":[\"password\",\"pin\",\"passphrase\"],\"grantVersions\":[1,2],\"httpURLs\":true,\"idleTimeoutSeconds\":300,\"importFormats\":[\"apple-csv\",\"chrome-csv\",\"firefox-csv\",\"generic-csv\"],\"itemGrantPolicy\":true,\"jsonErrors\":true,\"linkedOTPLocalOnly\":true,\"localOnlyCredentials\":true,\"maximumSessionSeconds\":3600,\"metadataBytes\":16384,\"metadataSearch\":true,\"methods\":[\"audit.list\",\"autofill.code\",\"autofill.identities\",\"autofill.password\",\"capabilities\",\"favorite.get\",\"favorite.list\",\"favorite.set\",\"field.copy\",\"folder.assign\",\"folder.list\",\"folder.repair\",\"folder.replace\",\"generate\",\"grant.create\",\"grant.list\",\"grant.replaceForItem\",\"grant.revocationPlan\",\"grant.revoke\",\"grant.revokeAgent\",\"grant.revokeReviewed\",\"import.apply\",\"import.preview\",\"initialize\",\"record.batchCreate\",\"record.create\",\"record.delete\",\"record.disclose\",\"record.get\",\"record.inspect\",\"record.list\",\"record.password.edit\",\"record.present\",\"record.replace\",\"record.search\",\"record.validate\",\"recoveryCode.use\",\"security.check\",\"session.activity\",\"session.lock\",\"session.status\",\"session.unlock\",\"totp.get\",\"totp.import\",\"totp.link\",\"totp.parse\",\"trash.inspect\",\"trash.list\",\"trash.move\",\"trash.purge\",\"trash.restore\",\"trash.summaries\",\"vault.changeToken\",\"vault.delete\",\"vault.initialize\",\"vault.rename\",\"vault.snapshot\",\"vault.status\"],\"namespaceConfiguration\":true,\"opaqueMetadata\":true,\"optionalUsernames\":true,\"ownerSession\":true,\"passkeyRecords\":true,\"passkeys\":false,\"passwordHealth\":true,\"passwordStdin\":true,\"persistentAgentGrants\":true,\"protocolVersion\":1,\"queryURLs\":true,\"recentlyDeleted\":true,\"recordVersions\":[1,2,3,4],\"recoveryCodes\":true,\"signedIntegrationVerified\":false,\"trashRecoveryDays\":30,\"vaultSnapshots\":true,\"wholeRecordReads\":true,\"wifiCredentials\":true,\"wildcardAgents\":true}\n",
+      "stderr": ""
+    },
+    {
+      "args": ["demo"],
+      "status": 0,
+      "stdout": "{\"auditEvents\":\"16\",\"defaultDeny\":\"passed\",\"grantRead\":\"passed\",\"proof\":\"synthetic-memory-only\",\"revocation\":\"passed\"}\n",
+      "stderr": ""
+    },
+    {
+      "args": ["--json-errors", "--help"],
+      "status": 0,
+      "stdout": "Chain — passwords and project secrets for humans and agents (macOS POC)\n\nchain                              Authenticate and open the terminal vault manager\nchain tui [--demo | --kdbx PATH]     Rust vault selector, synthetic demo or encrypted file\nchain capabilities --json           Machine-readable backend features and limits\nchain serve --stdio                  Private owner JSON-RPC session; starts locked\nchain project list                  Project IDs, names and catalog revision\nchain project assign ITEM_ID (--project PROJECT_ID | --clear) --expected-revision TOKEN\n                                    Supports the same operations as folder\nchain folder list                   Folder IDs, names and catalog revision\nchain folder create --name NAME\nchain folder rename ID --name NAME --expected-revision TOKEN\nchain folder delete ID --expected-revision TOKEN --yes  Keeps credentials\nchain folder assign ITEM_ID (--folder FOLDER_ID | --clear) --expected-revision TOKEN\nchain favorite list | get ITEM_ID\nchain favorite add|remove ITEM_ID --expected-revision TOKEN\nchain folder repair --expected-revision TOKEN --preserve-as UUID --yes\nchain doctor                        Report capabilities and limitations\nchain engine self-test [--require-rust]  Check synthetic OTP vectors; no vault access\nchain demo                          Exercise synthetic items/grants/audit in memory\nchain item list [--search TEXT] [--category CATEGORY]\nchain search TEXT [--category CATEGORY]  Authenticate; search titles, tags, usernames and domains\nchain item create --stdin-json [--allow-duplicate]\nchain item inspect ID               Field names and metadata only\nchain item get ID --field FIELD --reveal\nchain item edit ID --stdin-json      Validated replacement; retain ID/category\nchain item delete ID --yes\nchain setup [--name Personal] [--login GitHub --url https://github.com]\nchain login add --label NAME [--url HTTP_OR_HTTPS_URL] [--stdin-json]\nchain login list                    List password item metadata\nchain login verify ID               Check stored login without revealing values\nchain vault init [--name NAME]       Create/adopt your Chain-owned Keychain vault\nchain vault list                    List named iCloud Keychain vaults\nchain vault drive-folder            Locate the provisioned Chain iCloud Drive folder\nchain vault create --name NAME       Create another vault; returns its UUID\nchain vault rename --name NAME       Rename selected vault and reindex labels\nchain vault delete --yes             Delete selected vault only when empty\nchain vault migrate-legacy [--apply]  Copy old com.polyphonic.chain records; retain originals\nchain vault status                  Show vault identity and item/grant counts\nchain backup --output PATH [--password-stdin]          Encrypt Chain records with a recovery password\nchain restore --file PATH [--apply] [--password-stdin]  Preview or restore; never restores agent grants\nchain import FORMAT (--file PATH | --stdin) [--apply]  Preview/import browser CSV or chain-json records\nchain secret list [--search TEXT] [--category CATEGORY]\nchain record add --stdin-json [--id UUID] [--allow-duplicate]\nchain record replace ID --stdin-json [--expected-revision TOKEN] [--allow-category-change] [--allow-storage-policy-change]\nchain record get ID --reveal          Whole record, metadata and revision\nchain export --json --reveal --output PATH [--format snapshot-json|chain-json]\nchain attachment export ID --field FIELD --output PATH --reveal  Save original bytes; never overwrite\nchain wifi add --label NAME --ssid SSID --authentication WPA|WEP|nopass [--hidden] --stdin\nchain wifi list\nchain wifi qr ID --output NEW.png --reveal  Export a QR code containing the password\nchain recovery-code add --label NAME [--service NAME] [--account NAME] --stdin\nchain recovery-code list\nchain recovery-code use ID --yes --reveal [--expected-revision TOKEN]\nchain trash list [--summaries]\nchain trash inspect ID [--expected-revision TOKEN]\nchain trash restore ID --yes [--expected-revision TOKEN]\nchain trash purge ID --yes [--expected-revision TOKEN]  Permanent deletion\nchain record inspect ID               Show field names/tags, never values\nchain generate --reveal [--kind password|pin|passphrase] [--length N] [--no-symbols] [--no-digits] [--words 6]\nchain security check [--breaches]    Local warnings; optional padded Pwned Passwords lookup\nchain totp import --label NAME --stdin [--login ID]\nchain totp import --label NAME --qr-file PRIVATE.png [--login ID]\nchain totp link ID --login ID        Link OTP to login without exposing its seed\nchain totp unlink ID\nchain secret add --label NAME --category api-key --stdin [--field value]\nchain secret get ID --field FIELD --reveal\nchain secret update ID --field FIELD --stdin [--label NAME]\nchain secret totp ID                  Generate a code using the stored TOTP profile\nchain secret delete ID --yes [--permanent]  Move to Recently Deleted by default\nchain grant add --agent NAME --items ID,ID --fields value --ttl 900\nchain grant preview --agent NAME --items ID,ID --fields value --ttl 900\nchain grant add (--agent NAME | --any-agent) --items ID --fields value --until-revoked [--approve-on-use]\nchain grant add --agent NAME --items ID --fields value --ttl 2592000 --long-lived\nchain grant list [--agent NAME]\nchain grant revoke ID\nchain grant revoke-agent --agent NAME   Preview all applicable grants, including shared grants\nchain grant revoke-agent --agent NAME --expected-revision TOKEN --yes [--include-any-agent]\n                                    Shared grants affect every agent; explicit confirmation required\nchain audit [--actor human|agent:NAME] [--item ID] [--outcome denied]\n            [--since ISO_DATE] [--until ISO_DATE] [--limit 100]\nchain audit verify                  Check local links and identify unfinished operations\nchain audit rotate                  Preserve receipts and start a new log segment\nchain init [PATH] [--recursive] [--apply]\nchain env migrate [PATH] [--recursive] [--apply]\nchain env migrate --file PATH [--apply]\nchain env recover --stage PATH [--apply]  Preview/resume retained encryption staging\nchain env run                        Disabled: upstream custody is local-only\nchain files inspect PATH\nchain files add PATH --label NAME --stdin\nchain files list                    List registered file vaults\nchain files mounters --engine /absolute/cryptomator-cli\nchain files unlock ID --engine /absolute/cryptomator-cli\n                   --mounter PROVIDER [--mount /empty/directory]\n  Filesystem mounters require --mount; WebDAV FallbackMounter omits it.\nchain mcp --agent NAME               Start stdio MCP with exact field grants\nchain mcp --kdbx-vault UUID --agent NAME   Use a device-local KDBX sharing window\n  --no-prompt denies reads that require owner approval without showing a prompt.\n\nApple Keychain storage uses the Polyphonic shared access group.\n--json-errors writes stable JSON errors to stderr.\n--vault UUID selects a vault for every credential command and MCP process.\niCloud Keychain requires signing/provisioning; credentials never fall back to local-only.\nLogin commands prompt privately; --stdin-json accepts username/password JSON.\nEnvironment previews remain available; local-only dotenvx apply/run paths are disabled.\ninit previews by default. Secrets never belong in command arguments.\nHuman secret access uses macOS authentication; delegated reads use grants.\nExisting Apple Passwords are NOT automatically available. See docs/threat-model.md.\nVersion 0.1.0-alpha.1. Source POC; not a production password manager.\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "wifi",
+        "add",
+        "--label",
+        "L",
+        "--ssid",
+        "S",
+        "--authentication",
+        "WPA",
+        "--stdin",
+        "--unexpected-flag"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "wifi",
+        "add",
+        "--label",
+        "L",
+        "--ssid",
+        "S",
+        "--authentication",
+        "WPA",
+        "--stdin",
+        "unexpected-positional"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "wifi",
+        "add",
+        "L",
+        "--ssid",
+        "S",
+        "--authentication",
+        "WPA",
+        "--stdin"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "wifi",
+        "add",
+        "--label",
+        "L",
+        "S",
+        "--authentication",
+        "WPA",
+        "--stdin"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["wifi", "add", "--label", "L", "--ssid", "S", "WPA", "--stdin"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "wifi",
+        "add",
+        "--label",
+        "L",
+        "--ssid",
+        "S",
+        "--authentication",
+        "WPA"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["wifi", "list", "--unexpected-flag"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["wifi", "list", "unexpected-positional"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "wifi",
+        "qr",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--output",
+        "/tmp/x.png",
+        "--reveal",
+        "--unexpected-flag"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "wifi",
+        "qr",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--output",
+        "/tmp/x.png",
+        "--reveal",
+        "unexpected-positional"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "wifi",
+        "qr",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "/tmp/x.png",
+        "--reveal"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "wifi",
+        "qr",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--output",
+        "/tmp/x.png"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "wifi",
+        "qr",
+        "not-a-uuid",
+        "--output",
+        "/tmp/x.png",
+        "--reveal"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "recovery-code",
+        "add",
+        "--label",
+        "L",
+        "--stdin",
+        "--unexpected-flag"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "recovery-code",
+        "add",
+        "--label",
+        "L",
+        "--stdin",
+        "unexpected-positional"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["recovery-code", "add", "L", "--stdin"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["recovery-code", "add", "--label", "L"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["recovery-code", "list", "--unexpected-flag"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["recovery-code", "list", "unexpected-positional"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "recovery-code",
+        "use",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--yes",
+        "--reveal",
+        "--unexpected-flag"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "recovery-code",
+        "use",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--yes",
+        "--reveal",
+        "unexpected-positional"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "recovery-code",
+        "use",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--reveal"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "recovery-code",
+        "use",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--yes"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["recovery-code", "use", "not-a-uuid", "--yes", "--reveal"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["trash", "list", "--unexpected-flag"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["trash", "list", "unexpected-positional"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "trash",
+        "inspect",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--unexpected-flag"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "trash",
+        "inspect",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "unexpected-positional"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["trash", "inspect", "not-a-uuid"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "trash",
+        "restore",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--yes",
+        "--expected-revision",
+        "legacy-0000000000000000000000000000000000000000000000000000000000000000",
+        "--unexpected-flag"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "trash",
+        "restore",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--yes",
+        "--expected-revision",
+        "legacy-0000000000000000000000000000000000000000000000000000000000000000",
+        "unexpected-positional"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "trash",
+        "restore",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--expected-revision",
+        "legacy-0000000000000000000000000000000000000000000000000000000000000000"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "trash",
+        "restore",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--yes",
+        "legacy-0000000000000000000000000000000000000000000000000000000000000000"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "trash",
+        "restore",
+        "not-a-uuid",
+        "--yes",
+        "--expected-revision",
+        "legacy-0000000000000000000000000000000000000000000000000000000000000000"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "trash",
+        "purge",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--yes",
+        "--unexpected-flag"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "trash",
+        "purge",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--yes",
+        "unexpected-positional"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["trash", "purge", "6F9619FF-8B86-D011-B42D-00C04FC964FF"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["trash", "purge", "not-a-uuid", "--yes"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["search", "query", "--unexpected-flag"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["search", "query", "unexpected-positional"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["favorite", "list", "--unexpected-flag"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["favorite", "list", "unexpected-positional"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "favorite",
+        "get",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--unexpected-flag"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "favorite",
+        "get",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "unexpected-positional"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["favorite", "get", "not-a-uuid"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "favorite",
+        "add",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--expected-revision",
+        "legacy-0000000000000000000000000000000000000000000000000000000000000000",
+        "--unexpected-flag"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "favorite",
+        "add",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--expected-revision",
+        "legacy-0000000000000000000000000000000000000000000000000000000000000000",
+        "unexpected-positional"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "favorite",
+        "add",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "legacy-0000000000000000000000000000000000000000000000000000000000000000"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "favorite",
+        "add",
+        "not-a-uuid",
+        "--expected-revision",
+        "legacy-0000000000000000000000000000000000000000000000000000000000000000"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["folder", "list", "--unexpected-flag"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["folder", "list", "unexpected-positional"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["folder", "create", "--name", "Work", "--unexpected-flag"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["folder", "create", "--name", "Work", "unexpected-positional"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["folder", "create", "Work"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "folder",
+        "rename",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--name",
+        "W",
+        "--expected-revision",
+        "legacy-0000000000000000000000000000000000000000000000000000000000000000",
+        "--unexpected-flag"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "folder",
+        "rename",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--name",
+        "W",
+        "--expected-revision",
+        "legacy-0000000000000000000000000000000000000000000000000000000000000000",
+        "unexpected-positional"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "folder",
+        "rename",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "W",
+        "--expected-revision",
+        "legacy-0000000000000000000000000000000000000000000000000000000000000000"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "folder",
+        "rename",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--name",
+        "W",
+        "legacy-0000000000000000000000000000000000000000000000000000000000000000"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "folder",
+        "rename",
+        "not-a-uuid",
+        "--name",
+        "W",
+        "--expected-revision",
+        "legacy-0000000000000000000000000000000000000000000000000000000000000000"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "folder",
+        "delete",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--yes",
+        "--expected-revision",
+        "legacy-0000000000000000000000000000000000000000000000000000000000000000",
+        "--unexpected-flag"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "folder",
+        "delete",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--yes",
+        "--expected-revision",
+        "legacy-0000000000000000000000000000000000000000000000000000000000000000",
+        "unexpected-positional"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "folder",
+        "delete",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--expected-revision",
+        "legacy-0000000000000000000000000000000000000000000000000000000000000000"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "folder",
+        "delete",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--yes",
+        "legacy-0000000000000000000000000000000000000000000000000000000000000000"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "folder",
+        "delete",
+        "not-a-uuid",
+        "--yes",
+        "--expected-revision",
+        "legacy-0000000000000000000000000000000000000000000000000000000000000000"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "folder",
+        "assign",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--clear",
+        "--expected-revision",
+        "legacy-0000000000000000000000000000000000000000000000000000000000000000",
+        "--unexpected-flag"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "folder",
+        "assign",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--clear",
+        "--expected-revision",
+        "legacy-0000000000000000000000000000000000000000000000000000000000000000",
+        "unexpected-positional"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "folder",
+        "assign",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--expected-revision",
+        "legacy-0000000000000000000000000000000000000000000000000000000000000000"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "folder",
+        "assign",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--clear",
+        "legacy-0000000000000000000000000000000000000000000000000000000000000000"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "folder",
+        "assign",
+        "not-a-uuid",
+        "--clear",
+        "--expected-revision",
+        "legacy-0000000000000000000000000000000000000000000000000000000000000000"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "folder",
+        "repair",
+        "--yes",
+        "--expected-revision",
+        "legacy-0000000000000000000000000000000000000000000000000000000000000000",
+        "--preserve-as",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--unexpected-flag"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "folder",
+        "repair",
+        "--yes",
+        "--expected-revision",
+        "legacy-0000000000000000000000000000000000000000000000000000000000000000",
+        "--preserve-as",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "unexpected-positional"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "folder",
+        "repair",
+        "--expected-revision",
+        "legacy-0000000000000000000000000000000000000000000000000000000000000000",
+        "--preserve-as",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "folder",
+        "repair",
+        "--yes",
+        "legacy-0000000000000000000000000000000000000000000000000000000000000000",
+        "--preserve-as",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "folder",
+        "repair",
+        "--yes",
+        "--expected-revision",
+        "legacy-0000000000000000000000000000000000000000000000000000000000000000",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "folder",
+        "repair",
+        "--yes",
+        "--expected-revision",
+        "legacy-0000000000000000000000000000000000000000000000000000000000000000",
+        "--preserve-as",
+        "not-a-uuid"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["serve", "--stdio", "--unexpected-flag"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["serve", "--stdio", "unexpected-positional"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["serve"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "attachment",
+        "export",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--field",
+        "f",
+        "--output",
+        "/tmp/a",
+        "--reveal",
+        "--unexpected-flag"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "attachment",
+        "export",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--field",
+        "f",
+        "--output",
+        "/tmp/a",
+        "--reveal",
+        "unexpected-positional"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "attachment",
+        "export",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "f",
+        "--output",
+        "/tmp/a",
+        "--reveal"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "attachment",
+        "export",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--field",
+        "f",
+        "/tmp/a",
+        "--reveal"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "attachment",
+        "export",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--field",
+        "f",
+        "--output",
+        "/tmp/a"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "attachment",
+        "export",
+        "not-a-uuid",
+        "--field",
+        "f",
+        "--output",
+        "/tmp/a",
+        "--reveal"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "export",
+        "--json",
+        "--reveal",
+        "--output",
+        "/tmp/a",
+        "--unexpected-flag"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "export",
+        "--json",
+        "--reveal",
+        "--output",
+        "/tmp/a",
+        "unexpected-positional"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["export", "--reveal", "--output", "/tmp/a"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["export", "--json", "--output", "/tmp/a"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["export", "--json", "--reveal", "/tmp/a"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "export",
+        "--json",
+        "--reveal",
+        "--output",
+        "/tmp/a",
+        "--format",
+        "chain-json",
+        "--unexpected-flag"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "export",
+        "--json",
+        "--reveal",
+        "--output",
+        "/tmp/a",
+        "--format",
+        "chain-json",
+        "unexpected-positional"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "export",
+        "--reveal",
+        "--output",
+        "/tmp/a",
+        "--format",
+        "chain-json"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "export",
+        "--json",
+        "--output",
+        "/tmp/a",
+        "--format",
+        "chain-json"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "export",
+        "--json",
+        "--reveal",
+        "/tmp/a",
+        "--format",
+        "chain-json"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "export",
+        "--json",
+        "--reveal",
+        "--output",
+        "/tmp/a",
+        "chain-json"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "export",
+        "--json",
+        "--reveal",
+        "--output",
+        "/tmp/a",
+        "--format",
+        "snapshot-json",
+        "--unexpected-flag"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "export",
+        "--json",
+        "--reveal",
+        "--output",
+        "/tmp/a",
+        "--format",
+        "snapshot-json",
+        "unexpected-positional"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "export",
+        "--reveal",
+        "--output",
+        "/tmp/a",
+        "--format",
+        "snapshot-json"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "export",
+        "--json",
+        "--output",
+        "/tmp/a",
+        "--format",
+        "snapshot-json"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "export",
+        "--json",
+        "--reveal",
+        "/tmp/a",
+        "--format",
+        "snapshot-json"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "export",
+        "--json",
+        "--reveal",
+        "--output",
+        "/tmp/a",
+        "snapshot-json"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["import", "chain-json", "--stdin", "--unexpected-flag"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["import", "chain-json", "--stdin", "unexpected-positional"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["import", "chain-json"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "import",
+        "chain-json",
+        "--file",
+        "/tmp/a",
+        "--apply",
+        "--unexpected-flag"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "import",
+        "chain-json",
+        "--file",
+        "/tmp/a",
+        "--apply",
+        "unexpected-positional"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["import", "chain-json", "/tmp/a", "--apply"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["import", "chain-json", "--file", "/tmp/a"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["import", "apple-csv", "--stdin", "--unexpected-flag"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["import", "apple-csv", "--stdin", "unexpected-positional"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["import", "apple-csv"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["backup", "--output", "/tmp/b", "--unexpected-flag"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["backup", "--output", "/tmp/b", "unexpected-positional"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["backup", "/tmp/b"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["restore", "--file", "/tmp/b", "--unexpected-flag"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["restore", "--file", "/tmp/b", "unexpected-positional"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["restore", "/tmp/b"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["setup", "--name", "Personal", "--unexpected-flag"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["setup", "--name", "Personal", "unexpected-positional"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["setup", "Personal"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["login", "add", "--label", "L", "--unexpected-flag"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["login", "add", "--label", "L", "unexpected-positional"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["login", "add", "L"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["login", "list", "--unexpected-flag"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["login", "list", "unexpected-positional"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "login",
+        "verify",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--unexpected-flag"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "login",
+        "verify",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "unexpected-positional"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["login", "verify", "not-a-uuid"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["vault", "init", "--unexpected-flag"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["vault", "init", "unexpected-positional"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["vault", "list", "--unexpected-flag"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["vault", "list", "unexpected-positional"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["vault", "create", "--name", "V", "--unexpected-flag"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["vault", "create", "--name", "V", "unexpected-positional"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["vault", "create", "V"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["vault", "rename", "--name", "V", "--unexpected-flag"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["vault", "rename", "--name", "V", "unexpected-positional"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["vault", "rename", "V"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["vault", "delete", "--yes", "--unexpected-flag"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["vault", "delete", "--yes", "unexpected-positional"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["vault", "delete"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["vault", "migrate-legacy", "--unexpected-flag"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["vault", "migrate-legacy", "unexpected-positional"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["vault", "status", "--unexpected-flag"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["vault", "status", "unexpected-positional"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["secret", "list", "--unexpected-flag"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["secret", "list", "unexpected-positional"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "secret",
+        "add",
+        "--label",
+        "L",
+        "--category",
+        "api-key",
+        "--stdin",
+        "--unexpected-flag"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "secret",
+        "add",
+        "--label",
+        "L",
+        "--category",
+        "api-key",
+        "--stdin",
+        "unexpected-positional"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["secret", "add", "L", "--category", "api-key", "--stdin"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["secret", "add", "--label", "L", "api-key", "--stdin"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["secret", "add", "--label", "L", "--category", "api-key"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "secret",
+        "get",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--field",
+        "value",
+        "--reveal",
+        "--unexpected-flag"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "secret",
+        "get",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--field",
+        "value",
+        "--reveal",
+        "unexpected-positional"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "secret",
+        "get",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "value",
+        "--reveal"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "secret",
+        "get",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--field",
+        "value"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["secret", "get", "not-a-uuid", "--field", "value", "--reveal"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "secret",
+        "update",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--field",
+        "value",
+        "--stdin",
+        "--unexpected-flag"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "secret",
+        "update",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--field",
+        "value",
+        "--stdin",
+        "unexpected-positional"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "secret",
+        "update",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "value",
+        "--stdin"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "secret",
+        "update",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--field",
+        "value"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["secret", "update", "not-a-uuid", "--field", "value", "--stdin"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "secret",
+        "totp",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--unexpected-flag"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "secret",
+        "totp",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "unexpected-positional"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["secret", "totp", "not-a-uuid"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "secret",
+        "delete",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--yes",
+        "--unexpected-flag"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "secret",
+        "delete",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--yes",
+        "unexpected-positional"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["secret", "delete", "6F9619FF-8B86-D011-B42D-00C04FC964FF"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["secret", "delete", "not-a-uuid", "--yes"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "grant",
+        "add",
+        "--agent",
+        "a",
+        "--items",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--fields",
+        "value",
+        "--ttl",
+        "900",
+        "--unexpected-flag"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "grant",
+        "add",
+        "--agent",
+        "a",
+        "--items",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--fields",
+        "value",
+        "--ttl",
+        "900",
+        "unexpected-positional"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "grant",
+        "add",
+        "a",
+        "--items",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--fields",
+        "value",
+        "--ttl",
+        "900"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "grant",
+        "add",
+        "--agent",
+        "a",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--fields",
+        "value",
+        "--ttl",
+        "900"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "grant",
+        "add",
+        "--agent",
+        "a",
+        "--items",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "value",
+        "--ttl",
+        "900"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "grant",
+        "add",
+        "--agent",
+        "a",
+        "--items",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--fields",
+        "value",
+        "900"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "grant",
+        "add",
+        "--agent",
+        "a",
+        "--items",
+        "not-a-uuid",
+        "--fields",
+        "value",
+        "--ttl",
+        "900"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["grant", "list", "--unexpected-flag"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["grant", "list", "unexpected-positional"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "grant",
+        "preview",
+        "--agent",
+        "a",
+        "--items",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--fields",
+        "value",
+        "--ttl",
+        "900",
+        "--unexpected-flag"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "grant",
+        "preview",
+        "--agent",
+        "a",
+        "--items",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--fields",
+        "value",
+        "--ttl",
+        "900",
+        "unexpected-positional"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "grant",
+        "preview",
+        "a",
+        "--items",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--fields",
+        "value",
+        "--ttl",
+        "900"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "grant",
+        "preview",
+        "--agent",
+        "a",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--fields",
+        "value",
+        "--ttl",
+        "900"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "grant",
+        "preview",
+        "--agent",
+        "a",
+        "--items",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "value",
+        "--ttl",
+        "900"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "grant",
+        "preview",
+        "--agent",
+        "a",
+        "--items",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--fields",
+        "value",
+        "900"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "grant",
+        "preview",
+        "--agent",
+        "a",
+        "--items",
+        "not-a-uuid",
+        "--fields",
+        "value",
+        "--ttl",
+        "900"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "grant",
+        "revoke",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--unexpected-flag"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "grant",
+        "revoke",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "unexpected-positional"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["grant", "revoke", "not-a-uuid"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["grant", "revoke-agent", "--agent", "a", "--unexpected-flag"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "grant",
+        "revoke-agent",
+        "--agent",
+        "a",
+        "unexpected-positional"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["grant", "revoke-agent", "a"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["record", "add", "--stdin-json", "--unexpected-flag"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["record", "add", "--stdin-json", "unexpected-positional"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["record", "add"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "record",
+        "replace",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--stdin-json",
+        "--unexpected-flag"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "record",
+        "replace",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--stdin-json",
+        "unexpected-positional"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["record", "replace", "6F9619FF-8B86-D011-B42D-00C04FC964FF"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["record", "replace", "not-a-uuid", "--stdin-json"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "record",
+        "get",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--reveal",
+        "--unexpected-flag"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "record",
+        "get",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--reveal",
+        "unexpected-positional"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["record", "get", "6F9619FF-8B86-D011-B42D-00C04FC964FF"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["record", "get", "not-a-uuid", "--reveal"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "record",
+        "inspect",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--unexpected-flag"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "record",
+        "inspect",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "unexpected-positional"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["record", "inspect", "not-a-uuid"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["security", "check", "--unexpected-flag"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["security", "check", "unexpected-positional"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["generate", "--reveal", "--unexpected-flag"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["generate", "--reveal", "unexpected-positional"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["generate"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "totp",
+        "import",
+        "--label",
+        "L",
+        "--stdin",
+        "--unexpected-flag"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "totp",
+        "import",
+        "--label",
+        "L",
+        "--stdin",
+        "unexpected-positional"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["totp", "import", "L", "--stdin"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["totp", "import", "--label", "L"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "totp",
+        "link",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--login",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--unexpected-flag"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "totp",
+        "link",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--login",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "unexpected-positional"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "totp",
+        "link",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["totp", "link", "not-a-uuid", "--login", "not-a-uuid"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "totp",
+        "unlink",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--unexpected-flag"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "totp",
+        "unlink",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "unexpected-positional"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["totp", "unlink", "not-a-uuid"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["audit", "--limit", "5", "--unexpected-flag"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["audit", "--limit", "5", "unexpected-positional"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["audit", "5"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["mcp", "--agent", "a", "--unexpected-flag"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["mcp", "--agent", "a", "unexpected-positional"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["mcp", "a"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["init", "--unexpected-flag"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["init", "unexpected-positional"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["env", "migrate", "--file", "/tmp/.env", "--unexpected-flag"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "env",
+        "migrate",
+        "--file",
+        "/tmp/.env",
+        "unexpected-positional"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["env", "migrate", "/tmp/.env"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["env", "recover", "--stage", "/tmp/s", "--unexpected-flag"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["env", "recover", "--stage", "/tmp/s", "unexpected-positional"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["env", "recover", "/tmp/s"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["files", "list", "--unexpected-flag"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["files", "list", "unexpected-positional"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "files",
+        "add",
+        "/tmp/v",
+        "--label",
+        "L",
+        "--stdin",
+        "--unexpected-flag"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "files",
+        "add",
+        "/tmp/v",
+        "--label",
+        "L",
+        "--stdin",
+        "unexpected-positional"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["files", "add", "/tmp/v", "L", "--stdin"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["files", "add", "/tmp/v", "--label", "L"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["files", "mounters", "--engine", "/e", "--unexpected-flag"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["files", "mounters", "--engine", "/e", "unexpected-positional"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["files", "mounters", "/e"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["files", "inspect", "/tmp/v", "--unexpected-flag"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["files", "inspect", "/tmp/v", "unexpected-positional"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "files",
+        "unlock",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--engine",
+        "/e",
+        "--mount",
+        "/m",
+        "--mounter",
+        "p",
+        "--unexpected-flag"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "files",
+        "unlock",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--engine",
+        "/e",
+        "--mount",
+        "/m",
+        "--mounter",
+        "p",
+        "unexpected-positional"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "files",
+        "unlock",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "/e",
+        "--mount",
+        "/m",
+        "--mounter",
+        "p"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "files",
+        "unlock",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--engine",
+        "/e",
+        "/m",
+        "--mounter",
+        "p"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "files",
+        "unlock",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--engine",
+        "/e",
+        "--mount",
+        "/m",
+        "p"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "files",
+        "unlock",
+        "not-a-uuid",
+        "--engine",
+        "/e",
+        "--mount",
+        "/m",
+        "--mounter",
+        "p"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["item", "list", "--unexpected-flag"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["item", "list", "unexpected-positional"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "item",
+        "inspect",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--unexpected-flag"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "item",
+        "inspect",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "unexpected-positional"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["item", "inspect", "not-a-uuid"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "files",
+        "unlock",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--engine",
+        "/e",
+        "--mounter",
+        "org.cryptomator.frontend.webdav.mount.FallbackMounter",
+        "--unexpected-flag"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "files",
+        "unlock",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--engine",
+        "/e",
+        "--mounter",
+        "org.cryptomator.frontend.webdav.mount.FallbackMounter",
+        "unexpected-positional"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "files",
+        "unlock",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "/e",
+        "--mounter",
+        "org.cryptomator.frontend.webdav.mount.FallbackMounter"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "files",
+        "unlock",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--engine",
+        "/e",
+        "org.cryptomator.frontend.webdav.mount.FallbackMounter"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "files",
+        "unlock",
+        "not-a-uuid",
+        "--engine",
+        "/e",
+        "--mounter",
+        "org.cryptomator.frontend.webdav.mount.FallbackMounter"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "files",
+        "unlock",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--engine",
+        "/e",
+        "--mounter",
+        "p"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "files",
+        "unlock",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--engine",
+        "/e",
+        "--mounter",
+        "org.cryptomator.frontend.webdav.mount.FallbackMounter",
+        "--mount",
+        "/m"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "export",
+        "--json",
+        "--reveal",
+        "--output",
+        "/tmp/a",
+        "--format",
+        "unknown"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["import", "snapshot-json", "--stdin"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["import", "chain-json", "--stdin", "--file", "/tmp/a"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["export", "--json", "--reveal"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["export", "--json", "--reveal", "--output", ""],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["export", "--json", "--reveal", "--output", "/tmp/"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["security", "check", "--breaches", "--breaches"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "security",
+        "check",
+        "--breaches",
+        "--url",
+        "https://example.test"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["bogus"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["item", "bogus"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["item"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["--vault", "nope", "wifi", "list"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["--namespace"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "--namespace",
+        "--vault",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["--namespace", "bad namespace!", "wifi", "list"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["--access-group", "a/b", "vault", "list"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["engine"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["engine", "self-test", "--x"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["capabilities", "--x"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["demo", "extra"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["clipboard-lease"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["tui", "--demo", "--x"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["wifi"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["wifi", "qr", "bad", "--output", "x", "--reveal"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["trash", "inspect", "00000000-0000-0000-0000-000000000003"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "trash",
+        "inspect",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--expected-revision",
+        "legacy-xyz"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["trash", "restore", "6F9619FF-8B86-D011-B42D-00C04FC964FF"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["search", " "],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["search", "q", "--category", "nope"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "search",
+        "qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "favorite",
+        "add",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--expected-revision",
+        "nope"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["folder", "create", "--name", " "],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "folder",
+        "assign",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--clear",
+        "--folder",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--expected-revision",
+        "legacy-0000000000000000000000000000000000000000000000000000000000000000"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["import", "csv", "--stdin"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["import", "apple-csv", "--stdin", "--file", "/x"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["setup", "--url", "https://example.com"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["setup", "--login", "L", "--url", "ftp://x"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["setup", "--login", " "],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["login", "add", "--label", " "],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "secret",
+        "add",
+        "--label",
+        "L",
+        "--category",
+        "bitcoin",
+        "--stdin"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["secret", "list", "--category", "nope"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "grant",
+        "add",
+        "--items",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--fields",
+        "v",
+        "--ttl",
+        "9"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "grant",
+        "add",
+        "--any-agent",
+        "--agent",
+        "a",
+        "--items",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--fields",
+        "v",
+        "--ttl",
+        "9"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "grant",
+        "add",
+        "--agent",
+        "a",
+        "--items",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--fields",
+        "v",
+        "--ttl",
+        "86401"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "grant",
+        "add",
+        "--agent",
+        "a",
+        "--items",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--fields",
+        "v",
+        "--ttl",
+        "inf"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "grant",
+        "add",
+        "--agent",
+        "a",
+        "--items",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--fields",
+        "v",
+        "--until-revoked",
+        "--long-lived"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "grant",
+        "add",
+        "--agent",
+        "a",
+        "--items",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--fields",
+        "v",
+        "--until-revoked",
+        "--ttl",
+        "5"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "grant",
+        "add",
+        "--agent",
+        "bad agent",
+        "--items",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--fields",
+        "v",
+        "--ttl",
+        "9"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "grant",
+        "add",
+        "--agent",
+        "a",
+        "--items",
+        ",,",
+        "--fields",
+        "v",
+        "--ttl",
+        "9"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["grant", "list", "--agent", "bad agent"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["grant", "revoke-agent", "--agent", "a", "--yes"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["grant", "revoke-agent", "--agent", "a", "--include-any-agent"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "grant",
+        "revoke-agent",
+        "--agent",
+        "a",
+        "--expected-revision",
+        "ab",
+        "--yes"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["record", "add", "--stdin-json", "--expected-revision", "x"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "record",
+        "replace",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--stdin-json",
+        "--allow-duplicate"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["totp", "import", "--label", "L", "--stdin", "--qr-file", "/x"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["audit", "--outcome", "maybe"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["audit", "--limit", "0"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["audit", "--limit", "x"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["audit", "--actor", "robot"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "audit",
+        "--since",
+        "2026-02-01T00:00:00Z",
+        "--until",
+        "2026-01-01T00:00:00Z"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["audit", "--since", "yesterday"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["env"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["env", "run"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: localCustodyUnsupported; dotenvx native custody is local-only; this operation is disabled by the iCloud-only storage policy\n"
+    },
+    {
+      "args": ["env", "migrate", "--file", "/x", "--recursive"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["files", "mounters", "--engine", "relative"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "files",
+        "unlock",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--engine",
+        "e",
+        "--mount",
+        "/m",
+        "--mounter",
+        "p"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["mcp"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["export", "--json"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "attachment",
+        "export",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--field",
+        "",
+        "--output",
+        "/x",
+        "--reveal"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": ["vault", "bogus"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "chain: invalidInput\n"
+    },
+    {
+      "args": [
+        "--json-errors",
+        "wifi",
+        "add",
+        "--label",
+        "L",
+        "--ssid",
+        "S",
+        "--authentication",
+        "WPA",
+        "--stdin",
+        "--unexpected-flag"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": [
+        "--json-errors",
+        "wifi",
+        "add",
+        "--label",
+        "L",
+        "--ssid",
+        "S",
+        "--authentication",
+        "WPA",
+        "--stdin",
+        "unexpected-positional"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": [
+        "--json-errors",
+        "wifi",
+        "add",
+        "L",
+        "--ssid",
+        "S",
+        "--authentication",
+        "WPA",
+        "--stdin"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": [
+        "--json-errors",
+        "wifi",
+        "add",
+        "--label",
+        "L",
+        "S",
+        "--authentication",
+        "WPA",
+        "--stdin"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": [
+        "--json-errors",
+        "wifi",
+        "add",
+        "--label",
+        "L",
+        "--ssid",
+        "S",
+        "WPA",
+        "--stdin"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": [
+        "--json-errors",
+        "wifi",
+        "add",
+        "--label",
+        "L",
+        "--ssid",
+        "S",
+        "--authentication",
+        "WPA"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": ["--json-errors", "wifi", "list", "--unexpected-flag"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": ["--json-errors", "wifi", "list", "unexpected-positional"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": [
+        "--json-errors",
+        "wifi",
+        "qr",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--output",
+        "/tmp/x.png",
+        "--reveal",
+        "--unexpected-flag"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": [
+        "--json-errors",
+        "wifi",
+        "qr",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--output",
+        "/tmp/x.png",
+        "--reveal",
+        "unexpected-positional"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": [
+        "--json-errors",
+        "wifi",
+        "qr",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "/tmp/x.png",
+        "--reveal"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": [
+        "--json-errors",
+        "wifi",
+        "qr",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--output",
+        "/tmp/x.png"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": [
+        "--json-errors",
+        "wifi",
+        "qr",
+        "not-a-uuid",
+        "--output",
+        "/tmp/x.png",
+        "--reveal"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": [
+        "--json-errors",
+        "recovery-code",
+        "add",
+        "--label",
+        "L",
+        "--stdin",
+        "--unexpected-flag"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": [
+        "--json-errors",
+        "recovery-code",
+        "add",
+        "--label",
+        "L",
+        "--stdin",
+        "unexpected-positional"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": ["--json-errors", "recovery-code", "add", "L", "--stdin"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": ["--json-errors", "recovery-code", "add", "--label", "L"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": ["--json-errors", "recovery-code", "list", "--unexpected-flag"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": [
+        "--json-errors",
+        "recovery-code",
+        "list",
+        "unexpected-positional"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": [
+        "--json-errors",
+        "recovery-code",
+        "use",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--yes",
+        "--reveal",
+        "--unexpected-flag"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": [
+        "--json-errors",
+        "recovery-code",
+        "use",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--yes",
+        "--reveal",
+        "unexpected-positional"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": [
+        "--json-errors",
+        "recovery-code",
+        "use",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--reveal"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": [
+        "--json-errors",
+        "recovery-code",
+        "use",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--yes"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": [
+        "--json-errors",
+        "recovery-code",
+        "use",
+        "not-a-uuid",
+        "--yes",
+        "--reveal"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": ["--json-errors", "trash", "list", "--unexpected-flag"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": ["--json-errors", "trash", "list", "unexpected-positional"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": [
+        "--json-errors",
+        "trash",
+        "inspect",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--unexpected-flag"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": [
+        "--json-errors",
+        "trash",
+        "inspect",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "unexpected-positional"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": ["--json-errors", "trash", "inspect", "not-a-uuid"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": [
+        "--json-errors",
+        "trash",
+        "restore",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--yes",
+        "--expected-revision",
+        "legacy-0000000000000000000000000000000000000000000000000000000000000000",
+        "--unexpected-flag"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": [
+        "--json-errors",
+        "trash",
+        "restore",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--yes",
+        "--expected-revision",
+        "legacy-0000000000000000000000000000000000000000000000000000000000000000",
+        "unexpected-positional"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": [
+        "--json-errors",
+        "trash",
+        "restore",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--expected-revision",
+        "legacy-0000000000000000000000000000000000000000000000000000000000000000"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": [
+        "--json-errors",
+        "trash",
+        "restore",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--yes",
+        "legacy-0000000000000000000000000000000000000000000000000000000000000000"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": [
+        "--json-errors",
+        "trash",
+        "restore",
+        "not-a-uuid",
+        "--yes",
+        "--expected-revision",
+        "legacy-0000000000000000000000000000000000000000000000000000000000000000"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": [
+        "--json-errors",
+        "trash",
+        "purge",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--yes",
+        "--unexpected-flag"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": [
+        "--json-errors",
+        "trash",
+        "purge",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--yes",
+        "unexpected-positional"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": [
+        "--json-errors",
+        "trash",
+        "purge",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": ["--json-errors", "trash", "purge", "not-a-uuid", "--yes"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": ["--json-errors", "search", "query", "--unexpected-flag"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": ["--json-errors", "search", "query", "unexpected-positional"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": ["--json-errors", "favorite", "list", "--unexpected-flag"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": ["--json-errors", "favorite", "list", "unexpected-positional"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": [
+        "--json-errors",
+        "favorite",
+        "get",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--unexpected-flag"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": [
+        "--json-errors",
+        "favorite",
+        "get",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "unexpected-positional"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": ["--json-errors", "favorite", "get", "not-a-uuid"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": [
+        "--json-errors",
+        "favorite",
+        "add",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--expected-revision",
+        "legacy-0000000000000000000000000000000000000000000000000000000000000000",
+        "--unexpected-flag"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": [
+        "--json-errors",
+        "favorite",
+        "add",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--expected-revision",
+        "legacy-0000000000000000000000000000000000000000000000000000000000000000",
+        "unexpected-positional"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": [
+        "--json-errors",
+        "favorite",
+        "add",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "legacy-0000000000000000000000000000000000000000000000000000000000000000"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": [
+        "--json-errors",
+        "favorite",
+        "add",
+        "not-a-uuid",
+        "--expected-revision",
+        "legacy-0000000000000000000000000000000000000000000000000000000000000000"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": ["--json-errors", "folder", "list", "--unexpected-flag"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": ["--json-errors", "folder", "list", "unexpected-positional"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": [
+        "--json-errors",
+        "folder",
+        "create",
+        "--name",
+        "Work",
+        "--unexpected-flag"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": [
+        "--json-errors",
+        "folder",
+        "create",
+        "--name",
+        "Work",
+        "unexpected-positional"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": ["--json-errors", "folder", "create", "Work"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": [
+        "--json-errors",
+        "folder",
+        "rename",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--name",
+        "W",
+        "--expected-revision",
+        "legacy-0000000000000000000000000000000000000000000000000000000000000000",
+        "--unexpected-flag"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": [
+        "--json-errors",
+        "folder",
+        "rename",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--name",
+        "W",
+        "--expected-revision",
+        "legacy-0000000000000000000000000000000000000000000000000000000000000000",
+        "unexpected-positional"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": [
+        "--json-errors",
+        "folder",
+        "rename",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "W",
+        "--expected-revision",
+        "legacy-0000000000000000000000000000000000000000000000000000000000000000"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": [
+        "--json-errors",
+        "folder",
+        "rename",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--name",
+        "W",
+        "legacy-0000000000000000000000000000000000000000000000000000000000000000"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": [
+        "--json-errors",
+        "folder",
+        "rename",
+        "not-a-uuid",
+        "--name",
+        "W",
+        "--expected-revision",
+        "legacy-0000000000000000000000000000000000000000000000000000000000000000"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": [
+        "--json-errors",
+        "folder",
+        "delete",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--yes",
+        "--expected-revision",
+        "legacy-0000000000000000000000000000000000000000000000000000000000000000",
+        "--unexpected-flag"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": [
+        "--json-errors",
+        "folder",
+        "delete",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--yes",
+        "--expected-revision",
+        "legacy-0000000000000000000000000000000000000000000000000000000000000000",
+        "unexpected-positional"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": [
+        "--json-errors",
+        "folder",
+        "delete",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--expected-revision",
+        "legacy-0000000000000000000000000000000000000000000000000000000000000000"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": [
+        "--json-errors",
+        "folder",
+        "delete",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--yes",
+        "legacy-0000000000000000000000000000000000000000000000000000000000000000"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": [
+        "--json-errors",
+        "folder",
+        "delete",
+        "not-a-uuid",
+        "--yes",
+        "--expected-revision",
+        "legacy-0000000000000000000000000000000000000000000000000000000000000000"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": [
+        "--json-errors",
+        "folder",
+        "assign",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--clear",
+        "--expected-revision",
+        "legacy-0000000000000000000000000000000000000000000000000000000000000000",
+        "--unexpected-flag"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": [
+        "--json-errors",
+        "folder",
+        "assign",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--clear",
+        "--expected-revision",
+        "legacy-0000000000000000000000000000000000000000000000000000000000000000",
+        "unexpected-positional"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": [
+        "--json-errors",
+        "folder",
+        "assign",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--expected-revision",
+        "legacy-0000000000000000000000000000000000000000000000000000000000000000"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": [
+        "--json-errors",
+        "folder",
+        "assign",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--clear",
+        "legacy-0000000000000000000000000000000000000000000000000000000000000000"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": [
+        "--json-errors",
+        "folder",
+        "assign",
+        "not-a-uuid",
+        "--clear",
+        "--expected-revision",
+        "legacy-0000000000000000000000000000000000000000000000000000000000000000"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": [
+        "--json-errors",
+        "folder",
+        "repair",
+        "--yes",
+        "--expected-revision",
+        "legacy-0000000000000000000000000000000000000000000000000000000000000000",
+        "--preserve-as",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--unexpected-flag"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": [
+        "--json-errors",
+        "folder",
+        "repair",
+        "--yes",
+        "--expected-revision",
+        "legacy-0000000000000000000000000000000000000000000000000000000000000000",
+        "--preserve-as",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "unexpected-positional"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": [
+        "--json-errors",
+        "folder",
+        "repair",
+        "--expected-revision",
+        "legacy-0000000000000000000000000000000000000000000000000000000000000000",
+        "--preserve-as",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": [
+        "--json-errors",
+        "folder",
+        "repair",
+        "--yes",
+        "legacy-0000000000000000000000000000000000000000000000000000000000000000",
+        "--preserve-as",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": [
+        "--json-errors",
+        "folder",
+        "repair",
+        "--yes",
+        "--expected-revision",
+        "legacy-0000000000000000000000000000000000000000000000000000000000000000",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": [
+        "--json-errors",
+        "folder",
+        "repair",
+        "--yes",
+        "--expected-revision",
+        "legacy-0000000000000000000000000000000000000000000000000000000000000000",
+        "--preserve-as",
+        "not-a-uuid"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": ["--json-errors", "serve", "--stdio", "--unexpected-flag"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": ["--json-errors", "serve", "--stdio", "unexpected-positional"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": ["--json-errors", "serve"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": [
+        "--json-errors",
+        "attachment",
+        "export",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--field",
+        "f",
+        "--output",
+        "/tmp/a",
+        "--reveal",
+        "--unexpected-flag"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": [
+        "--json-errors",
+        "attachment",
+        "export",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--field",
+        "f",
+        "--output",
+        "/tmp/a",
+        "--reveal",
+        "unexpected-positional"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": [
+        "--json-errors",
+        "attachment",
+        "export",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "f",
+        "--output",
+        "/tmp/a",
+        "--reveal"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": [
+        "--json-errors",
+        "attachment",
+        "export",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--field",
+        "f",
+        "/tmp/a",
+        "--reveal"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": [
+        "--json-errors",
+        "attachment",
+        "export",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+        "--field",
+        "f",
+        "--output",
+        "/tmp/a"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": [
+        "--json-errors",
+        "attachment",
+        "export",
+        "not-a-uuid",
+        "--field",
+        "f",
+        "--output",
+        "/tmp/a",
+        "--reveal"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": [
+        "--json-errors",
+        "export",
+        "--json",
+        "--reveal",
+        "--output",
+        "/tmp/a",
+        "--unexpected-flag"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": [
+        "--json-errors",
+        "export",
+        "--json",
+        "--reveal",
+        "--output",
+        "/tmp/a",
+        "unexpected-positional"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": ["--json-errors", "export", "--reveal", "--output", "/tmp/a"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": ["--json-errors", "export", "--json", "--output", "/tmp/a"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": ["--json-errors", "export", "--json", "--reveal", "/tmp/a"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": [
+        "--json-errors",
+        "export",
+        "--json",
+        "--reveal",
+        "--output",
+        "/tmp/a",
+        "--format",
+        "chain-json",
+        "--unexpected-flag"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": [
+        "--json-errors",
+        "export",
+        "--json",
+        "--reveal",
+        "--output",
+        "/tmp/a",
+        "--format",
+        "chain-json",
+        "unexpected-positional"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": [
+        "--json-errors",
+        "export",
+        "--reveal",
+        "--output",
+        "/tmp/a",
+        "--format",
+        "chain-json"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": [
+        "--json-errors",
+        "export",
+        "--json",
+        "--output",
+        "/tmp/a",
+        "--format",
+        "chain-json"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": [
+        "--json-errors",
+        "export",
+        "--json",
+        "--reveal",
+        "/tmp/a",
+        "--format",
+        "chain-json"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": [
+        "--json-errors",
+        "export",
+        "--json",
+        "--reveal",
+        "--output",
+        "/tmp/a",
+        "chain-json"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": [
+        "--json-errors",
+        "export",
+        "--json",
+        "--reveal",
+        "--output",
+        "/tmp/a",
+        "--format",
+        "snapshot-json",
+        "--unexpected-flag"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": [
+        "--json-errors",
+        "export",
+        "--json",
+        "--reveal",
+        "--output",
+        "/tmp/a",
+        "--format",
+        "snapshot-json",
+        "unexpected-positional"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": [
+        "--json-errors",
+        "export",
+        "--reveal",
+        "--output",
+        "/tmp/a",
+        "--format",
+        "snapshot-json"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": [
+        "--json-errors",
+        "export",
+        "--json",
+        "--output",
+        "/tmp/a",
+        "--format",
+        "snapshot-json"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": [
+        "--json-errors",
+        "export",
+        "--json",
+        "--reveal",
+        "/tmp/a",
+        "--format",
+        "snapshot-json"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": [
+        "--json-errors",
+        "export",
+        "--json",
+        "--reveal",
+        "--output",
+        "/tmp/a",
+        "snapshot-json"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": [
+        "--json-errors",
+        "import",
+        "chain-json",
+        "--stdin",
+        "--unexpected-flag"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": [
+        "--json-errors",
+        "import",
+        "chain-json",
+        "--stdin",
+        "unexpected-positional"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": ["--json-errors", "import", "chain-json"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": [
+        "--json-errors",
+        "import",
+        "chain-json",
+        "--file",
+        "/tmp/a",
+        "--apply",
+        "--unexpected-flag"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": [
+        "--json-errors",
+        "import",
+        "chain-json",
+        "--file",
+        "/tmp/a",
+        "--apply",
+        "unexpected-positional"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": ["--json-errors", "import", "chain-json", "/tmp/a", "--apply"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": ["--json-errors", "import", "chain-json", "--file", "/tmp/a"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": [
+        "--json-errors",
+        "import",
+        "apple-csv",
+        "--stdin",
+        "--unexpected-flag"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": [
+        "--json-errors",
+        "import",
+        "apple-csv",
+        "--stdin",
+        "unexpected-positional"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": ["--json-errors", "import", "apple-csv"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": [
+        "--json-errors",
+        "backup",
+        "--output",
+        "/tmp/b",
+        "--unexpected-flag"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": [
+        "--json-errors",
+        "backup",
+        "--output",
+        "/tmp/b",
+        "unexpected-positional"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": ["--json-errors", "backup", "/tmp/b"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": [
+        "--json-errors",
+        "restore",
+        "--file",
+        "/tmp/b",
+        "--unexpected-flag"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": [
+        "--json-errors",
+        "restore",
+        "--file",
+        "/tmp/b",
+        "unexpected-positional"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": ["--json-errors", "restore", "/tmp/b"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": [
+        "--json-errors",
+        "setup",
+        "--name",
+        "Personal",
+        "--unexpected-flag"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": [
+        "--json-errors",
+        "setup",
+        "--name",
+        "Personal",
+        "unexpected-positional"
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    },
+    {
+      "args": ["--json-errors", "setup", "Personal"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+    }
+  ],
+  "selfTest": {
+    "operation": "totp",
+    "passed": true,
+    "policyChecks": 57,
+    "recordChecks": 14,
+    "storageAccessed": false,
+    "synthetic": true,
+    "vectors": 18
+  }
+}

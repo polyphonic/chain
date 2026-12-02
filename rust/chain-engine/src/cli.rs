@@ -1,0 +1,1308 @@
+//! `chain` command grammar, help, version and error rendering.
+//!
+//! A literal port of the Swift dispatcher's argument handling: the same
+//! `Arguments` semantics (first occurrence, values may not start with `--`,
+//! nothing left over) and the same call order per command, so error
+//! precedence is unchanged. The host executes accepted commands against
+//! native custody and authentication; nothing here reads stdin, files,
+//! Keychain or the clock. `Stage` tells the host where Swift raised a
+//! rejection (some arguments are only checked after the vault is opened).
+use crate::authz::{self, Approval, Audience, Lifetime};
+use crate::policy::valid_agent;
+use crate::record::json::{encode_object, encode_string, Json};
+use crate::record::validate::swift_int;
+use crate::record::{
+    csv, date, parse_category, text, uuid, validate_website, Code, Folder, Result,
+    FOLDER_CATALOG_ID,
+};
+
+pub const HELP: &str = include_str!("cli_help.txt");
+pub const VERSION: &str = "0.1.0-alpha.1\n";
+
+/// Where the Swift dispatcher raises a grammar rejection.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Stage {
+    /// Global options, before storage configuration is used.
+    Global,
+    /// Commands handled before the vault is opened.
+    Early,
+    /// After the selected vault and its audit log are opened.
+    Command,
+    /// `env migrate PATH`: after the directory scan.
+    AfterScan,
+}
+impl Stage {
+    pub fn name(self) -> &'static str {
+        match self {
+            Stage::Global => "global",
+            Stage::Early => "early",
+            Stage::Command => "command",
+            Stage::AfterScan => "afterScan",
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Plan {
+    Help,
+    Version,
+    /// An accepted command and its normalized values.
+    Command {
+        stage: Stage,
+        path: String,
+        json_errors: bool,
+        vault: Option<String>,
+    },
+    /// A rejection the host raises at `stage`. `code` is the Swift error.
+    Reject {
+        stage: Stage,
+        code: Code,
+        json_errors: bool,
+    },
+}
+
+/// Swift `Arguments`.
+struct Args {
+    values: Vec<String>,
+}
+impl Args {
+    fn flag(&mut self, key: &str) -> bool {
+        match self.values.iter().position(|v| text::same(v, key)) {
+            Some(index) => {
+                self.values.remove(index);
+                true
+            }
+            None => false,
+        }
+    }
+    fn option(&mut self, key: &str) -> Result<Option<String>> {
+        let Some(index) = self.values.iter().position(|v| text::same(v, key)) else {
+            return Ok(None);
+        };
+        if index + 1 >= self.values.len() || self.values[index + 1].starts_with("--") {
+            return Err(Code::InvalidInput);
+        }
+        let value = self.values.remove(index + 1);
+        self.values.remove(index);
+        Ok(Some(value))
+    }
+    fn require(&mut self, key: &str) -> Result<String> {
+        self.option(key)?.ok_or(Code::InvalidInput)
+    }
+    fn positional(&mut self) -> Result<String> {
+        if self.values.is_empty() || self.values[0].starts_with("--") {
+            return Err(Code::InvalidInput);
+        }
+        Ok(self.values.remove(0))
+    }
+    fn finish(&self) -> Result<()> {
+        if self.values.is_empty() {
+            Ok(())
+        } else {
+            Err(Code::InvalidInput)
+        }
+    }
+}
+
+fn check(condition: bool) -> Result<()> {
+    if condition {
+        Ok(())
+    } else {
+        Err(Code::InvalidInput)
+    }
+}
+fn item_id(value: &str) -> Result<String> {
+    let id = uuid(value)?;
+    check(id != FOLDER_CATALOG_ID)?;
+    Ok(id)
+}
+/// A record revision token: a UUID or `legacy-` and 64 hex digits.
+fn revision(value: &str) -> Result<()> {
+    let legacy = value
+        .strip_prefix("legacy-")
+        .is_some_and(|hex| hex.len() == 64 && hex.bytes().all(|b| b.is_ascii_hexdigit()));
+    check(uuid(value).is_ok() || (legacy && text::character_count(value) == 71))
+}
+fn label(value: &str) -> Result<()> {
+    check(!text::blank(value) && value.len() <= 256)
+}
+/// Swift `Double(String)`, including hexadecimal floats.
+pub fn swift_double(value: &str) -> Option<f64> {
+    if value.is_empty() || value.bytes().any(|b| b.is_ascii_whitespace()) {
+        return None;
+    }
+    let (sign, body) = match value.strip_prefix('-') {
+        Some(rest) => (-1.0, rest),
+        None => (1.0, value.strip_prefix('+').unwrap_or(value)),
+    };
+    if let Some(hex) = body.strip_prefix("0x").or_else(|| body.strip_prefix("0X")) {
+        let (mantissa, exponent) = match hex.find(['p', 'P']) {
+            Some(i) => (&hex[..i], swift_int(&hex[i + 1..])?),
+            None => (hex, 0),
+        };
+        let (whole, fraction) = mantissa.split_once('.').unwrap_or((mantissa, ""));
+        if (whole.is_empty() && fraction.is_empty())
+            || !whole
+                .chars()
+                .chain(fraction.chars())
+                .all(|c| c.is_ascii_hexdigit())
+        {
+            return None;
+        }
+        let mut number = 0.0f64;
+        for c in whole.chars() {
+            number = number * 16.0 + f64::from(c.to_digit(16)?);
+        }
+        let mut scale = 1.0 / 16.0;
+        for c in fraction.chars() {
+            number += f64::from(c.to_digit(16)?) * scale;
+            scale /= 16.0;
+        }
+        return Some(sign * number * 2f64.powi(i32::try_from(exponent).ok()?));
+    }
+    if body.starts_with(['+', '-']) {
+        return None;
+    }
+    let lower = body.to_ascii_lowercase();
+    if ["inf", "infinity"].contains(&lower.as_str()) {
+        return Some(sign * f64::INFINITY);
+    }
+    if lower == "nan" {
+        return Some(f64::NAN);
+    }
+    let digits_ok = body
+        .bytes()
+        .all(|b| b.is_ascii_digit() || b".eE+-".contains(&b))
+        && body.bytes().any(|b| b.is_ascii_digit());
+    if !digits_ok {
+        return None;
+    }
+    body.parse::<f64>().ok().map(|v| sign * v)
+}
+
+/// Grammar for one command after global options; mirrors the Swift `switch`.
+/// `after_scan` is set when a rejection is raised after a directory scan.
+fn command(name: &str, args: &mut Args, after_scan: &mut bool) -> Result<Stage> {
+    match name {
+        "capabilities" => {
+            args.flag("--json");
+            args.finish()?;
+            return Ok(Stage::Early);
+        }
+        "engine" => {
+            check(args.positional()? == "self-test")?;
+            args.flag("--require-rust");
+            args.finish()?;
+            return Ok(Stage::Early);
+        }
+        "doctor" | "demo" => {
+            args.finish()?;
+            return Ok(Stage::Early);
+        }
+        "clipboard-lease" => {
+            check(args.flag("--stdio"))?;
+            args.finish()?;
+            return Ok(Stage::Early);
+        }
+        "tui" => {
+            let demo = args.flag("--demo");
+            let file = args.option("--kdbx")?;
+            check(!demo || file.is_none())?;
+            args.finish()?;
+            return Ok(Stage::Early);
+        }
+        _ => {}
+    }
+    match name {
+        "wifi" => match args.positional()?.as_str() {
+            "add" => {
+                for key in ["--label", "--ssid", "--authentication"] {
+                    args.require(key)?;
+                }
+                args.flag("--hidden");
+                check(args.flag("--stdin"))?;
+                args.finish()?;
+            }
+            "list" => args.finish()?,
+            "qr" => {
+                uuid(&args.positional()?)?;
+                let path = args.require("--output")?;
+                check(args.flag("--reveal") && !path.is_empty() && !path.contains('\0'))?;
+                args.finish()?;
+            }
+            _ => return Err(Code::InvalidInput),
+        },
+        "recovery-code" => match args.positional()?.as_str() {
+            "add" => {
+                args.require("--label")?;
+                args.option("--service")?;
+                args.option("--account")?;
+                check(args.flag("--stdin"))?;
+                args.finish()?;
+            }
+            "list" => args.finish()?,
+            "use" => {
+                uuid(&args.positional()?)?;
+                args.option("--expected-revision")?;
+                check(args.flag("--yes") && args.flag("--reveal"))?;
+                args.finish()?;
+            }
+            _ => return Err(Code::InvalidInput),
+        },
+        "trash" => {
+            let action = args.positional()?;
+            if action == "list" {
+                args.flag("--summaries");
+            } else {
+                check(["inspect", "restore", "purge"].contains(&action.as_str()))?;
+                item_id(&args.positional()?)?;
+                if let Some(expected) = args.option("--expected-revision")? {
+                    revision(&expected)?;
+                }
+                if action != "inspect" {
+                    check(args.flag("--yes"))?;
+                }
+            }
+            args.finish()?;
+        }
+        "search" => {
+            let query = args.positional()?;
+            let category = args.option("--category")?;
+            check(!text::blank(&query) && query.len() <= 256 && !text::has_control(&query))?;
+            check(category.is_none_or_valid())?;
+            args.finish()?;
+        }
+        "favorite" => {
+            let action = args.positional()?;
+            if action != "list" {
+                check(["get", "add", "remove"].contains(&action.as_str()))?;
+                item_id(&args.positional()?)?;
+                if action != "get" {
+                    revision(&args.require("--expected-revision")?)?;
+                }
+            }
+            args.finish()?;
+        }
+        "project" | "folder" => {
+            let folder = |name: String| Folder {
+                id: "00000000-0000-0000-0000-000000000000".into(),
+                name,
+                symbol: "folder.fill".into(),
+                color: "purple".into(),
+            };
+            match args.positional()?.as_str() {
+                "list" => {}
+                "create" => folder(args.require("--name")?).validate()?,
+                "rename" => {
+                    item_id(&args.positional()?)?;
+                    folder(args.require("--name")?).validate()?;
+                    revision(&args.require("--expected-revision")?)?;
+                }
+                "delete" => {
+                    item_id(&args.positional()?)?;
+                    check(args.flag("--yes"))?;
+                    revision(&args.require("--expected-revision")?)?;
+                }
+                "assign" => {
+                    item_id(&args.positional()?)?;
+                    let clear = args.flag("--clear");
+                    let raw = args.option(if name == "project" { "--project" } else { "--folder" })?;
+                    check(clear != raw.is_some())?;
+                    if let Some(raw) = raw {
+                        item_id(&raw)?;
+                    }
+                    revision(&args.require("--expected-revision")?)?;
+                }
+                "repair" => {
+                    check(args.flag("--yes"))?;
+                    revision(&args.require("--expected-revision")?)?;
+                    item_id(&args.require("--preserve-as")?)?;
+                }
+                _ => return Err(Code::InvalidInput),
+            }
+            args.finish()?;
+        }
+        "serve" => {
+            check(args.flag("--stdio"))?;
+            args.flag("--exit-on-lock");
+            args.finish()?;
+        }
+        "attachment" => {
+            check(args.positional()? == "export")?;
+            uuid(&args.positional()?)?;
+            let field = args.require("--field")?;
+            let path = args.require("--output")?;
+            check(
+                args.flag("--reveal")
+                    && !field.is_empty()
+                    && !path.is_empty()
+                    && !path.contains('\0'),
+            )?;
+            args.finish()?;
+        }
+        "export" => {
+            check(args.flag("--json") && args.flag("--reveal"))?;
+            let path = args.require("--output")?;
+            check(!path.is_empty() && !path.contains('\0') && !path.ends_with('/'))?;
+            let format = args
+                .option("--format")?
+                .unwrap_or_else(|| "snapshot-json".into());
+            check(["snapshot-json", "chain-json"].contains(&format.as_str()))?;
+            args.finish()?;
+        }
+        "import" => {
+            let format = args.positional()?;
+            check(format == "chain-json" || csv::Format::parse(&format).is_some())?;
+            let path = args.option("--file")?;
+            let stdin = args.flag("--stdin");
+            check(path.is_some() != stdin)?;
+            args.flag("--apply");
+            args.finish()?;
+        }
+        "backup" => {
+            args.require("--output")?;
+            args.flag("--password-stdin");
+            args.finish()?;
+        }
+        "restore" => {
+            args.require("--file")?;
+            args.flag("--apply");
+            args.flag("--password-stdin");
+            args.finish()?;
+        }
+        "setup" => {
+            args.option("--name")?;
+            let login = args.option("--login")?;
+            let website = args.option("--url")?;
+            args.finish()?;
+            check(login.is_some() || website.is_none())?;
+            if let Some(website) = website {
+                validate_website(&website)?;
+            }
+            if let Some(login) = login {
+                label(&login)?;
+            }
+        }
+        "login" => match args.positional()?.as_str() {
+            "add" => {
+                let name = args.require("--label")?;
+                args.option("--url")?;
+                args.flag("--stdin-json");
+                args.finish()?;
+                label(&name)?;
+            }
+            "list" => args.finish()?,
+            "verify" => {
+                uuid(&args.positional()?)?;
+                args.finish()?;
+            }
+            _ => return Err(Code::InvalidInput),
+        },
+        "vault" => {
+            match args.positional()?.as_str() {
+                "init" => {
+                    args.option("--name")?;
+                }
+                "list" | "status" | "drive-folder" => {}
+                "create" | "rename" => {
+                    args.require("--name")?;
+                }
+                "delete" => check(args.flag("--yes"))?,
+                "migrate-legacy" => {
+                    args.flag("--apply");
+                }
+                _ => return Err(Code::InvalidInput),
+            }
+            args.finish()?;
+        }
+        "secret" => match args.positional()?.as_str() {
+            "list" => {
+                let query = args.option("--search")?;
+                let category = args.option("--category")?;
+                check(category.is_none_or_valid() && query.as_ref().map_or(0, |q| q.len()) <= 256)?;
+                args.finish()?;
+            }
+            "add" => {
+                args.require("--label")?;
+                parse_category(&args.require("--category")?)?;
+                check(args.flag("--stdin"))?;
+                args.option("--field")?;
+                args.finish()?;
+            }
+            "get" => {
+                uuid(&args.positional()?)?;
+                args.require("--field")?;
+                check(args.flag("--reveal"))?;
+                args.finish()?;
+            }
+            "update" => {
+                uuid(&args.positional()?)?;
+                args.require("--field")?;
+                args.option("--label")?;
+                check(args.flag("--stdin"))?;
+                args.finish()?;
+            }
+            "totp" => {
+                uuid(&args.positional()?)?;
+                args.finish()?;
+            }
+            "delete" => {
+                uuid(&args.positional()?)?;
+                check(args.flag("--yes"))?;
+                args.flag("--permanent");
+                args.finish()?;
+            }
+            _ => return Err(Code::InvalidInput),
+        },
+        "grant" => match args.positional()?.as_str() {
+            "add" | "preview" => {
+                let any_agent = args.flag("--any-agent");
+                let agent = args.option("--agent")?;
+                check(if any_agent {
+                    agent.is_none()
+                } else {
+                    agent.is_some()
+                })?;
+                // Swift `split(separator:)` omits empty pieces.
+                let ids = args
+                    .require("--items")?
+                    .split(',')
+                    .filter(|s| !s.is_empty())
+                    .map(uuid)
+                    .collect::<Result<Vec<_>>>()?;
+                let fields: Vec<String> = args
+                    .require("--fields")?
+                    .split(',')
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_owned)
+                    .collect();
+                let standing = args.flag("--until-revoked");
+                let extended = args.flag("--long-lived");
+                let on_use = args.flag("--approve-on-use");
+                let ttl = args.option("--ttl")?;
+                check(!(standing && extended))?;
+                const NOW: f64 = 1_767_323_045.0;
+                let expires = if standing {
+                    check(ttl.is_none())?;
+                    None
+                } else {
+                    let seconds = ttl
+                        .as_deref()
+                        .and_then(swift_double)
+                        .filter(|s| s.is_finite())
+                        .ok_or(Code::InvalidInput)?;
+                    Some(NOW + seconds)
+                };
+                authz::Grant::new(
+                    "00000000-0000-4000-8000-000000000000",
+                    agent.as_deref(),
+                    if any_agent {
+                        Audience::AnyAgent
+                    } else {
+                        Audience::Exact
+                    },
+                    if standing {
+                        Lifetime::UntilRevoked
+                    } else if extended {
+                        Lifetime::Extended
+                    } else {
+                        Lifetime::Temporary
+                    },
+                    if on_use {
+                        Approval::OnUse
+                    } else {
+                        Approval::Automatic
+                    },
+                    ids,
+                    fields,
+                    expires,
+                    NOW,
+                )?;
+                args.finish()?;
+            }
+            "list" => {
+                let agent = args.option("--agent")?;
+                check(agent.as_ref().is_none_or_agent())?;
+                args.finish()?;
+            }
+            "revoke-agent" => {
+                let agent = args.require("--agent")?;
+                let expected = args.option("--expected-revision")?;
+                let apply = args.flag("--yes");
+                let shared = args.flag("--include-any-agent");
+                let hex = expected.as_ref().map_or(true, |r| {
+                    text::character_count(r) == 64
+                        && r.len() == 64
+                        && r.bytes().all(|b| b.is_ascii_hexdigit())
+                });
+                check(
+                    valid_agent(agent.as_bytes())
+                        && apply == expected.is_some()
+                        && (apply || !shared)
+                        && hex,
+                )?;
+                args.finish()?;
+            }
+            "revoke" => {
+                uuid(&args.positional()?)?;
+                args.finish()?;
+            }
+            _ => return Err(Code::InvalidInput),
+        },
+        "record" => {
+            let operation = args.positional()?;
+            match operation.as_str() {
+                "add" | "replace" => {
+                    if operation == "replace" {
+                        uuid(&args.positional()?)?;
+                    } else if let Some(id) = args.option("--id")? {
+                        uuid(&id)?;
+                    }
+                    let expected = args.option("--expected-revision")?;
+                    let category = args.flag("--allow-category-change");
+                    let storage = args.flag("--allow-storage-policy-change");
+                    check(operation == "replace" || (expected.is_none() && !category && !storage))?;
+                    let duplicate = args.flag("--allow-duplicate");
+                    check(args.flag("--stdin-json") && (operation == "add" || !duplicate))?;
+                    args.finish()?;
+                }
+                "get" => {
+                    uuid(&args.positional()?)?;
+                    check(args.flag("--reveal"))?;
+                    args.finish()?;
+                }
+                "inspect" => {
+                    uuid(&args.positional()?)?;
+                    args.finish()?;
+                }
+                _ => return Err(Code::InvalidInput),
+            }
+        }
+        "security" => {
+            check(args.positional()? == "check")?;
+            args.flag("--breaches");
+            args.finish()?;
+        }
+        "generate" => {
+            // Kind/length validation happens inside the audited operation.
+            check(args.flag("--reveal"))?;
+            for key in ["--kind", "--length", "--words", "--separator"] {
+                args.option(key)?;
+            }
+            args.flag("--no-symbols");
+            args.flag("--no-digits");
+            args.finish()?;
+        }
+        "totp" => match args.positional()?.as_str() {
+            "import" => {
+                let stdin = args.flag("--stdin");
+                let image = args.option("--qr-file")?;
+                check(stdin != image.is_some())?;
+                args.require("--label")?;
+                if let Some(login) = args.option("--login")? {
+                    uuid(&login)?;
+                }
+                args.finish()?;
+            }
+            "link" => {
+                uuid(&args.positional()?)?;
+                uuid(&args.require("--login")?)?;
+                args.finish()?;
+            }
+            "unlink" => {
+                uuid(&args.positional()?)?;
+                args.finish()?;
+            }
+            _ => return Err(Code::InvalidInput),
+        },
+        "audit" => {
+            if args.values == ["verify"] || args.values == ["rotate"] {
+                return Ok(Stage::Command);
+            }
+            let actor = args.option("--actor")?;
+            let item = args.option("--item")?.map(|i| uuid(&i)).transpose()?;
+            let outcome = args.option("--outcome")?;
+            let since = args
+                .option("--since")?
+                .map(|d| date::parse(&d))
+                .transpose()?;
+            let until = args
+                .option("--until")?
+                .map(|d| date::parse(&d))
+                .transpose()?;
+            let limit = swift_int(&args.option("--limit")?.unwrap_or_else(|| "100".into()))
+                .ok_or(Code::InvalidInput)?;
+            check(outcome.as_ref().is_none_or_outcome())?;
+            args.finish()?;
+            authz::AuditQuery {
+                actor,
+                item_id: item,
+                outcome,
+                since,
+                until,
+                limit,
+            }
+            .validate()?;
+        }
+        "mcp" => {
+            let agent = args.require("--agent")?;
+            args.flag("--no-prompt");
+            if let Some(id) = args.option("--kdbx-vault")? {
+                uuid(&id)?;
+                check(valid_agent(agent.as_bytes()))?;
+            }
+            args.finish()?;
+        }
+        "init" => initialize(args)?,
+        "env" => match args.positional()?.as_str() {
+            "init" => initialize(args)?,
+            "recover" => {
+                args.require("--stage")?;
+                args.flag("--apply");
+                args.finish()?;
+            }
+            "migrate" => {
+                let file = args.option("--file")?;
+                let recursive = args.flag("--recursive");
+                args.flag("--apply");
+                if file.is_some() {
+                    check(!recursive)?;
+                } else {
+                    if !args.values.is_empty() {
+                        args.positional()?;
+                    }
+                    *after_scan = true;
+                    args.finish()?;
+                    return Ok(Stage::AfterScan);
+                }
+                args.finish()?;
+            }
+            // Disabled by the iCloud-only custody policy; never parsed further.
+            "run" => return Err(Code::LocalCustodyUnsupported),
+            _ => return Err(Code::InvalidInput),
+        },
+        "files" => match args.positional()?.as_str() {
+            "list" => args.finish()?,
+            "add" => {
+                args.positional()?;
+                args.require("--label")?;
+                check(args.flag("--stdin"))?;
+                args.finish()?;
+            }
+            "mounters" => {
+                let engine = args.require("--engine")?;
+                args.finish()?;
+                check(engine.starts_with('/'))?;
+            }
+            "inspect" => {
+                args.positional()?;
+                args.finish()?;
+            }
+            "unlock" => {
+                uuid(&args.positional()?)?;
+                let engine = args.require("--engine")?;
+                let mount = args.option("--mount")?;
+                let mounter = args.require("--mounter")?;
+                check(engine.starts_with('/'))?;
+                if mounter == "org.cryptomator.frontend.webdav.mount.FallbackMounter" {
+                    check(mount.is_none())?;
+                } else {
+                    check(mount.is_some_and(|path| path.starts_with('/')))?;
+                }
+                args.finish()?;
+            }
+            _ => return Err(Code::InvalidInput),
+        },
+        _ => return Err(Code::InvalidInput),
+    }
+    Ok(Stage::Command)
+}
+fn initialize(args: &mut Args) -> Result<()> {
+    args.flag("--recursive");
+    args.flag("--apply");
+    if !args.values.is_empty() {
+        args.positional()?;
+    }
+    args.finish()
+}
+
+trait OptionalChecks {
+    fn is_none_or_valid(&self) -> bool;
+    fn is_none_or_agent(&self) -> bool;
+    fn is_none_or_outcome(&self) -> bool;
+}
+impl OptionalChecks for Option<String> {
+    fn is_none_or_valid(&self) -> bool {
+        self.as_deref().map_or(true, |c| parse_category(c).is_ok())
+    }
+    fn is_none_or_agent(&self) -> bool {
+        self.as_deref().map_or(true, |a| valid_agent(a.as_bytes()))
+    }
+    fn is_none_or_outcome(&self) -> bool {
+        self.as_deref().map_or(true, |o| {
+            ["started", "succeeded", "denied", "failed"].contains(&o)
+        })
+    }
+}
+impl OptionalChecks for Option<&String> {
+    fn is_none_or_valid(&self) -> bool {
+        self.map_or(true, |c| parse_category(c).is_ok())
+    }
+    fn is_none_or_agent(&self) -> bool {
+        self.map_or(true, |a| valid_agent(a.as_bytes()))
+    }
+    fn is_none_or_outcome(&self) -> bool {
+        self.map_or(true, |o| {
+            ["started", "succeeded", "denied", "failed"].contains(&o.as_str())
+        })
+    }
+}
+
+/// Plan an invocation (`CommandLine.arguments` without the executable).
+pub fn plan(argv: &[String]) -> Plan {
+    let mut args = Args {
+        values: argv.to_vec(),
+    };
+    let json_errors = argv.iter().any(|a| a == "--json-errors");
+    args.flag("--json-errors");
+    if args.values == ["--help"] || args.values == ["help"] {
+        return Plan::Help;
+    }
+    if args.values == ["--version"] {
+        return Plan::Version;
+    }
+    let reject = |stage, code| Plan::Reject {
+        stage,
+        code,
+        json_errors,
+    };
+    if args
+        .values
+        .iter()
+        .any(|v| v == "--namespace" || v == "--access-group")
+    {
+        return reject(Stage::Global, Code::InvalidInput);
+    }
+    let vault = match args
+        .option("--vault")
+        .and_then(|v| v.map(|v| uuid(&v)).transpose())
+    {
+        Ok(v) => v,
+        Err(code) => return reject(Stage::Global, code),
+    };
+    let mut name = if args.values.is_empty() {
+        "tui".to_owned()
+    } else {
+        match args.positional() {
+            Ok(n) => n,
+            Err(code) => return reject(Stage::Global, code),
+        }
+    };
+    if name == "item" {
+        if args.values == ["--help"] {
+            return Plan::Help;
+        }
+        let verb = match args.positional() {
+            Ok(v) => v,
+            Err(code) => return reject(Stage::Early, code),
+        };
+        let route = match verb.as_str() {
+            "list" => ("secret", "list"),
+            "get" => ("secret", "get"),
+            "delete" => ("secret", "delete"),
+            "create" => ("record", "add"),
+            "edit" => ("record", "replace"),
+            "inspect" => ("record", "inspect"),
+            _ => return reject(Stage::Early, Code::InvalidInput),
+        };
+        name = route.0.to_owned();
+        args.values.insert(0, route.1.to_owned());
+    }
+    let mut after_scan = false;
+    let early = [
+        "capabilities",
+        "engine",
+        "doctor",
+        "demo",
+        "clipboard-lease",
+        "tui",
+    ]
+    .contains(&name.as_str());
+    match command(&name, &mut args, &mut after_scan) {
+        Ok(stage) => Plan::Command {
+            stage,
+            path: name,
+            json_errors,
+            vault,
+        },
+        Err(code) => {
+            let stage = if early {
+                Stage::Early
+            } else if after_scan {
+                Stage::AfterScan
+            } else {
+                Stage::Command
+            };
+            reject(stage, code)
+        }
+    }
+}
+
+/// A reportable field name: an ASCII identifier of at most 64 bytes
+/// (`CredentialFieldDiagnosis.publicName`), so no value text can pass.
+pub fn field_name(name: &str) -> bool {
+    let bytes = name.as_bytes();
+    bytes.len() <= 64
+        && bytes.first().is_some_and(u8::is_ascii_alphabetic)
+        && bytes
+            .iter()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
+}
+
+/// Human messages for `MachineError` (`--json-errors`).
+fn machine_message(code: &str) -> String {
+    match code {
+        "authenticationRequired" => "Unlock the owner session using native authentication.".into(),
+        "conflict" => {
+            "The record changed or conflicts with existing data. Refresh before retrying.".into()
+        }
+        "rateLimited" => "Too many requests or approval prompts. Wait before retrying.".into(),
+        "syncUnavailable" => {
+            "The configured Keychain group requires an entitled signed host.".into()
+        }
+        "auditFailure" | "storageFailure" => {
+            "The operation could not be verified. Inspect its ID before retrying a write.".into()
+        }
+        "localCustodyUnsupported" => {
+            "Local-only credential custody is not supported by this backend.".into()
+        }
+        "vaultNotInitialized" => "Initialize the selected vault first.".into(),
+        other => format!("Chain operation failed: {other}"),
+    }
+}
+
+/// The JSON error line: `{"error": MachineError}`. `code` is the Swift
+/// `MachineError` kind; progress values are canonical metadata JSON when present.
+/// `field` names a rejected input field (never its value) and is emitted only
+/// for `invalidInput` when it is a plain identifier. `may_have_committed` is the
+/// host's own answer when it knows; otherwise the code decides conservatively.
+pub fn json_error(
+    code: &str,
+    import_progress: Option<&Json>,
+    restore_progress: Option<&Json>,
+    field: Option<&str>,
+    invalid_rows: Option<&[i64]>,
+    may_have_committed: Option<bool>,
+) -> String {
+    let code = if crate::mcp::ERROR_CODES.contains(&code) {
+        code
+    } else {
+        "processFailed"
+    };
+    let committed = may_have_committed.unwrap_or(
+        import_progress.is_some()
+            || restore_progress.is_some()
+            || ["auditFailure", "storageFailure", "processFailed"].contains(&code),
+    );
+    let mut members = vec![
+        ("code".into(), encode_string(code)),
+        ("message".into(), encode_string(&machine_message(code))),
+        ("mayHaveCommitted".into(), committed.to_string()),
+    ];
+    for (key, progress) in [
+        ("importProgress", import_progress),
+        ("restoreProgress", restore_progress),
+    ] {
+        if let Some(progress) = progress {
+            let encoded = crate::record::Value::decode(progress)
+                .map(|v| v.encode())
+                .unwrap_or_else(|_| "null".into());
+            members.push((key.into(), encoded));
+        }
+    }
+    if let Some(field) = field.filter(|f| code == "invalidInput" && field_name(f)) {
+        members.push(("field".into(), encode_string(field)));
+    }
+    // Row numbers only (2 is the first row after the header), within the import's row bound.
+    if let Some(rows) = import_rows(invalid_rows).filter(|_| code == "invalidInput") {
+        let rows: Vec<String> = rows.iter().map(i64::to_string).collect();
+        members.push(("invalidRows".into(), format!("[{}]", rows.join(","))));
+    }
+    format!(
+        "{}\n",
+        encode_object(vec![("error".into(), encode_object(members))])
+    )
+}
+
+/// The human error line written to stderr. `code` is a `ChainError` raw value
+/// or `operationFailed` for any other error; nothing else is interpolated.
+/// Valid import row numbers only (2 is the first row after the header).
+fn import_rows(rows: Option<&[i64]>) -> Option<&[i64]> {
+    rows.filter(|rows| {
+        !rows.is_empty()
+            && rows.len() <= 10_000
+            && rows.iter().all(|row| (2..=10_001).contains(row))
+    })
+}
+
+/// The human error line when the host knows whether a write may have happened.
+/// Only an audit that never opened changes the wording: nothing was attempted.
+pub fn human_error_known(
+    code: &str,
+    sync_message: &str,
+    invalid_rows: Option<&[i64]>,
+    may_have_committed: Option<bool>,
+) -> String {
+    if code == "auditFailure" && may_have_committed == Some(false) {
+        return "chain: auditFailure; the audit could not be opened, so nothing was changed. Run chain doctor before retrying.\n".into();
+    }
+    human_error(code, sync_message, invalid_rows)
+}
+
+pub fn human_error(code: &str, sync_message: &str, invalid_rows: Option<&[i64]>) -> String {
+    let code = if crate::mcp::ERROR_CODES.contains(&code) {
+        code
+    } else {
+        "operationFailed"
+    };
+    let suffix = match code {
+        "localCustodyUnsupported" => "; dotenvx native custody is local-only; this operation is disabled by the iCloud-only storage policy".to_owned(),
+        "syncUnavailable" => format!("; {sync_message}. No local-only fallback was used"),
+        "vaultNotInitialized" => "; run chain setup first".into(),
+        "terminalRequired" => "; run in an interactive terminal, or use --stdin-json for login add".into(),
+        "confirmationMismatch" => "; confirmation is missing or did not match; review the requested action".into(),
+        "cancelled" => "; operation cancelled; inspect status before retrying".into(),
+        "authenticationRequired" => "; approve the macOS authentication prompt in an interactive desktop session".into(),
+        "storageFailure" => "; Keychain operation failed; inspect saved item metadata before retrying. Keep environment recovery staging.".into(),
+        "auditFailure" => "; audit could not be completed; a write may have succeeded. Inspect saved item metadata before retrying.".into(),
+        "invalidInput" => match import_rows(invalid_rows) {
+            Some(rows) => {
+                let shown: Vec<String> = rows.iter().take(20).map(i64::to_string).collect();
+                let more = if rows.len() > 20 {
+                    format!(" and {} more", rows.len() - 20)
+                } else {
+                    String::new()
+                };
+                let noun = if rows.len() == 1 { "row" } else { "rows" };
+                format!(
+                    "; fix or remove {noun} {}{more} in the export, then import again. Nothing was imported.",
+                    shown.join(", ")
+                )
+            }
+            None => String::new(),
+        },
+        _ => String::new(),
+    };
+    format!("chain: {code}{suffix}\n")
+}
+
+/// Native ABI (operations 60–62).
+pub mod abi {
+    use super::*;
+    use crate::record::json;
+
+    pub const OP_PLAN: u32 = 60;
+    pub const OP_JSON_ERROR: u32 = 61;
+    pub const OP_HUMAN_ERROR: u32 = 62;
+
+    fn rows(value: Option<&json::Json>) -> Option<Vec<i64>> {
+        let rows = value?.array().ok()?;
+        rows.iter().map(|row| row.int().ok()).collect()
+    }
+
+    pub fn run(operation: u32, input: &[u8]) -> Result<Option<String>> {
+        let request = json::parse(input)?;
+        Ok(Some(match operation {
+            OP_PLAN => {
+                let argv = request
+                    .get("argv")
+                    .ok_or(Code::InvalidInput)?
+                    .array()?
+                    .iter()
+                    .map(|a| Ok(a.str()?.to_owned()))
+                    .collect::<Result<Vec<_>>>()?;
+                match plan(&argv) {
+                    Plan::Help => encode_object(vec![
+                        ("kind".into(), encode_string("help")),
+                        ("text".into(), encode_string(HELP)),
+                    ]),
+                    Plan::Version => encode_object(vec![
+                        ("kind".into(), encode_string("version")),
+                        ("text".into(), encode_string(VERSION)),
+                    ]),
+                    Plan::Command {
+                        stage,
+                        path,
+                        json_errors,
+                        ..
+                    } => encode_object(vec![
+                        ("kind".into(), encode_string("command")),
+                        ("command".into(), encode_string(&path)),
+                        ("stage".into(), encode_string(stage.name())),
+                        ("jsonErrors".into(), json_errors.to_string()),
+                    ]),
+                    Plan::Reject {
+                        stage,
+                        code,
+                        json_errors,
+                    } => encode_object(vec![
+                        ("kind".into(), encode_string("reject")),
+                        ("stage".into(), encode_string(stage.name())),
+                        ("code".into(), encode_string(code.as_str())),
+                        ("jsonErrors".into(), json_errors.to_string()),
+                    ]),
+                }
+            }
+            OP_JSON_ERROR => json_error(
+                request.get("code").ok_or(Code::InvalidInput)?.str()?,
+                request.present("importProgress"),
+                request.present("restoreProgress"),
+                request.get("field").and_then(|f| f.str().ok()),
+                request
+                    .get("invalidRows")
+                    .and_then(|rows| rows.array().ok())
+                    .and_then(|rows| {
+                        rows.iter()
+                            .map(|row| row.int().ok())
+                            .collect::<Option<Vec<i64>>>()
+                    })
+                    .as_deref(),
+                match request.get("mayHaveCommitted") {
+                    Some(json::Json::Bool(value)) => Some(*value),
+                    _ => None,
+                },
+            ),
+            OP_HUMAN_ERROR => human_error_known(
+                request.get("code").ok_or(Code::InvalidInput)?.str()?,
+                request
+                    .get("syncMessage")
+                    .and_then(|m| m.str().ok())
+                    .unwrap_or_default(),
+                rows(request.get("invalidRows")).as_deref(),
+                match request.get("mayHaveCommitted") {
+                    Some(json::Json::Bool(value)) => Some(*value),
+                    _ => None,
+                },
+            ),
+            _ => return Ok(None),
+        }))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn p(line: &str) -> Plan {
+        plan(
+            &line
+                .split_whitespace()
+                .map(str::to_owned)
+                .collect::<Vec<_>>(),
+        )
+    }
+    fn rejected(plan: &Plan) -> Option<(Stage, Code)> {
+        match plan {
+            Plan::Reject { stage, code, .. } => Some((*stage, *code)),
+            _ => None,
+        }
+    }
+
+    #[test]
+    fn swift_argument_semantics() {
+        assert_eq!(p("--help"), Plan::Help);
+        assert_eq!(p("--json-errors help"), Plan::Help);
+        assert_eq!(p("item --help"), Plan::Help);
+        assert_eq!(p("--version"), Plan::Version);
+        assert_eq!(
+            rejected(&p("--namespace --vault x")),
+            Some((Stage::Global, Code::InvalidInput))
+        );
+        assert_eq!(
+            rejected(&p("--vault nope wifi list")),
+            Some((Stage::Global, Code::InvalidInput))
+        );
+        assert_eq!(
+            rejected(&p("wifi list extra")),
+            Some((Stage::Command, Code::InvalidInput))
+        );
+        assert_eq!(
+            rejected(&p("engine self-test --extra")),
+            Some((Stage::Early, Code::InvalidInput))
+        );
+        assert_eq!(
+            rejected(&p("env run")),
+            Some((Stage::Command, Code::LocalCustodyUnsupported))
+        );
+        assert_eq!(
+            rejected(&p("env migrate a b")),
+            Some((Stage::AfterScan, Code::InvalidInput))
+        );
+        assert!(matches!(
+            p("engine self-test --require-rust"),
+            Plan::Command {
+                stage: Stage::Early,
+                ..
+            }
+        ));
+        assert!(
+            matches!(
+                p(""),
+                Plan::Command {
+                    stage: Stage::Early,
+                    ..
+                }
+            ),
+            "no arguments opens the TUI"
+        );
+        assert!(matches!(p("item list"), Plan::Command { .. }));
+        assert!(matches!(p("grant add --agent a --items 6F9619FF-8B86-D011-B42D-00C04FC964FF --fields value --ttl 900"), Plan::Command { .. }));
+        assert!(rejected(&p("grant add --agent a --items 6F9619FF-8B86-D011-B42D-00C04FC964FF --fields value --ttl 86401")).is_some());
+        assert!(matches!(p("grant add --agent a --items 6F9619FF-8B86-D011-B42D-00C04FC964FF --fields value --ttl 0x10"), Plan::Command { .. }));
+        assert!(rejected(&p("grant add --agent a --items 6F9619FF-8B86-D011-B42D-00C04FC964FF --fields value --ttl inf")).is_some());
+        assert!(rejected(&p("trash purge 00000000-0000-0000-0000-000000000003 --yes")).is_some());
+        assert!(matches!(p("trash inspect 6F9619FF-8B86-D011-B42D-00C04FC964FF --expected-revision legacy-0000000000000000000000000000000000000000000000000000000000000000"), Plan::Command { .. }));
+    }
+
+    #[test]
+    fn webdav_requires_no_mount_point_and_filesystem_requires_one() {
+        let base = "files unlock 6F9619FF-8B86-D011-B42D-00C04FC964FF --engine /synthetic/engine";
+        let webdav =
+            format!("{base} --mounter org.cryptomator.frontend.webdav.mount.FallbackMounter");
+        assert!(matches!(p(&webdav), Plan::Command { .. }));
+        assert!(rejected(&p(&format!("{webdav} --mount /synthetic/mount"))).is_some());
+        assert!(rejected(&p(&format!("{base} --mounter org.example.Filesystem"))).is_some());
+        assert!(matches!(
+            p(&format!(
+                "{base} --mounter org.example.Filesystem --mount /synthetic/mount"
+            )),
+            Plan::Command { .. }
+        ));
+    }
+
+    #[test]
+    fn plaintext_exports_require_a_file_destination() {
+        assert!(matches!(
+            p("export --json --reveal --output /synthetic/export.json"),
+            Plan::Command { .. }
+        ));
+        assert!(rejected(&p("export --json --reveal")).is_some());
+        assert!(rejected(&p("export --json --reveal --output /synthetic/")).is_some());
+        assert!(rejected(&p(
+            "export --json --reveal --output /synthetic/file --stdout"
+        ))
+        .is_some());
+    }
+
+    #[test]
+    fn breach_lookup_requires_an_explicit_flag_and_no_destination() {
+        assert!(matches!(p("security check"), Plan::Command { .. }));
+        assert!(matches!(
+            p("security check --breaches"),
+            Plan::Command { .. }
+        ));
+        assert!(rejected(&p("security check --breaches --breaches")).is_some());
+        assert!(rejected(&p("security check --breaches --url https://example.test")).is_some());
+    }
+
+    #[test]
+    fn interrupted_restore_retains_metadata_and_uncertainty() {
+        let progress = crate::record::json::parse(br#"{"attempts":[{"id":"00000000-0000-0000-0000-000000000001","completed":false}],"unattemptedCount":2}"#).unwrap();
+        let output = json_error("cancelled", None, Some(&progress), None, None, None);
+        assert!(output.contains("\"mayHaveCommitted\":true"));
+        assert!(output.contains("\"restoreProgress\":"));
+        assert!(output.contains("00000000-0000-0000-0000-000000000001"));
+        assert!(output.contains("\"unattemptedCount\":2"));
+        assert!(!output.contains("importProgress"));
+    }
+
+    #[test]
+    fn json_error_keeps_the_hosts_certainty_that_nothing_was_written() {
+        let opened = json_error("auditFailure", None, None, None, None, Some(false));
+        assert_eq!(opened, "{\"error\":{\"code\":\"auditFailure\",\"mayHaveCommitted\":false,\"message\":\"The operation could not be verified. Inspect its ID before retrying a write.\"}}\n");
+        assert!(json_error("auditFailure", None, None, None, None, None)
+            .contains("\"mayHaveCommitted\":true"));
+    }
+
+    #[test]
+    fn an_audit_that_never_opened_says_nothing_changed() {
+        let line = "chain: auditFailure; the audit could not be opened, so nothing was changed. Run chain doctor before retrying.\n";
+        assert_eq!(
+            human_error_known("auditFailure", "", None, Some(false)),
+            line
+        );
+        for committed in [None, Some(true)] {
+            assert_eq!(
+                human_error_known("auditFailure", "", None, committed),
+                human_error("auditFailure", "", None)
+            );
+        }
+        assert_eq!(
+            human_error_known("storageFailure", "", None, Some(false)),
+            human_error("storageFailure", "", None)
+        );
+    }
+
+    #[test]
+    fn errors_are_fixed_text() {
+        assert_eq!(human_error("auditFailure", "", None), "chain: auditFailure; audit could not be completed; a write may have succeeded. Inspect saved item metadata before retrying.\n");
+        assert_eq!(
+            human_error("secret detail", "", None),
+            "chain: operationFailed\n"
+        );
+        assert_eq!(
+            human_error("invalidInput", "", Some(&[4])),
+            "chain: invalidInput; fix or remove row 4 in the export, then import again. Nothing was imported.\n"
+        );
+        assert_eq!(
+            human_error("invalidInput", "", Some(&[3, 7])),
+            "chain: invalidInput; fix or remove rows 3, 7 in the export, then import again. Nothing was imported.\n"
+        );
+        let many: Vec<i64> = (2..27).collect();
+        assert!(human_error("invalidInput", "", Some(&many)).ends_with(
+            ", 21 and 5 more in the export, then import again. Nothing was imported.\n"
+        ));
+        for rows in [&[][..], &[1], &[10_002]] {
+            assert_eq!(
+                human_error("invalidInput", "", Some(rows)),
+                "chain: invalidInput\n"
+            );
+        }
+        assert_eq!(human_error("conflict", "", Some(&[3])), "chain: conflict\n");
+        assert_eq!(json_error("invalidInput", None, None, None, None, None), "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n");
+        assert!(json_error("storageFailure", None, None, None, None, None)
+            .contains("\"mayHaveCommitted\":true"));
+        assert_eq!(json_error("invalidInput", None, None, Some("expiryMonth"), None, None), "{\"error\":{\"code\":\"invalidInput\",\"field\":\"expiryMonth\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n");
+        // Never a value, never on another code.
+        for hostile in [
+            "",
+            "1password",
+            "a b",
+            "x\u{1b}]52;c;",
+            "\u{202e}abc",
+            "pass\nword",
+            &"a".repeat(65),
+        ] {
+            assert!(
+                !json_error("invalidInput", None, None, Some(hostile), None, None)
+                    .contains("field"),
+                "{hostile:?}"
+            );
+        }
+        assert!(
+            !json_error("conflict", None, None, Some("password"), None, None).contains("field")
+        );
+        assert_eq!(
+            json_error("invalidInput", None, None, None, Some(&[3, 7]), None),
+            "{\"error\":{\"code\":\"invalidInput\",\"invalidRows\":[3,7],\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+        );
+        for rows in [&[][..], &[1], &[0], &[-4], &[10_002]] {
+            assert!(
+                !json_error("invalidInput", None, None, None, Some(rows), None)
+                    .contains("invalidRows")
+            );
+        }
+        assert!(!json_error("conflict", None, None, None, Some(&[3]), None).contains("invalidRows"));
+        assert!(HELP.starts_with("Chain — passwords") && HELP.ends_with("manager.\n"));
+    }
+}

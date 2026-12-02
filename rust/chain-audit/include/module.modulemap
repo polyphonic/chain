@@ -1,0 +1,4 @@
+module ChainAudit {
+    header "ChainAudit.h"
+    export *
+}

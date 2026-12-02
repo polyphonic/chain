@@ -1,0 +1,4 @@
+module ChainRustEngine {
+    header "ChainRustEngine.h"
+    export *
+}

@@ -1,0 +1,420 @@
+//! Bounded RFC 4180-style credential import (`CredentialImport`). Explicit,
+//! bounded exports only; credential bytes are never normalized.
+use super::{text, url, validate, Code, Interchange, Item, Map, Result, StoragePolicy};
+use crate::policy::Category;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Format {
+    Apple,
+    Chrome,
+    Firefox,
+    Generic,
+}
+impl Format {
+    pub fn parse(name: &str) -> Option<Format> {
+        Some(match name {
+            "apple-csv" => Format::Apple,
+            "chrome-csv" => Format::Chrome,
+            "firefox-csv" => Format::Firefox,
+            "generic-csv" => Format::Generic,
+            _ => return None,
+        })
+    }
+}
+
+pub struct Import {
+    /// One-based source row and the record it produced (logins, then any OTP).
+    pub records: Vec<(usize, Interchange)>,
+    pub invalid: Vec<usize>,
+}
+
+fn rows(data: &[u8], drafts: bool) -> Result<Vec<Vec<String>>> {
+    if data.len() > 16 * 1024 * 1024 || data.contains(&0) || std::str::from_utf8(data).is_err() {
+        return Err(Code::InvalidInput);
+    }
+    let bytes = data.strip_prefix(&[0xEF, 0xBB, 0xBF][..]).unwrap_or(data);
+    let mut rows: Vec<Vec<String>> = Vec::new();
+    let (mut row, mut field): (Vec<String>, Vec<u8>) = (Vec::new(), Vec::new());
+    let (mut quoted, mut closed, mut at_start, mut index) = (false, false, true, 0);
+    fn append_field(
+        limit: usize,
+        row: &mut Vec<String>,
+        field: &mut Vec<u8>,
+        closed: &mut bool,
+        at_start: &mut bool,
+    ) -> Result<()> {
+        if field.len() > 16_384 || row.len() >= limit {
+            return Err(Code::InvalidInput);
+        }
+        row.push(String::from_utf8(std::mem::take(field)).map_err(|_| Code::InvalidInput)?);
+        *closed = false;
+        *at_start = true;
+        Ok(())
+    }
+    macro_rules! append_row {
+        () => {{
+            append_field(
+                if drafts {
+                    128
+                } else {
+                    rows.first().map_or(12, Vec::len)
+                },
+                &mut row,
+                &mut field,
+                &mut closed,
+                &mut at_start,
+            )?;
+            if row != [""] {
+                rows.push(std::mem::take(&mut row));
+            }
+            row.clear();
+            if rows.len() > 10_001 {
+                return Err(Code::InvalidInput);
+            }
+        }};
+    }
+    while index < bytes.len() {
+        let byte = bytes[index];
+        index += 1;
+        if quoted {
+            if byte == b'"' {
+                if bytes.get(index) == Some(&b'"') {
+                    field.push(b'"');
+                    index += 1;
+                } else {
+                    quoted = false;
+                    closed = true;
+                }
+            } else {
+                field.push(byte);
+            }
+        } else if byte == b',' {
+            append_field(
+                if drafts {
+                    128
+                } else {
+                    rows.first().map_or(12, Vec::len)
+                },
+                &mut row,
+                &mut field,
+                &mut closed,
+                &mut at_start,
+            )?;
+        } else if byte == b'\n' {
+            append_row!();
+        } else if byte == b'\r' {
+            if bytes.get(index) == Some(&b'\n') {
+                index += 1;
+            } else if !drafts {
+                return Err(Code::InvalidInput);
+            }
+            append_row!();
+        } else if byte == b'"' && at_start && !closed {
+            quoted = true;
+            at_start = false;
+        } else {
+            if closed || byte == b'"' {
+                return Err(Code::InvalidInput);
+            }
+            field.push(byte);
+            at_start = false;
+        }
+        if field.len() > 16_384 {
+            return Err(Code::InvalidInput);
+        }
+    }
+    if quoted {
+        return Err(Code::InvalidInput);
+    }
+    if !field.is_empty() || !row.is_empty() || closed {
+        append_row!();
+    }
+    Ok(rows)
+}
+
+/// Project an explicitly selected password CSV into editable app drafts.
+pub fn password_drafts(data: &[u8]) -> Result<String> {
+    use super::json::{encode_array, encode_object, encode_string};
+    let mut rows = rows(data, true)?
+        .into_iter()
+        .filter(|row| row.iter().any(|v| !v.is_empty()));
+    let header = rows.next().ok_or(Code::NotFound)?;
+    let columns: Vec<_> = header
+        .iter()
+        .map(|h| h.trim().to_ascii_lowercase())
+        .collect();
+    let index = |names: &[&str]| {
+        names
+            .iter()
+            .find_map(|name| columns.iter().position(|h| h == name))
+    };
+    let password = index(&["password"]).ok_or(Code::Unsupported)?;
+    let username = index(&["username", "login", "login_username", "email"]);
+    let fields = [
+        ("title", index(&["title", "name"])),
+        ("website", index(&["url", "website", "login_uri"])),
+        ("username", username),
+        ("password", Some(password)),
+        ("notes", index(&["notes", "note", "extra"])),
+        ("otp", index(&["otpauth", "otp", "totp"])),
+    ];
+    Ok(encode_array(rows.filter_map(|row| {
+        let value = |i: Option<usize>| i.and_then(|n| row.get(n)).map_or("", String::as_str);
+        if value(username).is_empty() && value(Some(password)).is_empty() {
+            return None;
+        }
+        Some(encode_object(
+            fields
+                .iter()
+                .map(|(name, i)| ((*name).to_owned(), encode_string(value(*i))))
+                .collect(),
+        ))
+    })))
+}
+
+/// `CredentialImport(data:format:)`.
+pub fn import(data: &[u8], format: Format) -> Result<Import> {
+    let rows = rows(data, false)?;
+    let header = rows.first().ok_or(Code::Unsupported)?;
+    let canonical: Vec<String> = header.iter().map(|h| text::canonical(h)).collect();
+    let mut unique = canonical.clone();
+    unique.sort();
+    unique.dedup();
+    if unique.len() != header.len() {
+        return Err(Code::Unsupported);
+    }
+    let (mapping, required, extra): (&[(&str, &str)], &[&str], &[&str]) = match format {
+        Format::Apple => (
+            &[
+                ("Title", "Title"),
+                ("URL", "URL"),
+                ("Username", "Username"),
+                ("Password", "Password"),
+                ("Notes", "Notes"),
+                ("OTPAuth", "OTPAuth"),
+            ],
+            &["Title", "URL", "Username", "Password"],
+            &[],
+        ),
+        Format::Chrome => (
+            &[
+                ("name", "Title"),
+                ("url", "URL"),
+                ("username", "Username"),
+                ("password", "Password"),
+                ("note", "Notes"),
+            ],
+            &["name", "url", "username", "password"],
+            &[],
+        ),
+        Format::Firefox => (
+            &[
+                ("url", "URL"),
+                ("username", "Username"),
+                ("password", "Password"),
+            ],
+            &["url", "username", "password"],
+            &[
+                "httpRealm",
+                "formActionOrigin",
+                "guid",
+                "timeCreated",
+                "timeLastUsed",
+                "timePasswordChanged",
+            ],
+        ),
+        Format::Generic => (
+            &[
+                ("title", "Title"),
+                ("url", "URL"),
+                ("username", "Username"),
+                ("password", "Password"),
+                ("notes", "Notes"),
+                ("otpauth", "OTPAuth"),
+            ],
+            &["title", "password"],
+            &[],
+        ),
+    };
+    let has = |name: &str| canonical.iter().any(|h| h == name);
+    let allowed = |name: &str| mapping.iter().any(|(k, _)| *k == name) || extra.contains(&name);
+    if !required.iter().all(|r| has(r)) || !canonical.iter().all(|h| allowed(h)) {
+        return Err(Code::Unsupported);
+    }
+    let (mut records, mut invalid) = (Vec::new(), Vec::new());
+    for (offset, row) in rows.iter().enumerate().skip(1) {
+        let index = offset + 1;
+        let attempt = || -> Result<Vec<(usize, Interchange)>> {
+            if row.len() != header.len() {
+                return Err(Code::InvalidInput);
+            }
+            let mut columns: Map<String> = Map::default();
+            for (name, value) in canonical.iter().zip(row) {
+                if let Some((_, mapped)) = mapping.iter().find(|(k, _)| k == name) {
+                    columns.insert(mapped, value.clone());
+                }
+            }
+            if format == Format::Firefox {
+                let title = columns
+                    .get("URL")
+                    .and_then(|u| url::parse(u))
+                    .and_then(|p| p.host)
+                    .unwrap_or_else(|| "Imported login".into());
+                columns.insert("Title", title);
+            }
+            let mut fields: Map<String> = Map::default();
+            fields.insert(
+                "username",
+                columns.get("Username").cloned().unwrap_or_default(),
+            );
+            fields.insert(
+                "password",
+                columns.get("Password").cloned().unwrap_or_default(),
+            );
+            if let Some(u) = columns.get("URL").filter(|u| !u.is_empty()) {
+                fields.insert("url", u.clone());
+            }
+            if let Some(n) = columns.get("Notes").filter(|n| !n.is_empty()) {
+                fields.insert("notes", n.clone());
+            }
+            let title = columns.get("Title").cloned().unwrap_or_default();
+            let login = checked(Interchange::new(
+                &title,
+                Category::Password,
+                fields,
+                vec![],
+                Map::default(),
+                Map::default(),
+                StoragePolicy::ICloud,
+            )?)?;
+            let mut batch = vec![(index, login)];
+            if let Some(uri) = columns.get("OTPAuth").filter(|u| !u.is_empty()) {
+                let otp = validate::totp_from_uri(uri)?;
+                let mut fields: Map<String> = Map::default();
+                for (k, v) in [
+                    ("value", otp.secret.clone()),
+                    ("algorithm", otp.algorithm.into()),
+                    ("digits", otp.digits.to_string()),
+                    ("period", otp.period.to_string()),
+                    ("issuer", otp.issuer.clone()),
+                    ("account", otp.account.clone()),
+                ] {
+                    fields.insert(k, v);
+                }
+                let label = format!("{title} TOTP");
+                // Swift first builds a SecretItem with this label, applying its bounds.
+                Item::new(super::NewItem {
+                    id: PROBE_ID,
+                    revision: PROBE_ID,
+                    label: &label,
+                    category: Category::Totp,
+                    fields: fields.clone(),
+                    tags: vec![],
+                    now: 0.0,
+                    field_types: Map::default(),
+                    metadata: Map::default(),
+                    storage_policy: StoragePolicy::ICloud,
+                })?;
+                batch.push((
+                    index,
+                    checked(Interchange::new(
+                        &label,
+                        Category::Totp,
+                        fields,
+                        vec![],
+                        Map::default(),
+                        Map::default(),
+                        StoragePolicy::ICloud,
+                    )?)?,
+                ));
+            }
+            Ok(batch)
+        };
+        match attempt() {
+            Ok(batch) => records.extend(batch),
+            Err(_) => invalid.push(index),
+        }
+    }
+    Ok(Import { records, invalid })
+}
+
+const PROBE_ID: &str = "00000000-0000-0000-0000-000000000000";
+/// The memberwise initializer validates by building an item.
+fn checked(record: Interchange) -> Result<Interchange> {
+    record.item(PROBE_ID, PROBE_ID, 0.0)?;
+    Ok(record)
+}
+
+/// Compare the portable content before treating a same-category, same-title
+/// import as a retry. Credential field keys and values must match byte-for-byte.
+pub fn same_import(existing: &Item, candidate: &Item) -> bool {
+    existing
+        .fields
+        .encode_with(|s| super::json::encode_string(s))
+        == candidate
+            .fields
+            .encode_with(|s| super::json::encode_string(s))
+        && existing.tags.len() == candidate.tags.len()
+        && existing
+            .tags
+            .iter()
+            .zip(&candidate.tags)
+            .all(|(a, b)| text::same(a, b))
+        && existing.field_types == candidate.field_types
+        && existing.metadata == candidate.metadata
+        && existing.storage_policy() == candidate.storage_policy()
+        && existing.summary.linked_login_id == candidate.summary.linked_login_id
+}
+
+pub fn account_title(candidate: &Item, existing: &Item) -> Option<String> {
+    let user = candidate.field("username")?;
+    if candidate.summary.category != Category::Password
+        || existing.summary.category != Category::Password
+        || user.is_empty()
+        || existing
+            .field("username")
+            .is_some_and(|other| text::same(other, user))
+    {
+        return None;
+    }
+    let title = format!("{} ({user})", candidate.summary.label);
+    (title.len() <= 256).then_some(title)
+}
+
+pub fn title_key(title: &str) -> String {
+    text::canonical(&caseless::default_case_fold_str(&text::canonical(title)))
+}
+
+pub(super) fn compare_request(input: &[u8]) -> Result<String> {
+    let args = super::json::parse(input)?;
+    args.only_keys(&["previous", "candidate"])?;
+    let previous = Item::from_json(args.get("previous").ok_or(Code::InvalidInput)?)?;
+    let candidate = Item::from_json(args.get("candidate").ok_or(Code::InvalidInput)?)?;
+    let mut result = vec![(
+        "identical".into(),
+        same_import(&previous, &candidate).to_string(),
+    )];
+    if let Some(title) = account_title(&candidate, &previous) {
+        result.push(("title".into(), super::json::encode_string(&title)));
+    }
+    Ok(super::json::encode_object(result))
+}
+
+/// A short-lived owner-side comparison key. Encode a tuple so embedded
+/// separators are ordinary data and compare the password's original bytes.
+pub(super) fn exchange_login(row: &super::json::Json) -> Result<String> {
+    let field = |key| row.get(key).ok_or(Code::InvalidInput)?.str();
+    let website = field("website")?;
+    let host = super::autofill::host(website)
+        .unwrap_or_else(|| text::canonical(&website.trim().to_lowercase()));
+    let username = text::canonical(&field("username")?.to_lowercase());
+    let password = field("password")?;
+    if password.is_empty() {
+        return Ok(String::new());
+    }
+    Ok(super::json::encode_array(
+        [host.as_str(), &username, password]
+            .into_iter()
+            .map(super::json::encode_string),
+    ))
+}

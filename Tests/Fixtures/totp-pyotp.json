@@ -1,0 +1,474 @@
+{
+  "generator": "PyOTP 2.10.0",
+  "synthetic": true,
+  "profiles": [
+    {
+      "algorithm": "SHA1",
+      "digits": 6,
+      "period": 30,
+      "secret": "MNUGC2LOFVZXS3TUNBSXI2LDFVXXI4BNNFXHIZLSN5YC233ONR4SCII",
+      "issuer": "Chain Synthetic",
+      "account": "test+otp@example.invalid",
+      "uri": "otpauth://totp/Chain%20Synthetic:test%2Botp%40example.invalid?secret=MNUGC2LOFVZXS3TUNBSXI2LDFVXXI4BNNFXHIZLSN5YC233ONR4SCII&issuer=Chain%20Synthetic",
+      "codes": [
+        {
+          "time": 0,
+          "code": "505346"
+        },
+        {
+          "time": 29,
+          "code": "505346"
+        },
+        {
+          "time": 30,
+          "code": "748350"
+        },
+        {
+          "time": 31,
+          "code": "748350"
+        },
+        {
+          "time": 1234567890,
+          "code": "890887"
+        },
+        {
+          "time": 2000000000,
+          "code": "379572"
+        },
+        {
+          "time": 20000000000,
+          "code": "210362"
+        }
+      ]
+    },
+    {
+      "algorithm": "SHA1",
+      "digits": 6,
+      "period": 60,
+      "secret": "MNUGC2LOFVZXS3TUNBSXI2LDFVXXI4BNNFXHIZLSN5YC233ONR4SCII",
+      "issuer": "Chain Synthetic",
+      "account": "test+otp@example.invalid",
+      "uri": "otpauth://totp/Chain%20Synthetic:test%2Botp%40example.invalid?secret=MNUGC2LOFVZXS3TUNBSXI2LDFVXXI4BNNFXHIZLSN5YC233ONR4SCII&issuer=Chain%20Synthetic&period=60",
+      "codes": [
+        {
+          "time": 0,
+          "code": "505346"
+        },
+        {
+          "time": 59,
+          "code": "505346"
+        },
+        {
+          "time": 60,
+          "code": "748350"
+        },
+        {
+          "time": 61,
+          "code": "748350"
+        },
+        {
+          "time": 1234567890,
+          "code": "721933"
+        },
+        {
+          "time": 2000000000,
+          "code": "005284"
+        },
+        {
+          "time": 20000000000,
+          "code": "886774"
+        }
+      ]
+    },
+    {
+      "algorithm": "SHA1",
+      "digits": 8,
+      "period": 30,
+      "secret": "MNUGC2LOFVZXS3TUNBSXI2LDFVXXI4BNNFXHIZLSN5YC233ONR4SCII",
+      "issuer": "Chain Synthetic",
+      "account": "test+otp@example.invalid",
+      "uri": "otpauth://totp/Chain%20Synthetic:test%2Botp%40example.invalid?secret=MNUGC2LOFVZXS3TUNBSXI2LDFVXXI4BNNFXHIZLSN5YC233ONR4SCII&issuer=Chain%20Synthetic&digits=8",
+      "codes": [
+        {
+          "time": 0,
+          "code": "73505346"
+        },
+        {
+          "time": 29,
+          "code": "73505346"
+        },
+        {
+          "time": 30,
+          "code": "65748350"
+        },
+        {
+          "time": 31,
+          "code": "65748350"
+        },
+        {
+          "time": 1234567890,
+          "code": "22890887"
+        },
+        {
+          "time": 2000000000,
+          "code": "59379572"
+        },
+        {
+          "time": 20000000000,
+          "code": "29210362"
+        }
+      ]
+    },
+    {
+      "algorithm": "SHA1",
+      "digits": 8,
+      "period": 60,
+      "secret": "MNUGC2LOFVZXS3TUNBSXI2LDFVXXI4BNNFXHIZLSN5YC233ONR4SCII",
+      "issuer": "Chain Synthetic",
+      "account": "test+otp@example.invalid",
+      "uri": "otpauth://totp/Chain%20Synthetic:test%2Botp%40example.invalid?secret=MNUGC2LOFVZXS3TUNBSXI2LDFVXXI4BNNFXHIZLSN5YC233ONR4SCII&issuer=Chain%20Synthetic&digits=8&period=60",
+      "codes": [
+        {
+          "time": 0,
+          "code": "73505346"
+        },
+        {
+          "time": 59,
+          "code": "73505346"
+        },
+        {
+          "time": 60,
+          "code": "65748350"
+        },
+        {
+          "time": 61,
+          "code": "65748350"
+        },
+        {
+          "time": 1234567890,
+          "code": "15721933"
+        },
+        {
+          "time": 2000000000,
+          "code": "14005284"
+        },
+        {
+          "time": 20000000000,
+          "code": "31886774"
+        }
+      ]
+    },
+    {
+      "algorithm": "SHA256",
+      "digits": 6,
+      "period": 30,
+      "secret": "MNUGC2LOFVZXS3TUNBSXI2LDFVXXI4BNNFXHIZLSN5YC233ONR4SCII",
+      "issuer": "Chain Synthetic",
+      "account": "test+otp@example.invalid",
+      "uri": "otpauth://totp/Chain%20Synthetic:test%2Botp%40example.invalid?secret=MNUGC2LOFVZXS3TUNBSXI2LDFVXXI4BNNFXHIZLSN5YC233ONR4SCII&issuer=Chain%20Synthetic&algorithm=SHA256",
+      "codes": [
+        {
+          "time": 0,
+          "code": "468771"
+        },
+        {
+          "time": 29,
+          "code": "468771"
+        },
+        {
+          "time": 30,
+          "code": "536697"
+        },
+        {
+          "time": 31,
+          "code": "536697"
+        },
+        {
+          "time": 1234567890,
+          "code": "209080"
+        },
+        {
+          "time": 2000000000,
+          "code": "076596"
+        },
+        {
+          "time": 20000000000,
+          "code": "163742"
+        }
+      ]
+    },
+    {
+      "algorithm": "SHA256",
+      "digits": 6,
+      "period": 60,
+      "secret": "MNUGC2LOFVZXS3TUNBSXI2LDFVXXI4BNNFXHIZLSN5YC233ONR4SCII",
+      "issuer": "Chain Synthetic",
+      "account": "test+otp@example.invalid",
+      "uri": "otpauth://totp/Chain%20Synthetic:test%2Botp%40example.invalid?secret=MNUGC2LOFVZXS3TUNBSXI2LDFVXXI4BNNFXHIZLSN5YC233ONR4SCII&issuer=Chain%20Synthetic&algorithm=SHA256&period=60",
+      "codes": [
+        {
+          "time": 0,
+          "code": "468771"
+        },
+        {
+          "time": 59,
+          "code": "468771"
+        },
+        {
+          "time": 60,
+          "code": "536697"
+        },
+        {
+          "time": 61,
+          "code": "536697"
+        },
+        {
+          "time": 1234567890,
+          "code": "033942"
+        },
+        {
+          "time": 2000000000,
+          "code": "557848"
+        },
+        {
+          "time": 20000000000,
+          "code": "815390"
+        }
+      ]
+    },
+    {
+      "algorithm": "SHA256",
+      "digits": 8,
+      "period": 30,
+      "secret": "MNUGC2LOFVZXS3TUNBSXI2LDFVXXI4BNNFXHIZLSN5YC233ONR4SCII",
+      "issuer": "Chain Synthetic",
+      "account": "test+otp@example.invalid",
+      "uri": "otpauth://totp/Chain%20Synthetic:test%2Botp%40example.invalid?secret=MNUGC2LOFVZXS3TUNBSXI2LDFVXXI4BNNFXHIZLSN5YC233ONR4SCII&issuer=Chain%20Synthetic&algorithm=SHA256&digits=8",
+      "codes": [
+        {
+          "time": 0,
+          "code": "76468771"
+        },
+        {
+          "time": 29,
+          "code": "76468771"
+        },
+        {
+          "time": 30,
+          "code": "35536697"
+        },
+        {
+          "time": 31,
+          "code": "35536697"
+        },
+        {
+          "time": 1234567890,
+          "code": "79209080"
+        },
+        {
+          "time": 2000000000,
+          "code": "92076596"
+        },
+        {
+          "time": 20000000000,
+          "code": "63163742"
+        }
+      ]
+    },
+    {
+      "algorithm": "SHA256",
+      "digits": 8,
+      "period": 60,
+      "secret": "MNUGC2LOFVZXS3TUNBSXI2LDFVXXI4BNNFXHIZLSN5YC233ONR4SCII",
+      "issuer": "Chain Synthetic",
+      "account": "test+otp@example.invalid",
+      "uri": "otpauth://totp/Chain%20Synthetic:test%2Botp%40example.invalid?secret=MNUGC2LOFVZXS3TUNBSXI2LDFVXXI4BNNFXHIZLSN5YC233ONR4SCII&issuer=Chain%20Synthetic&algorithm=SHA256&digits=8&period=60",
+      "codes": [
+        {
+          "time": 0,
+          "code": "76468771"
+        },
+        {
+          "time": 59,
+          "code": "76468771"
+        },
+        {
+          "time": 60,
+          "code": "35536697"
+        },
+        {
+          "time": 61,
+          "code": "35536697"
+        },
+        {
+          "time": 1234567890,
+          "code": "82033942"
+        },
+        {
+          "time": 2000000000,
+          "code": "17557848"
+        },
+        {
+          "time": 20000000000,
+          "code": "16815390"
+        }
+      ]
+    },
+    {
+      "algorithm": "SHA512",
+      "digits": 6,
+      "period": 30,
+      "secret": "MNUGC2LOFVZXS3TUNBSXI2LDFVXXI4BNNFXHIZLSN5YC233ONR4SCII",
+      "issuer": "Chain Synthetic",
+      "account": "test+otp@example.invalid",
+      "uri": "otpauth://totp/Chain%20Synthetic:test%2Botp%40example.invalid?secret=MNUGC2LOFVZXS3TUNBSXI2LDFVXXI4BNNFXHIZLSN5YC233ONR4SCII&issuer=Chain%20Synthetic&algorithm=SHA512",
+      "codes": [
+        {
+          "time": 0,
+          "code": "642271"
+        },
+        {
+          "time": 29,
+          "code": "642271"
+        },
+        {
+          "time": 30,
+          "code": "632572"
+        },
+        {
+          "time": 31,
+          "code": "632572"
+        },
+        {
+          "time": 1234567890,
+          "code": "681901"
+        },
+        {
+          "time": 2000000000,
+          "code": "037691"
+        },
+        {
+          "time": 20000000000,
+          "code": "945933"
+        }
+      ]
+    },
+    {
+      "algorithm": "SHA512",
+      "digits": 6,
+      "period": 60,
+      "secret": "MNUGC2LOFVZXS3TUNBSXI2LDFVXXI4BNNFXHIZLSN5YC233ONR4SCII",
+      "issuer": "Chain Synthetic",
+      "account": "test+otp@example.invalid",
+      "uri": "otpauth://totp/Chain%20Synthetic:test%2Botp%40example.invalid?secret=MNUGC2LOFVZXS3TUNBSXI2LDFVXXI4BNNFXHIZLSN5YC233ONR4SCII&issuer=Chain%20Synthetic&algorithm=SHA512&period=60",
+      "codes": [
+        {
+          "time": 0,
+          "code": "642271"
+        },
+        {
+          "time": 59,
+          "code": "642271"
+        },
+        {
+          "time": 60,
+          "code": "632572"
+        },
+        {
+          "time": 61,
+          "code": "632572"
+        },
+        {
+          "time": 1234567890,
+          "code": "260741"
+        },
+        {
+          "time": 2000000000,
+          "code": "707693"
+        },
+        {
+          "time": 20000000000,
+          "code": "998556"
+        }
+      ]
+    },
+    {
+      "algorithm": "SHA512",
+      "digits": 8,
+      "period": 30,
+      "secret": "MNUGC2LOFVZXS3TUNBSXI2LDFVXXI4BNNFXHIZLSN5YC233ONR4SCII",
+      "issuer": "Chain Synthetic",
+      "account": "test+otp@example.invalid",
+      "uri": "otpauth://totp/Chain%20Synthetic:test%2Botp%40example.invalid?secret=MNUGC2LOFVZXS3TUNBSXI2LDFVXXI4BNNFXHIZLSN5YC233ONR4SCII&issuer=Chain%20Synthetic&algorithm=SHA512&digits=8",
+      "codes": [
+        {
+          "time": 0,
+          "code": "10642271"
+        },
+        {
+          "time": 29,
+          "code": "10642271"
+        },
+        {
+          "time": 30,
+          "code": "78632572"
+        },
+        {
+          "time": 31,
+          "code": "78632572"
+        },
+        {
+          "time": 1234567890,
+          "code": "36681901"
+        },
+        {
+          "time": 2000000000,
+          "code": "13037691"
+        },
+        {
+          "time": 20000000000,
+          "code": "87945933"
+        }
+      ]
+    },
+    {
+      "algorithm": "SHA512",
+      "digits": 8,
+      "period": 60,
+      "secret": "MNUGC2LOFVZXS3TUNBSXI2LDFVXXI4BNNFXHIZLSN5YC233ONR4SCII",
+      "issuer": "Chain Synthetic",
+      "account": "test+otp@example.invalid",
+      "uri": "otpauth://totp/Chain%20Synthetic:test%2Botp%40example.invalid?secret=MNUGC2LOFVZXS3TUNBSXI2LDFVXXI4BNNFXHIZLSN5YC233ONR4SCII&issuer=Chain%20Synthetic&algorithm=SHA512&digits=8&period=60",
+      "codes": [
+        {
+          "time": 0,
+          "code": "10642271"
+        },
+        {
+          "time": 59,
+          "code": "10642271"
+        },
+        {
+          "time": 60,
+          "code": "78632572"
+        },
+        {
+          "time": 61,
+          "code": "78632572"
+        },
+        {
+          "time": 1234567890,
+          "code": "11260741"
+        },
+        {
+          "time": 2000000000,
+          "code": "85707693"
+        },
+        {
+          "time": 20000000000,
+          "code": "26998556"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,4 @@
+# GHSA-r6v5-fh4h-64xc: Chain uses RFC 3339 only. Keep the RFC 2822
+# parser unavailable while the Rust 1.81-compatible time pin is retained.
+# This lint is enforced by the documented Clippy command with -D warnings.
+disallowed-types = ["time::format_description::well_known::Rfc2822"]
