@@ -1,0 +1,32 @@
+Chain
+Copyright 2026 Polyphonic
+
+Chain's first-party software is licensed under the GNU General Public License,
+version 3 only (SPDX-License-Identifier: GPL-3.0-only). See LICENSE.
+Polyphonic may offer separate commercial licenses for code it owns or has
+permission to relicense. Third-party components retain their own licenses.
+
+The CLI-first project organization was inspired by tw93/Mole.
+No Mole source code, shell scripts, or GPL-licensed implementation was copied.
+
+The Chain banner was carried forward from the existing Chain project.
+Brand assets are not a grant to impersonate the official Chain project.
+
+Runtime dependency: @dotenvx/dotenvx, BSD-3-Clause; see its distributed license.
+Cryptomator CLI is an optional, separately installed program with its own
+AGPLv3/commercial licensing. No Cryptomator code is included in this repository.
+Cryptomator is the selected attachment integration. No Cryptomator binaries,
+Swift libraries or application source are redistributed by this package.
+Native library embedding must preserve applicable upstream license terms.
+
+The terminal interaction design also draws on 1Password CLI, Pass-CLI and
+Terminal.Gui. No source from these projects or bendews/apw was copied.
+
+Swift dependencies are pinned in Package.resolved. Swift Crypto (Apache-2.0)
+provides cryptographic primitives.
+Their transitive and vendored components retain their own license notices;
+see THIRD_PARTY_NOTICES.txt, included with binary packages.
+
+The Rust engine and terminal app use the dependencies pinned in rust/Cargo.lock.
+Their original license texts are retained in rust/THIRD_PARTY_NOTICES.md;
+include these notices when distributing a Rust-enabled build.
