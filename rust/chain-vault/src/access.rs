@@ -1,0 +1,1097 @@
+//! Device-local grants and audit for one authenticated KDBX catalog entry.
+//! The policy directory is independent of the portable database and its backups.
+use crate::{files, invalid, kdbx::Session};
+use chain_engine::{
+    authz::{self, Approval, Audience, AuditEvent, Grant, Lifetime},
+    record::{self, json, Item},
+};
+use std::{
+    collections::HashSet,
+    io,
+    path::PathBuf,
+    time::{SystemTime, UNIX_EPOCH},
+};
+use uuid::Uuid;
+
+fn denied() -> io::Error {
+    io::Error::new(io::ErrorKind::PermissionDenied, "Access denied")
+}
+fn require_agent_access(_vault: Uuid) -> io::Result<()> {
+    #[cfg(target_os = "macos")]
+    {
+        unsafe extern "C" {
+            fn chain_apple_agent_access_enabled(vault: *const u8) -> bool;
+        }
+        if !unsafe { chain_apple_agent_access_enabled(_vault.as_bytes().as_ptr()) } {
+            return Err(denied());
+        }
+    }
+    Ok(())
+}
+fn now() -> io::Result<f64> {
+    Ok(SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_err(io::Error::other)?
+        .as_secs() as f64)
+}
+
+#[cfg(windows)]
+pub fn verify_local_peer(pid: u32) -> io::Result<()> {
+    files::windows::same_user_pid(pid)
+}
+
+pub struct Access {
+    #[cfg(target_vendor = "apple")]
+    history: Option<crate::document_audit::History>,
+    directory: PathBuf,
+    catalog: PathBuf,
+    vault: Uuid,
+    root: Uuid,
+    vault_path: PathBuf,
+    session_path: PathBuf,
+    image: String,
+}
+pub struct OwnerField {
+    pub value: zeroize::Zeroizing<String>,
+    pub expires_at: Option<f64>,
+}
+
+impl Access {
+    pub(crate) fn open(catalog: PathBuf, vault: Uuid, session: &Session) -> io::Result<Self> {
+        let mut access = Self::prepare(catalog, vault, session)?;
+        #[cfg(target_vendor = "apple")]
+        {
+            access.history = access.open_history()?;
+        }
+        Ok(access)
+    }
+    #[cfg(target_vendor = "apple")]
+    fn open_history(&self) -> io::Result<Option<crate::document_audit::History>> {
+        crate::document_audit::open(&self.catalog, self.vault, &self.directory.join("audit"))
+    }
+    fn prepare(catalog: PathBuf, vault: Uuid, session: &Session) -> io::Result<Self> {
+        let directory = catalog
+            .with_file_name("permissions")
+            .join(vault.to_string());
+        let parent = directory.parent().ok_or_else(denied)?;
+        files::private_dir(parent)?;
+        files::sync_parent(parent)?;
+        files::private_dir(&directory)?;
+        files::sync_parent(&directory)?;
+        Ok(Self {
+            #[cfg(target_vendor = "apple")]
+            history: None,
+            directory,
+            catalog,
+            vault,
+            root: session.root_id(),
+            vault_path: session.path().into(),
+            session_path: session.path().into(),
+            image: session.fingerprint(),
+        })
+    }
+
+    fn catalog_binding(&self) -> io::Result<()> {
+        #[cfg(windows)]
+        files::windows::private(&self.catalog)?;
+        let bytes = files::read(&self.catalog, 1024 * 1024)?;
+        let current: crate::catalog::Catalog = serde_json::from_slice(&bytes)?;
+        current.validate()?;
+        if !current.entries.iter().any(|e| e.id==self.vault && matches!(&e.location,crate::catalog::Location::Kdbx{path,..} if path==&self.vault_path)) {return Err(denied());}
+        Ok(())
+    }
+    fn check(&self, session: &Session) -> io::Result<()> {
+        if session.root_id() != self.root
+            || session.path() != self.session_path
+            || session.fingerprint() != self.image
+        {
+            return Err(denied());
+        }
+        self.catalog_binding()?;
+        if self.vault_path != self.session_path {
+            session.verify_source(&self.vault_path)?;
+        }
+        session.unchanged()
+    }
+
+    fn read(&self) -> io::Result<Vec<Grant>> {
+        let bytes = match files::read(&self.directory.join("grants.json"), 16 * 1024 * 1024) {
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(vec![]),
+            result => result?,
+        };
+        #[cfg(windows)]
+        files::windows::private(&self.directory.join("grants.json"))?;
+        #[derive(serde::Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Policy {
+            root: Uuid,
+            image: String,
+            grants: Vec<serde_json::Value>,
+        }
+        let policy: Policy = serde_json::from_slice(&bytes)?;
+        if policy.root != self.root || policy.grants.len() > 10_000 {
+            return Err(invalid(
+                "Vault identity or local permissions changed. Access denied",
+            ));
+        }
+        if policy.image != self.image {
+            return Ok(Vec::new());
+        }
+        let mut ids = HashSet::new();
+        policy
+            .grants
+            .into_iter()
+            .map(|row| {
+                let grant = Grant::decode(&serde_json::to_vec(&row)?).map_err(|_| denied())?;
+                if !ids.insert(grant.id.clone()) {
+                    return Err(denied());
+                }
+                Ok(grant)
+            })
+            .collect()
+    }
+
+    fn save(&self, grants: &[Grant], image: &str) -> io::Result<()> {
+        let encoded: Vec<_> = grants.iter().map(Grant::encode).collect();
+        let bytes = format!(
+            r#"{{"root":"{}","image":"{image}","grants":[{}]}}"#,
+            self.root,
+            encoded.join(",")
+        );
+        if grants.len() > 10_000 || bytes.len() > 16 * 1024 * 1024 {
+            return Err(invalid("Device grant limit reached. Revoke unused grants"));
+        }
+        let path = self.directory.join("grants.json");
+        files::stage(&path, bytes.as_bytes())?
+            .persist(&path)
+            .map_err(|e| e.error)?;
+        files::sync_parent(&path)
+    }
+
+    /// Carry forward only the local grants that survived this authenticated edit.
+    /// File and policy writes share the permission lock. A crash between them
+    /// leaves the old policy bound to the old ciphertext and access fails closed.
+    pub(crate) fn persist_edit(
+        &self,
+        session: &mut Session,
+        new_key: Option<crate::kdbx::DatabaseKey>,
+    ) -> io::Result<()> {
+        let _guard = files::lock(&self.directory.join("access.lock"))?;
+        self.check(session)?;
+        let grants = self.surviving_grants(session)?;
+        let image = match new_key {
+            Some(key) => session.change_factors(key)?,
+            None => session.save()?,
+        };
+        if !grants.is_empty() {
+            self.save(&grants, &image).map_err(|_| {
+                io::Error::other(
+                    "Vault saved locally. Review device permissions before sharing again.",
+                )
+            })?;
+        }
+        Ok(())
+    }
+
+    fn surviving_grants(&self, session: &Session) -> io::Result<Vec<Grant>> {
+        let mut grants = self.read()?;
+        let count = grants.len();
+        if !session.invalidate_grants.is_empty() {
+            grants.retain(|grant| {
+                !session
+                    .invalidate_grants
+                    .iter()
+                    .any(|id| grant.covers_item(&id.to_string()))
+            });
+        }
+        // Clear stale policies even if an older backup later returns to this path.
+        if grants.len() != count
+            || (count == 0 && self.directory.join("grants.json").try_exists()?)
+        {
+            self.save(&grants, &self.image)?;
+        }
+        Ok(grants)
+    }
+
+    pub fn list(&self, session: &Session) -> io::Result<Vec<Grant>> {
+        self.check(session)?;
+        self.read()
+    }
+
+    pub(crate) fn replace_item(
+        &self,
+        session: &Session,
+        id: Uuid,
+        revision: &str,
+        expected: &[Grant],
+        desired: &[Grant],
+    ) -> io::Result<()> {
+        let _guard = files::lock(&self.directory.join("access.lock"))?;
+        self.check(session)?;
+        let item = session.record(id)?;
+        if item.summary.revision_token() != revision {
+            return Err(denied());
+        }
+        let mut policy = self.read()?;
+        authz::abi::validate_item_replacement(
+            &id.to_string().to_uppercase(),
+            &policy,
+            expected,
+            desired,
+        )
+        .map_err(|_| denied())?;
+        let time = now()?;
+        let fields: Vec<_> = item
+            .fields
+            .0
+            .iter()
+            .map(|(k, _)| (k.clone(), item.field_type(k)))
+            .collect();
+        for grant in desired {
+            if grant.audience != Audience::Exact
+                || grant.lifetime != Lifetime::Temporary
+                || grant.fields.len() != 1
+                || !grant.valid_at(time)
+                || !authz::preview_allows(
+                    &grant.fields,
+                    item.summary.category,
+                    record::require_user_record(&item).is_err(),
+                    &fields,
+                )
+            {
+                return Err(denied());
+            }
+        }
+        policy.retain(|g| !g.covers_item(&id.to_string()));
+        policy.extend_from_slice(desired);
+        self.change(
+            session,
+            if desired.is_empty() {
+                "revoke"
+            } else {
+                "grant"
+            },
+            Some(id),
+            &policy,
+        )
+    }
+
+    /// The reviewed record, field and complete policy are checked under the same
+    /// device lock used by revocation. Never persist the field or the factors.
+    pub fn issue(
+        &self,
+        session: &Session,
+        item: &Item,
+        agent: &str,
+        field: &str,
+        minutes: u16,
+        approval: Approval,
+    ) -> io::Result<Grant> {
+        let _guard = files::lock(&self.directory.join("access.lock"))?;
+        self.check(session)?;
+        if !(1..=1440).contains(&minutes) {
+            return Err(invalid("Choose a duration between 1 and 1440 minutes"));
+        }
+        let id = Uuid::parse_str(&item.summary.id).map_err(|_| denied())?;
+        let actual = session.record(id)?;
+        if actual.summary != item.summary {
+            return Err(denied());
+        }
+        let fields = vec![field.to_string()];
+        if !authz::preview_allows(
+            &fields,
+            actual.summary.category,
+            record::require_user_record(&actual).is_err(),
+            &actual
+                .fields
+                .0
+                .iter()
+                .map(|(k, _)| (k.clone(), actual.field_type(k)))
+                .collect::<Vec<_>>(),
+        ) {
+            return Err(invalid(
+                "This field or record type cannot be granted to an agent",
+            ));
+        }
+        let time = now()?;
+        let grant = Grant::new(
+            &Uuid::new_v4().to_string(),
+            Some(agent),
+            Audience::Exact,
+            Lifetime::Temporary,
+            approval,
+            vec![id.to_string()],
+            fields,
+            Some(time + f64::from(minutes) * 60.),
+            time,
+        )
+        .map_err(|_| invalid("Invalid agent or grant"))?;
+        let mut policy = self.read()?;
+        policy.push(grant.clone());
+        self.change(session, "grant", Some(id), &policy)?;
+        Ok(grant)
+    }
+
+    pub fn revoke(&self, session: &Session, reviewed: &Grant) -> io::Result<()> {
+        let _guard = files::lock(&self.directory.join("access.lock"))?;
+        self.check(session)?;
+        let mut grants = self.read()?;
+        let index = grants
+            .iter()
+            .position(|g| g == reviewed)
+            .ok_or_else(|| invalid("Permissions changed. Review the grant again"))?;
+        let id =
+            Uuid::parse_str(reviewed.item_ids.first().ok_or_else(denied)?).map_err(|_| denied())?;
+        grants.remove(index);
+        self.change(session, "revoke", Some(id), &grants)
+    }
+
+    pub fn revoke_agent(
+        &self,
+        session: &Session,
+        agent: &str,
+        reviewed_revision: &str,
+    ) -> io::Result<usize> {
+        if !chain_engine::policy::valid_agent(agent.as_bytes()) {
+            return Err(invalid("Invalid agent name"));
+        }
+        let _guard = files::lock(&self.directory.join("access.lock"))?;
+        self.check(session)?;
+        let mut grants = self.read()?;
+        let plan = authz::revocation_plan(agent, &grants).map_err(|_| denied())?;
+        if plan.revision != reviewed_revision {
+            return Err(invalid("Permissions changed. Review the grants again"));
+        }
+        let count = grants.len();
+        grants.retain(|g| g.audience != Audience::Exact || !g.includes(agent));
+        let removed = count - grants.len();
+        if removed != 0 {
+            self.change(session, "revoke", None, &grants)?;
+        }
+        Ok(removed)
+    }
+
+    fn change(
+        &self,
+        session: &Session,
+        operation: &str,
+        id: Option<Uuid>,
+        policy: &[Grant],
+    ) -> io::Result<()> {
+        let request = Uuid::new_v4();
+        self.receipt("human", operation, id, "started", request)?;
+        self.check(session)?;
+        self.save(policy, &self.image)?;
+        self.receipt("human", operation, id, "succeeded", request)
+            .map_err(|_| io::Error::other("Permission changed, but the completion receipt failed. Reload permissions before retrying"))
+    }
+
+    // Like the agent route, finish the receipt and recheck the selected image before
+    // releasing a result. A later denial supersedes the provisional success.
+    pub(crate) fn owner_read<T>(
+        &self,
+        session: &Session,
+        operation: &str,
+        item: Option<Uuid>,
+        read: impl FnOnce() -> io::Result<T>,
+    ) -> io::Result<T> {
+        self.check(session)?;
+        let request = Uuid::new_v4();
+        let receipt = |outcome| self.receipt("human", operation, item, outcome, request);
+        receipt("started")?;
+        let value = match read() {
+            Ok(value) => value,
+            Err(error) => {
+                receipt("failed")?;
+                return Err(error);
+            }
+        };
+        receipt("succeeded")?;
+        if let Err(error) = self.check(session) {
+            receipt("denied")?;
+            return Err(error);
+        }
+        Ok(value)
+    }
+
+    /// Release the reviewed record only to an authenticated owner editor.
+    pub fn editable_record(
+        &self,
+        session: &Session,
+        id: Uuid,
+        revision: &str,
+    ) -> io::Result<record::Item> {
+        self.owner_read(session, "read", Some(id), || {
+            let item = session.record(id)?;
+            record::require_user_record(&item).map_err(|_| invalid("Choose an active record"))?;
+            if item.summary.revision_token() != revision {
+                return Err(invalid("Record changed since review"));
+            }
+            Ok(item)
+        })
+    }
+
+    /// A missing field selects the current code of an authenticator record.
+    pub fn reveal_field(
+        &self,
+        session: &Session,
+        id: Uuid,
+        revision: &str,
+        field: Option<&str>,
+    ) -> io::Result<zeroize::Zeroizing<String>> {
+        self.owner_field(session, id, revision, field)
+            .map(|field| field.value)
+    }
+
+    pub fn owner_field(
+        &self,
+        session: &Session,
+        id: Uuid,
+        revision: &str,
+        field: Option<&str>,
+    ) -> io::Result<OwnerField> {
+        self.owner_read(session, "read", Some(id), || {
+            let item = session.record(id)?;
+            if item.summary.revision_token() != revision {
+                return Err(invalid("Record changed. List it again"));
+            }
+            record::require_user_record(&item).map_err(|_| invalid("Choose an active record"))?;
+            use chain_engine::policy::Category;
+            if item.summary.category == Category::RecoveryCode {
+                return Err(invalid("Use Consume recovery code"));
+            }
+            if field.is_none() && item.summary.category != Category::Totp {
+                return Err(invalid("Choose an authenticator record"));
+            }
+            let field = record::presentation::copyable(&item, field.unwrap_or("value"), now()?)
+                .map_err(|error| match error {
+                    record::Code::NotFound => {
+                        invalid("No such field. Inspect the record for its field names.")
+                    }
+                    record::Code::Unsupported => invalid("Choose a text field"),
+                    _ => invalid("The field could not be revealed"),
+                })?;
+            Ok(OwnerField {
+                value: zeroize::Zeroizing::new(
+                    field
+                        .value
+                        .ok_or_else(|| invalid("The field is concealed"))?,
+                ),
+                expires_at: field.expires_at,
+            })
+        })
+    }
+
+    pub fn recent_activity(&self, session: &Session) -> io::Result<Vec<AuditEvent>> {
+        self.owner_read(session, "audit", None, || {
+            Ok(self
+                .events(None)?
+                .into_iter()
+                .map(|(event, _)| event)
+                .collect())
+        })
+    }
+
+    pub fn export_attachment(
+        &self,
+        session: &Session,
+        id: Uuid,
+        revision: &str,
+        name: &str,
+        destination: &std::path::Path,
+    ) -> io::Result<()> {
+        let bytes = self.owner_read(session, "read", Some(id), || {
+            session.attachment_bytes(id, revision, name)
+        })?;
+        session.write_attachment(destination, &bytes)
+    }
+
+    /// A Wi-Fi QR discloses the network password, just like an owner field read.
+    pub fn wifi_qr(
+        &self,
+        session: &Session,
+        id: Uuid,
+        revision: &str,
+    ) -> io::Result<zeroize::Zeroizing<String>> {
+        self.owner_read(session, "read", Some(id), || {
+            let item = session.record(id)?;
+            if item.summary.revision_token() != revision {
+                return Err(invalid("Record changed. Review it again"));
+            }
+            record::validate::wifi_payload(&item)
+                .map(zeroize::Zeroizing::new)
+                .map_err(|_| invalid("Choose a valid Wi-Fi record"))
+        })
+    }
+
+    fn receipt(
+        &self,
+        actor: &str,
+        operation: &str,
+        item: Option<Uuid>,
+        outcome: &str,
+        request: Uuid,
+    ) -> io::Result<()> {
+        self.receipt_with_grant(actor, operation, item, outcome, request, None)
+    }
+
+    fn receipt_with_grant(
+        &self,
+        actor: &str,
+        operation: &str,
+        item: Option<Uuid>,
+        outcome: &str,
+        request: Uuid,
+        _grant: Option<(&Grant, &str)>,
+    ) -> io::Result<()> {
+        let event = AuditEvent {
+            id: Uuid::new_v4().to_string(),
+            time: now()?,
+            actor: actor.into(),
+            operation: operation.into(),
+            item_id: item.map(|i| i.to_string()),
+            outcome: outcome.into(),
+            request_id: request.to_string(),
+        };
+        #[cfg(target_vendor = "apple")]
+        if let Some(history) = &self.history {
+            let mut details = chain_audit::Details::for_event(&event);
+            if let Some((grant, field)) = _grant {
+                details.fields.push(field.into());
+                details.grant = Some(Uuid::parse_str(&grant.id).map_err(|_| denied())?);
+                details.approval = Some(match grant.approval {
+                    Approval::OnUse => chain_audit::Approval::OnUse,
+                    Approval::Automatic => chain_audit::Approval::Automatic,
+                });
+            }
+            return history
+                .lock()
+                .map_err(|_| crate::document_audit::unavailable())?
+                .append(&event, &details)
+                .map_err(|_| crate::document_audit::unavailable());
+        }
+        let directory = self.directory.join("audit");
+        files::private_dir(&directory)?;
+        files::sync_parent(&directory)?;
+        let path = directory.join(format!("{}-{}.json", event.time as u64, event.id));
+        let bytes = event.encode();
+        AuditEvent::from_json(&json::parse(bytes.as_bytes()).map_err(|_| denied())?)
+            .map_err(|_| denied())?;
+        files::stage(&path, bytes.as_bytes())?
+            .persist_noclobber(&path)
+            .map_err(|e| e.error)?;
+        files::sync_parent(&path)
+    }
+}
+
+/// Material held during an explicitly opened sharing window. It contains only
+/// granted fields and their summaries. The database key and Session stay out of it.
+pub struct Share {
+    access: Access,
+    agent: String,
+    fingerprint: String,
+    opened: std::time::Instant,
+    wall: f64,
+    latest: std::cell::Cell<f64>,
+    grants: Vec<Grant>,
+    rows: std::collections::BTreeMap<String, SharedRow>,
+    limiter: authz::ApprovalLimiter,
+}
+
+// Apple edits an encrypted working file and coordinates installation separately.
+// Never treat that temporary path as the vault to which local grants belong.
+pub(crate) struct DocumentBinding {
+    #[cfg(target_vendor = "apple")]
+    history: Option<crate::document_audit::History>,
+    catalog: PathBuf,
+    vault: Uuid,
+    source: PathBuf,
+    root: Uuid,
+}
+
+impl DocumentBinding {
+    #[cfg(target_vendor = "apple")]
+    pub(crate) fn history_batch(
+        &self,
+        session: &Session,
+        after: i64,
+        end: i64,
+    ) -> io::Result<Vec<u8>> {
+        let access = self.access(session)?;
+        access.check(session)?;
+        let db = self
+            .history
+            .as_ref()
+            .ok_or_else(crate::document_audit::unavailable)?
+            .lock()
+            .map_err(|_| crate::document_audit::unavailable())?;
+        let (_, bytes) = db
+            .export_batch(after, end)
+            .map_err(|_| crate::document_audit::unavailable())?;
+        access.check(session)?;
+        Ok(bytes)
+    }
+    pub(crate) fn catalog_id(&self) -> Uuid {
+        self.vault
+    }
+
+    pub(crate) fn register(
+        directory: &std::path::Path,
+        source: &std::path::Path,
+        session: &Session,
+        _history_failed: impl FnOnce(Uuid),
+    ) -> io::Result<Self> {
+        let source = source.canonicalize()?;
+        session.verify_source(&source)?;
+        let mut store = crate::catalog::Store::open(directory)?;
+        use crate::catalog::Location;
+        let existing = store
+            .catalog
+            .entries
+            .iter()
+            .find(|entry| matches!(&entry.location, Location::Kdbx {path, ..} if path == &source))
+            .map(|entry| entry.id);
+        let vault = match existing {
+            Some(id) => id,
+            None => {
+                let selected = store.catalog.selected;
+                let name = source
+                    .file_stem()
+                    .and_then(|s| s.to_str())
+                    .ok_or_else(denied)?;
+                let id = store.catalog.add(
+                    name.into(),
+                    Location::Kdbx {
+                        path: source.clone(),
+                        writable_digest: Some(session.fingerprint()),
+                    },
+                )?;
+                store.catalog.selected = selected;
+                store.save()?;
+                id
+            }
+        };
+        let catalog = directory.join("vault-catalog.json");
+        Ok(Self {
+            #[cfg(target_vendor = "apple")]
+            history: Access::prepare(catalog.clone(), vault, session)?
+                .open_history()
+                .inspect_err(|_| _history_failed(vault))?,
+            catalog,
+            vault,
+            source,
+            root: session.root_id(),
+        })
+    }
+
+    pub(crate) fn access(&self, session: &Session) -> io::Result<Access> {
+        if session.root_id() != self.root {
+            return Err(denied());
+        }
+        let mut access = Access::prepare(self.catalog.clone(), self.vault, session)?;
+        #[cfg(target_vendor = "apple")]
+        {
+            access.history = self.history.clone();
+        }
+        access.vault_path = self.source.clone();
+        access.catalog_binding()?;
+        Ok(access)
+    }
+
+    pub(crate) fn begin_edit(&self, session: &Session) -> io::Result<DocumentEdit> {
+        let store = crate::catalog::Store::open(self.catalog.parent().ok_or_else(denied)?)?;
+        let catalog_lock = store.lock_current()?;
+        let access = self.access(session)?;
+        let lock = files::lock(&access.directory.join("access.lock"))?;
+        let request = Uuid::new_v4();
+        access.receipt("human", "update", None, "started", request)?;
+        let grants = if session.verify_source(&self.source).is_ok() {
+            access.surviving_grants(session)?
+        } else {
+            Vec::new()
+        };
+        Ok(DocumentEdit {
+            access,
+            grants,
+            request,
+            store,
+            _catalog_lock: catalog_lock,
+            _lock: lock,
+        })
+    }
+}
+
+pub(crate) struct DocumentEdit {
+    store: crate::catalog::Store,
+    _catalog_lock: std::fs::File,
+    access: Access,
+    grants: Vec<Grant>,
+    request: Uuid,
+    _lock: std::fs::File,
+}
+impl DocumentEdit {
+    pub(crate) fn finish(&mut self, session: &Session, merged: bool) -> io::Result<()> {
+        self.access.catalog_binding()?;
+        session.verify_source(&self.access.vault_path)?;
+        if session.root_id() != self.access.root {
+            return Err(denied());
+        }
+        let digest = session.fingerprint();
+        if self.access.directory.join("grants.json").try_exists()? {
+            self.access
+                .save(if merged { &[] } else { &self.grants }, &digest)?;
+        }
+        self.store
+            .confirm_document_save(self.access.vault, &self.access.vault_path, digest)?;
+        self.access
+            .receipt("human", "update", None, "succeeded", self.request)
+    }
+}
+struct SharedRow {
+    summary: record::Summary,
+    fields: std::collections::HashMap<
+        String,
+        (chain_engine::policy::FieldType, zeroize::Zeroizing<String>),
+    >,
+}
+pub struct Disclosure {
+    pub response: zeroize::Zeroizing<String>,
+    original: Vec<Grant>,
+    request: Uuid,
+    operation: &'static str,
+    item: Option<Uuid>,
+    field: Option<String>,
+}
+pub struct ReadApproval<'a> {
+    pub agent: &'a str,
+    pub label: &'a str,
+    pub item: &'a str,
+    pub revision: &'a str,
+    pub grant: &'a str,
+    pub field: &'a str,
+}
+
+impl Access {
+    pub fn share(self, session: &Session, agent: &str) -> io::Result<Share> {
+        require_agent_access(self.vault)?;
+        self.check(session)?;
+        let time = now()?;
+        let policy = self.read()?;
+        let grants: Vec<_> = authz::permitted(&policy, agent, time)
+            .map_err(|_| denied())?
+            .into_iter()
+            .cloned()
+            .collect();
+        let mut rows = std::collections::BTreeMap::new();
+        for grant in &grants {
+            for id in &grant.item_ids {
+                if !rows.contains_key(id) {
+                    let Ok(item) = session.record(Uuid::parse_str(id).map_err(|_| denied())?)
+                    else {
+                        continue;
+                    };
+                    if record::require_user_record(&item).is_err()
+                        || !item.summary.category.agent_readable()
+                    {
+                        continue;
+                    }
+                    let mut fields = std::collections::HashMap::new();
+                    for (name, value) in &item.fields.0 {
+                        let kind = item.field_type(name);
+                        if kind.agent_readable()
+                            && grants
+                                .iter()
+                                .any(|g| g.covers_item(id) && g.covers_field(name))
+                        {
+                            fields.insert(
+                                record::text::canonical(name),
+                                (kind, zeroize::Zeroizing::new(value.clone())),
+                            );
+                        }
+                    }
+                    rows.insert(
+                        id.clone(),
+                        SharedRow {
+                            summary: item.summary,
+                            fields,
+                        },
+                    );
+                }
+            }
+        }
+        self.check(session)?;
+        Ok(Share {
+            access: self,
+            agent: agent.into(),
+            fingerprint: session.fingerprint(),
+            opened: std::time::Instant::now(),
+            wall: time,
+            latest: std::cell::Cell::new(time),
+            grants,
+            rows,
+            limiter: Default::default(),
+        })
+    }
+    fn events(&self, actor: Option<&str>) -> io::Result<Vec<(AuditEvent, json::Json)>> {
+        #[cfg(target_vendor = "apple")]
+        if let Some(history) = &self.history {
+            let db = history
+                .lock()
+                .map_err(|_| crate::document_audit::unavailable())?;
+            let page = match actor {
+                Some(actor) => {
+                    db.agent_page(actor.strip_prefix("agent:").ok_or_else(denied)?, 100, None)
+                }
+                None => db.query(
+                    &authz::AuditQuery {
+                        limit: 100,
+                        ..Default::default()
+                    },
+                    None,
+                ),
+            }
+            .map_err(|_| crate::document_audit::unavailable())?;
+            return page
+                .rows
+                .into_iter()
+                .map(|row| {
+                    let value = json::parse(row.event.encode().as_bytes()).map_err(|_| denied())?;
+                    Ok((row.event, value))
+                })
+                .collect();
+        }
+        let newest_first = |a: &(AuditEvent, json::Json), b: &(AuditEvent, json::Json)| {
+            b.0.time
+                .total_cmp(&a.0.time)
+                .then_with(|| b.0.id.cmp(&a.0.id))
+        };
+        let mut selected = Vec::new();
+        let dir = self.directory.join("audit");
+        let mut entries = std::fs::read_dir(dir)?;
+        for (index, path) in entries.by_ref().enumerate() {
+            if index >= 100_000 {
+                return Err(invalid("Local audit exceeds the query limit"));
+            }
+            let path = path?.path();
+            if path.extension().and_then(|x| x.to_str()) != Some("json") {
+                continue;
+            }
+            let bytes = files::read(&path, 4096)?;
+            let value = json::parse(&bytes).map_err(|_| denied())?;
+            let event = AuditEvent::from_json(&value).map_err(|_| denied())?;
+            if actor.is_none_or(|name| name == event.actor) {
+                selected.push((event, value));
+                if selected.len() == 200 {
+                    selected.sort_unstable_by(newest_first);
+                    selected.truncate(100);
+                }
+            }
+        }
+        selected.sort_unstable_by(newest_first);
+        selected.truncate(100);
+        Ok(selected)
+    }
+}
+
+impl Share {
+    pub fn lock_window(&self) -> io::Result<std::fs::File> {
+        files::lock(&self.access.directory.join(format!(
+            "{}.window.lock",
+            files::digest(self.agent.as_bytes())
+        )))
+    }
+    fn time(&self) -> record::Result<f64> {
+        let elapsed = self.opened.elapsed().as_secs_f64();
+        let time = authz::authorization_time(
+            self.latest.get(),
+            now().map_err(|_| record::Code::Denied)?,
+            self.wall,
+            0.,
+            elapsed,
+        );
+        if elapsed >= 300. || time >= self.wall + 300. {
+            return Err(record::Code::Expired);
+        }
+        self.latest.set(time);
+        Ok(time)
+    }
+    fn current(&self) -> record::Result<Vec<Grant>> {
+        require_agent_access(self.access.vault).map_err(|_| record::Code::Denied)?;
+        let time = self.time()?;
+        let policy = self.access.read().map_err(|_| record::Code::Denied)?;
+        Ok(authz::permitted(&policy, &self.agent, time)?
+            .into_iter()
+            .filter(|g| self.grants.contains(g))
+            .cloned()
+            .collect())
+    }
+    fn check(&self, original: &[Grant]) -> record::Result<()> {
+        self.access
+            .catalog_binding()
+            .map_err(|_| record::Code::Denied)?;
+        let current = self.current()?;
+        if !original.iter().all(|g| current.contains(g)) {
+            return Err(record::Code::Denied);
+        }
+        let bytes = files::read(&self.access.vault_path, 32 * 1024 * 1024)
+            .map_err(|_| record::Code::Denied)?;
+        if files::digest(&bytes) != self.fingerprint {
+            return Err(record::Code::Conflict);
+        }
+        Ok(())
+    }
+    pub fn validate(&self, pending: &Disclosure) -> record::Result<()> {
+        self.check(&pending.original)
+    }
+    pub fn reject(&self, pending: &Disclosure) -> io::Result<()> {
+        self.access.receipt_with_grant(
+            &format!("agent:{}", self.agent),
+            pending.operation,
+            pending.item,
+            "denied",
+            pending.request,
+            pending.original.first().zip(pending.field.as_deref()),
+        )
+    }
+    pub fn answer(
+        &mut self,
+        id: &chain_engine::mcp::RequestId,
+        call: &chain_engine::mcp::Call,
+        approve: impl FnOnce(ReadApproval<'_>) -> bool,
+    ) -> record::Result<Disclosure> {
+        use chain_engine::{
+            mcp::{self, Call},
+            record::Code,
+        };
+        let (operation, item) = match call {
+            Call::List { .. } => ("list", None),
+            Call::Read { item, .. } => (
+                "read",
+                Some(Uuid::parse_str(item).map_err(|_| Code::InvalidInput)?),
+            ),
+            Call::Audit => ("audit", None),
+        };
+        let actor = format!("agent:{}", self.agent);
+        let request = Uuid::new_v4();
+        let receipt = |access: &Access, outcome: &str, granted: Option<(&Grant, &str)>| {
+            access
+                .receipt_with_grant(&actor, operation, item, outcome, request, granted)
+                .map_err(|_| Code::Denied)
+        };
+        receipt(&self.access, "started", None)?;
+        let mut reviewed = None;
+        let result = (|| {
+            let mut original = self.current()?;
+            self.check(&original)?;
+            let response = match call {
+                Call::List { .. } => {
+                    let summaries: Vec<_> = self
+                        .rows
+                        .values()
+                        .map(|r| (r.summary.id.clone(), r.summary.category))
+                        .collect();
+                    let ids = authz::visible(&original, &self.agent, self.time()?, &summaries)?;
+                    let rows = ids
+                        .iter()
+                        .map(|i| json::parse(self.rows[i].summary.encode().as_bytes()))
+                        .collect::<record::Result<Vec<_>>>()?;
+                    let permissions = original
+                        .iter()
+                        .map(|g| json::parse(g.encode().as_bytes()))
+                        .collect::<record::Result<Vec<_>>>()?;
+                    mcp::finish_list(
+                        id,
+                        call,
+                        &json::Json::Array(rows),
+                        &ids,
+                        &json::Json::Array(permissions),
+                    )?
+                }
+                Call::Read { item, field } => {
+                    let time = self.time()?;
+                    let grant =
+                        authz::select_read_grant(&original, &self.agent, time, item, field)?
+                            .ok_or(Code::Denied)?
+                            .clone();
+                    reviewed = Some((grant.clone(), field.as_str()));
+                    let row = self.rows.get(item).ok_or(Code::Denied)?;
+                    let (kind, value) = row
+                        .fields
+                        .get(&record::text::canonical(field))
+                        .ok_or(Code::Denied)?;
+                    if grant.approval == Approval::OnUse {
+                        self.limiter.reserve(self.opened.elapsed().as_secs_f64())?;
+                        if !approve(ReadApproval {
+                            agent: &self.agent,
+                            label: &row.summary.label,
+                            item,
+                            revision: &row.summary.revision_token(),
+                            grant: &grant.id,
+                            field,
+                        }) {
+                            return Err(Code::Denied);
+                        }
+                    }
+                    if !authz::disclosure_allowed(
+                        &grant,
+                        &self.current()?,
+                        &self.agent,
+                        time,
+                        row.summary.category,
+                        *kind,
+                        false,
+                    )? {
+                        return Err(Code::Denied);
+                    }
+                    original = vec![grant];
+                    mcp::finish_read(id, call, value, true)?
+                }
+                Call::Audit => {
+                    original.clear();
+                    mcp::finish_audit(
+                        id,
+                        &json::Json::Array(
+                            self.access
+                                .events(Some(&actor))
+                                .map_err(|_| Code::Denied)?
+                                .into_iter()
+                                .map(|(_, value)| value)
+                                .collect(),
+                        ),
+                    )?
+                }
+            };
+            self.check(&original)?;
+            if response.len() > mcp::MAXIMUM_RESPONSE_BYTES {
+                return Err(Code::InvalidInput);
+            }
+            Ok(Disclosure {
+                response: zeroize::Zeroizing::new(response),
+                original,
+                request,
+                operation,
+                item,
+                field: reviewed.as_ref().map(|(_, field)| (*field).to_owned()),
+            })
+        })();
+        match result {
+            Ok(pending) => {
+                let granted = reviewed.as_ref().map(|(grant, field)| (grant, *field));
+                receipt(&self.access, "succeeded", granted)?;
+                if let Err(error) = self.validate(&pending) {
+                    receipt(&self.access, "denied", granted)?;
+                    return Err(error);
+                }
+                Ok(pending)
+            }
+            Err(error) => {
+                receipt(
+                    &self.access,
+                    authz::failure_outcome(error.as_str()),
+                    reviewed.as_ref().map(|(grant, field)| (grant, *field)),
+                )?;
+                Err(error)
+            }
+        }
+    }
+}

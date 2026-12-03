@@ -1,0 +1,736 @@
+//! Edits to files from other devices operate on the original XML. This retains
+//! unknown elements, attributes, binary indexes and historic entry snapshots.
+use super::{
+    invalid,
+    records::{self, Image},
+    DatabaseKey, Item, MAX_FILE,
+};
+use base64::{engine::general_purpose::STANDARD, Engine};
+use keepass::{config::DatabaseConfig, db::Value, Database, InnerStream};
+use roxmltree::{Document, Node, ParsingOptions};
+use std::{collections::HashSet, io, ops::Range};
+use uuid::Uuid;
+use zeroize::Zeroizing;
+
+#[derive(Clone)]
+pub(super) struct Portable {
+    config: DatabaseConfig,
+    attachments: Vec<Value<Vec<u8>>>,
+    xml: Zeroizing<String>,
+}
+
+type Element<'a> = Node<'a, 'a>;
+
+fn structure() -> io::Error {
+    invalid("Unsupported or ambiguous KeePass XML. The original is retained.")
+}
+
+fn parse(xml: &str) -> io::Result<Document<'_>> {
+    let doc = Document::parse_with_options(
+        xml,
+        ParsingOptions {
+            nodes_limit: 250_000,
+            ..Default::default()
+        },
+    )
+    .map_err(|_| structure())?;
+    if !doc.root_element().has_tag_name("KeePassFile") {
+        return Err(structure());
+    }
+    Ok(doc)
+}
+
+fn child<'a>(parent: Element<'a>, name: &str) -> io::Result<Option<Element<'a>>> {
+    let mut nodes = parent.children().filter(|n| n.has_tag_name(name));
+    let first = nodes.next();
+    if nodes.next().is_some() {
+        return Err(structure());
+    }
+    Ok(first)
+}
+
+fn required<'a>(node: Element<'a>, name: &str) -> io::Result<Element<'a>> {
+    child(node, name)?.ok_or_else(structure)
+}
+
+fn keyed<'a>(node: Element<'a>, tag: &str, key: &str) -> io::Result<Option<Element<'a>>> {
+    let mut found = None;
+    for item in node.children().filter(|n| n.has_tag_name(tag)) {
+        if required(item, "Key")?.text() == Some(key) && found.replace(item).is_some() {
+            return Err(structure());
+        }
+    }
+    Ok(found)
+}
+
+fn find_entry<'a>(doc: &'a Document<'a>, id: Uuid) -> io::Result<Element<'a>> {
+    let key = STANDARD.encode(id.as_bytes());
+    doc.descendants()
+        .find(|n| {
+            n.has_tag_name("Entry")
+                && n.parent().is_some_and(|p| p.has_tag_name("Group"))
+                && !n.ancestors().any(|p| p.has_tag_name("History"))
+                && child(*n, "UUID").ok().flatten().and_then(|v| v.text()) == Some(key.as_str())
+        })
+        .ok_or_else(structure)
+}
+fn markup<'a>(node: Element<'a>) -> &'a str {
+    &node.document().input_text()[node.range()]
+}
+
+fn rotate(xml: &str, stream: &mut dyn InnerStream, encrypt: bool) -> io::Result<Zeroizing<String>> {
+    let doc = parse(xml)?;
+    let mut out = Zeroizing::new(String::with_capacity(xml.len()));
+    let mut start = 0;
+    for node in doc.descendants().filter(Node::is_element) {
+        let Some(flag) = node.attribute("Protected") else {
+            continue;
+        };
+        if flag.eq_ignore_ascii_case("false") {
+            continue;
+        }
+        if !flag.eq_ignore_ascii_case("true") {
+            return Err(structure());
+        }
+        if node.children().any(|n| !n.is_text()) {
+            return Err(structure());
+        }
+        let Some(text) = node.first_child() else {
+            continue;
+        };
+        let bytes = Zeroizing::new(
+            STANDARD
+                .decode(text.text().ok_or_else(structure)?)
+                .map_err(|_| structure())?,
+        );
+        let transformed = Zeroizing::new(
+            if encrypt {
+                stream.encrypt(&bytes)
+            } else {
+                stream.decrypt(&bytes)
+            }
+            .map_err(|_| structure())?,
+        );
+        let r = text.range();
+        out.push_str(xml.get(start..r.start).ok_or_else(structure)?);
+        STANDARD.encode_string(&*transformed, &mut out);
+        start = r.end;
+    }
+    out.push_str(&xml[start..]);
+    Ok(out)
+}
+
+impl Portable {
+    pub(super) fn open(bytes: &[u8], key: &DatabaseKey) -> io::Result<Self> {
+        let (config, attachments, mut stream, xml) = keepass::read_envelope(bytes, key)
+            .map_err(|e| match e {
+                keepass::db::DatabaseOpenError::Key(_) => invalid("Cannot unlock. Check the password and original key file. Hardware challenge-response and account-bound factors are unsupported."),
+                _ => invalid("Unsupported KDBX header, resource settings, or damaged file. Open the original in KeePassXC."),
+            })?;
+        let xml = rotate(
+            std::str::from_utf8(&xml).map_err(|_| structure())?,
+            stream.as_mut(),
+            false,
+        )?;
+        Ok(Self {
+            config,
+            attachments,
+            xml,
+        })
+    }
+
+    pub(super) fn model(&self) -> io::Result<Database> {
+        let doc = parse(&self.xml)?;
+        let mut ids = HashSet::new();
+        for n in doc
+            .descendants()
+            .filter(|n| n.has_tag_name("Group") || n.has_tag_name("Entry"))
+        {
+            if n.ancestors().take(97).count() > 96 {
+                return Err(structure());
+            }
+            if !n.ancestors().any(|p| p.has_tag_name("History")) {
+                let id = required(n, "UUID")?.text().ok_or_else(structure)?;
+                if !ids.insert(id) || ids.len() > 20_000 {
+                    return Err(structure());
+                }
+            }
+        }
+        let mut db = keepass::project_xml(self.xml.as_bytes(), &self.attachments)?;
+        db.config = self.config.clone();
+        Ok(db)
+    }
+
+    pub(super) fn encode(&self, key: &DatabaseKey) -> io::Result<Vec<u8>> {
+        let mut bytes = Vec::new();
+        keepass::write_envelope(&self.config, key, &mut bytes, |stream| {
+            Ok((
+                rotate(&self.xml, stream, true)?.as_bytes().to_vec(),
+                self.attachments.clone(),
+            ))
+        })
+        .map_err(|_| invalid("Could not encrypt the original KeePass document"))?;
+        if bytes.len() as u64 > MAX_FILE {
+            return Err(invalid("Vault exceeds 32 MiB"));
+        }
+        let other = Self::open(&bytes, key)?;
+        if other.xml != self.xml
+            || other.attachments != self.attachments
+            || other.config != self.config
+        {
+            return Err(invalid(
+                "KeePass document or binary readback differed. Original retained.",
+            ));
+        }
+        Ok(bytes)
+    }
+
+    pub(super) fn insert_many(&mut self, items: &[Item]) -> io::Result<()> {
+        let mut standalone = Database::new();
+        for item in items {
+            records::insert(&mut standalone, item)?;
+        }
+        let (xml, pool) = keepass::project_entry_xml(&standalone).map_err(|_| structure())?;
+        let doc = parse(std::str::from_utf8(&xml).map_err(|_| structure())?)?;
+        let root = required(required(doc.root_element(), "Root")?, "Group")?;
+        let mut added = Zeroizing::new(String::new());
+        for entry in root.children().filter(|n| n.has_tag_name("Entry")) {
+            let mut refs = vec![];
+            for node in entry.descendants().filter(|n| {
+                n.has_tag_name("Value") && n.parent().is_some_and(|p| p.has_tag_name("Binary"))
+            }) {
+                let attr = node.attribute_node("Ref").ok_or_else(structure)?;
+                let index = attr.value().parse::<usize>().map_err(|_| structure())?;
+                if index >= pool.len() {
+                    return Err(structure());
+                }
+                let range = attr.range_value();
+                let offset = entry.range().start;
+                refs.push((
+                    range.start - offset..range.end - offset,
+                    (self.attachments.len() + index).to_string(),
+                ));
+            }
+            added.push_str(&apply(markup(entry), refs)?);
+        }
+        let original = parse(&self.xml)?;
+        let group = required(required(original.root_element(), "Root")?, "Group")?;
+        let result = apply(&self.xml, vec![(group.range(), append(group, &added)?)])?;
+        self.attachments.extend(pool);
+        self.xml = result;
+        Ok(())
+    }
+
+    pub(super) fn attach(&mut self, id: Uuid, name: &str, bytes: Vec<u8>) -> io::Result<()> {
+        let doc = parse(&self.xml)?;
+        let entry = find_entry(&doc, id)?;
+        if keyed(entry, "Binary", name)?.is_some() {
+            return Err(invalid("An attachment with that name already exists"));
+        }
+        let binary = format!(
+            "<Binary><Key>{}</Key><Value Ref=\"{}\"/></Binary>",
+            escape(name),
+            self.attachments.len()
+        );
+        self.xml = apply(&self.xml, vec![(entry.range(), append(entry, &binary)?)])?;
+        self.attachments.push(Value::protected(bytes));
+        Ok(())
+    }
+    pub(super) fn change(&mut self, id: Uuid, previous: &Item, next: &Item) -> io::Result<()> {
+        let old = Image::new(previous)?;
+        let new = Image::new(next)?;
+        let revision = next.summary.revision_token();
+        let unix_time = next.summary.updated_at as i64;
+        let doc = parse(&self.xml)?;
+        let entry = find_entry(&doc, id)?;
+        let mut edits = Vec::new();
+        let mut additions = String::new();
+        let mut pool = Vec::new();
+        for (name, value) in &new.fields {
+            if old.fields.get(name) == Some(value) {
+                continue;
+            }
+            let field = keyed(entry, "String", name)?;
+            if field.is_some() && !old.fields.contains_key(name) {
+                return Err(structure());
+            }
+            set_string(
+                field,
+                name,
+                value.get(),
+                value.is_protected(),
+                &mut edits,
+                &mut additions,
+            )?;
+        }
+        for name in old
+            .fields
+            .keys()
+            .filter(|name| !new.fields.contains_key(*name))
+        {
+            let field = keyed(entry, "String", name)?.ok_or_else(structure)?;
+            edits.push((field.range(), String::new()));
+        }
+        if old.descriptor != new.descriptor
+            || keyed(entry, "String", records::DESCRIPTOR)?.is_none()
+        {
+            set_string(
+                keyed(entry, "String", records::DESCRIPTOR)?,
+                records::DESCRIPTOR,
+                &new.descriptor,
+                true,
+                &mut edits,
+                &mut additions,
+            )?;
+        }
+        for (name, data) in &new.binaries {
+            if old.binaries.get(name) == Some(data) {
+                continue;
+            }
+            let index = self.attachments.len() + pool.len();
+            pool.push(Value::protected(data.clone()));
+            if let Some(field) = keyed(entry, "Binary", name)? {
+                if !old.binaries.contains_key(name) {
+                    return Err(structure());
+                }
+                let value = required(field, "Value")?;
+                edits.push((
+                    value
+                        .attribute_node("Ref")
+                        .ok_or_else(structure)?
+                        .range_value(),
+                    index.to_string(),
+                ));
+            } else {
+                additions.push_str(&format!(
+                    "<Binary><Key>{}</Key><Value Ref=\"{index}\"/></Binary>",
+                    escape(name)
+                ));
+            }
+        }
+        for name in old
+            .binaries
+            .keys()
+            .filter(|name| !new.binaries.contains_key(*name))
+        {
+            edits.push((
+                keyed(entry, "Binary", name)?.ok_or_else(structure)?.range(),
+                String::new(),
+            ));
+        }
+        if old.tags != new.tags {
+            // KeePass uses semicolon-separated entry tags. Use its own serializer to
+            // handle delimiter-containing tags consistently with the typed writer.
+            let mut db = Database::new();
+            db.root_mut().add_entry().tags = new.tags.clone();
+            let (xml, _) = keepass::project_entry_xml(&db).map_err(|_| structure())?;
+            let xml = parse(std::str::from_utf8(&xml).map_err(|_| structure())?)?;
+            let encoded = xml
+                .descendants()
+                .find(|n| n.has_tag_name("Entry"))
+                .and_then(|e| child(e, "Tags").ok().flatten())
+                .and_then(|t| t.text())
+                .unwrap_or("");
+            let content = escape(encoded);
+            if let Some(tags) = child(entry, "Tags")? {
+                if tags.children().any(|n| !n.is_text()) {
+                    return Err(structure());
+                }
+                edits.push((tags.range(), with_body(markup(tags), "Tags", &content)?));
+            } else {
+                additions.push_str(&format!("<Tags>{content}</Tags>"));
+            }
+        }
+        let modified = required(required(entry, "Times")?, "LastModificationTime")?;
+        if modified.children().any(|n| !n.is_text()) {
+            return Err(structure());
+        }
+        edits.push((
+            modified.range(),
+            with_body(
+                markup(modified),
+                "LastModificationTime",
+                &STANDARD.encode((unix_time + 62_135_596_800).to_le_bytes()),
+            )?,
+        ));
+        let rev_item = format!(
+            "<Item><Key>{}</Key><Value>{revision}</Value></Item>",
+            super::REVISION_KEY
+        );
+        if let Some(data) = child(entry, "CustomData")? {
+            if let Some(item) = keyed(data, "Item", super::REVISION_KEY)? {
+                let v = required(item, "Value")?;
+                if v.children().any(|n| !n.is_text()) || v.attribute("Protected").is_some() {
+                    return Err(structure());
+                }
+                edits.push((v.range(), with_body(markup(v), "Value", &revision)?));
+            } else {
+                edits.push((data.range(), append(data, &rev_item)?));
+            }
+        } else {
+            additions.push_str(&format!("<CustomData>{rev_item}</CustomData>"));
+        }
+        let mut snapshot = markup(entry).to_owned();
+        if let Some(history) = child(entry, "History")? {
+            let r = history.range();
+            let offset = entry.range().start;
+            snapshot.replace_range(r.start - offset..r.end - offset, "");
+            edits.push((history.range(), append(history, &snapshot)?));
+        } else {
+            additions.push_str(&format!("<History>{snapshot}</History>"));
+        }
+        if !additions.is_empty() {
+            let end = entry.range().end - "</Entry>".len();
+            if !markup(entry).ends_with("</Entry>") {
+                return Err(structure());
+            }
+            edits.push((end..end, additions));
+        }
+        self.xml = apply(&self.xml, edits)?;
+        self.attachments.extend(pool);
+        Ok(())
+    }
+}
+
+fn escape(value: &str) -> String {
+    value
+        .replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('\r', "&#13;")
+}
+
+fn set_string(
+    field: Option<Element<'_>>,
+    name: &str,
+    value: &str,
+    protected: bool,
+    edits: &mut Vec<(Range<usize>, String)>,
+    additions: &mut String,
+) -> io::Result<()> {
+    let element = field.map(|n| required(n, "Value")).transpose()?;
+    let mut protected = protected;
+    let mut tag = String::from("<Value/>");
+    if let Some(node) = element {
+        if node.children().any(|n| !n.is_text()) {
+            return Err(structure());
+        }
+        tag = markup(node).to_owned();
+        if let Some(attr) = node.attribute_node("Protected") {
+            protected |= attr.value().eq_ignore_ascii_case("true");
+            let r = attr.range_value();
+            tag.replace_range(
+                r.start - node.range().start..r.end - node.range().start,
+                if protected { "True" } else { "False" },
+            );
+        } else if protected {
+            tag.insert_str("<Value".len(), " Protected=\"True\"");
+        }
+    } else if protected {
+        tag = String::from("<Value Protected=\"True\"/>");
+    }
+    let body = if protected {
+        STANDARD.encode(value)
+    } else {
+        escape(value)
+    };
+    let encoded = with_body(&tag, "Value", &body)?;
+    if let Some(node) = element {
+        edits.push((node.range(), encoded));
+    } else {
+        additions.push_str(&format!(
+            "<String><Key>{}</Key>{encoded}</String>",
+            escape(name)
+        ));
+    }
+    Ok(())
+}
+
+fn with_body(tag: &str, name: &str, body: &str) -> io::Result<String> {
+    // Use the actual end of the start tag, including quoted '>' in unknown attributes.
+    let mut quoted = None;
+    for (i, c) in tag.char_indices() {
+        match (quoted, c) {
+            (None, '\'' | '"') => quoted = Some(c),
+            (Some(q), _) if q == c => quoted = None,
+            (None, '>') => {
+                let head = tag[..i].strip_suffix('/').unwrap_or(&tag[..i]);
+                return Ok(format!("{head}>{body}</{name}>"));
+            }
+            _ => {}
+        }
+    }
+    Err(structure())
+}
+
+fn append(node: Element<'_>, extra: &str) -> io::Result<String> {
+    let raw = markup(node);
+    let name = node.tag_name().name();
+    if raw.ends_with("/>") {
+        return with_body(raw, name, extra);
+    }
+    let prefix = raw
+        .strip_suffix(&format!("</{name}>"))
+        .ok_or_else(structure)?;
+    Ok(format!("{prefix}{extra}</{name}>"))
+}
+
+fn apply(source: &str, mut edits: Vec<(Range<usize>, String)>) -> io::Result<Zeroizing<String>> {
+    edits.sort_by_key(|(range, _)| range.start);
+    let mut output = Zeroizing::new(String::new());
+    let mut from = 0;
+    for (range, value) in edits {
+        output.push_str(source.get(from..range.start).ok_or_else(structure)?);
+        output.push_str(&value);
+        from = range.end;
+    }
+    output.push_str(&source[from..]);
+    if output.len() as u64 > MAX_FILE {
+        return Err(invalid("Expanded vault exceeds 32 MiB"));
+    }
+    Ok(output)
+}
+
+mod versions;
+
+fn group_node<'a>(doc: &'a Document<'a>, id: Uuid) -> io::Result<Element<'a>> {
+    let key = STANDARD.encode(id.as_bytes());
+    doc.descendants()
+        .find(|n| {
+            n.has_tag_name("Group")
+                && !n.ancestors().any(|p| p.has_tag_name("History"))
+                && child(*n, "UUID").ok().flatten().and_then(|v| v.text()) == Some(key.as_str())
+        })
+        .ok_or_else(structure)
+}
+/// Insert just before a nonempty container's close tag. A source entry may
+/// already be a descendant of that same target higher up the tree.
+fn insert_at_end(node: Element<'_>, extra: String) -> io::Result<(Range<usize>, String)> {
+    let ending = format!("</{}>", node.tag_name().name());
+    let pos = node.range().start
+        + markup(node)
+            .strip_suffix(&ending)
+            .ok_or_else(structure)?
+            .len();
+    Ok((pos..pos, extra))
+}
+fn plain_body(node: Element<'_>, value: &str) -> io::Result<(Range<usize>, String)> {
+    if node.children().any(|n| !n.is_text()) || node.attribute("Protected").is_some() {
+        return Err(structure());
+    }
+    Ok((
+        node.range(),
+        with_body(markup(node), node.tag_name().name(), &escape(value))?,
+    ))
+}
+fn tombstone(root: Element<'_>, encoded: &str, now: &str) -> io::Result<(Range<usize>, String)> {
+    let tomb = format!(
+        "<DeletedObject><UUID>{encoded}</UUID><DeletionTime>{now}</DeletionTime></DeletedObject>"
+    );
+    if let Some(list) = child(root, "DeletedObjects")? {
+        for deleted in list.children().filter(|n| n.has_tag_name("DeletedObject")) {
+            if required(deleted, "UUID")?.text() == Some(encoded) {
+                return Err(structure());
+            }
+        }
+        return Ok((list.range(), append(list, &tomb)?));
+    }
+    insert_at_end(root, format!("<DeletedObjects>{tomb}</DeletedObjects>"))
+}
+fn timestamp() -> String {
+    STANDARD
+        .encode((keepass::db::Times::now().and_utc().timestamp() + 62_135_596_800).to_le_bytes())
+}
+mod trash;
+impl Portable {
+    // One namespaced Meta/CustomData value holds Chain's order, symbols and palette.
+    // KeePass group names and parent/child relationships remain native.
+    pub(super) fn group_layout(&self) -> io::Result<Option<String>> {
+        let doc = parse(&self.xml)?;
+        let meta = required(doc.root_element(), "Meta")?;
+        let Some(data) = child(meta, "CustomData")? else {
+            return Ok(None);
+        };
+        let Some(item) = keyed(data, "Item", super::groups::LAYOUT_KEY)? else {
+            return Ok(None);
+        };
+        Ok(Some(
+            required(item, "Value")?
+                .text()
+                .ok_or_else(structure)?
+                .to_owned(),
+        ))
+    }
+
+    pub(super) fn set_group_layout(&mut self, json: &str) -> io::Result<()> {
+        let doc = parse(&self.xml)?;
+        let meta = required(doc.root_element(), "Meta")?;
+        let key = super::groups::LAYOUT_KEY;
+        let fragment = format!(
+            "<Item><Key>{key}</Key><Value>{}</Value></Item>",
+            escape(json)
+        );
+        let edit = match child(meta, "CustomData")? {
+            Some(data) => match keyed(data, "Item", key)? {
+                Some(item) => plain_body(required(item, "Value")?, json)?,
+                None => (data.range(), append(data, &fragment)?),
+            },
+            None => insert_at_end(meta, format!("<CustomData>{fragment}</CustomData>"))?,
+        };
+        self.xml = apply(&self.xml, vec![edit])?;
+        Ok(())
+    }
+
+    pub(super) fn group_change(&mut self, change: &super::GroupChange) -> io::Result<()> {
+        use super::GroupChange::*;
+        let doc = parse(&self.xml)?;
+        let now = timestamp();
+        let mut edits = vec![];
+        match change {
+            Create { parent, id, name } => {
+                let mut model = Database::new();
+                model
+                    .root_mut()
+                    .add_group_with_id(keepass::db::GroupId::from_uuid(*id))
+                    .map_err(|_| structure())?
+                    .name = name.clone();
+                let (xml, _) = keepass::project_entry_xml(&model).map_err(|_| structure())?;
+                let fragment = parse(std::str::from_utf8(&xml).map_err(|_| structure())?)?;
+                edits.push(insert_at_end(
+                    group_node(&doc, *parent)?,
+                    markup(group_node(&fragment, *id)?).to_owned(),
+                )?);
+            }
+            Rename { id, name } => {
+                let group = group_node(&doc, *id)?;
+                edits.push(plain_body(required(group, "Name")?, name)?);
+                if let Some(t) = child(group, "Times")?
+                    .map(|t| child(t, "LastModificationTime"))
+                    .transpose()?
+                    .flatten()
+                {
+                    edits.push(plain_body(t, &now)?);
+                }
+            }
+            RemoveEmpty { id } => {
+                let group = group_node(&doc, *id)?;
+                let root = required(doc.root_element(), "Root")?;
+                let encoded = STANDARD.encode(id.as_bytes());
+                let parent = required(group.parent().ok_or_else(structure)?, "UUID")?
+                    .text()
+                    .ok_or_else(structure)?;
+                let meta = required(doc.root_element(), "Meta")?;
+                for tag in [
+                    "EntryTemplatesGroup",
+                    "RecycleBinUUID",
+                    "LastSelectedGroup",
+                    "LastTopVisibleGroup",
+                ] {
+                    if let Some(n) = child(meta, tag)?.filter(|n| n.text() == Some(&encoded)) {
+                        if matches!(tag, "EntryTemplatesGroup" | "RecycleBinUUID") {
+                            return Err(invalid("This group is reserved by KeePass"));
+                        }
+                        edits.push(plain_body(n, parent)?);
+                    }
+                }
+                edits.push((group.range(), String::new()));
+                edits.push(tombstone(root, &encoded, &now)?);
+            }
+            Assign { entry, to, .. } => return self.move_entry(*entry, *to),
+        }
+        self.xml = apply(&self.xml, edits)?;
+        Ok(())
+    }
+    pub(in crate::kdbx) fn move_entry(&mut self, entry: Uuid, to: Uuid) -> io::Result<()> {
+        let doc = parse(&self.xml)?;
+        let now = timestamp();
+        let mut edits = Vec::new();
+        let node = find_entry(&doc, entry)?;
+        let parent = required(node.parent().ok_or_else(structure)?, "UUID")?
+            .text()
+            .ok_or_else(structure)?;
+        if parent == STANDARD.encode(to.as_bytes()) {
+            return Err(invalid("The record is already in that group"));
+        }
+        let mut inner = vec![];
+        if let Some(n) = child(node, "PreviousParentGroup")? {
+            inner.push(plain_body(n, parent)?);
+        } else {
+            inner.push(insert_at_end(
+                node,
+                format!("<PreviousParentGroup>{parent}</PreviousParentGroup>"),
+            )?);
+        }
+        if let Some(t) = child(required(node, "Times")?, "LocationChanged")? {
+            inner.push(plain_body(t, &now)?);
+        }
+        for (r, _) in &mut inner {
+            r.start -= node.range().start;
+            r.end -= node.range().start;
+        }
+        let moved = apply(markup(node), inner)?;
+        edits.push((node.range(), String::new()));
+        edits.push(insert_at_end(group_node(&doc, to)?, moved.to_string())?);
+        self.xml = apply(&self.xml, edits)?;
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn unknown_protected_xml_and_binary_pool_survive_an_edit_and_factor_change() {
+        let db = Database::new();
+        let key = DatabaseKey::new().with_password("synthetic-first");
+        let next = DatabaseKey::new().with_password("synthetic-next");
+        let mut bytes = Vec::new();
+        db.save(&mut bytes, key.clone()).unwrap();
+        let mut doc = Portable::open(&bytes, &key).unwrap();
+        let id = Uuid::new_v4();
+        let unknown = format!(
+            "<Plugin vendor='synthetic'><Extra Protected='True'>{}</Extra><!--retain--></Plugin>",
+            STANDARD.encode([0, 1, 255, 23])
+        );
+        let time = STANDARD.encode(62_135_596_800i64.to_le_bytes());
+        let entry=format!("<Entry><UUID>{}</UUID><String><Key>Password</Key><Value Vendor='a&gt;b' Protected='True'>{}</Value></String>{unknown}<Times><LastModificationTime>{time}</LastModificationTime></Times></Entry>",STANDARD.encode(id.as_bytes()),STANDARD.encode("synthetic-old"));
+        doc.xml = Zeroizing::new(doc.xml.replacen("</Group>", &format!("{entry}</Group>"), 1));
+        doc.attachments.push(Value::protected(vec![6, 2, 9]));
+        let mut opened = Portable::open(&doc.encode(&key).unwrap(), &key).unwrap();
+        use chain_engine::{
+            policy::Category,
+            record::{
+                edit::{prepare, Mutation},
+                Interchange, Map, StoragePolicy,
+            },
+        };
+        let login = Interchange::new(
+            "Untitled",
+            Category::Password,
+            Map(vec![("password".into(), "synthetic-old".into())]),
+            vec![],
+            Map::default(),
+            Map::default(),
+            StoragePolicy::ICloud,
+        )
+        .unwrap();
+        let before = login
+            .item(&id.to_string(), &Uuid::new_v4().to_string(), 0.)
+            .unwrap();
+        let after = prepare(
+            &before,
+            Some(&before.summary.revision_token()),
+            Mutation::Password("synthetic-new"),
+            &Uuid::new_v4().to_string(),
+            1000.,
+        )
+        .unwrap();
+        opened.change(id, &before, &after).unwrap();
+        let bytes = opened.encode(&next).unwrap();
+        let saved = Portable::open(&bytes, &next).unwrap();
+        assert_eq!(saved.xml.matches(&unknown).count(), 2);
+        assert!(saved.xml.contains(&format!("<History>{entry}</History>")));
+        assert_eq!(saved.attachments, doc.attachments);
+        assert!(Portable::open(&bytes, &key).is_err());
+    }
+}

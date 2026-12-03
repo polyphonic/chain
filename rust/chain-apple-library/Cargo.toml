@@ -10,3 +10,4 @@ crate-type = ["staticlib"]
 
 [dependencies]
 chain-audit = { path = "../chain-audit" }
+chain-vault = { path = "../chain-vault" }

@@ -1,0 +1,292 @@
+use crate::invalid;
+#[cfg(windows)]
+pub(crate) use chain_windows as windows;
+use sha2::{Digest, Sha256};
+use std::{
+    fs::{self, File, OpenOptions},
+    io::{self, Read, Write},
+    path::Path,
+};
+
+pub fn digest(bytes: &[u8]) -> String {
+    format!("{:x}", Sha256::digest(bytes))
+}
+
+pub(crate) fn read(path: &Path, limit: u64) -> io::Result<Vec<u8>> {
+    let meta = fs::symlink_metadata(path)?;
+    if !meta.is_file() || meta.file_type().is_symlink() || meta.len() > limit {
+        return Err(invalid(
+            "Expected a bounded regular file; locate the original and retry",
+        ));
+    }
+    let mut bytes = Vec::new();
+    let mut options = OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
+    }
+    let file = options.open(path)?;
+    let opened = file.metadata()?;
+    if !opened.is_file() || opened.len() > limit {
+        return Err(invalid("Expected a bounded regular file"));
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        if opened.dev() != meta.dev() || opened.ino() != meta.ino() || opened.nlink() != 1 {
+            return Err(invalid(
+                "File changed or has multiple links; locate the original and retry",
+            ));
+        }
+    }
+    file.take(limit + 1).read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > limit {
+        return Err(invalid("File exceeds the supported size"));
+    }
+    Ok(bytes)
+}
+
+/// Coordinate short-lived provider access. Local-only catalog operations do
+/// not participate. The native accessor is synchronous and called at most once.
+#[cfg(target_os = "macos")]
+pub(crate) fn coordinate<T>(
+    path: &Path,
+    write: bool,
+    operation: impl FnOnce() -> io::Result<T>,
+) -> io::Result<T> {
+    use std::{
+        ffi::{c_char, c_void, CString},
+        os::unix::ffi::OsStrExt,
+        panic::{catch_unwind, AssertUnwindSafe},
+    };
+    extern "C" {
+        fn chain_coordinate_file(
+            path: *const c_char,
+            writing: bool,
+            ctx: *mut c_void,
+            call: extern "C" fn(*mut c_void),
+        ) -> bool;
+    }
+    extern "C" fn callback<F: FnMut()>(ctx: *mut c_void) {
+        // SAFETY: invoke supplies a live exclusive reference of this exact type.
+        unsafe { (&mut *ctx.cast::<F>())() };
+    }
+    fn invoke<F: FnMut()>(path: &CString, write: bool, f: &mut F) -> bool {
+        // SAFETY: the native side calls back synchronously and retains no pointers.
+        unsafe { chain_coordinate_file(path.as_ptr(), write, (f as *mut F).cast(), callback::<F>) }
+    }
+    let path =
+        CString::new(path.as_os_str().as_bytes()).map_err(|_| invalid("Invalid vault path"))?;
+    let mut pending = Some(operation);
+    let mut outcome = None;
+    let ok = invoke(&path, write, &mut || {
+        if let Some(f) = pending.take() {
+            outcome = Some(catch_unwind(AssertUnwindSafe(f)));
+        }
+    });
+    if let Some(Err(panic)) = outcome {
+        std::panic::resume_unwind(panic);
+    }
+    if !ok {
+        return Err(io::Error::other(
+            "File provider could not coordinate this location. Locate the original or retry.",
+        ));
+    }
+    outcome
+        .and_then(Result::ok)
+        .ok_or_else(|| invalid("Missing file provider response"))?
+}
+
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn coordinate<T>(
+    _: &Path,
+    _: bool,
+    operation: impl FnOnce() -> io::Result<T>,
+) -> io::Result<T> {
+    operation()
+}
+
+pub(crate) fn private_dir(path: &Path) -> io::Result<()> {
+    let mut builder = fs::DirBuilder::new();
+    builder.recursive(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::DirBuilderExt;
+        builder.mode(0o700);
+    }
+    builder.create(path)?;
+    #[cfg(windows)]
+    windows::private(path)?;
+    let meta = fs::symlink_metadata(path)?;
+    if !meta.is_dir() || meta.file_type().is_symlink() {
+        return Err(invalid("Catalog directory must not be a symlink"));
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::{MetadataExt, PermissionsExt};
+        // SAFETY: geteuid has no preconditions.
+        if meta.uid() != unsafe { libc::geteuid() } || meta.permissions().mode() & 0o077 != 0 {
+            return Err(invalid("Catalog directory must be private (mode 0700)"));
+        }
+    }
+    Ok(())
+}
+
+/// Cooperative process lock. Cloud and third-party writers need fingerprint checks too.
+pub(crate) fn lock(path: &Path) -> io::Result<File> {
+    if let Ok(meta) = fs::symlink_metadata(path) {
+        if !meta.is_file() || meta.file_type().is_symlink() {
+            return Err(invalid("Unsafe lock file"));
+        }
+    }
+    let mut options = OpenOptions::new();
+    options.read(true).write(true).create(true).truncate(false);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+        options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
+    }
+    let file = options.open(path)?;
+    let meta = file.metadata()?;
+    if !meta.is_file() {
+        return Err(invalid("Unsafe lock file"));
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        // SAFETY: geteuid has no preconditions.
+        if meta.nlink() != 1 || meta.uid() != unsafe { libc::geteuid() } || meta.mode() & 0o077 != 0
+        {
+            return Err(invalid("Lock file must be private and owned by this user"));
+        }
+    }
+    fs2::FileExt::try_lock_exclusive(&file).map_err(|_| {
+        io::Error::new(
+            io::ErrorKind::WouldBlock,
+            "Another Chain process is saving; retry",
+        )
+    })?;
+    Ok(file)
+}
+
+pub(crate) fn stage(path: &Path, bytes: &[u8]) -> io::Result<tempfile::NamedTempFile> {
+    let mut temp = tempfile::NamedTempFile::new_in(
+        path.parent()
+            .ok_or_else(|| invalid("Missing parent folder"))?,
+    )?;
+    temp.write_all(bytes)?;
+    temp.as_file().sync_all()?;
+    Ok(temp)
+}
+
+pub(crate) fn sync_parent(path: &Path) -> io::Result<()> {
+    #[cfg(not(unix))]
+    let _ = path;
+    #[cfg(unix)]
+    File::open(path.parent().ok_or_else(|| invalid("Missing parent"))?)?.sync_all()?;
+    Ok(())
+}
+
+/// Preserve the exact destination inode displaced by the save, including a
+/// third-party rename that occurs after Chain's last optimistic read.
+#[cfg(any(target_os = "macos", target_os = "ios", target_os = "linux"))]
+pub(crate) fn replace_with_backup(
+    path: &Path,
+    proposal: tempfile::NamedTempFile,
+    backup: &Path,
+) -> io::Result<()> {
+    use std::{ffi::CString, os::unix::ffi::OsStrExt};
+    let destination =
+        CString::new(path.as_os_str().as_bytes()).map_err(|_| invalid("Invalid vault path"))?;
+    let version =
+        CString::new(backup.as_os_str().as_bytes()).map_err(|_| invalid("Invalid backup path"))?;
+    // Make the recovery name durable before swapping. A crash at either side
+    // leaves both complete encrypted files accessible by distinct names.
+    drop(proposal.persist_noclobber(backup).map_err(|e| e.error)?);
+    sync_parent(backup)?;
+    // SAFETY: the C strings are live for the syscall and both paths are in
+    // the same directory. Exchange requires both directory entries to exist.
+    #[cfg(any(target_os = "macos", target_os = "ios"))]
+    let status = unsafe {
+        libc::renameatx_np(
+            libc::AT_FDCWD,
+            version.as_ptr(),
+            libc::AT_FDCWD,
+            destination.as_ptr(),
+            libc::RENAME_SWAP,
+        )
+    };
+    #[cfg(target_os = "linux")]
+    let status = unsafe {
+        libc::syscall(
+            libc::SYS_renameat2,
+            libc::AT_FDCWD,
+            version.as_ptr(),
+            libc::AT_FDCWD,
+            destination.as_ptr(),
+            libc::RENAME_EXCHANGE,
+        )
+    };
+    if status != 0 {
+        return Err(io::Error::other(format!(
+            "Atomic exchange unavailable ({}). The proposed encrypted version is at {}",
+            io::Error::last_os_error(),
+            crate::display(&backup.to_string_lossy())
+        )));
+    }
+    Ok(())
+}
+
+#[cfg(windows)]
+pub(crate) fn replace_with_backup(
+    path: &Path,
+    proposal: tempfile::NamedTempFile,
+    backup: &Path,
+) -> io::Result<()> {
+    use std::os::windows::ffi::OsStrExt;
+    fn wide(p: &Path) -> io::Result<Vec<u16>> {
+        let mut value: Vec<_> = p.as_os_str().encode_wide().collect();
+        if value.contains(&0) {
+            return Err(invalid("Invalid vault path"));
+        }
+        value.push(0);
+        Ok(value)
+    }
+    let dest = wide(path)?;
+    let source = wide(proposal.path())?;
+    let previous = wide(backup)?;
+    // Release the staging handle before ReplaceFileW. Preserve any surviving
+    // file on error: Windows can report partial completion of this operation.
+    let (file, staged) = proposal.keep().map_err(|e| e.error)?;
+    drop(file);
+    // SAFETY: all three NUL-terminated UTF-16 path buffers remain alive.
+    let status = unsafe {
+        windows_sys::Win32::Storage::FileSystem::ReplaceFileW(
+            dest.as_ptr(),
+            source.as_ptr(),
+            previous.as_ptr(),
+            0,
+            std::ptr::null(),
+            std::ptr::null(),
+        )
+    };
+    if status == 0 {
+        return Err(io::Error::other(format!("Windows could not confirm replacement ({}). Inspect the vault, backup {} and staging file {} before retrying.",io::Error::last_os_error(),crate::display(&backup.to_string_lossy()),crate::display(&staged.to_string_lossy()))));
+    }
+    Ok(())
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "ios", target_os = "linux", windows)))]
+pub(crate) fn replace_with_backup(
+    _: &Path,
+    _: tempfile::NamedTempFile,
+    _: &Path,
+) -> io::Result<()> {
+    Err(io::Error::new(
+        io::ErrorKind::Unsupported,
+        "Atomic vault replacement is unavailable on this platform",
+    ))
+}

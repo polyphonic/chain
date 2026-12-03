@@ -1,0 +1,567 @@
+use chain_vault::catalog::{Location, Store};
+use std::fs;
+
+#[test]
+fn previous_polyphonic_cli_registration_reopens_without_replacing_the_vault() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path().join("catalog");
+    let mut store = Store::open(&root).unwrap();
+    let vault = uuid::Uuid::new_v4();
+    let old =
+        "492532F47M/io.polyphonic.chain/492532F47M.io.polyphonic.chain/io.polyphonic.chain.v1";
+    let new =
+        "492532F47M/io.polyphonic.chain.cli/492532F47M.io.polyphonic.chain/io.polyphonic.chain.v1";
+    let location = |scope: &str| Location::AppleKeychain {
+        vault,
+        helper: root.join("synthetic-helper"),
+        account: Some(scope.to_owned()),
+    };
+    let other = old.replace("492532F47M", "OTHERTEAM1");
+    store
+        .catalog
+        .add("Other team".into(), location(&other))
+        .unwrap();
+    let selected = store.catalog.add("Existing".into(), location(old)).unwrap();
+    store.save().unwrap();
+
+    let mut reopened = Store::open(&root).unwrap();
+    assert_eq!(reopened.catalog.selected, Some(selected));
+    assert_eq!(reopened.catalog.entries[0].location, location(&other));
+    let entry = &reopened.catalog.entries[1];
+    assert_eq!(entry.id, selected);
+    assert!(entry.location.same_vault(&location(new)));
+    assert!(!entry.location.same_vault(&location(old)));
+    reopened.save().unwrap();
+    assert_eq!(Store::open(&root).unwrap().catalog, reopened.catalog);
+}
+#[test]
+fn locate_checks_saved_identity_before_replacing_known_location() {
+    let dir = tempfile::tempdir().unwrap();
+    let original = dir.path().join("original.kdbx");
+    let other = dir.path().join("other.kdbx");
+    fs::write(&original, b"synthetic-original").unwrap();
+    fs::write(&other, b"synthetic-other").unwrap();
+    let mut catalog = chain_vault::catalog::Catalog::default();
+    let id = catalog
+        .add(
+            "Known".into(),
+            Location::Kdbx {
+                path: original.clone(),
+                writable_digest: Some(chain_vault::digest(b"synthetic-original")),
+            },
+        )
+        .unwrap();
+    let before = catalog.clone();
+    assert!(catalog.relocate(id, &other).is_err());
+    assert_eq!(catalog, before);
+    let moved = dir.path().join("moved.kdbx");
+    fs::rename(&original, &moved).unwrap();
+    catalog.relocate(id, &moved).unwrap();
+    assert_eq!(
+        catalog.entries[0].location_label(),
+        moved.canonicalize().unwrap().to_string_lossy()
+    );
+    assert!(!original.exists());
+}
+
+#[test]
+fn rejected_addition_does_not_change_catalog_or_selection() {
+    let mut catalog = chain_vault::catalog::Catalog::default();
+    let before = catalog.clone();
+    assert!(catalog
+        .add(
+            "".into(),
+            Location::Kdbx {
+                path: "/synthetic.kdbx".into(),
+                writable_digest: None,
+            }
+        )
+        .is_err());
+    assert_eq!(catalog, before);
+}
+
+#[cfg(unix)]
+#[test]
+fn hardlinked_catalog_and_symlink_lock_fail_without_changing_targets() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("catalog");
+    let mut store = Store::open(&root).unwrap();
+    store.save().unwrap();
+    let original = fs::read(root.join("vault-catalog.json")).unwrap();
+    fs::hard_link(root.join("vault-catalog.json"), root.join("alias")).unwrap();
+    assert!(Store::open(&root).is_err());
+    assert!(store.save().is_err());
+    assert_eq!(fs::read(root.join("alias")).unwrap(), original);
+    fs::remove_file(root.join("alias")).unwrap();
+    fs::remove_file(root.join("vault-catalog.lock")).unwrap();
+    std::os::unix::fs::symlink(
+        root.join("vault-catalog.json"),
+        root.join("vault-catalog.lock"),
+    )
+    .unwrap();
+    assert!(store.save().is_err());
+    assert_eq!(fs::read(root.join("vault-catalog.json")).unwrap(), original);
+}
+
+#[test]
+fn selection_location_and_receipt_survive_restart() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = Store::open(&dir.path().join("catalog")).unwrap();
+    let file = dir.path().join("Personal.kdbx");
+    let id = store
+        .catalog
+        .add(
+            "Personal".into(),
+            Location::Kdbx {
+                path: file.clone(),
+                writable_digest: None,
+            },
+        )
+        .unwrap();
+    store.save().unwrap();
+    let reopened = Store::open(&dir.path().join("catalog")).unwrap();
+    assert_eq!(reopened.catalog.selected, Some(id));
+    assert_eq!(
+        reopened.catalog.entries[0].label(),
+        "Personal (KeePass compatible)"
+    );
+    assert_eq!(
+        reopened.catalog.entries[0].location_label(),
+        file.to_string_lossy()
+    );
+    assert!(!file.exists(), "catalog registration never creates a vault");
+}
+#[test]
+fn stale_catalog_write_cannot_erase_other_process_selection() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut a = Store::open(&dir.path().join("catalog")).unwrap();
+    let mut b = Store::open(&dir.path().join("catalog")).unwrap();
+    let id = a
+        .catalog
+        .add(
+            "A".into(),
+            Location::Kdbx {
+                path: dir.path().join("a.kdbx"),
+                writable_digest: None,
+            },
+        )
+        .unwrap();
+    a.save().unwrap();
+    assert!(b.save().is_err());
+    assert_eq!(
+        Store::open(&dir.path().join("catalog"))
+            .unwrap()
+            .catalog
+            .selected,
+        Some(id)
+    );
+}
+#[test]
+fn malformed_or_unknown_catalog_never_becomes_empty() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("catalog");
+    Store::open(&root).unwrap();
+    let path = root.join("vault-catalog.json");
+    for bytes in [
+        b"broken".as_slice(),
+        br#"{"version":2,"selected":null,"entries":[]}"#,
+        br#"{"version":1,"selected":null,"entries":[],"future":true}"#,
+    ] {
+        fs::write(&path, bytes).unwrap();
+        assert!(Store::open(&dir.path().join("catalog")).is_err());
+        assert_eq!(fs::read(&path).unwrap(), bytes);
+    }
+}
+#[cfg(unix)]
+#[test]
+fn symlink_catalog_refuses_to_overwrite_target() {
+    let dir = tempfile::tempdir().unwrap();
+    let target = dir.path().join("target");
+    fs::write(&target, b"retain").unwrap();
+    Store::open(&dir.path().join("catalog")).unwrap();
+    std::os::unix::fs::symlink(&target, dir.path().join("catalog/vault-catalog.json")).unwrap();
+    assert!(Store::open(&dir.path().join("catalog")).is_err());
+    assert_eq!(fs::read(&target).unwrap(), b"retain");
+}
+
+#[test]
+fn stale_catalog_cannot_create_an_orphan_or_replace_a_missing_vault() {
+    use chain_vault::kdbx::key;
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("catalog");
+    let path = dir.path().join("known.kdbx");
+    let mut writer = Store::open(&root).unwrap();
+    let mut stale = Store::open(&root).unwrap();
+    writer
+        .catalog
+        .add(
+            "Known".into(),
+            Location::Kdbx {
+                path: path.clone(),
+                writable_digest: None,
+            },
+        )
+        .unwrap();
+    writer.save().unwrap();
+    for (store, target) in [
+        (&mut stale, dir.path().join("orphan.kdbx")),
+        (&mut writer, path),
+    ] {
+        assert!(store
+            .create_kdbx(
+                "Synthetic".into(),
+                target.clone(),
+                key("synthetic", None).unwrap()
+            )
+            .is_err());
+        assert!(!target.exists());
+    }
+    assert_eq!(Store::open(&root).unwrap().catalog.entries.len(), 1);
+}
+
+#[test]
+fn save_preserves_other_selection_and_a_stale_editor_cannot_replace_the_receipt() {
+    use chain_vault::kdbx::{key, Session};
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("catalog");
+    let path = dir.path().canonicalize().unwrap().join("work.kdbx");
+    let factor = || key("synthetic-password", None).unwrap();
+    let mut editor = Store::open(&root).unwrap();
+    let id = editor
+        .create_kdbx("Work".into(), path.clone(), factor())
+        .unwrap();
+    let Location::Kdbx {
+        writable_digest, ..
+    } = &editor.catalog.entries[0].location
+    else {
+        panic!()
+    };
+    let mut first = Session::open(&path, factor(), writable_digest.as_deref()).unwrap();
+    let mut stale = Session::open(&path, factor(), writable_digest.as_deref()).unwrap();
+
+    let mut other = Store::open(&root).unwrap();
+    let selected = other
+        .catalog
+        .add(
+            "Other".into(),
+            Location::Kdbx {
+                path: dir.path().join("other.kdbx"),
+                writable_digest: None,
+            },
+        )
+        .unwrap();
+    other.save().unwrap();
+    first
+        .add_login("Synthetic", "user", "synthetic-secret")
+        .unwrap();
+    editor.save_kdbx(id, &mut first, None).unwrap();
+    assert!(other.save_kdbx(id, &mut stale, None).is_err());
+    let readback = Store::open(&root).unwrap();
+    assert_eq!(readback.catalog.selected, Some(selected));
+    assert_eq!(readback.catalog.entries.len(), 2);
+    let Location::Kdbx {
+        writable_digest, ..
+    } = &readback.catalog.entries[0].location
+    else {
+        panic!()
+    };
+    let session = Session::open(&path, factor(), writable_digest.as_deref()).unwrap();
+    assert_eq!(session.entries().len(), 1);
+}
+
+#[test]
+fn blocked_device_audit_prevents_password_write() {
+    use chain_vault::kdbx::{key, Session};
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path().join("device");
+    let path = dir.path().canonicalize().unwrap().join("synthetic.kdbx");
+    let factors = || key("synthetic-master", None).unwrap();
+    let mut store = Store::open(&home).unwrap();
+    let vault = store
+        .create_kdbx("Synthetic".into(), path.clone(), factors())
+        .unwrap();
+    let Location::Kdbx {
+        writable_digest, ..
+    } = &store.catalog.entries[0].location
+    else {
+        panic!()
+    };
+    let mut session = Session::open(&path, factors(), writable_digest.as_deref()).unwrap();
+    let login = session
+        .add_login("Synthetic", "user", "synthetic-password")
+        .unwrap();
+    store.save_kdbx(vault, &mut session, None).unwrap();
+    let revision = session.password_revision(login).unwrap();
+    let original = fs::read(&path).unwrap();
+    fs::write(home.join("edit-audit"), b"synthetic blockage").unwrap();
+    assert!(store
+        .edit_password(vault, session, login, &revision, "synthetic-new")
+        .is_err());
+    assert!(fs::read(&path).unwrap() == original);
+}
+
+#[test]
+fn fresh_catalog_restores_exact_version_using_original_factors_without_overwrite() {
+    use chain_vault::{
+        catalog::Store,
+        kdbx::{key, Session},
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let original = dir.path().join("Synthetic.kdbx");
+    let restored = dir.path().join("Recovered.kdbx");
+    let factors = || key("synthetic-only", None).unwrap();
+    let mut db = Session::create(&original, "Synthetic", factors()).unwrap();
+    let login = db
+        .add_login("Login", "synthetic-user", "synthetic-first")
+        .unwrap();
+    db.save().unwrap();
+    let reviewed = db.password_revision(login).unwrap();
+    db.set_password(login, &reviewed, "synthetic-second")
+        .unwrap();
+    db.save().unwrap();
+    let mut fresh = Store::open(&dir.path().join("fresh-device")).unwrap();
+    let backup = std::fs::read_dir(dir.path())
+        .unwrap()
+        .flatten()
+        .map(|p| p.path())
+        .filter(|p| p.to_string_lossy().ends_with(".backup.kdbx"))
+        .find(|p| {
+            Session::open(p, factors(), None)
+                .unwrap()
+                .record(login)
+                .is_ok()
+        })
+        .unwrap();
+    let listed = chain_vault::kdbx::versions(&original).unwrap();
+    assert!(listed.contains(&backup));
+    let previous = Session::open(&backup, factors(), None).unwrap();
+    let comparison = db.compare(&previous).unwrap();
+    assert_eq!(comparison.changed, vec![login]);
+    assert!(comparison.other_only.is_empty() && comparison.selected_only.is_empty());
+    let bytes = std::fs::read(&backup).unwrap();
+    let current = std::fs::read(&original).unwrap();
+    assert!(fresh
+        .restore_kdbx("Rejected".into(), &backup, original.clone(), factors())
+        .is_err());
+    assert_eq!(std::fs::read(&original).unwrap(), current);
+    fresh
+        .restore_kdbx("Restored".into(), &backup, restored.clone(), factors())
+        .unwrap();
+    assert_eq!(std::fs::read(&restored).unwrap(), bytes);
+    assert_eq!(std::fs::read(&backup).unwrap(), bytes);
+    assert!(
+        Session::open(&restored, factors(), None)
+            .unwrap()
+            .record(login)
+            .unwrap()
+            .field("password")
+            == Some("synthetic-first")
+    );
+}
+
+#[test]
+fn owner_field_access_requires_a_device_receipt_and_keeps_values_out_of_history() {
+    use chain_vault::kdbx::{key, Session};
+    let temp = tempfile::tempdir().unwrap();
+    let directory = temp.path().join("device");
+    let file = temp.path().join("test.kdbx");
+    let factors = || key("synthetic-device-test", None).unwrap();
+    let mut store = Store::open(&directory).unwrap();
+    let vault = store
+        .create_kdbx("Test".into(), file.clone(), factors())
+        .unwrap();
+    let mut session = Session::open(
+        &file,
+        factors(),
+        Some(&chain_vault::digest(&fs::read(&file).unwrap())),
+    )
+    .unwrap();
+    let item = session
+        .add_login("Example", "example", "synthetic-owner-only")
+        .unwrap();
+    store.save_kdbx(vault, &mut session, None).unwrap();
+    let access = store.access(vault, &session).unwrap();
+    let revision = session.record(item).unwrap().summary.revision_token();
+    assert_eq!(
+        access
+            .reveal_field(&session, item, &revision, Some("password"))
+            .unwrap()
+            .as_str(),
+        "synthetic-owner-only"
+    );
+    assert!(access
+        .reveal_field(&session, item, "stale", Some("password"))
+        .is_err());
+    let rows = access.recent_activity(&session).unwrap();
+    let reads: Vec<_> = rows.iter().filter(|r| r.operation == "read").collect();
+    assert_eq!(reads.len(), 4);
+    for outcome in ["succeeded", "failed"] {
+        let completed = reads.iter().find(|r| r.outcome == outcome).unwrap();
+        assert!(reads
+            .iter()
+            .any(|r| r.request_id == completed.request_id && r.outcome == "started"));
+    }
+    assert!(reads.iter().all(|r| r.actor == "human"
+        && r.item_id
+            .as_deref()
+            .and_then(|id| uuid::Uuid::parse_str(id).ok())
+            == Some(item)));
+    let audit = directory
+        .join("permissions")
+        .join(vault.to_string())
+        .join("audit");
+    for entry in fs::read_dir(&audit).unwrap() {
+        assert!(!fs::read_to_string(entry.unwrap().path())
+            .unwrap()
+            .contains("synthetic-owner-only"));
+    }
+    fs::rename(&audit, audit.with_file_name("retained-audit")).unwrap();
+    fs::write(&audit, b"synthetic storage failure").unwrap();
+    assert!(access
+        .reveal_field(&session, item, &revision, Some("password"))
+        .is_err());
+}
+
+#[test]
+fn exact_field_grants_stay_with_the_authenticated_device_catalog() {
+    use chain_engine::authz::Approval;
+    use chain_vault::kdbx::{key, Session};
+    let temp = tempfile::tempdir().unwrap();
+    let file = temp.path().join("synthetic.kdbx");
+    let factors = || key("synthetic-grant-test", None).unwrap();
+    let mut device = Store::open(&temp.path().join("device-one")).unwrap();
+    let vault = device
+        .create_kdbx("Synthetic".into(), file.clone(), factors())
+        .unwrap();
+    let original = fs::read(&file).unwrap();
+    let mut session =
+        Session::open(&file, factors(), Some(&chain_vault::digest(&original))).unwrap();
+    let id = session
+        .add_login("Synthetic", "synthetic-user", "synthetic-secret")
+        .unwrap();
+    device.save_kdbx(vault, &mut session, None).unwrap();
+    let before = fs::read(&file).unwrap();
+    let access = device.access(vault, &session).unwrap();
+    let item = session.record(id).unwrap();
+    assert!(access
+        .issue(
+            &session,
+            &item,
+            "synthetic-agent",
+            "*",
+            5,
+            Approval::Automatic
+        )
+        .is_err());
+    let grant = access
+        .issue(
+            &session,
+            &item,
+            "synthetic-agent",
+            "username",
+            5,
+            Approval::Automatic,
+        )
+        .unwrap();
+    assert_eq!(access.list(&session).unwrap(), vec![grant.clone()]);
+    let mut other = Store::open(&temp.path().join("device-two")).unwrap();
+    let copied = other
+        .catalog
+        .add(
+            "Synthetic".into(),
+            Location::Kdbx {
+                path: file.clone(),
+                writable_digest: None,
+            },
+        )
+        .unwrap();
+    other.save().unwrap();
+    assert!(other
+        .access(copied, &session)
+        .unwrap()
+        .list(&session)
+        .unwrap()
+        .is_empty());
+    assert_eq!(fs::read(&file).unwrap(), before);
+    let agent = "synthetic-agent";
+    let reviewed =
+        chain_engine::authz::revocation_plan(agent, &access.list(&session).unwrap()).unwrap();
+    let second = access
+        .issue(&session, &item, agent, "username", 15, Approval::OnUse)
+        .unwrap();
+    assert!(access
+        .revoke_agent(&session, agent, &reviewed.revision)
+        .is_err());
+    let current =
+        chain_engine::authz::revocation_plan(agent, &access.list(&session).unwrap()).unwrap();
+    assert_eq!(
+        access
+            .revoke_agent(&session, agent, &current.revision)
+            .unwrap(),
+        2
+    );
+    assert!(access.revoke(&session, &second).is_err());
+    assert!(access.list(&session).unwrap().is_empty());
+    assert!(access.revoke(&session, &grant).is_err());
+    access
+        .issue(
+            &session,
+            &item,
+            "synthetic-agent",
+            "username",
+            5,
+            Approval::Automatic,
+        )
+        .unwrap();
+    let revision = session.password_revision(id).unwrap();
+    let next = session
+        .set_password(id, &revision, "synthetic-next")
+        .unwrap();
+    device.save_kdbx(vault, &mut session, None).unwrap();
+    assert_eq!(
+        device
+            .access(vault, &session)
+            .unwrap()
+            .list(&session)
+            .unwrap()
+            .len(),
+        1
+    );
+    let rev = session
+        .transition(id, &next, chain_engine::record::lifecycle::Action::Trash)
+        .unwrap();
+    let _ = session
+        .transition(id, &rev, chain_engine::record::lifecycle::Action::Restore)
+        .unwrap();
+    device.save_kdbx(vault, &mut session, None).unwrap();
+    assert!(device
+        .access(vault, &session)
+        .unwrap()
+        .list(&session)
+        .unwrap()
+        .is_empty());
+    let access = device.access(vault, &session).unwrap();
+    access
+        .issue(
+            &session,
+            &session.record(id).unwrap(),
+            "synthetic-agent",
+            "username",
+            5,
+            Approval::Automatic,
+        )
+        .unwrap();
+    // Independent compatible editor, outside this device's permission transaction.
+    let mut external = Session::open(&file, factors(), None).unwrap();
+    external
+        .add_login("Other", "other", "synthetic-other")
+        .unwrap();
+    external.save().unwrap();
+    let external = Session::open(&file, factors(), None).unwrap();
+    assert!(device
+        .access(vault, &external)
+        .unwrap()
+        .list(&external)
+        .unwrap()
+        .is_empty());
+}

@@ -1,0 +1,4 @@
+module ChainDocument {
+    header "ChainDocument.h"
+    export *
+}

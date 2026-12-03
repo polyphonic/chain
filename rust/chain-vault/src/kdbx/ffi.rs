@@ -1,0 +1,605 @@
+//! Owner-only ABI. No callbacks outlive a call and no secret values are listed.
+use super::{edit_error, key, Session};
+use crate::invalid;
+use chain_engine::policy::Category;
+use chain_engine::record::{
+    self, edit::Mutation, lifecycle::Action, Interchange, Map, StoragePolicy,
+};
+use std::{
+    ffi::{c_char, c_void, CStr},
+    io,
+    panic::{catch_unwind, AssertUnwindSafe},
+    path::Path,
+    ptr,
+};
+use uuid::Uuid;
+mod access;
+
+// All borrowed pointers are supplied by the owner under the header's lifetime contract.
+unsafe fn text<'a>(value: *const c_char) -> io::Result<&'a str> {
+    if value.is_null() {
+        return Err(invalid("Missing string"));
+    }
+    unsafe { CStr::from_ptr(value) }
+        .to_str()
+        .map_err(|_| invalid("Invalid UTF-8"))
+}
+
+unsafe fn secret<'a>(ptr: *const u8, length: usize) -> io::Result<&'a str> {
+    if ptr.is_null() || length == 0 || length > 4096 {
+        return Err(invalid("Invalid password length"));
+    }
+    std::str::from_utf8(unsafe { std::slice::from_raw_parts(ptr, length) })
+        .map_err(|_| invalid("Invalid password encoding"))
+}
+
+fn call<T>(operation: impl FnOnce() -> io::Result<T>) -> Option<T> {
+    catch_unwind(AssertUnwindSafe(operation)).ok()?.ok()
+}
+
+fn handle(session: Option<Session>) -> *mut Session {
+    session.map_or(ptr::null_mut(), |s| Box::into_raw(Box::new(s)))
+}
+
+struct Enrollment {
+    root: Uuid,
+    unlock: crate::quick_unlock::QuickUnlock,
+}
+
+#[no_mangle]
+unsafe extern "C" fn chain_document_enroll(
+    session: &Session,
+    password: *const u8,
+    length: usize,
+) -> *mut Enrollment {
+    call(|| {
+        let root = session.root_id();
+        let unlock = crate::quick_unlock::QuickUnlock::enroll(
+            root,
+            unsafe { secret(password, length)? },
+            None,
+        )?;
+        Ok(Box::into_raw(Box::new(Enrollment { root, unlock })))
+    })
+    .unwrap_or(ptr::null_mut())
+}
+
+#[no_mangle]
+unsafe extern "C" fn chain_document_quick_open(
+    enrollment: &Enrollment,
+    path: *const c_char,
+    file: *const c_char,
+) -> *mut Session {
+    handle(call(|| {
+        let password = enrollment.unlock.password(enrollment.root)?;
+        let file = if file.is_null() {
+            None
+        } else {
+            Some(Path::new(unsafe { text(file)? }))
+        };
+        let session = Session::open(
+            Path::new(unsafe { text(path)? }),
+            key(&password, file)?,
+            None,
+        )?;
+        if session.root_id() != enrollment.root {
+            return Err(invalid("Vault identity changed"));
+        }
+        Ok(session)
+    }))
+}
+
+#[no_mangle]
+unsafe extern "C" fn chain_document_forget(enrollment: *mut Enrollment) {
+    if !enrollment.is_null() {
+        drop(unsafe { Box::from_raw(enrollment) });
+    }
+}
+
+#[no_mangle]
+unsafe extern "C" fn chain_document_open(
+    path: *const c_char,
+    create: bool,
+    password: *const u8,
+    length: usize,
+    file: *const c_char,
+) -> *mut Session {
+    handle(call(|| {
+        let path = Path::new(unsafe { text(path)? });
+        let file = if file.is_null() {
+            None
+        } else {
+            Some(Path::new(unsafe { text(file)? }))
+        };
+        let key = key(unsafe { secret(password, length)? }, file)?;
+        if create {
+            Session::create(path, "Personal", key)
+        } else {
+            Session::open(path, key, None)
+        }
+    }))
+}
+
+#[no_mangle]
+extern "C" fn chain_document_backup_eligible(session: &Session) -> bool {
+    call(|| {
+        for entry in session.database.iter_all_entries() {
+            if super::records::is_managed(&entry) {
+                super::records::read(&entry)?;
+            }
+            if let Some(history) = &entry.history {
+                for index in 0..history.get_entries().len() {
+                    let old = entry
+                        .historical(index)
+                        .ok_or_else(|| invalid("Unreadable entry history"))?;
+                    if super::records::is_managed(&old) {
+                        super::records::read(&old)?;
+                    }
+                }
+            }
+        }
+        Ok(())
+    })
+    .is_some()
+}
+
+#[no_mangle]
+unsafe extern "C" fn chain_document_list(
+    session: &Session,
+    context: *mut c_void,
+    receive: extern "C" fn(*mut c_void, *const u8, usize),
+) -> bool {
+    call(|| {
+        let rows: Vec<_> = session
+            .entries()
+            .into_iter()
+            .map(|(id, title)| {
+                let item = session.record(id).ok();
+                let category = item.as_ref().map(|r| r.summary.category);
+                let group = session.database.entry(keepass::db::EntryId::from_uuid(id))
+                    .map(|e| e.parent().id().uuid()).filter(|id| *id != session.root_id());
+                let revision = item.as_ref().filter(|r| {
+                    r.summary.category == Category::Deleted || record::require_user_record(r).is_ok()
+                }).map(|r| r.summary.revision_token());
+                serde_json::json!({
+                    "id": id, "title": title, "groupID": group,
+                    // Older clients use this value to enable password editing.
+                    "revision": revision.as_ref().filter(|_| category == Some(Category::Password)),
+                    "recordRevision": revision, "category": category.map(record::category_name),
+                    "linkedLoginID": item.as_ref().and_then(|r| r.summary.linked_login_id.as_ref()),
+                    "favorite": item.as_ref().and_then(|r| record::is_favorite(r).ok()).unwrap_or(false)
+                })
+            })
+            .collect();
+        let bytes = serde_json::to_vec(&rows)?;
+        receive(context, bytes.as_ptr(), bytes.len());
+        Ok(())
+    })
+    .is_some()
+}
+
+#[no_mangle]
+unsafe extern "C" fn chain_document_wallet_read(
+    session: &Session,
+    id: *const c_char,
+    revision: *const c_char,
+    context: *mut c_void,
+    receive: extern "C" fn(*mut c_void, *const u8, usize),
+) -> bool {
+    call(|| {
+        let item = session.record(unsafe { identifier(id)? })?;
+        record::require_user_record(&item).map_err(edit_error)?;
+        let readable = wallet_category(item.summary.category)
+            || matches!(
+                item.summary.category,
+                Category::CreditCard
+                    | Category::DebitCard
+                    | Category::WalletRecovery
+                    | Category::BankAccount
+                    | Category::LoyaltyCard
+                    | Category::DriversLicense
+                    | Category::Passport
+                    | Category::IdentityDocument
+            );
+        if !readable
+            || item.summary.revision_token() != unsafe { text(revision)? }
+            || item.storage_policy() == StoragePolicy::LocalOnly
+        {
+            return Err(invalid("Unavailable wallet record"));
+        }
+        let encoded = zeroize::Zeroizing::new(item.encode());
+        receive(context, encoded.as_ptr(), encoded.len());
+        Ok(())
+    })
+    .is_some()
+}
+
+fn wallet_category(category: Category) -> bool {
+    matches!(
+        category,
+        Category::Password
+            | Category::ApiKey
+            | Category::SecureNote
+            | Category::Totp
+            | Category::Passkey
+    )
+}
+
+#[no_mangle]
+extern "C" fn chain_document_identity(
+    session: &Session,
+    context: *mut c_void,
+    receive: extern "C" fn(*mut c_void, *const u8, usize),
+) -> bool {
+    call(|| {
+        let id = session.root_id().to_string();
+        receive(context, id.as_ptr(), id.len());
+        Ok(())
+    })
+    .is_some()
+}
+
+unsafe fn identifier(value: *const c_char) -> io::Result<Uuid> {
+    Uuid::parse_str(unsafe { text(value)? }).map_err(|_| invalid("Invalid identifier"))
+}
+
+#[no_mangle]
+unsafe extern "C" fn chain_document_wallet_write(
+    session: &mut Session,
+    id: *const c_char,
+    revision: *const c_char,
+    bytes: *const u8,
+    length: usize,
+) -> bool {
+    call(|| {
+        if bytes.is_null() || length == 0 || length > 1_048_576 {
+            return Err(invalid("Invalid wallet record"));
+        }
+        let draft = Interchange::decode(unsafe { std::slice::from_raw_parts(bytes, length) })
+            .map_err(edit_error)?;
+        if !wallet_category(draft.category) || draft.storage_policy == StoragePolicy::LocalOnly {
+            return Err(invalid("Unavailable wallet record"));
+        }
+        let id = unsafe { identifier(id)? };
+        if revision.is_null() {
+            session.insert_record(id, &draft)?;
+        } else {
+            if session.record(id)?.storage_policy() == StoragePolicy::LocalOnly {
+                return Err(invalid("This record requires device-only custody"));
+            }
+            session.edit(id, unsafe { text(revision)? }, Mutation::Replace(&draft))?;
+        }
+        Ok(())
+    })
+    .is_some()
+}
+
+#[no_mangle]
+extern "C" fn chain_document_groups(
+    session: &Session,
+    context: *mut c_void,
+    receive: extern "C" fn(*mut c_void, *const u8, usize),
+) -> bool {
+    call(|| {
+        let layout: std::collections::HashMap<_, _> = session
+            .group_layout()?
+            .into_iter()
+            .enumerate()
+            .map(|(order, style)| (style.id, (order, style)))
+            .collect();
+        let mut groups: Vec<_> = session
+            .groups()
+            .into_iter()
+            .filter(|g| g.id != session.root_id())
+            .filter_map(|g| {
+                session
+                    .database
+                    .group(keepass::db::GroupId::from_uuid(g.id))
+                    .map(|group| {
+                        let style = layout.get(&g.id);
+                        let order = style.map_or(usize::MAX, |(index, _)| *index);
+                        (
+                            order,
+                            serde_json::json!({"id":g.id, "name":group.name,
+                            "symbol":style.map_or("folder.fill", |(_, s)| s.symbol.as_str()),
+                            "color":style.map_or("blue", |(_, s)| s.color.as_str())}),
+                        )
+                    })
+            })
+            .collect();
+        groups.sort_by_key(|(order, _)| *order);
+        let bytes =
+            serde_json::to_vec(&groups.into_iter().map(|(_, row)| row).collect::<Vec<_>>())?;
+        receive(context, bytes.as_ptr(), bytes.len());
+        Ok(())
+    })
+    .is_some()
+}
+
+#[no_mangle]
+unsafe extern "C" fn chain_document_set_group_layout(
+    session: &mut Session,
+    bytes: *const u8,
+    length: usize,
+) -> bool {
+    call(|| {
+        if bytes.is_null() || length == 0 || length > 1_048_576 {
+            return Err(invalid("Invalid group layout"));
+        }
+        let styles: Vec<super::groups::GroupStyle> =
+            serde_json::from_slice(unsafe { std::slice::from_raw_parts(bytes, length) })?;
+        session.set_group_layout(&styles)
+    })
+    .is_some()
+}
+
+#[no_mangle]
+unsafe extern "C" fn chain_document_group_change(
+    session: &mut Session,
+    action: *const c_char,
+    id: *const c_char,
+    name: *const c_char,
+) -> bool {
+    call(|| {
+        let id = unsafe { identifier(id)? };
+        if id == session.root_id() {
+            return Err(invalid("Choose a non-root group"));
+        }
+        session.change_group(match unsafe { text(action)? } {
+            "create" => super::GroupChange::Create {
+                parent: session.root_id(),
+                id,
+                name: unsafe { text(name)? }.into(),
+            },
+            "rename" => super::GroupChange::Rename {
+                id,
+                name: unsafe { text(name)? }.into(),
+            },
+            "remove" => super::GroupChange::RemoveEmpty { id },
+            _ => return Err(invalid("Invalid group action")),
+        })
+    })
+    .is_some()
+}
+
+#[no_mangle]
+unsafe extern "C" fn chain_document_assign_group(
+    session: &mut Session,
+    id: *const c_char,
+    revision: *const c_char,
+    destination: *const c_char,
+) -> bool {
+    call(|| {
+        session.change_group(super::GroupChange::Assign {
+            entry: unsafe { identifier(id)? },
+            expected: unsafe { text(revision)? }.into(),
+            to: if destination.is_null() {
+                session.root_id()
+            } else {
+                unsafe { identifier(destination)? }
+            },
+        })
+    })
+    .is_some()
+}
+
+#[no_mangle]
+unsafe extern "C" fn chain_document_add(
+    session: &mut Session,
+    title: *const c_char,
+    user: *const c_char,
+    password: *const u8,
+    length: usize,
+) -> bool {
+    call(|| {
+        session.add_login(unsafe { text(title)? }, unsafe { text(user)? }, unsafe {
+            secret(password, length)?
+        })
+    })
+    .is_some()
+}
+
+#[no_mangle]
+unsafe extern "C" fn chain_document_edit(
+    session: &mut Session,
+    id: *const c_char,
+    revision: *const c_char,
+    password: *const u8,
+    length: usize,
+) -> bool {
+    call(|| {
+        let id =
+            Uuid::parse_str(unsafe { text(id)? }).map_err(|_| invalid("Invalid identifier"))?;
+        session.set_password(id, unsafe { text(revision)? }, unsafe {
+            secret(password, length)?
+        })
+    })
+    .is_some()
+}
+
+#[no_mangle]
+unsafe extern "C" fn chain_document_rename(
+    session: &mut Session,
+    id: *const c_char,
+    revision: *const c_char,
+    title: *const c_char,
+) -> bool {
+    call(|| {
+        let id =
+            Uuid::parse_str(unsafe { text(id)? }).map_err(|_| invalid("Invalid identifier"))?;
+        session.edit(
+            id,
+            unsafe { text(revision)? },
+            Mutation::Fields {
+                values: Map::default(),
+                label: Some(unsafe { text(title)? }),
+            },
+        )
+    })
+    .is_some()
+}
+
+#[no_mangle]
+unsafe extern "C" fn chain_document_link_otp(
+    session: &mut Session,
+    id: *const c_char,
+    revision: *const c_char,
+    login: *const c_char,
+) -> bool {
+    call(|| {
+        let login = if login.is_null() {
+            None
+        } else {
+            Some(unsafe { identifier(login)? }.to_string())
+        };
+        session.transition(
+            unsafe { identifier(id)? },
+            unsafe { text(revision)? },
+            Action::LinkOtp(login),
+        )
+    })
+    .is_some()
+}
+
+#[no_mangle]
+unsafe extern "C" fn chain_document_transition(
+    session: &mut Session,
+    id: *const c_char,
+    revision: *const c_char,
+    action: *const c_char,
+) -> bool {
+    call(|| {
+        let id =
+            Uuid::parse_str(unsafe { text(id)? }).map_err(|_| invalid("Invalid identifier"))?;
+        let action = match unsafe { text(action)? } {
+            "favorite.add" => Action::Favorite(true),
+            "favorite.remove" => Action::Favorite(false),
+            "trash.move" => Action::Trash,
+            "trash.restore" => Action::Restore,
+            _ => return Err(invalid("Unsupported record operation")),
+        };
+        session.transition(id, unsafe { text(revision)? }, action)
+    })
+    .is_some()
+}
+
+#[no_mangle]
+unsafe extern "C" fn chain_document_fields(
+    category: *const c_char,
+    context: *mut c_void,
+    receive: extern "C" fn(*mut c_void, *const u8, usize),
+) -> bool {
+    call(|| {
+        let category = record::parse_category(unsafe { text(category)? }).map_err(edit_error)?;
+        let fields: Vec<_> = record::edit::template(category).into_iter().map(|(name, required, initial)| {
+            serde_json::json!({ "name": name, "required": required, "initial": initial })
+        }).collect();
+        let bytes = serde_json::to_vec(&fields)?;
+        receive(context, bytes.as_ptr(), bytes.len());
+        Ok(())
+    }).is_some()
+}
+
+#[no_mangle]
+unsafe extern "C" fn chain_document_write_fields(
+    session: &mut Session,
+    id: *const c_char,
+    revision: *const c_char,
+    category: *const c_char,
+    title: *const c_char,
+    fields: *const u8,
+    length: usize,
+) -> bool {
+    call(|| {
+        if fields.is_null()
+            || length == 0
+            || length > 1_048_576
+            || id.is_null() != revision.is_null()
+        {
+            return Err(invalid("Invalid record form"));
+        }
+        let category = record::parse_category(unsafe { text(category)? }).map_err(edit_error)?;
+        let template = record::edit::template(category);
+        if template.is_empty() {
+            return Err(invalid("Unsupported record form"));
+        }
+        let input = record::json::parse(unsafe { std::slice::from_raw_parts(fields, length) })
+            .map_err(edit_error)?;
+        let mut values = Map::default();
+        let mut types = Map::default();
+        let mut metadata = Map::default();
+        let mut tags = vec![];
+        let edit = if id.is_null() {
+            None
+        } else {
+            let id =
+                Uuid::parse_str(unsafe { text(id)? }).map_err(|_| invalid("Invalid identifier"))?;
+            let expected = unsafe { text(revision)? };
+            let item = session.record(id)?;
+            if item.summary.category != category
+                || item.summary.revision_token() != expected
+                || item.storage_policy() == StoragePolicy::LocalOnly
+            {
+                return Err(invalid("Review the current record again"));
+            }
+            record::require_user_record(&item).map_err(edit_error)?;
+            values = item.fields;
+            types = item.field_types;
+            metadata = item.metadata;
+            tags = item.tags;
+            Some((id, expected))
+        };
+        for (name, value) in input.object().map_err(edit_error)? {
+            if !template.iter().any(|(key, _, _)| key == name) {
+                return Err(invalid("Unknown form field"));
+            }
+            values.insert(name, value.str().map_err(edit_error)?.to_owned());
+        }
+        let draft = Interchange::new(
+            unsafe { text(title)? },
+            category,
+            values,
+            tags,
+            types,
+            metadata,
+            StoragePolicy::ICloud,
+        )
+        .map_err(edit_error)?;
+        if let Some((id, expected)) = edit {
+            session.edit(id, expected, Mutation::Replace(&draft))?;
+        } else {
+            session.add_record(&draft)?;
+        }
+        Ok(())
+    })
+    .is_some()
+}
+
+#[no_mangle]
+extern "C" fn chain_document_save(session: &mut Session) -> bool {
+    call(|| session.save()).is_some()
+}
+
+#[no_mangle]
+unsafe extern "C" fn chain_document_merge(
+    session: &Session,
+    base: *const c_char,
+    other: *const c_char,
+    dest: *const c_char,
+) -> *mut Session {
+    handle(call(|| {
+        let open = |path: &Path| Session::open(path, session.key.clone(), None);
+        let base = open(Path::new(unsafe { text(base)? }))?;
+        let other = open(Path::new(unsafe { text(other)? }))?;
+        let dest = Path::new(unsafe { text(dest)? });
+        session.merge_copy(&base, &other, dest)?;
+        open(dest)
+    }))
+}
+
+#[no_mangle]
+unsafe extern "C" fn chain_document_close(session: *mut Session) {
+    if !session.is_null() {
+        drop(unsafe { Box::from_raw(session) });
+    }
+}

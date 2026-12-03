@@ -1,0 +1,88 @@
+#ifndef CHAIN_DOCUMENT_H
+#define CHAIN_DOCUMENT_H
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+#ifdef __cplusplus
+extern "C" {
+#endif
+typedef struct ChainDocument ChainDocument;
+typedef struct ChainDocumentUnlock ChainDocumentUnlock;
+typedef struct ChainDocumentBinding ChainDocumentBinding;
+typedef struct ChainDocumentEdit ChainDocumentEdit;
+typedef void (*ChainReceiveJSON)(void *, const uint8_t *, size_t);
+// Device-local Rust catalog. The provider path refers to the actual selected vault.
+ChainDocumentBinding *chain_document_bind(const ChainDocument *, const char *catalog_directory, const char *provider_path);
+ChainDocumentBinding *chain_document_bind_checked(const ChainDocument *, const char *catalog_directory, const char *provider_path, uint8_t failed_history[16]);
+void chain_document_unbind(ChainDocumentBinding *);
+void chain_document_catalog_id(const ChainDocumentBinding *, void *, ChainReceiveJSON);
+bool chain_document_grants(const ChainDocumentBinding *, const ChainDocument *, void *, ChainReceiveJSON);
+bool chain_document_activity(const ChainDocumentBinding *, const ChainDocument *, void *, ChainReceiveJSON);
+bool chain_document_backup_eligible(const ChainDocument *);
+#ifdef __APPLE__
+bool chain_document_history_batch(const ChainDocumentBinding *, const ChainDocument *, int64_t after, int64_t end, void *, ChainReceiveJSON);
+#endif
+// The synchronous callback may only read the same session. Keep its result private
+// until this call confirms completion audit and the unchanged provider ciphertext.
+bool chain_document_authorized_read(const ChainDocumentBinding *, const ChainDocument *, const char *optional_id,
+                                    void *context, bool (*read)(void *));
+bool chain_document_replace_grants(const ChainDocumentBinding *, const ChainDocument *, const char *id, const char *revision,
+                                   const uint8_t *review, size_t length);
+// Hold this device's permission lock across working-image save and provider installation.
+ChainDocumentEdit *chain_document_begin_edit(const ChainDocumentBinding *, const ChainDocument *);
+bool chain_document_finish_edit(ChainDocumentEdit *, const ChainDocument *, bool merged);
+void chain_document_end_edit(ChainDocumentEdit *);
+// All calls are synchronous. The owner serializes access and closes the handle once.
+// Paths refer to private encrypted working copies. The host coordinates provider URLs.
+// Strings are UTF-8. Password lengths are explicit (no C-string truncation).
+ChainDocument *chain_document_open(const char *path, bool create, const uint8_t *password,
+                                   size_t length, const char *optional_key_file);
+// Metadata only. The callback borrows a UTF-8 JSON array until it returns.
+// Rows: id, title, revision (password edits only), recordRevision, category, favorite, groupID, linkedLoginID.
+// An unsupported row has no recordRevision. Use the reviewed revision for mutations.
+bool chain_document_list(const ChainDocument *, void *context,
+                         void (*receive)(void *, const uint8_t *, size_t));
+// Owner wallet only. Borrow one supported record at the reviewed revision; the callback
+// must consume the bytes synchronously. The metadata list above never includes secrets.
+bool chain_document_wallet_read(const ChainDocument *, const char *id, const char *revision,
+                                void *context, void (*receive)(void *, const uint8_t *, size_t));
+// Authenticated root UUID used to bind a provider request to a particular document.
+bool chain_document_identity(const ChainDocument *, void *context, void (*receive)(void *, const uint8_t *, size_t));
+// A nil revision inserts the caller's UUID; a replacement requires its exact revision.
+bool chain_document_wallet_write(ChainDocument *, const char *id, const char *revision,
+                                 const uint8_t *record, size_t length);
+// Native groups excluding the root/recycle bin. A nil destination means the root.
+bool chain_document_groups(const ChainDocument *, void *context, void (*receive)(void *, const uint8_t *, size_t));
+// Complete ordered list of {id,symbol,color}. Preserved in encrypted database custom data.
+bool chain_document_set_group_layout(ChainDocument *, const uint8_t *groups, size_t length);
+bool chain_document_group_change(ChainDocument *, const char *action, const char *id, const char *name);
+bool chain_document_assign_group(ChainDocument *, const char *id, const char *revision, const char *destination);
+bool chain_document_add(ChainDocument *, const char *title, const char *username,
+                        const uint8_t *password, size_t length);
+bool chain_document_edit(ChainDocument *, const char *id, const char *revision,
+                         const uint8_t *password, size_t length);
+bool chain_document_rename(ChainDocument *, const char *id, const char *revision, const char *title);
+// action is favorite.add, favorite.remove, trash.move or trash.restore. Save after success.
+bool chain_document_transition(ChainDocument *, const char *id, const char *revision, const char *action);
+// Change the reviewed authenticator's login link. NULL keeps it as a standalone record.
+bool chain_document_link_otp(ChainDocument *, const char *otp_id, const char *otp_revision, const char *login_id);
+// Public form metadata only: JSON array of {name,required,initial} for the category.
+bool chain_document_fields(const char *category, void *context, void (*receive)(void *, const uint8_t *, size_t));
+// Write a typed owner's form. id and revision must both be NULL for creation, or both
+// supplied for an edit. fields is a UTF-8 JSON object of name/string pairs (max 1 MiB).
+// Unsubmitted fields, their types, tags and metadata are retained. Save after success.
+bool chain_document_write_fields(ChainDocument *, const char *id, const char *revision, const char *category,
+                                 const char *title, const uint8_t *fields, size_t length);
+bool chain_document_save(ChainDocument *);
+// Three authenticated images of one database. Never overwrites an input.
+ChainDocument *chain_document_merge(const ChainDocument *, const char *base,
+                                    const char *other, const char *destination);
+void chain_document_close(ChainDocument *);
+// Optional, device-backed enrollment for this session. Reopening still needs any key file.
+ChainDocumentUnlock *chain_document_enroll(const ChainDocument *, const uint8_t *password, size_t length);
+ChainDocument *chain_document_quick_open(const ChainDocumentUnlock *, const char *path, const char *optional_key_file);
+void chain_document_forget(ChainDocumentUnlock *);
+#ifdef __cplusplus
+}
+#endif
+#endif

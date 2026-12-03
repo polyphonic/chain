@@ -26,7 +26,7 @@ def inputs_digest(apple):
     """Content hash of everything the engine library is built from."""
     digest = hashlib.sha256(b'apple' if apple else b'macos')
     files = [ROOT / 'rust/Cargo.toml', ROOT / 'rust/Cargo.lock', ROOT / 'rust-toolchain.toml', Path(__file__).resolve()]
-    for crate in ['chain-engine', 'chain-audit', 'chain-apple-library']:
+    for crate in ['chain-engine', 'chain-audit', 'chain-vault', 'chain-apple-library', 'vendor/keepass']:
         files += sorted(path for path in (ROOT / 'rust' / crate).rglob('*') if path.is_file())
     for path in files:
         digest.update(str(path.relative_to(ROOT)).encode() + b'\0' + path.read_bytes() + b'\0')
@@ -87,8 +87,10 @@ def main():
         headers = temp / 'include'
         shutil.copytree(ROOT / 'rust/chain-engine/include', headers)
         shutil.copyfile(ROOT / 'rust/chain-audit/include/ChainAudit.h', headers / 'ChainAudit.h')
+        shutil.copyfile(ROOT / 'rust/chain-vault/include/ChainDocument.h', headers / 'ChainDocument.h')
         with (headers / 'module.modulemap').open('a') as modules:
             modules.write((ROOT / 'rust/chain-audit/include/module.modulemap').read_text())
+            modules.write((ROOT / 'rust/chain-vault/include/module.modulemap').read_text())
         # Every documented C function is a link root. Other clients in the app
         # can still link Apple's sqlite3 without binding to our SQLCipher.
         symbols = sorted({'_' + name for header in headers.glob('*.h')
