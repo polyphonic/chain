@@ -1,5 +1,5 @@
 [workspace]
-members = ["chain-engine", "chain-audit", "chain-windows", "chain-owner-client", "chain-vault", "chain-apple-library"]
+members = ["chain-engine", "chain-audit", "chain-windows", "chain-tui", "chain-owner-client", "chain-vault", "chain-apple-library"]
 exclude = ["vendor/keepass"]
 resolver = "2"
 

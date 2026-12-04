@@ -1,0 +1,380 @@
+use super::{factors, prompt, records, Location, Store, Uuid};
+use crate::workspace::{self, Command, Row};
+use chain_engine::{
+    policy::{Category, FieldType},
+    record::{self, lifecycle::Action},
+};
+use chain_vault::kdbx;
+use std::io;
+
+struct Reviewed {
+    id: Uuid,
+    revision: String,
+    category: Category,
+    favorite: bool,
+    fields: Vec<String>,
+    attachments: Vec<(String, usize)>,
+}
+
+fn unlock(store: &Store, vault: Uuid) -> io::Result<kdbx::Session> {
+    let location = store
+        .catalog
+        .entries
+        .iter()
+        .find(|e| e.id == vault)
+        .ok_or_else(|| io::Error::other("Reopen the vault catalog"))?;
+    let Location::Kdbx {
+        path,
+        writable_digest,
+    } = &location.location
+    else {
+        return Err(io::Error::other("Choose a KeePass file"));
+    };
+    kdbx::Session::open(path, factors(false)?, writable_digest.as_deref())
+}
+
+fn snapshot(session: &kdbx::Session) -> (Vec<Row>, Vec<Option<Reviewed>>) {
+    let mut rows = vec![];
+    let mut reviewed = vec![];
+    for (id, title) in session.entries() {
+        let Ok(item) = session.record(id) else {
+            rows.push(Row {
+                title,
+                kind: "KeePass entry".into(),
+                favorite: false,
+                deleted: false,
+                details: "This entry cannot be edited in Chain.".into(),
+            });
+            reviewed.push(None);
+            continue;
+        };
+        let category = item.summary.category;
+        let favorite = record::is_favorite(&item).unwrap_or(false);
+        let fields: Vec<_> = item
+            .fields
+            .0
+            .iter()
+            .filter(|(name, _)| item.field_type(name) != FieldType::Attachment)
+            .map(|(name, _)| name.clone())
+            .collect();
+        let details = fields
+            .iter()
+            .map(|name| format!("{}   ••••", crate::ui::display_safe(name)))
+            .collect::<Vec<_>>()
+            .join("\n");
+        rows.push(Row {
+            title,
+            kind: crate::browser::category_title(category).into(),
+            favorite,
+            deleted: category == Category::Deleted,
+            details,
+        });
+        reviewed.push(Some(Reviewed {
+            id,
+            revision: item.summary.revision_token(),
+            category,
+            favorite,
+            fields,
+            attachments: session.attachments(id).unwrap_or_default(),
+        }));
+    }
+    (rows, reviewed)
+}
+
+enum Edit {
+    New,
+    Replace(record::Interchange),
+    WifiQr,
+    Attach,
+    Export(String),
+    Change(records::Change),
+    Reveal(Option<String>),
+    #[cfg(target_os = "macos")]
+    Copy(Option<String>),
+}
+
+fn item_menu(title: &str, row: &Reviewed) -> io::Result<Option<Edit>> {
+    let mut choices = vec![("Back".into(), "Keep the item as it is".into())];
+    let mut actions = vec![None];
+    let mut add = |label: String, detail: &str, action| {
+        choices.push((label, detail.into()));
+        actions.push(Some(action));
+    };
+    if row.category == Category::Deleted {
+        add(
+            "Restore item".into(),
+            "Return to the library",
+            Edit::Change(records::Change::Lifecycle(Action::Restore, "trash.restore")),
+        );
+    } else {
+        if row.category == Category::Wifi {
+            add(
+                "Show Wi-Fi QR".into(),
+                "Includes the network password. Hides after 20 seconds.",
+                Edit::WifiQr,
+            );
+        }
+        if row.category == Category::Totp {
+            add(
+                "Show verification code".into(),
+                "Hide after 20 seconds",
+                Edit::Reveal(None),
+            );
+            #[cfg(target_os = "macos")]
+            add(
+                "Copy verification code".into(),
+                "Clears on expiry or lock",
+                Edit::Copy(None),
+            );
+        } else if row.category != Category::RecoveryCode {
+            for field in &row.fields {
+                add(
+                    format!("Reveal {}", crate::ui::display_safe(field)),
+                    "Hide after 20 seconds",
+                    Edit::Reveal(Some(field.clone())),
+                );
+                #[cfg(target_os = "macos")]
+                add(
+                    format!("Copy {}", crate::ui::display_safe(field)),
+                    "Use the signed Mac clipboard helper",
+                    Edit::Copy(Some(field.clone())),
+                );
+            }
+        }
+        add(
+            "Add attachment".into(),
+            "Choose a file up to 16 MiB",
+            Edit::Attach,
+        );
+        for (name, size) in &row.attachments {
+            add(
+                format!("Export {name}"),
+                &format!("{size} bytes · save to a new file"),
+                Edit::Export(name.clone()),
+            );
+        }
+        add(
+            "Move to trash".into(),
+            "Recover this item from Trash",
+            Edit::Change(records::Change::Lifecycle(Action::Trash, "trash.move")),
+        );
+    }
+    Ok(workspace::menu(title, &choices, 0)?.and_then(|i| actions[i].take()))
+}
+
+pub(super) fn run(store: &mut Store, vault: Uuid) -> io::Result<()> {
+    let title = store
+        .catalog
+        .entries
+        .iter()
+        .find(|e| e.id == vault)
+        .ok_or_else(|| io::Error::other("Reopen the vault catalog"))?
+        .label();
+    let mut message = format!(
+        "{} · Enter your master factors.",
+        crate::ui::display_safe(&title)
+    );
+    loop {
+        use workspace::dialog::Entrance;
+        match workspace::dialog::entrance(&message)? {
+            Entrance::Back => return Ok(()),
+            Entrance::Tools => {
+                super::tools(store, vault)?;
+                continue;
+            }
+            Entrance::Unlock => {}
+        }
+        match browse(store, vault, &title) {
+            Ok(Command::Quit) => return Ok(()),
+            Ok(Command::Tools) => super::tools(store, vault)?,
+            Ok(_) => message = "Locked. Unlock to browse again.".into(),
+            Err(e) if workspace::lifecycle::interrupted(&e) => return Err(e),
+            Err(e) if e.kind() == io::ErrorKind::UnexpectedEof => return Ok(()),
+            Err(e) => {
+                // A failed save may have reached disk. Do not retry it.
+                message = format!(
+                    "{}. Reopen to review.",
+                    chain_vault::display(&e.to_string())
+                );
+                *store = Store::open(&chain_vault::catalog::default_directory()?)?;
+            }
+        }
+    }
+}
+
+fn browse(store: &mut Store, vault: Uuid, title: &str) -> io::Result<Command> {
+    let session = unlock(store, vault)?;
+    let fingerprint = session.fingerprint();
+    let (rows, reviewed) = snapshot(&session);
+    let mut open = Some(session);
+    let titles: Vec<_> = rows.iter().map(|r| r.title.clone()).collect();
+    let choice = workspace::library(title, rows, |_| true)?;
+    let row = choice.row.and_then(|i| reviewed[i].as_ref());
+    let edit = match choice.command {
+        Command::New => {
+            drop(open.take());
+            Some(Edit::New)
+        }
+        Command::Tools | Command::Lock | Command::Quit => return Ok(choice.command),
+        _ => {
+            let row =
+                row.ok_or_else(|| io::Error::other("This entry cannot be edited in Chain"))?;
+            match choice.command {
+                Command::Open => item_menu(&titles[choice.row.unwrap()], row)?,
+                Command::Edit if row.category != Category::Deleted => {
+                    if !record::edit::template(row.category).is_empty()
+                        && !matches!(row.category, Category::RecoveryCode | Category::Totp)
+                    {
+                        let session = open.as_ref().unwrap();
+                        let item = store.access(vault, session)?.editable_record(
+                            session,
+                            row.id,
+                            &row.revision,
+                        )?;
+                        let draft = super::draft::existing(&item)?;
+                        drop(item);
+                        drop(open.take());
+                        super::draft::edit(draft)?.map(Edit::Replace)
+                    } else {
+                        // Free the unlocked database before waiting for terminal input.
+                        drop(open.take());
+                        let mut choices = vec![("Rename item".into(), "Keep its fields".into())];
+                        choices.extend(row.fields.iter().map(|name| {
+                            (
+                                format!("Edit {}", crate::ui::display_safe(name)),
+                                "Enter a new value".into(),
+                            )
+                        }));
+                        match workspace::menu(&titles[choice.row.unwrap()], &choices, 0)? {
+                            None => None,
+                            Some(0) => {
+                                Some(Edit::Change(records::Change::Title(prompt("New title: ")?)))
+                            }
+                            Some(i) => Some(Edit::Change(records::Change::Field(
+                                row.fields[i - 1].clone(),
+                                super::hidden_password("New value (hidden): ")?,
+                            ))),
+                        }
+                    }
+                }
+                Command::Favorite if row.category != Category::Deleted => Some(Edit::Change(
+                    records::Change::Lifecycle(Action::Favorite(!row.favorite), "favorite.set"),
+                )),
+                _ => None,
+            }
+        }
+    };
+    let Some(edit) = edit else {
+        return Ok(Command::Lock);
+    };
+    let new_record = if matches!(edit, Edit::New) {
+        let Some(record) = super::draft::create()? else {
+            return Ok(Command::Lock);
+        };
+        Some(record)
+    } else {
+        None
+    };
+    let mut session = match open {
+        Some(session) => session,
+        None => unlock(store, vault)?,
+    };
+    if session.fingerprint() != fingerprint {
+        return Err(io::Error::other("Vault changed since review"));
+    }
+    match edit {
+        Edit::Attach => {
+            let row = row.unwrap();
+            records::Change::Attachment(prompt("File to attach (up to 16 MiB): ")?.into()).save(
+                store,
+                vault,
+                session,
+                row.id,
+                &row.revision,
+            )?;
+        }
+        Edit::Export(name) => {
+            let row = row.unwrap();
+            super::export_attachment(store, vault, &session, row.id, &row.revision, &name)?;
+        }
+        Edit::Replace(record) => {
+            let row = row.unwrap();
+            store.update_record(vault, session, row.id, "record.edit", |db| {
+                db.edit(
+                    row.id,
+                    &row.revision,
+                    record::edit::Mutation::Replace(&record),
+                )
+                .map(drop)
+            })?;
+        }
+        Edit::WifiQr => {
+            let row = row.unwrap();
+            let value = store
+                .access(vault, &session)?
+                .wifi_qr(&session, row.id, &row.revision)?;
+            drop(session);
+            workspace::wifi_qr(&value)?;
+        }
+        Edit::New => {
+            session.add_record(&new_record.unwrap())?;
+            store.save_kdbx(vault, &mut session, None)?;
+        }
+        Edit::Change(change) => {
+            let row = row.unwrap();
+            change.save(store, vault, session, row.id, &row.revision)?;
+        }
+        Edit::Reveal(field) => {
+            let row = row.unwrap();
+            let value = store.access(vault, &session)?.owner_field(
+                &session,
+                row.id,
+                &row.revision,
+                field.as_deref(),
+            )?;
+            drop(session);
+            records::show_field(value)?;
+        }
+        #[cfg(target_os = "macos")]
+        Edit::Copy(field) => {
+            use std::time::{Duration, SystemTime, UNIX_EPOCH};
+            let helper = chain_vault::catalog::bundled_apple_helper(&std::env::current_exe()?)?
+                .ok_or_else(|| io::Error::other("Open the signed Mac terminal to copy a field"))?;
+            let config = chain_owner_client::Config {
+                helper,
+                vault: vault.to_string(),
+                create: None,
+            };
+            let row = row.unwrap();
+            let field = store.access(vault, &session)?.owner_field(
+                &session,
+                row.id,
+                &row.revision,
+                field.as_deref(),
+            )?;
+            drop(session);
+            let now = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map_err(io::Error::other)?
+                .as_secs_f64();
+            let expiry = field.expires_at.unwrap_or(now + 30.).min(now + 30.);
+            if expiry <= now {
+                return Err(io::Error::other("Verification code expired"));
+            }
+            let _lease = chain_owner_client::Lease::start(
+                &config,
+                field.value.to_string(),
+                expiry,
+                &false.into(),
+            )
+            .map_err(|e| io::Error::other(e.message()))?;
+            workspace::dialog::timed_message(
+                "Copied locally",
+                "The clipboard clears on expiry or lock.",
+                true,
+                Duration::from_secs_f64(expiry - now),
+            )?;
+        }
+    }
+    Ok(Command::Lock)
+}

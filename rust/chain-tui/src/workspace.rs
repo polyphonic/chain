@@ -1,0 +1,667 @@
+//! OpenTUI sees only the metadata the owner reviewed. The caller keeps the
+//! corresponding identities and revisions, and performs the chosen operation.
+use crate::ui::display_safe;
+pub mod dialog;
+pub mod lifecycle;
+use opentui::prelude::*;
+use std::{
+    cell::{Cell, RefCell},
+    io,
+    rc::Rc,
+    time::{Duration, Instant, SystemTime},
+};
+
+fn terminal() -> io::Result<App> {
+    let saved = crate::theme::Theme::load();
+    let (_, (r, g, b)) = crate::theme::PRESETS[saved.preset];
+    let mut palette = if saved.depth != crate::theme::Depth::True {
+        Theme::terminal()
+    } else if saved.light {
+        Theme::light()
+    } else {
+        Theme::dark()
+    };
+    palette.accent = match saved.depth {
+        crate::theme::Depth::Ansi256 => Color::indexed(crate::theme::palette_index(r, g, b)),
+        crate::theme::Depth::None => Color::DEFAULT_FOREGROUND,
+        crate::theme::Depth::Ansi16 => saved.accent().fg.unwrap_or(Color::DEFAULT_FOREGROUND),
+        _ => Color::rgb(r, g, b),
+    };
+    palette.focus = palette.accent;
+    if matches!(
+        saved.depth,
+        crate::theme::Depth::None | crate::theme::Depth::Ansi16
+    ) {
+        // OpenTUI encodes indexed widget colours using extended SGR. Keep the
+        // widget chrome on the terminal defaults; lists have a selection arrow.
+        let fg = Color::DEFAULT_FOREGROUND;
+        let bg = Color::DEFAULT_BACKGROUND;
+        palette = Theme {
+            background: bg,
+            surface: bg,
+            foreground: fg,
+            muted: fg,
+            accent: fg,
+            border: fg,
+            focus: fg,
+            selection_bg: bg,
+            selection_fg: fg,
+            highlight_bg: bg,
+            highlight_fg: fg,
+            input_bg: bg,
+            input_focused_bg: bg,
+            cursor: fg,
+            track: bg,
+            thumb: fg,
+            success: fg,
+            warning: fg,
+            error: fg,
+        };
+    }
+    let mut options = AppOptions {
+        copy_on_select: false,
+        suspend_on_ctrl_z: false,
+        ..Default::default()
+    };
+    options.host.terminal.clear_on_close = true;
+    let app = App::new(options.with_theme(palette).with_title("Chain"))
+        .map_err(|_| io::Error::other("Cannot open terminal"))?;
+    if matches!(
+        saved.depth,
+        crate::theme::Depth::None | crate::theme::Depth::Ansi16
+    ) {
+        // The theme also applies to the ink of cells the native layout leaves blank.
+        app.root().filter(opentui::post::from_fn(|surface, _| {
+            for y in 0..surface.height() {
+                for x in 0..surface.width() {
+                    surface.set_fg(x, y, Color::DEFAULT_FOREGROUND);
+                    surface.set_bg(x, y, Color::DEFAULT_BACKGROUND);
+                }
+            }
+        }));
+    }
+    #[cfg(unix)]
+    lifecycle::bind_suspend(&app);
+    Ok(app)
+}
+
+fn fits() -> bool {
+    crossterm::terminal::size().is_ok_and(|(cols, lines)| cols >= 50 && lines >= 12)
+}
+
+fn heading(app: &App, title: &str) -> Text {
+    Text::new(
+        app,
+        vec![
+            " CHAIN ".fg(app.theme().accent).bold(),
+            format!("  /  {}", display_safe(title)).bold(),
+        ],
+    )
+}
+
+pub fn category(include_passkey: bool) -> io::Result<Option<chain_engine::policy::Category>> {
+    use chain_engine::policy::Category::*;
+    let mut kinds = vec![
+        Password,
+        SecureNote,
+        ApiKey,
+        Totp,
+        Wifi,
+        RecoveryCode,
+        CreditCard,
+        DebitCard,
+        WalletRecovery,
+        LoyaltyCard,
+        DriversLicense,
+        IdentityDocument,
+        Passport,
+        BankAccount,
+        ServerConnection,
+        DatabaseConnection,
+        SoftwareLicense,
+    ];
+    if include_passkey {
+        kinds.push(Passkey);
+    }
+    let rows = kinds
+        .iter()
+        .map(|c| (crate::browser::category_title(*c).into(), String::new()))
+        .collect::<Vec<_>>();
+    Ok(menu("New item", &rows, 0)?.map(|index| kinds[index]))
+}
+
+pub fn csv_format() -> io::Result<Option<&'static str>> {
+    let formats = [
+        ("Apple Passwords", "apple-csv"),
+        ("Chrome", "chrome-csv"),
+        ("Firefox", "firefox-csv"),
+        ("Generic CSV", "generic-csv"),
+    ];
+    let rows = formats.map(|(name, id)| (name.into(), id.into()));
+    Ok(menu("Import passwords", &rows, 0)?.map(|i| formats[i].1))
+}
+
+/// A mouse or Enter chooses the highlighted row. No action is pre-approved.
+pub fn menu(
+    title: &str,
+    choices: &[(String, String)],
+    initial: usize,
+) -> io::Result<Option<usize>> {
+    let app = terminal()?;
+    let choice = Rc::new(Cell::new(None));
+    let relock = Rc::new(Cell::new(false));
+    let exit = Rc::new(Cell::new(false));
+    let deadline = Instant::now() + Duration::from_secs(300);
+    let tick = Rc::new(Cell::new(SystemTime::now()));
+    app.set_interval(Duration::from_millis(100), {
+        let tick = tick.clone();
+        let relock = relock.clone();
+        move |cx| {
+            if Instant::now() >= deadline
+                || !tick
+                    .replace(SystemTime::now())
+                    .elapsed()
+                    .is_ok_and(|d| d < Duration::from_secs(2))
+            {
+                relock.set(true);
+                cx.quit();
+            }
+        }
+    });
+    app.on_terminal_focus({
+        let relock = relock.clone();
+        move |cx, focused| {
+            if !focused {
+                relock.set(true);
+                cx.quit();
+            }
+        }
+    });
+    let choices: Vec<_> = choices
+        .iter()
+        .map(|(name, note)| (display_safe(name), display_safe(note)))
+        .collect();
+    let visible = Rc::new(RefCell::new((0..choices.len()).collect::<Vec<usize>>()));
+    let list = Select::new(&app)
+        .options(choices.clone())
+        .select(initial)
+        .wrap_selection(false)
+        .grow(1.);
+    let search = Input::new(&app)
+        .height(1)
+        .placeholder("/ Find an action")
+        .max_length(128);
+    search.on_change({
+        let (list, visible) = (list.clone(), visible.clone());
+        move |_, q| {
+            let q = q.to_lowercase();
+            let mut indexes = visible.borrow_mut();
+            *indexes = (0..choices.len())
+                .filter(|&i| choices[i].0.to_lowercase().contains(&q))
+                .collect();
+            list.options(indexes.iter().map(|&i| choices[i].clone()))
+                .select(0);
+        }
+    });
+    list.on_select({
+        let choice = choice.clone();
+        move |cx, index, _| {
+            if fits()
+                && Instant::now() < deadline
+                && tick
+                    .get()
+                    .elapsed()
+                    .is_ok_and(|d| d < Duration::from_secs(2))
+            {
+                choice.set(visible.borrow().get(index).copied());
+                cx.quit();
+            }
+        }
+    });
+    let body = View::new(&app)
+        .border(BorderStyle::Rounded)
+        .title(" Choose ")
+        .highlight_focus()
+        .grow(1.)
+        .child(&list);
+    app.root()
+        .add(&heading(&app, title))
+        .add(&search)
+        .add(&body)
+        .add(&Text::new(
+            &app,
+            " ↑↓ Select   Enter Open   Esc Back   •   50 × 12 minimum",
+        ));
+    app.on_key_capture({
+        let relock = relock.clone();
+        let exit = exit.clone();
+        let list = list.clone();
+        move |cx, key| {
+            if (!search.is_focused() && key.matches("/")) || key.matches("ctrl+f") {
+                search.focus();
+                cx.stop_propagation();
+                cx.prevent_default();
+                return;
+            }
+            if search.is_focused() && key.matches("enter") {
+                list.focus();
+                cx.stop_propagation();
+                cx.prevent_default();
+                return;
+            }
+            if key.matches("escape")
+                || (!search.is_focused() && key.matches("q"))
+                || key.matches("ctrl+l")
+                || key.matches("ctrl+z")
+                || key.matches("ctrl+c")
+            {
+                relock.set(key.matches("ctrl+l"));
+                exit.set(key.matches("ctrl+c"));
+                cx.stop_propagation();
+                cx.quit();
+            }
+        }
+    });
+    list.focus();
+    lifecycle::run(app)?;
+    if relock.get() {
+        return Err(lifecycle::relock());
+    }
+    if exit.get() {
+        return Err(lifecycle::exit());
+    }
+    Ok(choice.get())
+}
+
+/// Render two square modules per character cell, with a four-module quiet
+/// zone. Never wrap a partial code or put the payload on the clipboard.
+pub fn wifi_qr(payload: &str) -> io::Result<()> {
+    let code = qrcode::QrCode::new(payload.as_bytes())
+        .map_err(|_| io::Error::other("Network details exceed QR capacity"))?;
+    let width = code.width() + 8;
+    let height = width.div_ceil(2);
+    let (cols, lines) = crossterm::terminal::size()?;
+    if usize::from(cols) < width || usize::from(lines) < height + 2 {
+        return Err(io::Error::other(format!(
+            "Resize to at least {width} × {} to show the QR",
+            height + 2
+        )));
+    }
+    let dark = |x: usize, y: usize| {
+        (4..width - 4).contains(&x)
+            && (4..width - 4).contains(&y)
+            && code[(x - 4, y - 4)] == qrcode::Color::Dark
+    };
+    let mut matrix = String::new();
+    for y in (0..width).step_by(2) {
+        if y > 0 {
+            matrix.push('\n');
+        }
+        for x in 0..width {
+            matrix.push(match (dark(x, y), dark(x, y + 1)) {
+                (true, true) => '█',
+                (true, false) => '▀',
+                (false, true) => '▄',
+                _ => ' ',
+            });
+        }
+    }
+    let app = terminal()?;
+    app.root()
+        .add(&Text::new(&app, "Wi-Fi QR · contains network password"))
+        .add(
+            &Text::new(&app, matrix)
+                .width(width as u32)
+                .height(height as u32)
+                .fg(Color::BLACK)
+                .bg(Color::WHITE)
+                .selectable(false),
+        )
+        .add(&Text::new(&app, "Any key hides · 20 seconds"));
+    app.on_resize(|cx, _, _| cx.quit());
+    app.on_terminal_focus(|cx, focused| {
+        if !focused {
+            cx.quit();
+        }
+    });
+    app.on_key_capture(|cx, _| {
+        cx.stop_propagation();
+        cx.quit();
+    });
+    app.on_mouse(|cx, _| cx.quit());
+    app.set_timeout(Duration::from_secs(20), |cx| cx.quit());
+    lifecycle::run(app)
+}
+
+pub struct Row {
+    pub title: String,
+    pub kind: String,
+    pub favorite: bool,
+    pub deleted: bool,
+    /// Metadata labels only. Never a field value, OTP seed or QR payload.
+    pub details: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Command {
+    Open,
+    New,
+    Edit,
+    Favorite,
+    Tools,
+    Lock,
+    Quit,
+}
+
+#[derive(Clone, Copy)]
+pub struct Choice {
+    pub command: Command,
+    pub row: Option<usize>,
+}
+
+struct Library {
+    rows: Vec<Row>,
+    visible: Vec<usize>,
+    section: usize,
+    sections: Vec<String>,
+    list: Select,
+    info: Text,
+    count: Text,
+}
+
+impl Library {
+    fn filter(&mut self, query: &str) {
+        let query = display_safe(query).to_lowercase();
+        self.visible = self
+            .rows
+            .iter()
+            .enumerate()
+            .filter(|(_, row)| {
+                let section = match self.section {
+                    0 => !row.deleted,
+                    1 => row.favorite && !row.deleted,
+                    2 => row.deleted,
+                    n => !row.deleted && self.sections[n] == row.kind,
+                };
+                section
+                    && (row.title.to_lowercase().contains(&query)
+                        || row.kind.to_lowercase().contains(&query))
+            })
+            .map(|(i, _)| i)
+            .collect();
+        self.list
+            .options(self.visible.iter().map(|i| {
+                let row = &self.rows[*i];
+                (
+                    format!("{}{}", if row.favorite { "★ " } else { "" }, row.title),
+                    row.kind.clone(),
+                )
+            }))
+            .select(0);
+        self.count.set_text(format!(
+            "{} · {}",
+            self.sections[self.section],
+            self.visible.len()
+        ));
+        self.inspect(0);
+    }
+
+    fn inspect(&self, index: usize) {
+        let info = self
+            .visible
+            .get(index)
+            .map(|i| {
+                let row = &self.rows[*i];
+                format!("{}\n{}\n\n{}", row.title, row.kind, row.details)
+            })
+            .unwrap_or_else(|| {
+                if self.rows.is_empty() {
+                    "Press n to add the first item.".into()
+                } else {
+                    "No matching items".into()
+                }
+            });
+        self.info.set_text(info);
+    }
+}
+
+pub fn library(
+    title: &str,
+    mut rows: Vec<Row>,
+    mut session_active: impl FnMut(bool) -> bool + 'static,
+) -> io::Result<Choice> {
+    let app = terminal()?;
+    for row in &mut rows {
+        row.title = display_safe(&row.title);
+        row.kind = display_safe(&row.kind);
+    }
+    let kinds: std::collections::BTreeSet<_> = rows
+        .iter()
+        .filter(|r| !r.deleted)
+        .map(|r| r.kind.clone())
+        .collect();
+    let mut sections = vec!["All items".into(), "Favorites".into(), "Trash".into()];
+    sections.extend(kinds);
+    let rail = Select::new(&app)
+        .options(sections.clone())
+        .show_description(false)
+        .wrap_selection(false)
+        .grow(1.);
+    let list = Select::new(&app).wrap_selection(false).grow(1.);
+    let info = Text::new(&app, "");
+    let count = Text::new(&app, "").bold();
+    let input = Input::new(&app)
+        .placeholder("Find in vault   /")
+        .max_length(128)
+        .height(1);
+    let state = Rc::new(RefCell::new(Library {
+        rows,
+        visible: vec![],
+        section: 0,
+        sections,
+        list: list.clone(),
+        info: info.clone(),
+        count: count.clone(),
+    }));
+    state.borrow_mut().filter("");
+    rail.on_change({
+        let (state, input) = (state.clone(), input.clone());
+        move |_, index, _| {
+            let mut model = state.borrow_mut();
+            model.section = index;
+            model.filter(&input.value());
+        }
+    });
+    input.on_change({
+        let state = state.clone();
+        move |_, value| state.borrow_mut().filter(value)
+    });
+    list.on_change({
+        let state = Rc::downgrade(&state);
+        move |_, index, _| {
+            if let Some(state) = state.upgrade() {
+                state.borrow().inspect(index);
+            }
+        }
+    });
+
+    let filters = View::new(&app)
+        .width(19)
+        .border(BorderStyle::Rounded)
+        .title(" Library ")
+        .highlight_focus()
+        .child(&rail);
+    let items = View::new(&app)
+        .grow(1.)
+        .basis(0)
+        .border(BorderStyle::Rounded)
+        .highlight_focus()
+        .padding_x(1)
+        .child(&count)
+        .child(&list);
+    let detail = View::new(&app)
+        .grow(1.)
+        .basis(0)
+        .border(BorderStyle::Rounded)
+        .title(" Item details ")
+        .padding_x(1)
+        .child(&info);
+    let panes = View::new(&app)
+        .row()
+        .grow(1.)
+        .child(&filters)
+        .child(&items)
+        .child(&detail);
+    let actions = View::new(&app).row();
+    let page = View::new(&app)
+        .grow(1.)
+        .child(&heading(&app, title))
+        .child(&input)
+        .child(&panes)
+        .child(&actions);
+    let small = Text::new(&app, "Resize to 50 × 12   ·   Ctrl-L Lock");
+    app.root().add(&page).add(&small);
+    let layout = move |width, height| {
+        let usable = width >= 50 && height >= 12;
+        page.visible(usable);
+        small.visible(!usable);
+        filters.visible(width >= 78);
+        if width < 78 {
+            panes.column();
+        } else {
+            panes.row();
+        }
+    };
+    let (width, height) = app.size();
+    layout(width, height);
+    app.on_resize(move |_, w, h| layout(w, h));
+
+    let result = Rc::new(Cell::new(Choice {
+        command: Command::Lock,
+        row: None,
+    }));
+    let last_input = Cell::new(Instant::now());
+    let last_tick = Cell::new(SystemTime::now());
+    let began = Instant::now();
+    let active = Rc::new(RefCell::new(move |activity| {
+        let now = Instant::now();
+        let elapsed = last_tick.replace(SystemTime::now()).elapsed();
+        let valid = elapsed.is_ok_and(|d| d < Duration::from_secs(2))
+            && now.duration_since(last_input.get()) < Duration::from_secs(300)
+            && began.elapsed() < Duration::from_secs(3600)
+            && session_active(activity);
+        if activity && valid {
+            last_input.set(now);
+        }
+        valid
+    }));
+    let choose = {
+        let (state, result, active) = (Rc::downgrade(&state), result.clone(), active.clone());
+        move |cx: &mut Cx, command| {
+            if !(active.borrow_mut())(true) {
+                cx.quit();
+                return;
+            }
+            if !fits() && !matches!(command, Command::Lock | Command::Quit) {
+                return;
+            }
+            let Some(state) = state.upgrade() else {
+                return;
+            };
+            let model = state.borrow();
+            let row = model.visible.get(model.list.selected()).copied();
+            if matches!(command, Command::Open | Command::Edit | Command::Favorite) && row.is_none()
+            {
+                return;
+            }
+            result.set(Choice { command, row });
+            cx.quit();
+        }
+    };
+    for (label, command) in [
+        ("Enter Open", Command::Open),
+        ("N New", Command::New),
+        ("E Edit", Command::Edit),
+        ("* Fav", Command::Favorite),
+        ("F2 Tools", Command::Tools),
+        ("^L Lock", Command::Lock),
+    ] {
+        let choose = choose.clone();
+        actions.child(
+            &Text::new(&app, format!(" {label} ")).on_click(move |cx, _| choose(cx, command)),
+        );
+    }
+    list.on_select({
+        let choose = choose.clone();
+        move |cx, _, _| choose(cx, Command::Open)
+    });
+    app.on_terminal_focus(|cx, focused| {
+        if !focused {
+            cx.quit();
+        }
+    });
+    app.set_interval(Duration::from_millis(100), {
+        let active = active.clone();
+        move |cx| {
+            if !(active.borrow_mut())(false) {
+                cx.quit();
+            }
+        }
+    });
+    app.on_mouse({
+        let active = active.clone();
+        move |cx, _| {
+            if !(active.borrow_mut())(true) {
+                cx.quit();
+            }
+        }
+    });
+    list.focus();
+    app.on_key_capture(move |cx, key| {
+        let editing = input.is_focused();
+        if !(active.borrow_mut())(true)
+            || key.matches("ctrl+l")
+            || key.matches("ctrl+z")
+            || (!editing && key.matches("l"))
+        {
+            cx.quit();
+        } else if key.matches("ctrl+c") || (!editing && key.matches("q")) {
+            choose(cx, Command::Quit);
+        } else if key.matches("ctrl+f") || (!editing && key.matches("/")) {
+            input.focus();
+        } else if key.matches("escape") {
+            input.set_value("");
+            state.borrow_mut().filter("");
+            list.focus();
+        } else if editing && key.matches("enter") {
+            list.focus();
+        } else if !editing && (key.matches("1") || key.matches("2") || key.matches("3")) {
+            let section = if key.matches("1") {
+                0
+            } else if key.matches("2") {
+                1
+            } else {
+                2
+            };
+            rail.select(section);
+            let mut model = state.borrow_mut();
+            model.section = section;
+            model.filter(&input.value());
+            list.focus();
+        } else if key.matches("f2") || key.matches("ctrl+p") {
+            choose(cx, Command::Tools);
+        } else if key.matches("ctrl+n") || (!editing && key.matches("n")) {
+            choose(cx, Command::New);
+        } else if key.matches("ctrl+e") || (!editing && key.matches("e")) {
+            choose(cx, Command::Edit);
+        } else if !editing && (key.matches("ctrl+d") || key.matches("*")) {
+            choose(cx, Command::Favorite);
+        } else {
+            return;
+        }
+        cx.stop_propagation();
+        cx.prevent_default();
+    });
+    lifecycle::run(app)?;
+    Ok(result.get())
+}
