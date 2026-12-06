@@ -1,0 +1,418 @@
+#!/usr/bin/env python3
+"""Real terminal first-run/KDBX proof. All data and passwords are synthetic."""
+import fcntl
+import json
+import os
+from pathlib import Path
+import pty
+import re
+import select
+import signal
+import struct
+import sys
+import subprocess
+import tempfile
+import termios
+import time
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+BINARY = Path(os.environ.get('CHAIN_TERMINAL_BINARY', ROOT / 'rust/target/release/chain'))
+PASSWORD = b'synthetic-master-terminal-only'
+SECRET = b'synthetic-entry-terminal-only'
+
+
+class Terminal:
+    def __init__(self, directory, *args, binary=None):
+        self.master, slave = pty.openpty()
+        fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', 30, 100, 0, 0))
+        self.buffer = b''
+        self.output = b''
+        # Run the same OpenTUI workflow on a low-color terminal.
+        env = dict(os.environ, CHAIN_HOME=str(directory), TERM='dumb')
+        # Existing launcher gives readpassphrase a controlling terminal.
+        self.child = subprocess.Popen([str(ROOT / '.build/rust-tui-launch'), os.ttyname(slave), str(binary or BINARY), *args],
+                                      stdin=slave, stdout=slave, stderr=slave, env=env)
+        os.close(slave)
+
+    def expect(self, needle, timeout=15):
+        needle = needle.encode()
+        until = time.monotonic() + timeout
+        while needle not in self.buffer:
+            if time.monotonic() >= until:
+                raise AssertionError('Missing expected terminal state: ' + needle.decode())
+            if select.select([self.master], [], [], 0.1)[0]:
+                try:
+                    data = os.read(self.master, 65536)
+                except OSError:
+                    data = b''
+                if not data:
+                    raise AssertionError('Terminal exited before expected state: ' + needle.decode())
+                self.buffer += data
+                self.output += data
+        self.buffer = self.buffer.split(needle, 1)[1]
+
+    def line(self, value=b''):
+        if isinstance(value, str):
+            value = value.encode()
+        os.write(self.master, value + b'\r')
+
+    def menu(self, label):
+        self.expect('Select   Enter Open')
+        os.write(self.master, b'/' + label.encode() + b'\r\r')
+
+    def answer(self, label, value=b''):
+        self.expect(label)
+        self.line(value)
+
+    def notice(self, label):
+        self.expect(label)
+        self.answer('Enter Continue')
+
+    def factors(self):
+        self.answer('Master password (hidden):', PASSWORD)
+        self.answer('Key file path')
+
+    def tools(self):
+        self.expect('Enter Unlock')
+        os.write(self.master, b'\x1bOQ')
+
+    def create(self, path):
+        self.menu('Create a KeePass vault')
+        self.answer('Vault name:', 'Personal')
+        self.answer('File path', str(path))
+        self.answer('New master password (hidden):', PASSWORD)
+        self.answer('Confirm master password (hidden):', PASSWORD)
+        self.answer('Key file path')
+        self.notice('Saved locally')
+        self.menu('Personal')
+        self.tools()
+        self.menu('Add login')
+        self.answer('Title:', 'Synthetic login')
+        self.answer('Username:', 'synthetic-user')
+        self.answer('Entry password (hidden):', SECRET)
+        self.factors()
+        self.notice('Entry ')
+        self.notice('Saved locally;')
+
+    def exit_tools(self, catalog=True):
+        self.expect('Select   Enter Open')
+        os.write(self.master, b'q')
+        self.expect('Enter Unlock')
+        os.write(self.master, b'q')
+        if catalog:
+            self.expect('Select   Enter Open')
+            os.write(self.master, b'q')
+
+    def wait_exit(self, timeout=5):
+        until = time.monotonic() + timeout
+        while self.child.poll() is None and time.monotonic() < until:
+            if select.select([self.master], [], [], 0.05)[0]:
+                try:
+                    self.output += os.read(self.master, 65536)
+                except OSError:
+                    break
+        return self.child.wait(timeout=3)
+
+    def close(self):
+        if self.child.poll() is None:
+            self.child.send_signal(signal.SIGTERM)
+            try:
+                self.wait_exit(timeout=3)
+            except subprocess.TimeoutExpired:
+                self.child.kill()
+                self.wait_exit(timeout=3)
+        os.close(self.master)
+        # Never include captured terminal output in failures.
+        assert PASSWORD not in self.output and SECRET not in self.output, 'Secret was echoed'
+
+
+class VaultSelection(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        (ROOT / '.build').mkdir(exist_ok=True)
+        launcher = ROOT / '.build/rust-tui-launch'
+        staging = launcher.with_suffix(f'.{os.getpid()}')
+        subprocess.run(['cc', str(ROOT / 'Tests/terminal-launch.c'), '-o', str(staging)], check=True)
+        os.replace(staging, launcher)
+
+    @unittest.skipUnless(sys.platform == 'darwin' and os.environ.get('CHAIN_SIGNED_SELECTOR_FIXTURE'),
+                         'Requires a signed CLI bundle with a synthetic vault-list executable')
+    def test_packaged_terminal_discovers_its_own_signed_helper(self):
+        app = Path(os.environ['CHAIN_SIGNED_SELECTOR_FIXTURE']).resolve()
+        with tempfile.TemporaryDirectory(prefix='chain-selector-') as tmp:
+            catalog = Path(tmp) / 'catalog'
+            terminal = app / 'Contents/MacOS/chain-terminal'
+            t = Terminal(catalog, binary=terminal)
+            try:
+                t.expect('Select   Enter Open')
+                self.assertTrue(b'Synthetic packaged vault' in t.output,
+                                'The selector must discover the helper inside its own signed bundle')
+                entry, = json.loads((catalog / 'vault-catalog.json').read_text())['entries']
+                self.assertEqual(Path(entry['location']['helper']), app / 'Contents/MacOS/chain')
+                self.assertTrue(entry['location']['account'])
+                os.write(t.master,b'q'); self.assertEqual(t.wait_exit(), 0)
+            finally:
+                t.close()
+            # The other signed executable in the same bundle is not the owner.
+            t = Terminal(Path(tmp) / 'wrong-helper', '--vaults', '--helper', terminal, binary=terminal)
+            try:
+                t.notice('Could not verify the Apple helper signature and Keychain scope')
+                t.expect('Select   Enter Open'); os.write(t.master,b'q'); self.assertEqual(t.wait_exit(), 0)
+            finally:
+                t.close()
+
+    def test_create_edit_reopen_move_missing_and_no_replacement(self):
+        with tempfile.TemporaryDirectory(prefix='chain-selector-') as tmp:
+            root = Path(tmp)
+            home = root / 'catalog'
+            path = root / 'synthetic.kdbx'
+            t = Terminal(home)
+            try:
+                t.create(path)
+                self.assertTrue(path.is_file())
+                self.assertIn(b'Personal', t.output)
+                self.assertIn(str(path).encode(), t.output)
+                t.exit_tools()
+                self.assertEqual(t.wait_exit(), 0)
+            finally:
+                t.close()
+            catalog = json.loads((home / 'vault-catalog.json').read_text())
+            self.assertEqual(catalog['selected'], catalog['entries'][0]['id'])
+            moved = root / 'Moved résumé.KDBX'
+            path.rename(moved)
+            t = Terminal(home)
+            try:
+                t.answer('Select   Enter Open')  # remembered selection
+                t.notice('no replacement was created')
+                self.assertNotIn(b'Master password', t.output)
+                self.assertFalse(path.exists())
+                t.menu('Locate a moved file'); t.menu('Personal')
+                t.answer('File path',str(moved))
+                t.notice('Location updated')
+                t.menu('Personal'); t.tools()
+                t.menu('Change entry password'); t.factors()
+                t.menu('Synthetic login')
+                t.answer('Entry password (hidden):', b'synthetic-reviewed-edit')
+                t.notice('Saved locally; encrypted predecessor retained.')
+                self.assertNotIn(b'synthetic-reviewed-edit', t.output)
+                audit, = (home / 'edit-audit').glob('*.json')
+                evidence = json.loads(audit.read_text())
+                self.assertIn(evidence['record'].encode(),t.output)
+                self.assertEqual(evidence['status'], 'saved')
+                self.assertEqual(set(evidence), {'vault', 'record', 'status', 'time', 'operation'})
+                t.exit_tools()
+                self.assertEqual(t.wait_exit(), 0)
+            finally:
+                t.close()
+            self.assertFalse(path.exists())
+            self.assertTrue(moved.is_file())
+
+            # Explorer's Open with supplies the file as one argument, including spaces.
+            t = Terminal(home, str(moved))
+            try:
+                t.answer('Enter Unlock'); t.factors()
+                t.expect('Synthetic login'); os.write(t.master,b'q')
+                self.assertEqual(t.wait_exit(), 0)
+            finally:
+                t.close()
+
+    def test_device_grant_and_sharing_policy(self):
+        with tempfile.TemporaryDirectory(prefix='chain-grants-') as tmp:
+            root = Path(tmp)
+            home = root / 'catalog'
+            owner = Terminal(home)
+            agent = None
+
+            def factors():
+                owner.expect('Master password (hidden): '); owner.line(PASSWORD)
+                owner.expect('Key file path'); owner.line()
+
+            def frame(method, params, sequence=None):
+                payload = dict(jsonrpc='2.0', method=method, params=params)
+                if sequence is not None:
+                    payload['id'] = sequence
+                agent.stdin.write((json.dumps(payload) + '\n').encode())
+                agent.stdin.flush()
+                if sequence is not None:
+                    self.assertTrue(select.select([agent.stdout], [], [], 8)[0], 'MCP reply timed out')
+                    reply = json.loads(agent.stdout.readline())
+                    self.assertEqual(reply['id'], sequence)
+                    return reply['result']
+
+            def tool(name, args, sequence):
+                return frame('tools/call', dict(name=name, arguments=args), sequence)
+
+            try:
+                owner.create(root/'synthetic.kdbx')
+                item = re.search(rb'Entry ([0-9a-f-]{36})', owner.output).group(1).decode()
+                vault = json.loads((home / 'vault-catalog.json').read_text())['selected']
+                owner.menu('Agent permissions'); owner.factors()
+                owner.menu('Grant one field')
+                owner.expect('Agent launcher name: '); owner.line('fixture-agent')
+                owner.menu('Synthetic login')
+                owner.menu('username')
+                owner.expect('(1–1440): '); owner.line('10')
+                owner.menu('Automatic')
+                owner.notice('Allow fixture-agent')
+                owner.expect('Type GRANT to confirm: '); owner.line('GRANT')
+                owner.notice('Granted ')
+                owner.menu('Open agent sharing window'); owner.factors()
+                owner.expect('Exact agent launcher name: '); owner.line('fixture-agent')
+                # A new Mac vault has no device-local sharing permission. Never
+                # change the operator's Mac preferences in this unattended test.
+                if sys.platform == 'darwin':
+                    owner.notice('Access denied')
+                    owner.expect('Select   Enter Open')
+                    self.assertNotIn(b'MCP command:', owner.output)
+                    os.write(owner.master,b'q')
+                    self.assertEqual(owner.wait_exit(), 0)
+                    return
+                owner.expect('MCP command: ')
+                agent = subprocess.Popen([str(BINARY),'mcp','--kdbx-vault',vault,'--agent','fixture-agent'],
+                                         stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL)
+                frame('initialize', dict(protocolVersion='2025-11-25',capabilities={},clientInfo=dict(name='synthetic',version='1')), 1)
+                frame('notifications/initialized', {})
+                rows = json.loads(tool('chain_list', {}, 2)['content'][0]['text'])
+                self.assertEqual([r['id'].lower() for r in rows], [item])
+                value = tool('chain_read', dict(id=item,field='username'), 3)
+                self.assertEqual(json.loads(value['content'][0]['text']), {'value':'synthetic-user'})
+                self.assertTrue(tool('chain_read',dict(id=item,field='password'),4)['isError'])
+                audit = json.loads(tool('chain_audit',{},5)['content'][0]['text'])
+                self.assertTrue(audit and all(row['actor']=='agent:fixture-agent' for row in audit))
+                self.assertFalse(any('synthetic-user' in json.dumps(row) for row in audit))
+                os.write(owner.master,b'q')
+                self.assertTrue(tool('chain_read',dict(id=item,field='username'),6)['isError'])
+                owner.menu('Recent access activity'); owner.factors()
+                begin = len(owner.output)
+                owner.expect('Enter Continue')
+                activity = owner.output[begin:]
+                self.assertIn(b'human  grant  succeeded', activity)
+                self.assertIn(b'agent:fixture-agent  read  succeeded', activity)
+                self.assertIn(b'agent:fixture-agent  read  denied', activity)
+                self.assertNotIn(b'synthetic-user', activity)
+            finally:
+                if agent is not None:
+                    agent.stdin.close()
+                    try:
+                        agent.wait(timeout=3)
+                    finally:
+                        if agent.poll() is None: agent.kill(); agent.wait()
+                        agent.stdout.close()
+                owner.close()
+
+    def test_invalid_file_argument_does_not_register_or_prompt_for_factors(self):
+        with tempfile.TemporaryDirectory(prefix='chain-selector-') as tmp:
+            root = Path(tmp)
+            bad = root / 'invalid.KDBX'
+            bad.write_bytes(b'synthetic wrong format')
+            t = Terminal(root / 'catalog', str(bad))
+            try:
+                t.expect('Choose a KeePass KDBX database')
+                self.assertNotEqual(t.wait_exit(), 0)
+                self.assertNotIn(b'Master password', t.output)
+                self.assertFalse((root / 'catalog/vault-catalog.json').exists())
+                self.assertEqual(bad.read_bytes(), b'synthetic wrong format')
+            finally:
+                t.close()
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'Apple Keychain catalog')
+    def test_discovery_is_account_scoped_and_preserves_selection_on_refresh_or_failure(self):
+        with tempfile.TemporaryDirectory(prefix='chain-selector-') as tmp:
+            root = Path(tmp)
+            home = root / 'catalog'
+            names = root / 'descriptors.json'
+            uuid = '00000000-0000-4000-8000-000000000123'
+
+            def descriptor(name):
+                return {'id': uuid, 'name': name, 'createdAt': '2026-11-25T12:00:00Z', 'schemaVersion': 1}
+
+            def fixture(account):
+                helper = root / account
+                helper.write_text('#!/bin/sh\n[ "$#" = 2 ] && [ "$1" = vault ] && [ "$2" = list ] || exit 3\n'
+                                  'exec /bin/cat "${0%/*}/descriptors.json"\n')
+                helper.chmod(0o700)
+                return str(helper)
+
+            first, second = fixture('account-one'), fixture('account-two')
+            names.write_text(json.dumps([descriptor('Synthetic personal')]))
+            t = Terminal(home, '--vaults', '--helper', first)
+            try:
+                t.expect('Synthetic personal')
+                t.menu('Refresh Apple vaults'); t.expect('Select   Enter Open'); os.write(t.master,b'q')
+                self.assertEqual(t.wait_exit(), 0)
+            finally:
+                t.close()
+            catalog = home / 'vault-catalog.json'
+            data = json.loads(catalog.read_text())
+            self.assertEqual(len(data['entries']), 1)
+            self.assertIsNone(data['selected'])
+            data['selected'] = data['entries'][0]['id']
+            catalog.write_text(json.dumps(data))
+            names.write_text(json.dumps([descriptor('Synthetic second account')]))
+            t = Terminal(home, '--vaults', '--helper', second)
+            try:
+                t.expect('Synthetic second account')
+                before = catalog.read_bytes()
+                names.write_text('invalid synthetic helper response')
+                t.menu('Refresh Apple vaults'); t.notice('Could not list Apple Keychain vaults'); t.expect('Select   Enter Open')
+                self.assertEqual(catalog.read_bytes(), before)
+                os.write(t.master,b'q'); self.assertEqual(t.wait_exit(), 0)
+            finally:
+                t.close()
+            final = json.loads(catalog.read_text())
+            self.assertEqual(final['selected'], data['selected'])
+            self.assertEqual(len(final['entries']), 2)
+            self.assertEqual(len({e['location']['helper'] for e in final['entries']}), 2)
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'Apple Keychain catalog')
+    def test_unresponsive_helper_does_not_block_file_vault_selection(self):
+        with tempfile.TemporaryDirectory(prefix='chain-selector-') as tmp:
+            root = Path(tmp)
+            helper = root / 'slow-helper'
+            helper.write_text('#!/bin/sh\nexec /bin/sleep 30\n')
+            helper.chmod(0o700)
+            t = Terminal(root / 'catalog', '--vaults', '--helper', str(helper))
+            try:
+                t.expect('Could not list Apple Keychain vaults', timeout=12)
+                t.answer('Enter Continue'); t.expect('Select   Enter Open'); os.write(t.master,b'q')
+                self.assertEqual(t.wait_exit(), 0)
+                self.assertFalse((root / 'catalog/vault-catalog.json').exists())
+            finally:
+                t.close()
+
+    def test_interrupt_hidden_prompt_restores_terminal_and_creates_nothing(self):
+        with tempfile.TemporaryDirectory(prefix='chain-selector-') as tmp:
+            root = Path(tmp)
+            path = root / 'cancelled.kdbx'
+            t = Terminal(root / 'catalog')
+            try:
+                t.menu('Create a KeePass vault'); t.answer('Vault name:', 'Cancelled')
+                t.expect('File path'); t.line(str(path))
+                t.expect('New master password (hidden): ')
+                self.assertFalse(termios.tcgetattr(t.master)[3] & termios.ECHO)
+                os.write(t.master, b'\x03')
+                self.assertEqual(t.wait_exit(), 0)
+                self.assertTrue(termios.tcgetattr(t.master)[3] & termios.ECHO)
+                self.assertFalse(path.exists())
+                self.assertFalse((root / 'catalog/vault-catalog.json').exists())
+            finally:
+                t.close()
+
+    def test_bad_catalog_does_not_become_first_run(self):
+        with tempfile.TemporaryDirectory(prefix='chain-selector-') as tmp:
+            home = Path(tmp)
+            catalog = home / 'vault-catalog.json'
+            catalog.write_text('{malformed')
+            t = Terminal(home)
+            try:
+                t.expect('Cannot read catalog')
+                self.assertNotEqual(t.wait_exit(), 0)
+                self.assertEqual(catalog.read_text(), '{malformed')
+                self.assertNotIn(b'Create KeePass-compatible vault', t.output)
+            finally:
+                t.close()
+
+
+if __name__ == '__main__':
+    unittest.main()
