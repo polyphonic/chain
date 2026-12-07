@@ -1,0 +1,5 @@
+#!/usr/bin/env sh
+set -e
+
+npm run --silent precommit
+npm run --silent env:check
