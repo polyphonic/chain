@@ -69,6 +69,10 @@ private final class FixtureStore: SecretStore {
 }
 private func main() throws {
     let mode = CommandLine.arguments.dropFirst().first ?? "automatic"
+    if mode == "unavailable-audit", CommandLine.arguments.count == 2 {
+        try MCPStdio.serve(MCPServer(accessResult: .failure(.auditFailure), agent: "proof-agent"))
+        return
+    }
     guard ["automatic", "deny", "slow", "slow-audit", "approval", "approval-change", "large", "oversized", "expiring", "unknown-policy", "revoking", "changed-response"].contains(mode), CommandLine.arguments.count <= 2 else { throw ChainError.invalidInput }
     let store = FixtureStore(slow: mode == "slow"), cancellation = MCPCancellation()
     let count = ["large", "expiring"].contains(mode) ? 1000 : mode == "oversized" ? 1001 : 1
