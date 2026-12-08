@@ -1,0 +1,25 @@
+name: Draft CLI release notes
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  notes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Calculate the proposed version and notes
+        run: |
+          archive="$RUNNER_TEMP/git-cliff.tgz"
+          curl --fail --location --silent --show-error \
+            https://github.com/orhun/git-cliff/releases/download/v2.14.2/git-cliff-2.14.2-x86_64-unknown-linux-musl.tar.gz \
+            --output "$archive"
+          echo "fa21e2fc70046fcfd0e43e5e4613873ab799aff3d9dc8559c00d31b270e417d0  $archive" | sha256sum --check
+          tar -xzf "$archive" -C "$RUNNER_TEMP" git-cliff-2.14.2/git-cliff
+          "$RUNNER_TEMP/git-cliff-2.14.2/git-cliff" --config cliff.toml --unreleased --bump >> "$GITHUB_STEP_SUMMARY"

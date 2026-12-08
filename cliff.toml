@@ -1,0 +1,31 @@
+# Native CLI releases only. The legacy npm listing update has no native tag.
+[git]
+conventional_commits = true
+filter_unconventional = true
+tag_pattern = '^v[0-9]+\.[0-9]+\.[0-9]+$'
+protect_breaking_commits = true
+commit_parsers = [
+  { field = "breaking", pattern = "^true$", group = "Breaking changes" },
+  { message = "^feat", group = "Added" },
+  { message = "^fix", group = "Fixed" },
+  { message = "^perf", group = "Performance" },
+  { message = "^revert", group = "Reverted" },
+  { message = ".*", skip = true },
+]
+
+[bump]
+initial_tag = "v0.5.0"
+features_always_bump_minor = true
+breaking_always_bump_major = false
+
+[changelog]
+header = ""
+body = """
+## {{ version | default(value="Unreleased") }}
+{% for group, commits in commits | group_by(attribute="group") %}
+### {{ group }}
+{% for commit in commits %}
+- {{ commit.message }}{% if commit.breaking_description and commit.breaking_description != commit.message %}. {{ commit.breaking_description }}{% endif %}
+{%- endfor %}
+{% endfor %}
+"""

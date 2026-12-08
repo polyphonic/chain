@@ -1,0 +1,19 @@
+name: Bug report
+description: Report reproducible CLI behavior. Never include passwords, keys, or vault files.
+body:
+  - type: textarea
+    id: steps
+    attributes:
+      label: Reproduction using synthetic data
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected and actual behavior
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Chain and macOS versions

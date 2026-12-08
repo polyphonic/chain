@@ -1,0 +1,76 @@
+name: Publish the reviewed native npm package
+on:
+  workflow_dispatch:
+    inputs:
+      sha256:
+        description: SHA-256 of the reviewed release tarball
+        required: true
+        type: string
+
+permissions: {}
+concurrency:
+  group: chain-npm
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    if: github.repository == 'polyphonic/chain' && github.ref == 'refs/heads/main' && github.ref_protected
+    runs-on: macos-15
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    outputs:
+      artifact: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Download and verify the native release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED: ${{ inputs.sha256 }}
+        run: |
+          [[ "$EXPECTED" =~ ^[0-9a-f]{64}$ ]]
+          version=$(node -p 'require("./package.json").version')
+          archive="$RUNNER_TEMP/reviewed.tgz"
+          gh release download "v$version" --pattern "chain-$version.tgz" --output "$archive"
+          echo "$EXPECTED  $archive" | shasum -a 256 --check
+          python3 scripts/verify-npm-tarball.py "$archive"
+          CHAIN_PUBLISH_APPROVED=1 node scripts/check-release.mjs
+      - id: upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: verified-native-package
+          path: ${{ runner.temp }}/reviewed.tgz
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    needs: verify
+    environment: npm
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          artifact-ids: ${{ needs.verify.outputs.artifact }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/verified
+      - name: Publish the verified bytes using OIDC
+        working-directory: ${{ runner.temp }}/verified
+        env:
+          EXPECTED: ${{ inputs.sha256 }}
+        run: |
+          [[ "$EXPECTED" =~ ^[0-9a-f]{64}$ ]]
+          echo "$EXPECTED  reviewed.tgz" | sha256sum --check
+          npm publish ./reviewed.tgz --access public --tag next --ignore-scripts --provenance --registry=https://registry.npmjs.org/
