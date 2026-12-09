@@ -1,0 +1,36 @@
+# Record backup and restore
+
+`chain backup --output PATH` asks privately for a separate recovery password and its confirmation, authenticates with macOS immediately before reading the vault, then creates an Apple Encrypted Archive using Apple's scrypt password profile. No custom cipher or key derivation is implemented. Choose a strong recovery password of 16–512 UTF-8 bytes and store it independently of this Mac. The Mac login password is not the backup password.
+
+The archive contains versioned Chain record JSON, including fields, tags, IDs, timestamps and Cryptomator references/passwords. It contains **no agent grants, dotenvx native keys, encrypted attachment files or audit history**. Archive plaintext exists in process memory; only ciphertext is written to disk. Existing backup paths are never overwritten. Ciphertext is read back and decrypted before success is reported. A failure after file publication may leave a valid archive; inspect before retrying.
+
+```sh
+chain backup --output /absolute/path/chain-records.aea
+chain setup --name Personal
+chain restore --file /absolute/path/chain-records.aea
+chain restore --file /absolute/path/chain-records.aea --apply
+```
+
+Restore defaults to preview. It validates the whole bundle and checks existing IDs before writing. Identical records are skipped using byte-preserving encoded comparisons; differing records are conflicts and never overwritten. Any existing grants, including expired grants, block restore until explicitly revoked. Restoring creates no permissions. Reauthorize agents deliberately afterward.
+
+Restoration uses per-record atomic Keychain inserts, not a vault-wide transaction. After interruption or audit failure, preview again to identify completed records and remaining work. Do not run another mutating client during backup/restore. Backup enumerates records individually and does not provide a point-in-time snapshot across concurrent writers. Current audit history continues; source history is not spliced into the local chain.
+
+If restoration attempted any insert before failing, stderr contains a JSON error
+even without `--json-errors`. `error.restoreProgress.attempts` lists each attempted
+`id` and whether its insert, readback and individual completion receipt finished
+(`completed`). `unattemptedCount` counts planned inserts not reached. It excludes
+identical records skipped during preview. `mayHaveCommitted` is always true when
+this progress is present, including cancellation or failure of the final receipt.
+An incomplete attempt may already be stored; all attempts being complete does
+not make the overall failed operation successful. The receipt contains no labels,
+fields, recovery password or dependency error text.
+
+Keep the source archive or legacy store intact. Resolve the reported storage or
+audit problem, then preview the same source again. Inspect differing IDs before
+any further write; retry only after reviewing the new plan. Restore never rolls
+back a completed insert or overwrites a differing record. The same progress
+contract applies to the shared core and explicit legacy migration. A killed
+process or lost stderr can prevent delivery of a receipt, so preview remains
+necessary after any interrupted run. Progress is not crash recovery proof.
+
+A Keychain archive is not a backup of a KeePass document or its master factors. Keep encrypted file backups separately and verify restoration on an isolated account. Restoring a record archive does not restore agent grants or device audit history.
