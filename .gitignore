@@ -4,6 +4,7 @@ node_modules/
 dist/
 *.tgz
 .DS_Store
+AGENTS.local.md
 .obsidian/
 *.pem
 *.key

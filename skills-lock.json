@@ -1,0 +1,12 @@
+{
+  "skills": {
+    "opentui": {
+      "computedHash": "7d8f173dc5fc8d05b95b9bb624ece652e014cc75555c8dd38d36899d7795e866",
+      "source": "opentui.com",
+      "sourceType": "well-known",
+      "sourceUrl": "https://opentui.com",
+      "wellKnownDigest": "sha256:89dda9fa7950ca90f28a7cc75e76764ebf476d852e8c22b22d0bfbf32b58d476"
+    }
+  },
+  "version": 2
+}
