@@ -130,18 +130,19 @@ def purge(section, label):
     created.remove(label)
 
 
-def clipboard_cleared():
+def clipboard_matches(state):
     if args.rehearsal:
-        return args.clipboard_state.exists() and args.clipboard_state.read_text() == 'cleared'
-    pasted = subprocess.run(['pbpaste'], capture_output=True, text=True, timeout=5).stdout
-    return UPDATED not in pasted
+        return args.clipboard_state.exists() and args.clipboard_state.read_text() == state
+    pasted = subprocess.check_output(['/usr/bin/pbpaste', '-pboard', 'general'], timeout=5)
+    return pasted == (UPDATED.encode() if state == 'copied' else b'')
 
 
 try:
     until('Apple Keychain vault')
     stage = 'native unlock'
     print('ACTION: approve the Touch ID or Mac password prompt for the test vault.', flush=True)
-    send(b'\r'); until('Owner session unlocked.', 75)
+    send(b'\r'); until('Item details', 75)
+    send(b'\x1bOQ'); until('Actions for this selection'); send(b'\x1b')
     header = screen.display[0]
     if args.vault_name not in header or not header.split('/', 1)[-1].strip().startswith(TEST_PREFIX):
         raise RuntimeError('unlocked vault is not the named test vault')
@@ -164,9 +165,15 @@ try:
     passed('favourite, tag and folder changes saved and verified')
 
     stage = 'copy with expiry'
-    browse(b'2', LOGIN); send(b'c'); until('Copy field'); send(b'\r'); until('Copied locally')
+    browse(b'2', LOGIN); send(b'c'); until('Copy field')
+    for _ in range(12):
+        if re.search(r'›\s+Password\b', text(), re.IGNORECASE): break
+        send(b'\x1b[B')
+    else: raise RuntimeError('could not select password field')
+    send(b'\r'); until('Copied locally')
+    if not clipboard_matches('copied'): raise RuntimeError('clipboard did not contain the selected field')
     deadline = time.monotonic() + 40
-    while not clipboard_cleared():
+    while not clipboard_matches('cleared'):
         drain(.5)
         if time.monotonic() > deadline: raise RuntimeError('clipboard did not clear')
     passed('copied a field and the clipboard cleared on expiry')
