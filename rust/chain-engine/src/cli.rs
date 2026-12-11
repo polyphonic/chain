@@ -325,6 +325,7 @@ fn command(name: &str, args: &mut Args, after_scan: &mut bool) -> Result<Stage> 
         "serve" => {
             check(args.flag("--stdio"))?;
             args.flag("--exit-on-lock");
+            args.flag("--mac-password");
             args.finish()?;
         }
         "attachment" => {
@@ -1162,6 +1163,14 @@ mod tests {
         assert!(rejected(&p("grant add --agent a --items 6F9619FF-8B86-D011-B42D-00C04FC964FF --fields value --ttl inf")).is_some());
         assert!(rejected(&p("trash purge 00000000-0000-0000-0000-000000000003 --yes")).is_some());
         assert!(matches!(p("trash inspect 6F9619FF-8B86-D011-B42D-00C04FC964FF --expected-revision legacy-0000000000000000000000000000000000000000000000000000000000000000"), Plan::Command { .. }));
+    }
+
+    #[test]
+    fn owner_session_accepts_the_terminal_password_shortcut() {
+        let command = "serve --stdio --exit-on-lock --mac-password";
+        assert!(matches!(p(command), Plan::Command { .. }));
+        assert!(rejected(&p("serve --mac-password")).is_some());
+        assert!(rejected(&p("serve --stdio --mac-password --mac-password")).is_some());
     }
 
     #[test]
