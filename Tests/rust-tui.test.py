@@ -53,9 +53,6 @@ class TerminalHarness(unittest.TestCase):
         self.process = subprocess.Popen([str(LAUNCHER), os.ttyname(self.slave), str(binary), *self.arguments],
                                         stdin=subprocess.DEVNULL, env=environment)
         self.addCleanup(self.cleanup_terminal)
-        if self.marker == 'SYNTHETIC DEMO' and self.arguments == ['--demo']:
-            self.until('Item details')
-            self.send(b'\r')
         self.until(self.marker)
 
     def reap(self, timeout):
@@ -118,11 +115,11 @@ class TerminalHarness(unittest.TestCase):
 
 class RustTerminalTests(TerminalHarness):
     def test_demo_uses_the_three_pane_layout_and_compacts_when_narrow(self):
-        self.until('Synthetic Demo Vault'); self.until('CATEGORIES'); self.until('ITEMS (')
-        self.until('DETAILS'); self.until('Fields hidden · r reveals')
+        self.until('Synthetic Demo Vault'); self.until('Library'); self.until('All items · 5')
+        self.until('Item details'); self.until('Fields hidden')
         self.assertNotIn('synthetic-test-only', self.text())
         self.resize(70, 24); self.drain(0.5)
-        self.assertNotIn('CATEGORIES', self.text()); self.until('ITEMS (')
+        self.assertNotIn('─ Library ', self.text()); self.until('All items · 5')
         self.finish()
 
     def test_terminal_hangup_exits_without_an_orphaned_input_loop(self):

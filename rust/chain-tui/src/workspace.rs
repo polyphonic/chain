@@ -3,6 +3,7 @@
 use crate::ui::display_safe;
 pub mod dialog;
 pub mod lifecycle;
+pub mod session;
 use opentui::prelude::*;
 use std::{
     cell::{Cell, RefCell},
@@ -13,51 +14,7 @@ use std::{
 
 fn terminal() -> io::Result<App> {
     let saved = crate::theme::Theme::load();
-    let (_, (r, g, b)) = crate::theme::PRESETS[saved.preset];
-    let mut palette = if saved.depth != crate::theme::Depth::True {
-        Theme::terminal()
-    } else if saved.light {
-        Theme::light()
-    } else {
-        Theme::dark()
-    };
-    palette.accent = match saved.depth {
-        crate::theme::Depth::Ansi256 => Color::indexed(crate::theme::palette_index(r, g, b)),
-        crate::theme::Depth::None => Color::DEFAULT_FOREGROUND,
-        crate::theme::Depth::Ansi16 => saved.accent().fg.unwrap_or(Color::DEFAULT_FOREGROUND),
-        _ => Color::rgb(r, g, b),
-    };
-    palette.focus = palette.accent;
-    if matches!(
-        saved.depth,
-        crate::theme::Depth::None | crate::theme::Depth::Ansi16
-    ) {
-        // OpenTUI encodes indexed widget colours using extended SGR. Keep the
-        // widget chrome on the terminal defaults; lists have a selection arrow.
-        let fg = Color::DEFAULT_FOREGROUND;
-        let bg = Color::DEFAULT_BACKGROUND;
-        palette = Theme {
-            background: bg,
-            surface: bg,
-            foreground: fg,
-            muted: fg,
-            accent: fg,
-            border: fg,
-            focus: fg,
-            selection_bg: bg,
-            selection_fg: fg,
-            highlight_bg: bg,
-            highlight_fg: fg,
-            input_bg: bg,
-            input_focused_bg: bg,
-            cursor: fg,
-            track: bg,
-            thumb: fg,
-            success: fg,
-            warning: fg,
-            error: fg,
-        };
-    }
+    let palette = saved.widgets();
     let mut options = AppOptions {
         copy_on_select: false,
         suspend_on_ctrl_z: false,
@@ -99,7 +56,7 @@ fn heading(app: &App, title: &str) -> Text {
     )
 }
 
-pub fn category(include_passkey: bool) -> io::Result<Option<chain_engine::policy::Category>> {
+pub fn categories(include_passkey: bool) -> Vec<chain_engine::policy::Category> {
     use chain_engine::policy::Category::*;
     let mut kinds = vec![
         Password,
@@ -123,6 +80,11 @@ pub fn category(include_passkey: bool) -> io::Result<Option<chain_engine::policy
     if include_passkey {
         kinds.push(Passkey);
     }
+    kinds
+}
+
+pub fn category(include_passkey: bool) -> io::Result<Option<chain_engine::policy::Category>> {
+    let kinds = categories(include_passkey);
     let rows = kinds
         .iter()
         .map(|c| (crate::browser::category_title(*c).into(), String::new()))
@@ -183,6 +145,7 @@ pub fn menu(
         .collect();
     let visible = Rc::new(RefCell::new((0..choices.len()).collect::<Vec<usize>>()));
     let list = Select::new(&app)
+        .description_colors(app.theme().muted, app.theme().highlight_fg)
         .options(choices.clone())
         .select(initial)
         .wrap_selection(false)
@@ -243,13 +206,14 @@ pub fn menu(
                 cx.prevent_default();
                 return;
             }
-            if search.is_focused() && key.matches("enter") {
+            if search.is_focused() && (key.matches("enter") || key.matches("down")) {
                 list.focus();
                 cx.stop_propagation();
                 cx.prevent_default();
                 return;
             }
             if key.matches("escape")
+                || (!search.is_focused() && key.matches("left"))
                 || (!search.is_focused() && key.matches("q"))
                 || key.matches("ctrl+l")
                 || key.matches("ctrl+z")
@@ -344,7 +308,7 @@ pub struct Row {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Command {
-    Open,
+    Item(usize),
     New,
     Edit,
     Favorite,
@@ -366,11 +330,46 @@ struct Library {
     sections: Vec<String>,
     list: Select,
     info: Text,
-    count: Text,
+    scroll: ScrollBox,
+    items: View,
+    menu: Select,
+    find_action: Input,
+    guide: Text,
+    action_labels: Vec<(String, String)>,
+    action_indexes: Vec<usize>,
 }
 
 impl Library {
+    fn filter_actions(&mut self, query: &str) {
+        let query = display_safe(query).to_lowercase();
+        self.action_indexes = (0..self.action_labels.len())
+            .filter(|&i| self.action_labels[i].0.to_lowercase().contains(&query))
+            .collect();
+        let back = ("Back".to_owned(), "Return to item details".to_owned());
+        self.menu
+            .options(
+                std::iter::once(back).chain(
+                    self.action_indexes
+                        .iter()
+                        .map(|&i| self.action_labels[i].clone()),
+                ),
+            )
+            .select(0);
+    }
+
+    fn close_actions(&mut self) {
+        if self.menu.is_visible() {
+            self.menu.visible(false);
+            self.find_action.visible(false);
+            self.action_labels.clear();
+            self.action_indexes.clear();
+            self.scroll.visible(true);
+            self.guide.set_text(BROWSE_GUIDE);
+        }
+    }
+
     fn filter(&mut self, query: &str) {
+        self.close_actions();
         let query = display_safe(query).to_lowercase();
         self.visible = self
             .rows
@@ -398,15 +397,16 @@ impl Library {
                 )
             }))
             .select(0);
-        self.count.set_text(format!(
-            "{} · {}",
+        self.items.title(format!(
+            " {} · {} ",
             self.sections[self.section],
             self.visible.len()
         ));
         self.inspect(0);
     }
 
-    fn inspect(&self, index: usize) {
+    fn inspect(&mut self, index: usize) {
+        self.close_actions();
         let info = self
             .visible
             .get(index)
@@ -422,13 +422,17 @@ impl Library {
                 }
             });
         self.info.set_text(info);
+        self.scroll.scroll_to(0., 0.);
     }
 }
+
+const BROWSE_GUIDE: &str = " ← → Panes   ↑↓ Select   Enter Open   Esc Back";
+const DETAIL_GUIDE: &str = " ← Items   ↑↓ Scroll   Enter Actions   Esc Back";
 
 pub fn library(
     title: &str,
     mut rows: Vec<Row>,
-    mut session_active: impl FnMut(bool) -> bool + 'static,
+    actions_for: impl Fn(usize) -> Vec<(String, String)> + Clone + 'static,
 ) -> io::Result<Choice> {
     let app = terminal()?;
     for row in &mut rows {
@@ -447,11 +451,48 @@ pub fn library(
         .show_description(false)
         .wrap_selection(false)
         .grow(1.);
-    let list = Select::new(&app).wrap_selection(false).grow(1.);
-    let info = Text::new(&app, "");
-    let count = Text::new(&app, "").bold();
+    let list = Select::new(&app)
+        .wrap_selection(false)
+        .show_scroll_indicator(true)
+        .grow(1.);
+    let info = Text::new(&app, "").selectable(false);
+    let scroll = ScrollBox::new(&app).grow(1.).child(&info);
+    let menu = Select::new(&app)
+        .description_colors(app.theme().muted, app.theme().highlight_fg)
+        .wrap_selection(false)
+        .show_scroll_indicator(true)
+        .grow(1.)
+        .visible(false);
+    let find_action = Input::new(&app)
+        .placeholder("/ Find an action")
+        .height(1)
+        .max_length(128)
+        .visible(false);
+    let guide = Text::new(&app, BROWSE_GUIDE).height(1);
+    let items = View::new(&app)
+        .grow(1.)
+        .basis(0)
+        .border(BorderStyle::Rounded)
+        .highlight_focus()
+        .bg(app.theme().surface)
+        .child(&list);
+    let theme = crate::theme::Theme::load();
+    for select in [&rail, &list] {
+        let palette = app.theme();
+        let update = move |select: &Select, focused| {
+            let style = theme.selected(focused);
+            let ink = style.fg.unwrap_or(palette.foreground);
+            select
+                .show_indicator(focused || !theme.basic())
+                .selected_colors(ink, style.bg.unwrap_or(palette.surface))
+                .description_colors(palette.muted, ink);
+        };
+        update(select, false);
+        let widget = select.clone();
+        select.on_focus(move |_, focused| update(&widget, focused));
+    }
     let input = Input::new(&app)
-        .placeholder("Find in vault   /")
+        .placeholder("  /  Search items    Ctrl-F")
         .max_length(128)
         .height(1);
     let state = Rc::new(RefCell::new(Library {
@@ -461,7 +502,13 @@ pub fn library(
         sections,
         list: list.clone(),
         info: info.clone(),
-        count: count.clone(),
+        scroll: scroll.clone(),
+        items: items.clone(),
+        menu: menu.clone(),
+        find_action: find_action.clone(),
+        guide: guide.clone(),
+        action_labels: Vec::new(),
+        action_indexes: Vec::new(),
     }));
     state.borrow_mut().filter("");
     rail.on_change({
@@ -476,65 +523,106 @@ pub fn library(
         let state = state.clone();
         move |_, value| state.borrow_mut().filter(value)
     });
+    input.on_focus({
+        let state = Rc::downgrade(&state);
+        move |_, focused| {
+            if let Some(state) = state.upgrade().filter(|_| focused) {
+                state.borrow_mut().close_actions();
+            }
+        }
+    });
     list.on_change({
         let state = Rc::downgrade(&state);
         move |_, index, _| {
             if let Some(state) = state.upgrade() {
-                state.borrow().inspect(index);
+                state.borrow_mut().inspect(index);
+            }
+        }
+    });
+    find_action.on_change({
+        let state = Rc::downgrade(&state);
+        move |_, query| {
+            if let Some(state) = state.upgrade() {
+                state.borrow_mut().filter_actions(query);
             }
         }
     });
 
     let filters = View::new(&app)
-        .width(19)
+        .width(20)
         .border(BorderStyle::Rounded)
         .title(" Library ")
+        .bg(app.theme().surface)
         .highlight_focus()
         .child(&rail);
-    let items = View::new(&app)
-        .grow(1.)
-        .basis(0)
-        .border(BorderStyle::Rounded)
-        .highlight_focus()
-        .padding_x(1)
-        .child(&count)
-        .child(&list);
     let detail = View::new(&app)
         .grow(1.)
         .basis(0)
         .border(BorderStyle::Rounded)
         .title(" Item details ")
+        .highlight_focus()
+        .bg(app.theme().surface)
         .padding_x(1)
-        .child(&info);
+        .child(&scroll)
+        .child(&find_action)
+        .child(&menu);
     let panes = View::new(&app)
         .row()
         .grow(1.)
         .child(&filters)
         .child(&items)
         .child(&detail);
-    let actions = View::new(&app).row();
+    let actions = View::new(&app).row().height(1);
     let page = View::new(&app)
         .grow(1.)
         .child(&heading(&app, title))
         .child(&input)
         .child(&panes)
+        .child(&guide)
         .child(&actions);
     let small = Text::new(&app, "Resize to 50 × 12   ·   Ctrl-L Lock");
     app.root().add(&page).add(&small);
-    let layout = move |width, height| {
-        let usable = width >= 50 && height >= 12;
-        page.visible(usable);
-        small.visible(!usable);
-        filters.visible(width >= 78);
-        if width < 78 {
-            panes.column();
-        } else {
-            panes.row();
+    let layout = {
+        let filters = filters.clone();
+        let actions = actions.clone();
+        let (rail, items, detail) = (rail.clone(), items.clone(), detail.clone());
+        move |width, height| {
+            let usable = width >= 50 && height >= 12;
+            page.visible(usable);
+            small.visible(!usable);
+            let sidebar = width < 78 && rail.is_focused();
+            filters
+                .visible(width >= 78 || sidebar)
+                .width(if sidebar { width } else { 20 });
+            items.visible(!sidebar);
+            detail.visible(!sidebar);
+            actions.visible(width >= 66);
         }
     };
     let (width, height) = app.size();
     layout(width, height);
-    app.on_resize(move |_, w, h| layout(w, h));
+    rail.on_focus({
+        let layout = layout.clone();
+        move |cx, _| {
+            let (w, h) = cx.app().size();
+            layout(w, h);
+        }
+    });
+    app.on_resize({
+        let state = state.clone();
+        let scroll = scroll.clone();
+        let list = list.clone();
+        move |cx, w, h| {
+            if state.borrow().menu.is_visible() {
+                state.borrow_mut().close_actions();
+                scroll.focus();
+            }
+            layout(w, h);
+            if cx.app().focused().is_none() && list.is_shown() {
+                list.focus();
+            }
+        }
+    });
 
     let result = Rc::new(Cell::new(Choice {
         command: Command::Lock,
@@ -548,8 +636,7 @@ pub fn library(
         let elapsed = last_tick.replace(SystemTime::now()).elapsed();
         let valid = elapsed.is_ok_and(|d| d < Duration::from_secs(2))
             && now.duration_since(last_input.get()) < Duration::from_secs(300)
-            && began.elapsed() < Duration::from_secs(3600)
-            && session_active(activity);
+            && began.elapsed() < Duration::from_secs(3600);
         if activity && valid {
             last_input.set(now);
         }
@@ -562,7 +649,11 @@ pub fn library(
                 cx.quit();
                 return;
             }
-            if !fits() && !matches!(command, Command::Lock | Command::Quit) {
+            if (cx.app().is_quitting()
+                || !fits()
+                || crossterm::terminal::size().ok() != Some(cx.app().size()))
+                && !matches!(command, Command::Lock | Command::Quit)
+            {
                 return;
             }
             let Some(state) = state.upgrade() else {
@@ -570,7 +661,10 @@ pub fn library(
             };
             let model = state.borrow();
             let row = model.visible.get(model.list.selected()).copied();
-            if matches!(command, Command::Open | Command::Edit | Command::Favorite) && row.is_none()
+            if matches!(
+                command,
+                Command::Item(_) | Command::Edit | Command::Favorite
+            ) && row.is_none()
             {
                 return;
             }
@@ -578,13 +672,56 @@ pub fn library(
             cx.quit();
         }
     };
+    let open_actions = {
+        let state = Rc::downgrade(&state);
+        move || {
+            let Some(state) = state.upgrade() else { return };
+            let mut model = state.borrow_mut();
+            let Some(&row) = model.visible.get(model.list.selected()) else {
+                return;
+            };
+            model.action_labels = actions_for(row)
+                .into_iter()
+                .map(|(name, note)| (display_safe(&name), display_safe(&note)))
+                .collect();
+            model.find_action.set_value("").visible(true);
+            model.filter_actions("");
+            model.scroll.visible(false);
+            model.menu.visible(true).focus();
+            model
+                .guide
+                .set_text(" ↑↓ Select   Enter Choose   / Find   Esc Back");
+        }
+    };
+    menu.on_select({
+        let state = Rc::downgrade(&state);
+        let choose = choose.clone();
+        move |cx, index, _| {
+            let Some(state) = state.upgrade() else { return };
+            if !state.borrow().menu.is_visible() {
+                return;
+            }
+            if index == 0 {
+                state.borrow_mut().close_actions();
+                state.borrow().scroll.focus();
+                return;
+            }
+            let action = state.borrow().action_indexes.get(index - 1).copied();
+            if let Some(action) = action {
+                choose(cx, Command::Item(action));
+            }
+        }
+    });
+    actions.child(&Text::new(&app, " Actions ").on_click({
+        let open_actions = open_actions.clone();
+        move |_, _| open_actions()
+    }));
     for (label, command) in [
-        ("Enter Open", Command::Open),
         ("N New", Command::New),
         ("E Edit", Command::Edit),
         ("* Fav", Command::Favorite),
         ("F2 Tools", Command::Tools),
-        ("^L Lock", Command::Lock),
+        ("Ctrl-L Lock", Command::Lock),
     ] {
         let choose = choose.clone();
         actions.child(
@@ -592,8 +729,19 @@ pub fn library(
         );
     }
     list.on_select({
-        let choose = choose.clone();
-        move |cx, _, _| choose(cx, Command::Open)
+        let scroll = scroll.clone();
+        let state = Rc::downgrade(&state);
+        move |_, _, _| {
+            if let Some(state) = state.upgrade() {
+                state.borrow_mut().close_actions();
+                scroll.focus();
+            }
+        }
+    });
+    scroll.on_focus({
+        move |_, focused| {
+            guide.set_text(if focused { DETAIL_GUIDE } else { BROWSE_GUIDE });
+        }
     });
     app.on_terminal_focus(|cx, focused| {
         if !focused {
@@ -618,7 +766,13 @@ pub fn library(
     });
     list.focus();
     app.on_key_capture(move |cx, key| {
-        let editing = input.is_focused();
+        // In compact mode the destination pane may be hidden. OpenTUI only
+        // focuses a widget once all of its parents are visible.
+        let focus_items = || {
+            items.visible(true);
+            list.focus();
+        };
+        let editing = input.is_focused() || find_action.is_focused();
         if !(active.borrow_mut())(true)
             || key.matches("ctrl+l")
             || key.matches("ctrl+z")
@@ -627,18 +781,54 @@ pub fn library(
             cx.quit();
         } else if key.matches("ctrl+c") || (!editing && key.matches("q")) {
             choose(cx, Command::Quit);
+        } else if menu.is_visible() {
+            if key.matches("escape") || (!editing && key.matches("left")) {
+                state.borrow_mut().close_actions();
+                scroll.focus();
+            } else if key.matches("ctrl+f") || (!editing && key.matches("/")) {
+                find_action.focus();
+            } else if editing && (key.matches("enter") || key.matches("down")) {
+                menu.focus();
+            } else {
+                return;
+            }
         } else if key.matches("ctrl+f") || (!editing && key.matches("/")) {
             input.focus();
+        } else if key.matches("escape") && (scroll.is_focused() || rail.is_focused()) {
+            focus_items();
         } else if key.matches("escape") {
             input.set_value("");
             state.borrow_mut().filter("");
             list.focus();
-        } else if editing && key.matches("enter") {
+        } else if editing && (key.matches("enter") || key.matches("down")) {
             list.focus();
-        } else if !editing && (key.matches("1") || key.matches("2") || key.matches("3")) {
+        } else if !editing && key.matches("left") {
+            if scroll.is_focused() {
+                list.focus();
+            } else {
+                filters.visible(true);
+                rail.focus();
+            }
+        } else if !editing && (key.matches("right") || key.matches("enter")) {
+            if rail.is_focused() {
+                focus_items();
+            } else if scroll.is_focused() {
+                if key.matches("enter") {
+                    open_actions();
+                }
+            } else if list.option_count() > 0 {
+                scroll.focus();
+            }
+        } else if !editing
+            && (key.matches("1")
+                || key.matches("2")
+                || key.matches("3")
+                || key.matches("f")
+                || key.matches("shift+t"))
+        {
             let section = if key.matches("1") {
                 0
-            } else if key.matches("2") {
+            } else if key.matches("2") || key.matches("f") {
                 1
             } else {
                 2
@@ -647,7 +837,7 @@ pub fn library(
             let mut model = state.borrow_mut();
             model.section = section;
             model.filter(&input.value());
-            list.focus();
+            focus_items();
         } else if key.matches("f2") || key.matches("ctrl+p") {
             choose(cx, Command::Tools);
         } else if key.matches("ctrl+n") || (!editing && key.matches("n")) {

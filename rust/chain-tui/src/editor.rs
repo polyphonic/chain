@@ -78,7 +78,7 @@ impl Draft {
             confirming: false,
             conflicted: false,
             busy: false,
-            message: "Enter edits · Ctrl-S validates · Esc reviews discard",
+            message: "",
             editing: false,
             cursor: 0,
             discard: false,
@@ -130,7 +130,6 @@ impl Draft {
         if creating {
             // Type the title straight away; Esc leaves edit mode for commands.
             draft.editing = true;
-            draft.message = "Type a title · Tab next field · Esc finishes · Ctrl-S validates";
         }
         Some(draft)
     }
@@ -176,6 +175,9 @@ impl Draft {
         self.confirming = false;
         self.discard = false;
         self.wallet_review = None;
+    }
+    pub fn expire_reveal(&mut self, now: Instant) -> bool {
+        self.revealed.take_if(|(_, until)| now >= *until).is_some()
     }
     pub fn password_change(&self, candidate: &Record) -> Option<String> {
         if self.creating || self.original.summary.category != Category::Password {
@@ -522,17 +524,17 @@ impl Draft {
         }
         let index = self.selected.selected().unwrap_or(0);
         match key.code {
-            KeyCode::Tab | KeyCode::BackTab => {
-                // While editing, Tab moves to the next writable field and keeps
-                // editing (a form); outside edit mode it only moves.
+            KeyCode::Tab | KeyCode::BackTab | KeyCode::Down | KeyCode::Up => {
+                // Arrows stop at the edges. Tab retains the form's wraparound.
                 let editing = self.editing;
                 let count = self.keys.len() + 1;
                 let mut next = index;
                 for _ in 0..count {
-                    next = if key.code == KeyCode::Tab {
-                        (next + 1) % count
-                    } else {
-                        (next + count - 1) % count
+                    next = match key.code {
+                        KeyCode::Down if next + 1 == count => break,
+                        KeyCode::Up if next == 0 => break,
+                        KeyCode::Down | KeyCode::Tab => (next + 1) % count,
+                        _ => (next + count - 1) % count,
                     };
                     self.move_row(next);
                     if !editing || self.writable() {
@@ -544,8 +546,6 @@ impl Draft {
                     self.cursor = self.value().len();
                 }
             }
-            KeyCode::Down if !self.editing => self.move_row(index + 1),
-            KeyCode::Up if !self.editing => self.move_row(index.saturating_sub(1)),
             KeyCode::Enter if self.editing && self.multiline() => self.paste("\n"),
             KeyCode::Enter if self.writable() => {
                 self.editing = !self.editing;
@@ -705,6 +705,7 @@ impl Draft {
         let block = || {
             Pane::bordered()
                 .title(title)
+                .title_style(theme.accent())
                 .style(theme.panel())
                 .border_style(theme.accent())
         };
@@ -749,7 +750,7 @@ impl Draft {
                 .get("phraseFormat")
                 .map_or("", String::as_str);
             let note = if phrase {
-                let mut note = phrase_status(value, format);
+                let mut note = phrase_status(value, format).replace(" · checksum ", "\nchecksum ");
                 if irregular_spacing(value) {
                     note.push_str(
                         "\nSpacing is stored exactly as entered, including irregular spaces",
@@ -917,22 +918,31 @@ impl Draft {
             "Save these changes? y save · any other key returns to editing"
         } else if self.busy {
             "Checking with native engine… Ctrl-L locks"
+        } else if self.editing && self.multiline() {
+            "Enter newline · Esc finish\nCtrl-S review"
         } else if self.editing {
-            "Enter finishes (notes: newline) · Esc finishes · Tab next · Ctrl-S validates"
+            "↑↓ Field · Enter finish\nCtrl-S review · Esc finish"
         } else {
-            "Enter edit · a add · t type · x remove · g generate · r reveal · Ctrl-S validate"
+            "A Add · T Type · X Remove\nG Generate · R Reveal\nCtrl-S Review"
         };
         if self.confirming {
             self.review_visible = crate::surface::wrap(self.message, area.width).len()
                 + crate::surface::wrap(help, area.width).len()
                 <= 4;
         }
+        let message = if !self.message.is_empty() {
+            self.message
+        } else if self.creating && self.editing && self.key_name().is_none() {
+            "Type a title · ↓ next field"
+        } else if self.editing {
+            "Changes stay in this draft"
+        } else {
+            "Enter edits · Esc goes back"
+        };
+        let mut hints = vec![Line::styled(message, theme.accent())];
+        hints.extend(help.lines().map(Line::from));
         frame.paint(
-            TextRows::new(vec![
-                Line::styled(self.message, theme.accent()),
-                Line::from(help),
-            ])
-            .wrapped(),
+            TextRows::new(hints).style(theme.canvas()).wrapped(),
             Rect::new(area.x, area.bottom().saturating_sub(4), area.width, 4),
         );
     }

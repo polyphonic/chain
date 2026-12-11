@@ -23,6 +23,7 @@ const FILES: [(&str, &str); 6] = [
 ];
 
 pub enum Kind {
+    New(Vec<chain_engine::policy::Category>),
     Files,
     FileReview(chain_owner_client::FileReview),
     Vaults(Vec<(String, String)>),
@@ -70,6 +71,7 @@ impl Panel {
             Kind::Grants { grants, .. } => grants.len(),
             Kind::Health { .. } => 0,
             Kind::Menu(actions) => actions.len(),
+            Kind::New(kinds) => kinds.len(),
         }
     }
     pub fn title(&self) -> &'static str {
@@ -86,6 +88,7 @@ impl Panel {
             }
             Kind::Health { .. } => " LOCAL PASSWORD CHECK · ↑↓ scroll · Esc closes ",
             Kind::Menu(_) => " ACTIONS · ↑↓ choose · Enter runs · Esc closes ",
+            Kind::New(_) => " New item · ↑↓ choose · Enter create · Esc back ",
         }
     }
     /// Complete panel text for `width` columns.
@@ -208,6 +211,11 @@ impl Panel {
                     lines.push(format!("{} {key}  {title}", mark(i)));
                 }
             }
+            Kind::New(kinds) => {
+                lines.extend(kinds.iter().enumerate().map(|(i, kind)| {
+                    format!("{} {}", mark(i), crate::browser::category_title(*kind))
+                }));
+            }
             Kind::Health {
                 checked,
                 breach_checked,
@@ -247,7 +255,11 @@ impl Panel {
     pub fn fits(&self, current_vault: &str, area: Rect) -> bool {
         if matches!(
             self.kind,
-            Kind::Health { .. } | Kind::Menu(_) | Kind::Projects(_) | Kind::FileReview(_)
+            Kind::Health { .. }
+                | Kind::Menu(_)
+                | Kind::New(_)
+                | Kind::Projects(_)
+                | Kind::FileReview(_)
         ) {
             return area.width >= 50 && area.height >= 6;
         }
@@ -261,6 +273,7 @@ impl Panel {
 }
 
 pub enum Outcome {
+    New(chain_engine::policy::Category),
     None,
     Close,
     Prompt(Box<super::prompt::Purpose>),
@@ -357,6 +370,11 @@ impl App {
             }
             KeyCode::Up | KeyCode::Char('k') => panel.selection = panel.selection.saturating_sub(1),
             KeyCode::Enter if panel.fits(&vault, area) => match &panel.kind {
+                Kind::New(kinds) => {
+                    if let Some(kind) = kinds.get(panel.selection) {
+                        return Outcome::New(*kind);
+                    }
+                }
                 Kind::Files => {
                     return Outcome::Prompt(Box::new(super::prompt::Purpose::FilePath(
                         FILES[panel.selection].1,
@@ -426,9 +444,7 @@ impl App {
                 .get(panel.selection)
                 .map(|(_, _, e)| wrap(e, width))
                 .unwrap_or_default();
-            let room = usize::from(area.height.saturating_sub(3))
-                .saturating_sub(explanation.len())
-                .max(1);
+            let room = usize::from(area.height.saturating_sub(5)).max(1);
             let start = (panel.selection + 1).saturating_sub(room);
             let mut text: Vec<Line> = panel
                 .lines(&self.config.vault, width)
@@ -437,7 +453,7 @@ impl App {
                 .take(room)
                 .map(Line::from)
                 .collect();
-            text.push(Line::from(""));
+            text.resize_with(room + 1, || Line::from(""));
             text.extend(explanation.into_iter().map(Line::from));
             text
         } else if panel.fits(&self.config.vault, area) {

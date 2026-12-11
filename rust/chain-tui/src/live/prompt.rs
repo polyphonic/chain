@@ -138,7 +138,7 @@ impl Prompt {
             }
             Purpose::RevokeClientConfirm(_) => "Revoke client access?".into(),
             Purpose::WifiQrPath(s) => format!(
-                "Export the Wi-Fi QR for {} to a new absolute PNG path (never overwrites):",
+                "Enter a new absolute PNG path for the Wi-Fi QR (never overwrites): {}",
                 display_safe(&s.label)
             ),
             Purpose::WifiQrConfirm(..) => "Export the Wi-Fi QR?".into(),

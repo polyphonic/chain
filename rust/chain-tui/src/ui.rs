@@ -13,12 +13,20 @@ struct Entry {
 #[derive(Debug, PartialEq, Eq)]
 enum Mode {
     Browse,
+    Actions,
     Search,
     EditTitle,
     ConfirmReveal,
 }
 pub struct App {
-    pub library_requested: bool,
+    focus: crate::browser::Focus,
+    sections: Vec<String>,
+    section: usize,
+    sidebar_area: Rect,
+    search_area: Rect,
+    action: usize,
+    scroll: u16,
+    theme: crate::theme::Theme,
     favorites: std::collections::HashSet<usize>,
     adding: bool,
     entries: Vec<Entry>,
@@ -102,8 +110,21 @@ impl App {
                 ],
             },
         ];
+        let mut sections = vec!["All items".into(), "Favorites".into(), "Trash".into()];
+        sections.extend(
+            entries
+                .iter()
+                .map(|entry| category_title(entry.category).to_string()),
+        );
         Self {
-            library_requested: true,
+            focus: crate::browser::Focus::Items,
+            sections,
+            section: 0,
+            sidebar_area: Rect::default(),
+            search_area: Rect::default(),
+            action: 0,
+            scroll: 0,
+            theme: crate::theme::Theme::load(),
             favorites: Default::default(),
             adding: false,
             entries,
@@ -121,13 +142,15 @@ impl App {
         }
     }
     fn usable(&self) -> bool {
-        self.size.width >= 64 && self.size.height >= 18
+        self.size.width >= 50 && self.size.height >= 12
     }
     fn hide(&mut self) {
+        self.scroll = 0;
         self.revealed_until = None;
     }
     pub fn lock(&mut self) {
-        self.library_requested = false;
+        self.section = 0;
+        self.focus = crate::browser::Focus::Items;
         self.adding = false;
         self.locked = true;
         self.hide();
@@ -142,61 +165,25 @@ impl App {
             .entries
             .iter()
             .enumerate()
-            .filter(|(_, entry)| entry.title.to_lowercase().contains(&query))
+            .filter(|(i, entry)| match self.section {
+                0 => true,
+                1 => self.favorites.contains(i),
+                2 => false,
+                n => self.sections[n] == category_title(entry.category),
+            })
+            .filter(|(_, entry)| {
+                crate::browser::score(&query, &entry.title).is_some()
+                    || category_title(entry.category)
+                        .to_lowercase()
+                        .contains(&query)
+            })
             .map(|(index, _)| index)
             .collect();
         self.selected = 0;
     }
 
-    pub fn library(&mut self, active: impl FnMut(bool) -> bool + 'static) -> std::io::Result<bool> {
-        use crate::workspace::{self, Command, Row};
-        self.library_requested = false;
-        self.hide();
-        let rows = self
-            .entries
-            .iter()
-            .enumerate()
-            .map(|(i, e)| Row {
-                title: e.title.clone(),
-                kind: category_title(e.category).into(),
-                deleted: false,
-                favorite: self.favorites.contains(&i),
-                details: e
-                    .fields
-                    .iter()
-                    .map(|(name, _)| format!("{name}   ••••"))
-                    .collect::<Vec<_>>()
-                    .join("\n"),
-            })
-            .collect();
-        let choice = workspace::library("Synthetic Demo Vault", rows, active)?;
-        self.query.clear();
-        self.filter();
-        self.selected = choice.row.unwrap_or_default();
-        self.last_activity = Instant::now();
-        match choice.command {
-            Command::Quit => return Ok(true),
-            Command::Lock => self.lock(),
-            Command::Favorite => {
-                if !self.favorites.remove(&self.selected) {
-                    self.favorites.insert(self.selected);
-                }
-                self.library_requested = true;
-            }
-            Command::Open | Command::Tools => {
-                self.status = "F3 Library · e Edit title · r Reveal synthetic fields"
-            }
-            Command::Edit | Command::New => {
-                self.adding = choice.command == Command::New;
-                self.draft = if self.adding {
-                    String::new()
-                } else {
-                    self.entries[self.selected].title.clone()
-                };
-                self.mode = Mode::EditTitle;
-            }
-        }
-        Ok(false)
+    pub fn unlocked(&self) -> bool {
+        !self.locked
     }
     fn current(&self) -> Option<usize> {
         self.visible.get(self.selected).copied()
@@ -210,17 +197,22 @@ impl App {
         }
     }
     pub fn event(&mut self, event: Event, now: Instant) -> bool {
+        use crate::browser::Focus;
         self.tick(now);
+        if matches!(event, Event::FocusLost) {
+            self.lock();
+            return false;
+        }
         if let Event::Resize(_, _) = event {
             self.hide();
             // Any resize invalidates pending disclosure, even after expanding again.
-            if self.mode == Mode::ConfirmReveal {
+            if matches!(self.mode, Mode::ConfirmReveal | Mode::Actions) {
                 self.mode = Mode::Browse;
             }
             self.size = Rect::default(); // refuse actions until a fresh frame is visible
             return false;
         }
-        if let Event::Key(key) = event {
+        if let Event::Key(mut key) = event {
             if key.kind != KeyEventKind::Press {
                 return false;
             }
@@ -228,13 +220,34 @@ impl App {
                 return true;
             }
             if key.code == KeyCode::Esc {
+                let clear = self.mode == Mode::Search
+                    || (self.mode == Mode::Browse
+                        && self.focus == Focus::Items
+                        && self.revealed_until.is_none());
                 self.adding = false;
                 self.hide();
                 self.mode = Mode::Browse;
                 self.draft.clear();
-                self.query.clear();
-                self.filter();
+                self.focus = Focus::Items;
+                if clear && !self.query.is_empty() {
+                    self.query.clear();
+                    self.filter();
+                }
                 return false;
+            }
+            if key.modifiers.contains(KeyModifiers::CONTROL) && key.code == KeyCode::Char('l') {
+                self.lock();
+                return false;
+            }
+            if self.mode == Mode::Browse && key.modifiers.contains(KeyModifiers::CONTROL) {
+                key.code = match key.code {
+                    KeyCode::Char('f') => KeyCode::Char('/'),
+                    KeyCode::Char('e' | 'n') => key.code,
+                    KeyCode::Char('d') => KeyCode::Char('*'),
+                    KeyCode::Char('p') => KeyCode::F(2),
+                    _ => return false,
+                };
+                key.modifiers = KeyModifiers::NONE;
             }
             if self.mode == Mode::Browse && key.code == KeyCode::Char('q') {
                 return true;
@@ -257,6 +270,16 @@ impl App {
                 return false;
             }
             match self.mode {
+                Mode::Actions => match key.code {
+                    KeyCode::Up => self.action = self.action.saturating_sub(1),
+                    KeyCode::Down => self.action = (self.action + 1).min(DEMO_ACTIONS.len() - 1),
+                    KeyCode::Enter => {
+                        self.mode = Mode::Browse;
+                        key.code = KeyCode::Char(DEMO_ACTIONS[self.action].0);
+                        return self.event(Event::Key(key), now);
+                    }
+                    _ => {}
+                },
                 Mode::ConfirmReveal => {
                     if key.code == KeyCode::Char('y') {
                         self.revealed_until = Some(now + Duration::from_secs(10));
@@ -266,6 +289,10 @@ impl App {
                     }
                 }
                 Mode::Search | Mode::EditTitle => match key.code {
+                    KeyCode::Down if self.mode == Mode::Search => {
+                        self.mode = Mode::Browse;
+                        self.focus = Focus::Items;
+                    }
                     KeyCode::Enter => {
                         if self.mode == Mode::EditTitle && !self.draft.trim().is_empty() {
                             if self.adding {
@@ -277,7 +304,21 @@ impl App {
                             } else if let Some(index) = self.current() {
                                 self.entries[index].title = self.draft.trim().into();
                             }
+                            let index = if self.adding {
+                                Some(self.entries.len() - 1)
+                            } else {
+                                self.current()
+                            };
                             self.filter();
+                            if let Some(index) = index {
+                                if !self.visible.contains(&index) {
+                                    self.section = 0;
+                                    self.query.clear();
+                                    self.filter();
+                                }
+                                self.selected =
+                                    self.visible.iter().position(|i| *i == index).unwrap_or(0);
+                            }
                             self.status = "Demo title changed in memory only.";
                         }
                         self.adding = false;
@@ -295,7 +336,65 @@ impl App {
                     _ => {}
                 },
                 Mode::Browse => match key.code {
-                    KeyCode::F(3) => self.library_requested = true,
+                    KeyCode::F(3) => {
+                        self.hide();
+                        self.focus = Focus::Items;
+                    }
+                    KeyCode::Char(c @ ('1' | '2' | '3' | 'f' | 'T')) => {
+                        self.hide();
+                        self.section = match c {
+                            '1' => 0,
+                            '2' | 'f' => 1,
+                            _ => 2,
+                        };
+                        self.filter();
+                        self.focus = Focus::Items;
+                    }
+                    KeyCode::Char('*') => {
+                        if let Some(index) = self.current() {
+                            self.hide();
+                            if !self.favorites.remove(&index) {
+                                self.favorites.insert(index);
+                            }
+                            if self.section == 1 {
+                                self.filter();
+                            }
+                        }
+                    }
+                    KeyCode::Char('n') => {
+                        self.hide();
+                        self.adding = true;
+                        self.draft.clear();
+                        self.mode = Mode::EditTitle;
+                    }
+                    KeyCode::F(2) | KeyCode::Char('?') => {
+                        self.hide();
+                        self.action = 0;
+                        self.mode = Mode::Actions;
+                    }
+                    KeyCode::Enter if self.focus == Focus::Details => {
+                        self.hide();
+                        self.action = 0;
+                        self.mode = Mode::Actions;
+                    }
+                    KeyCode::Right if self.focus == Focus::Details => {}
+                    KeyCode::Left if self.focus == Focus::Categories => {}
+                    KeyCode::Tab
+                    | KeyCode::Right
+                    | KeyCode::Enter
+                    | KeyCode::Left
+                    | KeyCode::BackTab => {
+                        self.hide();
+                        self.focus = self
+                            .focus
+                            .next(matches!(key.code, KeyCode::Left | KeyCode::BackTab));
+                    }
+                    KeyCode::Down | KeyCode::Char('j') if self.focus == Focus::Details => {
+                        self.scroll = self.scroll.saturating_add(1);
+                    }
+                    KeyCode::Up | KeyCode::Char('k') if self.focus == Focus::Details => {
+                        self.scroll = self.scroll.saturating_sub(1);
+                    }
                     KeyCode::Down | KeyCode::Char('j') => {
                         self.hide();
                         self.selected =
@@ -307,6 +406,9 @@ impl App {
                     }
                     KeyCode::Char('/') => {
                         self.hide();
+                        self.focus = Focus::Items;
+                        self.query.clear();
+                        self.filter();
                         self.mode = Mode::Search;
                     }
                     KeyCode::Char('e') => {
@@ -337,6 +439,16 @@ impl App {
                 self.text(&text);
             }
         } else if let Event::Mouse(mouse) = event {
+            if self.usable()
+                && !self.locked
+                && self.mode == Mode::Browse
+                && self.search_area.contains((mouse.column, mouse.row))
+                && mouse.kind == MouseEventKind::Down(crossterm::event::MouseButton::Left)
+            {
+                self.hide();
+                self.mode = Mode::Search;
+                return false;
+            }
             if self.usable()
                 && !self.locked
                 && self.mode == Mode::Browse
@@ -371,13 +483,13 @@ impl App {
                 self.mode = Mode::Browse;
             }
             frame.paint(
-                TextRows::new("Chain demo\nResize to 64 x 18\nq quit"),
+                TextRows::new("Chain demo\nResize to 50 x 12\nq quit"),
                 self.size,
             );
             return;
         }
         // The same three-pane direction, theme and footer as the owner view.
-        let theme = crate::theme::Theme::load();
+        let theme = self.theme;
         frame.paint(Pane::default().style(theme.canvas()), self.size);
         let rows = self.size.rows([2, self.size.height.saturating_sub(5), 3]);
         frame.paint(
@@ -386,10 +498,7 @@ impl App {
                     "◇ CHAIN  /  Synthetic Demo Vault",
                     theme.accent().add(Attributes::BOLD),
                 ),
-                Line::styled(
-                    "SYNTHETIC DEMO — no vault access · edits stay in memory",
-                    theme.muted(),
-                ),
+                Line::styled("SYNTHETIC DEMO", theme.muted()),
             ])
             .style(theme.canvas()),
             rows[0],
@@ -397,7 +506,11 @@ impl App {
         let pane = |title: String, active: bool| {
             Pane::bordered()
                 .title(title)
-                .border_style(theme.accent())
+                .border_style(if active {
+                    theme.accent()
+                } else {
+                    theme.muted()
+                })
                 .style(theme.panel())
                 .title_style(if active {
                     theme.accent().add(Attributes::BOLD)
@@ -414,62 +527,92 @@ impl App {
             );
             return;
         }
+        self.search_area = Rect::new(18, 1, self.size.width - 18, 1);
         let wide = rows[1].width >= 78;
-        let rail = if wide { 20 } else { 0 };
-        let items = (u32::from(rows[1].width) * if wide { 36 } else { 40 } / 100) as u16;
-        let columns = rows[1].columns([rail, items, rows[1].width - rail - items]);
-        if wide {
-            let mut categories: Vec<(Category, usize)> = Vec::new();
-            for entry in &self.entries {
-                match categories.iter_mut().find(|(c, _)| *c == entry.category) {
-                    Some((_, n)) => *n += 1,
-                    None => categories.push((entry.category, 1)),
-                }
-            }
-            let mut lines = vec![Line::styled(
-                format!("› All  {}", self.entries.len()),
-                theme.selected(false),
-            )];
-            for (category, count) in categories {
-                lines.push(Line::from(format!(
-                    "  {}  {count}",
-                    category_title(category)
-                )));
+        let sidebar = self.focus == crate::browser::Focus::Categories;
+        let columns = if !wide && sidebar {
+            [rows[1], Rect::default(), Rect::default()]
+        } else {
+            let rail = if wide { 20 } else { 0 };
+            let items = (u32::from(rows[1].width) * if wide { 36 } else { 40 } / 100) as u16;
+            rows[1].columns([rail, items, rows[1].width - rail - items])
+        };
+        self.sidebar_area = columns[0];
+        self.list_area = columns[1];
+        if frame.widgets {
+            if wide || sidebar {
+                frame.paint(
+                    pane(
+                        " Library ".into(),
+                        self.focus == crate::browser::Focus::Categories,
+                    ),
+                    columns[0],
+                );
             }
             frame.paint(
-                TextRows::new(lines)
-                    .style(theme.panel())
-                    .block(pane(" CATEGORIES ".into(), false)),
-                columns[0],
+                pane(
+                    format!(" {} · {} ", self.sections[self.section], self.visible.len()),
+                    self.focus == crate::browser::Focus::Items && self.mode != Mode::Search,
+                ),
+                columns[1],
+            );
+        } else {
+            if wide || sidebar {
+                let mut categories: Vec<(Category, usize)> = Vec::new();
+                for entry in &self.entries {
+                    match categories.iter_mut().find(|(c, _)| *c == entry.category) {
+                        Some((_, n)) => *n += 1,
+                        None => categories.push((entry.category, 1)),
+                    }
+                }
+                let mut lines = vec![Line::styled(
+                    format!("› All  {}", self.entries.len()),
+                    theme.selected(false),
+                )];
+                for (category, count) in categories {
+                    lines.push(Line::from(format!(
+                        "  {}  {count}",
+                        category_title(category)
+                    )));
+                }
+                frame.paint(
+                    TextRows::new(lines).style(theme.panel()).block(pane(
+                        " Library ".into(),
+                        self.focus == crate::browser::Focus::Categories,
+                    )),
+                    columns[0],
+                );
+            }
+            let items: Vec<_> = self
+                .visible
+                .iter()
+                .enumerate()
+                .map(|(position, index)| {
+                    TextRows::new(format!(
+                        "{}{}",
+                        if position == self.selected {
+                            "› "
+                        } else {
+                            "  "
+                        },
+                        display_safe(&self.entries[*index].title)
+                    ))
+                    .style(if position == self.selected {
+                        theme.selected(true)
+                    } else {
+                        theme.panel()
+                    })
+                })
+                .collect();
+            frame.choices(
+                Choices::new(items).block(pane(
+                    format!(" {} · {} ", self.sections[self.section], self.visible.len()),
+                    self.focus == crate::browser::Focus::Items,
+                )),
+                columns[1],
+                &mut Selection::default(),
             );
         }
-        self.list_area = columns[1];
-        let items: Vec<_> = self
-            .visible
-            .iter()
-            .enumerate()
-            .map(|(position, index)| {
-                TextRows::new(format!(
-                    "{}{}",
-                    if position == self.selected {
-                        "› "
-                    } else {
-                        "  "
-                    },
-                    display_safe(&self.entries[*index].title)
-                ))
-                .style(if position == self.selected {
-                    theme.selected(true)
-                } else {
-                    theme.panel()
-                })
-            })
-            .collect();
-        frame.choices(
-            Choices::new(items).block(pane(format!(" ITEMS ({}) ", self.visible.len()), true)),
-            columns[1],
-            &mut Selection::default(),
-        );
         let mut lines = Vec::new();
         if let Some(index) = self.current() {
             let entry = &self.entries[index];
@@ -514,37 +657,75 @@ impl App {
                 lines.push(Line::styled("Fields hidden · r reveals", theme.muted()));
             }
         } else {
-            lines.push(Line::from("No matching demo entries"));
+            lines.push(Line::from("No matching items"));
         }
+        self.scroll = self
+            .scroll
+            .min(lines.len().saturating_sub(columns[2].inset().height.into()) as u16);
         frame.paint(
             TextRows::new(lines)
                 .wrapped()
+                .skip(self.scroll)
                 .style(theme.panel())
-                .block(pane(" DETAILS ".into(), false)),
+                .block(pane(
+                    " Item details ".into(),
+                    self.focus == crate::browser::Focus::Details,
+                )),
             columns[2],
         );
         let footer = match self.mode {
-            Mode::Search => vec![
-                Line::styled(
-                    format!("Search: {}", display_safe(&self.query)),
-                    theme.accent(),
-                ),
-                Line::from("Enter finish • Esc clear"),
+            Mode::Search => vec![Line::from(
+                "↓ Results   Enter Done   Esc Clear   Ctrl-L Lock",
+            )],
+            Mode::Actions => vec![Line::from(
+                "↑↓ Select   Enter Choose   Esc Back   Ctrl-L Lock",
+            )],
+            Mode::ConfirmReveal => vec![Line::from("Esc Cancel   Ctrl-L Lock")],
+            Mode::EditTitle => vec![Line::from("Enter Save   Esc Cancel   Ctrl-L Lock")],
+            Mode::Browse if self.focus == crate::browser::Focus::Details => vec![
+                Line::styled(self.status, theme.accent()),
+                Line::from("← Items   ↑↓ Scroll   Enter Actions   Esc Back"),
+                Line::from("Ctrl-F Find   E Edit   * Favorite   Ctrl-L Lock"),
             ],
             _ => vec![
                 Line::styled(self.status, theme.accent()),
-                Line::from("↑↓ / jk select • / search • r reveal • e title • l lock • q quit"),
+                Line::from("← → Panes   ↑↓ Select   Enter Open   Esc Back"),
+                Line::from(
+                    if frame.widgets && self.size.width >= 66 && self.mode == Mode::Browse {
+                        ""
+                    } else {
+                        "F2 Actions   N New   E Edit   Ctrl-L Lock   Q Quit"
+                    },
+                ),
             ],
         };
         frame.paint(
             TextRows::new(footer).wrapped().style(theme.canvas()),
             rows[2],
         );
+        if self.mode == Mode::Actions {
+            let mut selected = Selection::default();
+            selected.select(Some(self.action));
+            frame.choices(
+                Choices::new(
+                    DEMO_ACTIONS
+                        .iter()
+                        .map(|(_, label)| TextRows::new(*label))
+                        .collect(),
+                )
+                .block(pane(" Actions · Enter choose · Esc back ".into(), true))
+                .highlight_symbol("› ")
+                .highlight_style(theme.selected(true)),
+                rows[1],
+                &mut selected,
+            );
+        }
         if matches!(self.mode, Mode::ConfirmReveal | Mode::EditTitle) {
+            let width = self.size.width.min(58);
             let popup = Rect::new(
-                self.size.x + (self.size.width - 58) / 2,
+                self.size.x + (self.size.width - width) / 2,
                 self.size.y + (self.size.height - 8) / 2,
-                58,
+                width,
                 8,
             );
             let (title, text) = if self.mode == Mode::ConfirmReveal {
@@ -558,16 +739,134 @@ impl App {
                     ),
                 )
             };
-            let theme = crate::theme::Theme::load();
             frame.paint(Erase, popup);
             frame.paint(
                 TextRows::new(text)
                     .wrapped()
                     .style(theme.panel())
-                    .block(Pane::bordered().title(title).border_style(theme.accent())),
+                    .block(pane(title.into(), true)),
                 popup,
             );
         }
+    }
+}
+
+const DEMO_ACTIONS: [(char, &str); 6] = [
+    ('/', "Find an item"),
+    ('n', "New item"),
+    ('e', "Edit title"),
+    ('*', "Toggle favorite"),
+    ('r', "Review hidden fields"),
+    ('l', "Lock"),
+];
+const ACTION_BAR: &[crate::workspace::session::Shortcut] = &[
+    ("F2 Actions", KeyCode::F(2)),
+    ("N New", KeyCode::Char('n')),
+    ("E Edit", KeyCode::Char('e')),
+    ("* Favorite", KeyCode::Char('*')),
+    ("Ctrl-L Lock", KeyCode::Char('l')),
+    ("Q Quit", KeyCode::Char('q')),
+];
+
+impl crate::workspace::session::Model for App {
+    fn check_deadlines(&mut self, now: Instant) {
+        self.tick(now);
+    }
+    fn update(&mut self, now: Instant) -> bool {
+        let timed = self.revealed_until.is_some();
+        self.tick(now);
+        timed
+            || self.locked
+            || self
+                .current()
+                .is_some_and(|i| self.entries[i].category == Category::Totp)
+    }
+    fn menu(&self) -> Option<crate::workspace::session::Menu> {
+        if self.mode != Mode::Actions || !self.usable() {
+            return None;
+        }
+        Some(crate::workspace::session::Menu {
+            area: Rect::new(1, 3, self.size.width - 2, self.size.height - 7),
+            labels: DEMO_ACTIONS
+                .iter()
+                .map(|(key, name)| format!("{key}  {name}"))
+                .collect(),
+            selected: self.action,
+            theme: self.theme,
+        })
+    }
+    fn highlight(&mut self, index: usize) {
+        self.action = index;
+        self.last_activity = Instant::now();
+    }
+    fn unlocked(&self) -> bool {
+        !self.locked
+    }
+    fn draw_session(&mut self, frame: &mut Frame) {
+        let seconds = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs();
+        self.draw(frame, seconds);
+    }
+    fn navigation(&self) -> Option<crate::workspace::session::Navigation<'_>> {
+        if !self.usable() || !matches!(self.mode, Mode::Browse | Mode::Search) {
+            return None;
+        }
+        Some(crate::workspace::session::Navigation {
+            rail: self.sidebar_area.inset(),
+            items: self.list_area.inset(),
+            search: self.search_area,
+            sections: self.sections.clone(),
+            section: self.section,
+            rows: self
+                .visible
+                .iter()
+                .map(|i| {
+                    let entry = &self.entries[*i];
+                    let star = if self.favorites.contains(i) {
+                        "★ "
+                    } else {
+                        ""
+                    };
+                    (
+                        format!("{star}{}", display_safe(&entry.title)),
+                        category_title(entry.category).into(),
+                    )
+                })
+                .collect(),
+            selected: self.selected,
+            focus: self.focus,
+            query: &self.query,
+            searching: self.mode == Mode::Search,
+            theme: self.theme,
+            toolbar: (self.size.width >= 66
+                && self.mode == Mode::Browse
+                && self.focus != crate::browser::Focus::Details)
+                .then_some((self.size.height - 1, ACTION_BAR)),
+        })
+    }
+    fn select_row(&mut self, pane: crate::browser::Focus, index: usize) {
+        self.last_activity = Instant::now();
+        self.hide();
+        self.mode = Mode::Browse;
+        self.focus = pane;
+        if pane == crate::browser::Focus::Categories {
+            self.section = index;
+            self.filter();
+        } else {
+            self.selected = index;
+        }
+    }
+    fn search(&mut self, query: &str) {
+        self.last_activity = Instant::now();
+        self.hide();
+        self.mode = Mode::Search;
+        self.query.clear();
+        self.text(query);
+    }
+    fn handle(&mut self, event: Event) -> bool {
+        self.event(event, Instant::now())
     }
 }
 

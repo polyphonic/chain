@@ -74,31 +74,16 @@ impl App {
             TextRows::new(format!("◇ CHAIN  /  {vault}")).style(theme.accent()),
             rows[0],
         );
-        let sub = if compact {
-            format!(
-                "/ {}{}",
-                if self.query.is_empty() && !self.searching {
-                    "Search items"
-                } else {
-                    &self.query
-                },
-                if self.searching { "▏" } else { "" }
-            )
-        } else if self.searching {
-            format!(
-                "Local secrets. One place.\n/ {}▏",
+        let sub = format!(
+            "  /  {}",
+            if frame.widgets && self.browsing() {
+                String::new()
+            } else if self.query.is_empty() {
+                "Search items    Ctrl-F".into()
+            } else {
                 display_safe(&self.query)
-            )
-        } else {
-            format!(
-                "Local secrets. One place.\n/ {}",
-                if self.query.is_empty() {
-                    "Search items".into()
-                } else {
-                    display_safe(&self.query)
-                }
-            )
-        };
+            }
+        );
         frame.paint(
             TextRows::new(sub).style(if self.searching {
                 theme.accent()
@@ -107,23 +92,24 @@ impl App {
             }),
             rows[1],
         );
-        self.search_area = rows[1];
+        self.search_area = Rect::new(5, rows[1].y, rows[1].width.saturating_sub(6), 1);
         if !self.unlocked && self.prompt.is_some() {
             self.detail_area = rows[2];
             self.draw_prompt(frame, rows[2], theme);
             frame.paint(TextRows::new(self.status).style(theme.muted()), rows[3]);
             return;
         }
-        let wide = self.size.width >= 78 && self.size.height >= 18;
-        let columns = if wide {
-            let rail = 18.min(rows[2].width / 4);
-            let list = 28.min(rows[2].width / 3);
+        let columns = if !compact {
+            let rail = 20.min(rows[2].width / 4);
+            let list = 34.min(rows[2].width / 3);
             rows[2].columns([rail, list, rows[2].width - rail - list])
         } else {
             let empty = Rect::default();
             // Anything drawn in the details pane takes the single compact pane,
             // so a prompt or panel is never open but invisible.
-            let details = self.prompt.is_some()
+            let details = self.draft.is_some()
+                || self.linking.is_some()
+                || self.prompt.is_some()
                 || self.panel.is_some()
                 || self.copy_menu.is_some()
                 || self.change_review.is_some()
@@ -134,7 +120,8 @@ impl App {
                 || self.used_recovery.is_some();
             match self.focus {
                 _ if details => [empty, empty, rows[2]],
-                Focus::Categories => [rows[2], empty, empty],
+                Focus::Categories if !self.searching => [rows[2], empty, empty],
+                Focus::Categories => [empty, rows[2], empty],
                 Focus::Items => [empty, rows[2], empty],
                 Focus::Details => [empty, empty, rows[2]],
             }
@@ -150,11 +137,12 @@ impl App {
             && columns[2].width > 0
             && columns[2].width < 60
         {
-            let width = rows[2].width.min(80);
+            // Align to a pane boundary so the overlay doesn't cut through
+            // the sidebar or leave the old pane's borders on either side.
             Rect::new(
-                rows[2].x + (rows[2].width - width) / 2,
+                columns[1].x,
                 rows[2].y,
-                width,
+                rows[2].width - columns[1].x,
                 rows[2].height,
             )
         } else {
@@ -172,7 +160,11 @@ impl App {
                         | opentui::style::Sides::BOTTOM,
                 )
                 .title(title)
-                .border_style(theme.accent())
+                .border_style(if active {
+                    theme.accent()
+                } else {
+                    theme.muted()
+                })
                 .style(theme.panel())
                 .title_style(if active {
                     theme.accent().add(Attributes::BOLD)
@@ -180,61 +172,67 @@ impl App {
                     theme.muted()
                 })
         };
-        if columns[0].width > 0 {
-            let entries: Vec<_> = SECTIONS
-                .iter()
-                .map(|s| TextRows::new(format!("{} {}", s.shortcut(), s.title())))
-                .collect();
-            self.sidebar_state.select(Some(self.section.index()));
-            frame.choices(
-                Choices::new(entries)
-                    .block(panel(
-                        " CATEGORIES ".into(),
-                        self.focus == Focus::Categories,
-                    ))
-                    .highlight_style(theme.selected(self.focus == Focus::Categories))
-                    .highlight_symbol("›"),
+        if frame.widgets && self.browsing() {
+            frame.paint(
+                panel(
+                    " Library ".into(),
+                    self.focus == Focus::Categories && !self.searching,
+                ),
                 columns[0],
-                &mut self.sidebar_state,
             );
-        }
-        if columns[1].width > 0 {
-            let entries: Vec<_> = self
-                .visible
-                .iter()
-                .map(|i| {
-                    let row = &self.rows[*i];
-                    let star = if self.favorites.contains(&row.id.to_ascii_lowercase()) {
-                        "★ "
-                    } else {
-                        ""
-                    };
-                    TextRows::new(format!("{star}{}", display_safe(&row.label)))
-                })
-                .collect();
-            frame.choices(
-                Choices::new(entries)
-                    .block(panel(
-                        format!(
-                            " ITEMS ({}) {}",
-                            self.visible.len(),
-                            if self.focus == Focus::Items {
-                                "●"
-                            } else {
-                                ""
-                            }
-                        ),
-                        self.focus == Focus::Items,
-                    ))
-                    .highlight_style(theme.selected(self.focus == Focus::Items))
-                    .highlight_symbol("› "),
+            frame.paint(
+                panel(
+                    format!(" {} · {} ", self.section.title(), self.visible.len()),
+                    self.focus == Focus::Items && !self.searching,
+                ),
                 columns[1],
-                &mut self.selection,
             );
+        } else {
+            if columns[0].width > 0 {
+                let entries: Vec<_> = SECTIONS.iter().map(|s| TextRows::new(s.title())).collect();
+                self.sidebar_state.select(Some(self.section.index()));
+                frame.choices(
+                    Choices::new(entries)
+                        .block(panel(" Library ".into(), self.focus == Focus::Categories))
+                        .highlight_style(theme.selected(self.focus == Focus::Categories))
+                        .highlight_symbol(" ▶ "),
+                    columns[0],
+                    &mut self.sidebar_state,
+                );
+            }
+            if columns[1].width > 0 {
+                let entries: Vec<_> = self
+                    .visible
+                    .iter()
+                    .map(|i| {
+                        let row = &self.rows[*i];
+                        let star = if self.favorites.contains(&row.id.to_ascii_lowercase()) {
+                            "★ "
+                        } else {
+                            ""
+                        };
+                        TextRows::new(vec![
+                            Line::from(format!("{star}{}", display_safe(&row.label))),
+                            Line::styled(browser::category_title(row.category), theme.muted()),
+                        ])
+                    })
+                    .collect();
+                frame.choices(
+                    Choices::new(entries)
+                        .block(panel(
+                            format!(" {} · {} ", self.section.title(), self.visible.len()),
+                            self.focus == Focus::Items,
+                        ))
+                        .highlight_style(theme.selected(self.focus == Focus::Items))
+                        .highlight_symbol(" ▶ "),
+                    columns[1],
+                    &mut self.selection,
+                );
+            }
         }
         if columns[2].width > 0 {
             frame.paint(
-                panel(" DETAILS ".into(), self.focus == Focus::Details),
+                panel(" Item details ".into(), self.focus == Focus::Details),
                 columns[2],
             );
             let inner = columns[2].inset();
@@ -378,7 +376,7 @@ impl App {
                             "U use recovery code · r review · c copy"
                         }
                     } else {
-                        "Fields hidden · r reveals all"
+                        "Fields hidden · c copy · r review"
                     },
                     theme.muted(),
                 ));
@@ -390,23 +388,34 @@ impl App {
                 }) {
                     for field in &presentation.fields {
                         let start = content.len();
-                        content.push(Line::styled(
-                            browser::field_label(&field.key),
-                            theme.accent(),
-                        ));
-                        content.push(Line::from(if field.concealed {
+                        let label = browser::field_label(&field.key);
+                        content.extend(
+                            crate::surface::wrap(&label, inner.width)
+                                .into_iter()
+                                .map(|line| Line::styled(line, theme.accent())),
+                        );
+                        let value = if field.concealed {
                             "••••••••".into()
                         } else {
                             display_safe(&field.value.as_deref().unwrap_or("").replace('\n', " ↵ "))
-                        }));
-                        content.push(Line::from(""));
+                        };
+                        if value.is_empty() {
+                            content.push(Line::from(""));
+                        } else {
+                            content.extend(
+                                crate::surface::wrap(&value, inner.width)
+                                    .into_iter()
+                                    .map(Line::from),
+                            );
+                        }
+                        let end = content.len();
                         let scroll = usize::from(self.scroll);
                         if field.kind != FieldType::Attachment
-                            && start + 2 > scroll
+                            && end > scroll
                             && start < scroll + usize::from(inner.height)
                         {
                             let y = inner.y + start.saturating_sub(scroll) as u16;
-                            let height = (start + 2)
+                            let height = end
                                 .saturating_sub(scroll)
                                 .min(usize::from(inner.height))
                                 .saturating_sub(start.saturating_sub(scroll))
@@ -417,6 +426,7 @@ impl App {
                                 presentation.revision.clone(),
                             ));
                         }
+                        content.push(Line::from(""));
                     }
                     if !presentation.tags.is_empty() {
                         content.push(Line::styled(
@@ -438,6 +448,12 @@ impl App {
                     }
                 }
             }
+            self.scroll = self.scroll.min(
+                content
+                    .len()
+                    .saturating_sub(inner.height.into())
+                    .min(u16::MAX.into()) as u16,
+            );
             frame.paint(
                 TextRows::new(content)
                     .style(theme.panel())
@@ -525,18 +541,54 @@ impl App {
                 self.copy_offset = selected.offset();
             }
         }
-        let hints = if self.draft.is_some() {
-            "Enter edit · Tab field · Ctrl-S validate · Esc finish/discard · Ctrl-L lock"
+        let hints = if frame.widgets && self.show_actions() {
+            ""
+        } else if self.help {
+            "↑↓ Scroll   Esc Back   Ctrl-L Lock"
+        } else if self.appearance.is_some() {
+            if theme.light {
+                "↑↓ Accent   ← → Light   Enter Save   Esc Cancel"
+            } else {
+                "↑↓ Accent   ← → Dark   Enter Save   Esc Cancel"
+            }
+        } else if self.panel.is_some() || self.copy_menu.is_some() {
+            "↑↓ Select   Enter Choose   Esc Back   Ctrl-L Lock"
+        } else if self.prompt.is_some() || self.confirmation || self.change_review.is_some() {
+            "Esc Cancel   Ctrl-L Lock"
+        } else if self.draft.is_some() {
+            "↑↓ Field   Ctrl-S Review   Esc Back   Ctrl-L Lock"
+        } else if self.searching && !compact {
+            "Enter Search details   ↓ Results   Esc Clear   F2 Actions"
+        } else if self.searching {
+            "Enter Search details   ↓ Results   Esc Clear"
+        } else if self.focus == Focus::Details {
+            "← Items   ↑↓ Scroll   Enter Actions   Ctrl-L Lock"
+        } else if compact {
+            "← → Panes   ↑↓ Select   F2 Actions   Ctrl-L Lock"
+        } else if self.section == Section::Deleted {
+            "← Library   ↑↓ Select   F2 Actions   Ctrl-L Lock"
+        } else if self.selected().is_none() {
+            "Ctrl-F Find   N New   F2 Actions   Ctrl-L Lock"
         } else if self
             .selected()
             .is_some_and(|r| r.category == Category::RecoveryCode)
         {
             "U use code  c copy  r review  e edit  F2 actions  l lock  ? help"
         } else {
-            "/ search  n new  e edit  c copy  A access  v vaults  F2 actions  l lock  ? help"
+            "Ctrl-F Find   N New   E Edit   C Copy   * Favorite   F2 Actions   Ctrl-L Lock"
         };
-        let status = if self.status == super::LIBRARY_HINT && self.presentation_request.is_some() {
+        let status = if self.appearance.is_some() {
+            "Enter saves for future sessions"
+        } else if self.help {
+            "Esc returns to the library."
+        } else if self.searching {
+            "Filtering titles as you type"
+        } else if self.status == super::LIBRARY_HINT && self.presentation_request.is_some() {
             "Loading item details…"
+        } else if self.status == super::LIBRARY_HINT && self.focus == Focus::Details {
+            "Item details"
+        } else if self.status == super::LIBRARY_HINT && self.focus == Focus::Categories {
+            "↑↓ Choose a category   → Browse items"
         } else {
             self.status
         };
@@ -544,7 +596,10 @@ impl App {
             TextRows::new(vec![
                 Line::styled(status, theme.accent()),
                 Line::from(hints),
-                Line::styled("Apple Keychain vault", theme.muted()),
+                Line::styled(
+                    "Apple Keychain vault   F1 Help   , Appearance   Q Quit",
+                    theme.muted(),
+                ),
             ])
             .style(theme.canvas()),
             rows[3],
@@ -650,20 +705,20 @@ impl App {
             let area = rows[2];
             frame.paint(Erase, area);
             let content = if self.appearance.is_some() {
-                let mut lines = vec![Line::from("Appearance · Enter saves for future sessions")];
-                for (i, (name, _)) in PRESETS.iter().enumerate() {
+                let room = usize::from(area.height.saturating_sub(2));
+                let start = (theme.preset + 1).saturating_sub(room);
+                let mut lines = Vec::new();
+                for (i, (name, _)) in PRESETS.iter().enumerate().skip(start).take(room) {
+                    let name = if i == 0 { "Gold" } else { name };
                     lines.push(Line::styled(
                         format!("{} {name}", if i == self.theme.preset { "›" } else { " " }),
                         if i == self.theme.preset {
                             theme.selected(true)
                         } else {
-                            theme.canvas()
+                            theme.panel()
                         },
                     ));
                 }
-                lines.push(Line::from(
-                    "↑↓ accent · m light/dark · Enter apply · Esc cancel",
-                ));
                 lines
             } else {
                 // Pre-wrapped so scrolling is exact at any width.
@@ -713,19 +768,19 @@ impl App {
 
 /// Keyboard help, in reading order. Keep in step with the key handlers.
 const HELP: [&str; 21] = [
-    "F2 actions for the selection · F1 or ? this help",
-    "1…9 or Alt+1…9 categories · C codes · T deleted",
-    "Tab / ← → move focus · / search · ↑↓ navigate",
+    "Ctrl-P or F2 actions for the selection · F1 or ? help",
+    "1…9 categories · f favorites · C codes · T trash",
+    "← → panes · ↑↓ select · Enter open · Ctrl-F find · Esc back",
     "Home/End first/last item · Page Up/Down a page",
     "Enter in search also matches usernames, domains, tags",
-    "n new · e edit · c copy field · click a field to copy",
+    "Ctrl-N new · Ctrl-E edit · c copy field · click a field to copy",
     "o current/linked codes · L link or unlink OTP",
     "On a login: m adds an authenticator URI · M from a QR image",
     "U review and use a recovery code",
     "r reveal · g or R refresh",
     "d delete · T Recently Deleted · u restore",
-    "Ctrl-S reviews a save · Esc discards an edit",
-    "* favorite · F folder · # tags · X export attachment",
+    "Ctrl-S reviews a save · Esc goes back or reviews discard",
+    "Ctrl-D or * favorite · F folder · # tags · X export attachment",
     "A agent access (n grant, c revoke a client) · Q QR",
     "v vaults (n new, r rename, D delete an empty vault)",
     "h local password check (no network)",

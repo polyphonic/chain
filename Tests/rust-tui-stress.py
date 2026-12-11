@@ -74,6 +74,17 @@ class Run:
     def drain(self, duration=0.05):
         deadline = time.monotonic() + duration
         while time.monotonic() < deadline:
+            # The random stream includes Ctrl-Z. Resume an actual job-control
+            # stop as a shell would, after checking the terminal was released.
+            if self.process.returncode is None:
+                pid, status = os.waitpid(self.process.pid, os.WUNTRACED | os.WNOHANG)
+                if pid and os.WIFSTOPPED(status):
+                    local = termios.ECHO | termios.ICANON
+                    if termios.tcgetattr(self.master)[3] & local != self.original[3] & local:
+                        raise Failure('suspend: terminal mode not restored')
+                    os.kill(self.process.pid, signal.SIGCONT)
+                elif pid:
+                    self.process.returncode = os.waitstatus_to_exitcode(status)
             if select.select([self.master], [], [], 0.01)[0]:
                 try: chunk = os.read(self.master, 1 << 16)
                 except OSError: return
@@ -145,7 +156,8 @@ class Run:
             if secret in self.text(): raise Failure(f'{where}: secret on screen after lock')
         self.send(b'\r')  # The fixture unlocks without a prompt.
         deadline = time.monotonic() + 5
-        while 'Owner session unlocked' not in self.text() and 'This vault is empty' not in self.text():
+        # Relocking clears the query, but the last category may still be active.
+        while '─ Library ' not in self.text() or '─ Item details ' not in self.text():
             self.drain(0.05)
             # Like a person, press Enter again while the previous helper exits.
             if 'Previous session is closing' in self.text(): self.drain(0.25); self.send(b'\r')
@@ -181,7 +193,7 @@ def run_seed(mode, seed, bursts, events):
             if mode == 'owner':
                 run.send(b'\r')
                 deadline = time.monotonic() + 5
-                while 'unlocked' not in run.text() and 'empty' not in run.text():
+                while 'All items ·' not in run.text() and 'empty' not in run.text():
                     run.drain(0.05)
                     if time.monotonic() > deadline: raise Failure('startup: unlock did not complete')
             for burst in range(bursts):

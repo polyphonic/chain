@@ -157,7 +157,8 @@ chain tui --demo               Open the synthetic demonstration"
         Ok(session)
     };
     let mut session = start_terminal()?;
-    let mut demo = matches!(config, Mode::Demo).then(ui::App::demo);
+    let demo = matches!(config, Mode::Demo)
+        .then(|| std::rc::Rc::new(std::cell::RefCell::new(ui::App::demo())));
     #[cfg(unix)]
     let mut owner = match config {
         Mode::Demo => None,
@@ -180,8 +181,8 @@ chain tui --demo               Open the synthetic demonstration"
         }
         #[cfg(unix)]
         if suspend.swap(false, Ordering::Relaxed) {
-            if let Some(app) = &mut demo {
-                app.lock();
+            if let Some(app) = &demo {
+                app.borrow_mut().lock();
             }
             if let Some(app) = &mut owner {
                 app.borrow_mut()
@@ -191,17 +192,13 @@ chain tui --demo               Open the synthetic demonstration"
             session.invalidate();
         }
         let now = Instant::now();
-        if let Some(app) = &mut demo {
-            app.tick(now);
-            if app.library_requested {
+        if let Some(app) = &demo {
+            if app.borrow().unlocked() {
                 drop(session);
-                let running = stop.clone();
-                let quit = app
-                    .library(move |_| !running.load(Ordering::Relaxed))
-                    .or_else(|error| {
-                        app.lock();
-                        workspace::lifecycle::after_lock(error)
-                    })?;
+                let quit = workspace::session::run(app.clone()).or_else(|error| {
+                    app.borrow_mut().lock();
+                    workspace::lifecycle::after_lock(error)
+                })?;
                 if quit {
                     return Ok(());
                 }
@@ -216,11 +213,10 @@ chain tui --demo               Open the synthetic demonstration"
             if live.take_library_request() {
                 drop(live);
                 drop(session);
-                let quit = live::browse_library(app.clone(), stop.clone(), suspend.clone())
-                    .or_else(|error| {
-                        app.borrow_mut().lock("Vault locked. Enter to unlock.");
-                        workspace::lifecycle::after_lock(error)
-                    })?;
+                let quit = workspace::session::run(app.clone()).or_else(|error| {
+                    app.borrow_mut().lock("Vault locked. Enter to unlock.");
+                    workspace::lifecycle::after_lock(error)
+                })?;
                 if quit {
                     return Ok(());
                 }
@@ -232,26 +228,22 @@ chain tui --demo               Open the synthetic demonstration"
             .unwrap_or_default()
             .as_secs();
         session.draw(|frame| {
-            if let Some(app) = &mut demo {
-                app.draw(frame, seconds);
+            if let Some(app) = &demo {
+                app.borrow_mut().draw(frame, seconds);
             }
             #[cfg(unix)]
             if let Some(app) = &mut owner {
                 app.borrow_mut().draw(frame);
             }
         })?;
-        #[cfg(unix)]
-        if let Some(app) = &owner {
-            app.borrow_mut().dispatch_library_action();
-        }
         if stop.load(Ordering::Relaxed) {
             break;
         }
         // One bounded event loop. Countdown/reveal expiry never reads storage.
         if event::poll(Duration::from_millis(50))? {
             let event = event::read()?;
-            let quit = if let Some(app) = &mut demo {
-                app.event(event, Instant::now())
+            let quit = if let Some(app) = &demo {
+                app.borrow_mut().event(event, Instant::now())
             } else {
                 #[cfg(unix)]
                 {

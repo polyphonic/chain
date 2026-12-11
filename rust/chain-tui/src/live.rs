@@ -24,108 +24,152 @@ const DEFAULT_VAULT: &str = "00000000-0000-0000-0000-000000000002";
 /// (lowercase id, revision, updated) of a metadata match; never values.
 type MatchKey = (String, Option<String>, String);
 
-pub fn browse_library(
-    owner: std::rc::Rc<std::cell::RefCell<App>>,
-    stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
-    suspend: std::sync::Arc<std::sync::atomic::AtomicBool>,
-) -> std::io::Result<bool> {
-    use crate::workspace::{self, Command, Row};
-    use std::sync::atomic::Ordering;
-    let live = owner.borrow();
-    let name = live.name.clone();
-    let snapshot = live.rows.clone();
-    let rows = snapshot
-        .iter()
-        .map(|item| Row {
-            title: item.label.clone(),
-            kind: browser::category_title(item.category).into(),
-            favorite: live.favorites.contains(&item.id.to_ascii_lowercase()),
-            deleted: item.category == Category::Deleted,
-            details: "Apple Keychain\nFields concealed".into(),
-        })
-        .collect();
-    drop(live);
-    let session = owner.clone();
-    let choice = workspace::library(&name, rows, move |activity| {
-        let mut live = session.borrow_mut();
-        let now = Instant::now();
-        live.tick(now);
-        // Keep the helper's lock and cancellation events flowing, without
-        // requesting the presentation of an item from the old screen.
-        live.library_requested = true;
-        live.poll(now);
-        if activity && live.unlocked {
-            live.activity(now);
-        }
-        live.unlocked && !stop.load(Ordering::Relaxed) && !suspend.load(Ordering::Relaxed)
-    })?;
-    let category = if choice.command == Command::New {
-        workspace::category(false)?
-    } else {
-        None
-    };
-    let mut live = owner.borrow_mut();
-    live.library_requested = false;
-    live.tick(Instant::now());
-    live.poll(Instant::now());
-    if !live.unlocked {
-        return Ok(false);
-    }
-    if matches!(choice.command, Command::Lock | Command::Quit) {
-        live.lock("Vault locked. Enter to unlock.");
-        return Ok(matches!(choice.command, Command::Quit));
-    }
-    let selected = choice.row.and_then(|i| snapshot.get(i));
-    live.section(
-        if choice.command != Command::New
-            && selected.is_some_and(|r| r.category == Category::Deleted)
-        {
-            Section::Deleted
-        } else {
-            Section::Search
-        },
-    );
-    live.searching = false;
-    live.focus = Focus::Items;
-    if let Some(row) = selected.filter(|_| choice.command != Command::New) {
-        let position = live.visible.iter().position(|i| {
-            let current = &live.rows[*i];
-            current.id == row.id
-                && current.revision == row.revision
-                && current.updated_at == row.updated_at
-        });
-        if position.is_none() {
-            live.status = "The item changed. Reopen the library with F3.";
-            return Ok(false);
-        }
-        live.selection.select(position);
-    }
-    live.library_action = match choice.command {
-        Command::Open => None,
-        Command::Tools => Some(KeyCode::F(2)),
-        Command::Favorite => Some(KeyCode::Char('*')),
-        Command::Edit => Some(KeyCode::Char('e')),
-        Command::New => {
-            if let Some(kind) = category {
-                live.hide();
-                live.draft = Draft::create(kind);
-            } else {
-                live.library_requested = true;
-            }
-            None
-        }
-        _ => unreachable!(),
-    };
-    live.status = LIBRARY_HINT;
-    live.poll(Instant::now());
-    Ok(false)
-}
+const LIBRARY_HINT: &str = "← Library   ↑↓ Select   → Item details   Enter Open";
+const ACTION_BAR: &[crate::workspace::session::Shortcut] = &[
+    ("Ctrl-F Find", KeyCode::Char('/')),
+    ("N New", KeyCode::Char('n')),
+    ("E Edit", KeyCode::Char('e')),
+    ("C Copy", KeyCode::Char('c')),
+    ("* Favorite", KeyCode::Char('*')),
+    ("F2 Actions", KeyCode::F(2)),
+    ("Ctrl-L Lock", KeyCode::Char('l')),
+];
 
-const LIBRARY_HINT: &str = "F3 Library · F2 Actions · Ctrl-L Lock";
+impl crate::workspace::session::Model for App {
+    fn check_deadlines(&mut self, now: Instant) {
+        self.tick(now);
+    }
+    fn update(&mut self, now: Instant) -> bool {
+        let timed = self.reveal_until.is_some()
+            || self.code_expires.is_some()
+            || self
+                .draft
+                .as_mut()
+                .is_some_and(|draft| draft.expire_reveal(now));
+        self.tick(now);
+        self.poll(now) || !self.unlocked || timed
+    }
+    fn unlocked(&self) -> bool {
+        self.unlocked
+    }
+    fn draw_session(&mut self, frame: &mut Frame) {
+        self.draw(frame);
+    }
+    fn menu(&self) -> Option<crate::workspace::session::Menu> {
+        let panel = self.panel.as_ref()?;
+        if !self.usable() || !panel.fits(&self.config.vault, self.detail_area) {
+            return None;
+        }
+        let mut area = self.detail_area.inset();
+        let labels = match &panel.kind {
+            panel::Kind::Menu(actions) => {
+                area.height = area.height.saturating_sub(3);
+                actions
+                    .iter()
+                    .map(|(key, title, _)| format!("{key}  {title}"))
+                    .collect()
+            }
+            panel::Kind::New(kinds) => kinds
+                .iter()
+                .map(|kind| browser::category_title(*kind).into())
+                .collect(),
+            _ => return None,
+        };
+        Some(crate::workspace::session::Menu {
+            area,
+            labels,
+            selected: panel.selection,
+            theme: self.theme,
+        })
+    }
+    fn highlight(&mut self, index: usize) {
+        if let Some(panel) = &mut self.panel {
+            panel.selection = index;
+            self.activity(Instant::now());
+        }
+    }
+
+    fn navigation(&self) -> Option<crate::workspace::session::Navigation<'_>> {
+        if !self.browsing() {
+            return None;
+        }
+        Some(crate::workspace::session::Navigation {
+            rail: self.sidebar_area.inset(),
+            items: self.list_area.inset(),
+            search: self.search_area,
+            sections: SECTIONS
+                .iter()
+                .map(|section| section.title().into())
+                .collect(),
+            section: self.section.index(),
+            rows: self
+                .visible
+                .iter()
+                .map(|&i| {
+                    let row = &self.rows[i];
+                    let star = if self.favorites.contains(&row.id.to_ascii_lowercase()) {
+                        "★ "
+                    } else {
+                        ""
+                    };
+                    (
+                        format!("{star}{}", display_safe(&row.label)),
+                        browser::category_title(row.category).into(),
+                    )
+                })
+                .collect(),
+            selected: self.selection.selected().unwrap_or(0),
+            focus: self.focus,
+            query: &self.query,
+            searching: self.searching,
+            theme: self.theme,
+            toolbar: self
+                .show_actions()
+                .then_some((self.size.height - 2, ACTION_BAR)),
+        })
+    }
+    fn select_row(&mut self, pane: Focus, index: usize) {
+        if !self.browsing() {
+            return;
+        }
+        self.activity(Instant::now());
+        match pane {
+            Focus::Categories if index < SECTIONS.len() => self.section(SECTIONS[index]),
+            Focus::Items if index < self.visible.len() => {
+                self.hide();
+                self.selection.select(Some(index));
+            }
+            _ => return,
+        }
+        self.focus = pane;
+        self.searching = false;
+        self.status = LIBRARY_HINT;
+    }
+    fn search(&mut self, query: &str) {
+        if !self.browsing() {
+            return;
+        }
+        self.activity(Instant::now());
+        self.searching = true;
+        self.query.clear();
+        self.search_text(query);
+    }
+    fn handle(&mut self, event: Event) -> bool {
+        let now = Instant::now();
+        self.tick(now);
+        if !self.unlocked {
+            return false;
+        }
+        if matches!(event, Event::FocusLost) && self.browsing() && self.clipboard.is_none() {
+            self.lock("Vault locked. Enter to unlock.");
+            return false;
+        }
+        self.event(event, now)
+    }
+}
 
 pub struct App {
     library_requested: bool,
-    library_action: Option<KeyCode>,
     config: Config,
     client: Option<Client>,
     active: bool,
@@ -201,7 +245,6 @@ impl App {
     pub fn new(config: Config) -> Self {
         Self {
             library_requested: false,
-            library_action: None,
             config,
             client: None,
             active: false,
@@ -291,7 +334,6 @@ impl App {
     }
     pub fn lock(&mut self, status: &'static str) {
         self.library_requested = false;
-        self.library_action = None;
         self.hide();
         self.draft = None;
         self.clipboard = None;
@@ -343,6 +385,10 @@ impl App {
             .iter()
             .enumerate()
             .filter(|(_, r)| self.section.matches(r, &linked))
+            .filter(|(_, r)| {
+                self.section != Section::Favorites
+                    || self.favorites.contains(&r.id.to_ascii_lowercase())
+            })
             .filter_map(|(i, r)| {
                 browser::score(&self.query, &r.label)
                     .or_else(|| self.metadata_match(r).then_some(0))
@@ -391,6 +437,36 @@ impl App {
         self.hide();
         self.searching = false;
         self.focus = self.focus.next(reverse);
+        self.status = LIBRARY_HINT;
+    }
+    fn browsing(&self) -> bool {
+        self.usable()
+            && self.unlocked
+            && !self.saving
+            && self.draft.is_none()
+            && self.copy_menu.is_none()
+            && self.used_recovery.is_none()
+            && !self.help
+            && !self.confirmation
+            && self.linking.is_none()
+            && self.change_review.is_none()
+            && self.appearance.is_none()
+            && self.panel.is_none()
+            && self.prompt.is_none()
+            && self.reveal_until.is_none()
+            && self.wifi_qr.is_none()
+            && self.lines.is_empty()
+            && self.codes.is_empty()
+    }
+    fn show_actions(&self) -> bool {
+        self.browsing()
+            && self.size.width >= 78
+            && self.size.height >= 18
+            && !self.searching
+            && self.focus != Focus::Details
+            && self.selected().is_some_and(|row| {
+                !matches!(row.category, Category::Deleted | Category::RecoveryCode)
+            })
     }
     fn selected(&self) -> Option<&Summary> {
         self.selection
@@ -468,7 +544,8 @@ impl App {
         };
         self.submit(action);
     }
-    pub fn poll(&mut self, now: Instant) {
+    pub fn poll(&mut self, now: Instant) -> bool {
+        let mut changed = false;
         // At most the channel's two queued events, never an unbounded UI drain.
         for _ in 0..2 {
             let event = self.client.as_ref().and_then(|c| c.events.try_recv().ok());
@@ -477,6 +554,7 @@ impl App {
                 continue;
             }
             self.receive(event, now);
+            changed = true;
         }
         if self.client.as_ref().is_some_and(Client::finished) {
             self.client.take();
@@ -487,7 +565,6 @@ impl App {
         if self.unlocked
             && !self.library_requested
             && !self.searching
-            && self.library_action.is_none()
             && self.pending.is_none()
             && self.draft.is_none()
             && self.copy_menu.is_none()
@@ -514,12 +591,14 @@ impl App {
                         Action::Present(self.serial, row)
                     };
                     self.submit(action);
+                    changed = true;
                     if self.unlocked {
                         self.status = status;
                     }
                 }
             }
         }
+        changed
     }
     fn receive(&mut self, event: OwnerEvent, now: Instant) {
         if !self.active {
@@ -632,17 +711,13 @@ impl App {
                 self.last_activity = started;
                 self.idle = idle;
                 self.lifetime = lifetime;
+                self.searching = false;
+                self.focus = Focus::Items;
                 if self.rows.iter().all(|r| r.category == Category::Deleted) {
                     // Nothing to search yet: keep single-key shortcuts live.
-                    self.searching = false;
-                    self.focus = Focus::Items;
-                    self.status =
-                        "Owner session unlocked. This vault is empty: press n to add a login.";
+                    self.status = "This vault is empty. Press n to add the first item.";
                 } else {
-                    self.searching = true;
-                    self.focus = Focus::Categories;
-                    self.status =
-                        "Owner session unlocked. Type to filter titles; Enter also searches details.";
+                    self.status = LIBRARY_HINT;
                 }
             }
             OwnerEvent::Deleted(token, receipt) => {
@@ -1292,7 +1367,7 @@ impl App {
             }
             return false;
         }
-        if let Event::Key(key) = event {
+        if let Event::Key(mut key) = event {
             if key.kind != KeyEventKind::Press {
                 return false;
             }
@@ -1431,6 +1506,8 @@ impl App {
                 return false;
             }
             if key.code == KeyCode::Esc {
+                let clear = self.browsing()
+                    && (self.searching || (self.focus == Focus::Items && !self.query.is_empty()));
                 self.help = false;
                 if let Some(previous) = self.appearance.take() {
                     self.theme = previous;
@@ -1441,8 +1518,14 @@ impl App {
                     self.hide();
                     self.searching = false;
                     self.focus = Focus::Items;
-                    self.query.clear();
-                    self.filter();
+                    if clear {
+                        self.query.clear();
+                        self.matches = None;
+                        self.filter();
+                    }
+                    if self.unlocked {
+                        self.status = LIBRARY_HINT;
+                    }
                 }
                 return false;
             }
@@ -1486,6 +1569,12 @@ impl App {
             }
             if self.panel.is_some() {
                 match self.panel_key(key) {
+                    panel::Outcome::New(kind) => {
+                        self.hide();
+                        self.draft = Draft::create(kind);
+                        self.focus = Focus::Details;
+                        self.status = "Review the new item with Ctrl-S.";
+                    }
                     panel::Outcome::None => {}
                     panel::Outcome::Close => {
                         self.hide();
@@ -1532,6 +1621,15 @@ impl App {
                 self.section(Section::Search);
                 return false;
             }
+            if self.browsing()
+                && key.modifiers == KeyModifiers::CONTROL
+                && matches!(key.code, KeyCode::Char('n' | 'e' | 'd'))
+            {
+                if key.code == KeyCode::Char('d') {
+                    key.code = KeyCode::Char('*');
+                }
+                key.modifiers = KeyModifiers::NONE;
+            }
             self.activity(now);
             if self.help {
                 let page = self.help_page.max(1);
@@ -1559,7 +1657,9 @@ impl App {
                         self.theme.preset = (self.theme.preset + PRESETS.len() - 1) % PRESETS.len()
                     }
                     KeyCode::Down => self.theme.preset = (self.theme.preset + 1) % PRESETS.len(),
-                    KeyCode::Char('m') => self.theme.light = !self.theme.light,
+                    KeyCode::Char('m') | KeyCode::Left | KeyCode::Right => {
+                        self.theme.light = !self.theme.light
+                    }
                     KeyCode::Enter => {
                         self.appearance = None;
                         self.status = if self.theme.save() {
@@ -1572,7 +1672,9 @@ impl App {
                 }
                 return false;
             }
-            if key.code == KeyCode::F(2) {
+            if key.code == KeyCode::F(2)
+                || (key.modifiers.contains(KeyModifiers::CONTROL) && key.code == KeyCode::Char('p'))
+            {
                 self.hide();
                 self.searching = false;
                 self.panel = Some(panel::Panel::new(panel::Kind::Menu(self.menu_actions())));
@@ -1581,7 +1683,9 @@ impl App {
             }
             if key.code == KeyCode::F(3) && self.pending.is_none() {
                 self.hide();
-                self.library_requested = true;
+                self.focus = Focus::Items;
+                self.searching = false;
+                self.status = LIBRARY_HINT;
                 return false;
             }
             if key.code == KeyCode::F(1) {
@@ -1722,6 +1826,8 @@ impl App {
                 }
             }
             match key.code {
+                KeyCode::Right if self.focus == Focus::Details => {}
+                KeyCode::Left if self.focus == Focus::Categories => {}
                 KeyCode::Tab | KeyCode::Right => self.move_focus(false),
                 KeyCode::BackTab | KeyCode::Left => self.move_focus(true),
                 KeyCode::Down | KeyCode::Char('j') if self.focus == Focus::Categories => {
@@ -1746,6 +1852,12 @@ impl App {
                 KeyCode::Up | KeyCode::Char('k') => self.select(-1),
                 KeyCode::Enter if self.focus == Focus::Categories => {
                     self.focus = Focus::Items;
+                }
+                KeyCode::Enter if self.focus == Focus::Items && self.selected().is_some() => {
+                    self.move_focus(false);
+                }
+                KeyCode::Enter if self.focus == Focus::Details => {
+                    return self.event(Event::Key(KeyCode::F(2).into()), now);
                 }
                 KeyCode::Char('?') => {
                     self.hide();
@@ -1873,6 +1985,13 @@ impl App {
                     if self.pending.is_none() || self.pending == self.presentation_request =>
                 {
                     self.hide();
+                    if matches!(self.section, Section::Search | Section::Favorites) {
+                        self.panel = Some(panel::Panel::new(panel::Kind::New(
+                            crate::workspace::categories(false),
+                        )));
+                        self.status = "Choose an item type.";
+                        return false;
+                    }
                     self.draft = Draft::create(self.section.category());
                     if self.draft.is_some() {
                         self.focus = Focus::Details;
@@ -2022,8 +2141,15 @@ impl App {
                 self.search_text(&value);
             }
         } else if let Event::Mouse(mouse) = event {
-            if self.saving {
+            if self.saving || self.panel.is_some() || self.prompt.is_some() {
                 return false;
+            }
+            if self.browsing() && self.detail_area.contains((mouse.column, mouse.row)) {
+                match mouse.kind {
+                    MouseEventKind::ScrollDown => self.scroll = self.scroll.saturating_add(1),
+                    MouseEventKind::ScrollUp => self.scroll = self.scroll.saturating_sub(1),
+                    _ => {}
+                }
             }
             if self.usable()
                 && self.unlocked
@@ -2069,7 +2195,10 @@ impl App {
                 && mouse.kind == MouseEventKind::Down(MouseButton::Left)
             {
                 if self.search_area.contains((mouse.column, mouse.row)) {
-                    self.section(Section::Search);
+                    self.hide();
+                    self.searching = true;
+                    self.focus = Focus::Items;
+                    self.activity(now);
                     return false;
                 }
                 let inner = self.sidebar_area.inset();
@@ -2122,7 +2251,8 @@ impl App {
                 && mouse.kind == MouseEventKind::Down(MouseButton::Left)
                 && self.list_area.inset().contains((mouse.column, mouse.row))
             {
-                let index = self.selection.offset() + usize::from(mouse.row - self.list_area.y - 1);
+                let index =
+                    self.selection.offset() + usize::from(mouse.row - self.list_area.y - 1) / 2;
                 if index < self.visible.len() {
                     self.hide();
                     self.selection.select(Some(index));
@@ -2157,7 +2287,7 @@ impl App {
             vec![
                 "This vault is empty",
                 "",
-                "Press n to add a login, or choose a category first (Alt+1…9).",
+                "Press n to add the first item.",
                 "F2 lists everything you can do here.",
             ]
         } else {
@@ -2381,19 +2511,6 @@ impl App {
     pub fn take_library_request(&mut self) -> bool {
         self.unlocked && self.pending.is_none() && std::mem::take(&mut self.library_requested)
     }
-    pub fn dispatch_library_action(&mut self) {
-        if let Some(code) = self.library_action.take() {
-            self.tick(Instant::now());
-            if self.unlocked
-                && crossterm::terminal::size().ok() == Some((self.size.width, self.size.height))
-            {
-                self.event(
-                    Event::Key(KeyEvent::new(code, KeyModifiers::NONE)),
-                    Instant::now(),
-                );
-            }
-        }
-    }
     fn search_text(&mut self, text: &str) {
         self.hide();
         for g in display_safe(text).graphemes(true) {
@@ -2607,11 +2724,11 @@ mod tests {
         assert!(screen(&mut app).contains("This vault is empty"));
         let narrow = render(&mut app, 80, 24);
         assert!(
-            narrow.contains("Press n to add a login,") && narrow.contains("category first"),
+            narrow.contains("Press n to add the first") && narrow.contains("item."),
             "wraps at 80 columns: {narrow}"
         );
         assert!(
-            screen(&mut app).contains("F2 actions"),
+            screen(&mut app).contains("F2 Actions"),
             "footer names the action menu"
         );
     }

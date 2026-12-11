@@ -1,5 +1,5 @@
 use opentui::style::{Attributes, Color, Style};
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub struct Theme {
     pub preset: usize,
     pub light: bool,
@@ -111,7 +111,7 @@ pub const PRESETS: [(&str, (u8, u8, u8)); 8] = [
     ("Mint", (56, 169, 149)),
     ("Rose", (214, 107, 155)),
     ("Amber", (201, 144, 61)),
-    ("Silver", (195, 200, 208)),
+    ("Silver", (200, 200, 200)),
 ];
 /// A private terminal preference file under `CHAIN_HOME` (or Application
 /// Support). Preferences never hold credential data.
@@ -279,7 +279,7 @@ impl Theme {
     }
     /// 16-colour terminals keep the terminal's own background and text
     /// colours; accents are bold bright hues and selection is reverse video.
-    fn basic(self) -> bool {
+    pub fn basic(self) -> bool {
         matches!(self.depth, Depth::None | Depth::Ansi16)
     }
     /// A 24-bit colour, reduced to what the terminal advertises.
@@ -299,22 +299,14 @@ impl Theme {
         } else {
             Style::default()
                 .bg(if self.light {
-                    if self.chain() {
-                        self.rgb(251, 250, 247)
-                    } else {
-                        Color::BRIGHT_WHITE
-                    }
-                } else if self.chain() {
-                    self.rgb(8, 9, 11)
+                    self.rgb(250, 250, 250)
                 } else {
-                    self.rgb(14, 14, 22)
+                    self.rgb(30, 30, 30)
                 })
                 .fg(if self.light {
                     self.rgb(26, 26, 26)
-                } else if self.chain() {
-                    self.rgb(231, 233, 237)
                 } else {
-                    self.rgb(222, 224, 240)
+                    self.rgb(237, 237, 237)
                 })
         }
     }
@@ -323,15 +315,9 @@ impl Theme {
             self.canvas()
         } else {
             self.canvas().bg(if self.light {
-                if self.chain() {
-                    self.rgb(241, 240, 236)
-                } else {
-                    self.rgb(245, 245, 245)
-                }
-            } else if self.chain() {
-                self.rgb(21, 22, 25)
+                self.rgb(242, 242, 242)
             } else {
-                self.rgb(22, 22, 31)
+                self.rgb(38, 38, 38)
             })
         }
     }
@@ -344,19 +330,17 @@ impl Theme {
         } else {
             let (mut r, mut g, mut b) = PRESETS[self.preset].1;
             if self.chain() && self.light {
-                return self.canvas().fg(if PRESETS[self.preset].0 == "Silver" {
-                    self.rgb(80, 88, 100)
+                return Style::default().fg(if PRESETS[self.preset].0 == "Silver" {
+                    self.rgb(84, 84, 84)
                 } else {
                     self.rgb(115, 88, 25)
                 });
             }
-            let background = if self.light {
-                1.
-            } else {
-                luminance(22, 22, 31)
-            };
+            let surface = self.panel().bg.unwrap();
+            let background = luminance(surface.r, surface.g, surface.b);
             for _ in 0..20 {
-                if contrast(luminance(r, g, b), background) >= 4.5 {
+                let ink = self.rgb(r, g, b);
+                if contrast(luminance(ink.r, ink.g, ink.b), background) >= 4.5 {
                     break;
                 }
                 let shift = |c: u8| {
@@ -368,19 +352,17 @@ impl Theme {
                 };
                 (r, g, b) = (shift(r), shift(g), shift(b));
             }
-            self.canvas().fg(self.rgb(r, g, b))
+            Style::default().fg(self.rgb(r, g, b))
         }
     }
     pub fn muted(self) -> Style {
         if self.basic() {
             Style::default()
         } else {
-            self.canvas().fg(if self.light {
-                self.rgb(102, 102, 102)
-            } else if self.chain() {
-                self.rgb(157, 163, 173)
+            Style::default().fg(if self.light {
+                self.rgb(98, 98, 98)
             } else {
-                self.rgb(133, 135, 158)
+                self.rgb(174, 174, 174)
             })
         }
     }
@@ -397,23 +379,16 @@ impl Theme {
                 .bg(if active {
                     self.rgb(r, g, b)
                 } else if self.light {
-                    if self.chain() {
-                        if PRESETS[self.preset].0 == "Silver" {
-                            self.rgb(231, 233, 237)
-                        } else {
-                            self.rgb(234, 225, 204)
-                        }
-                    } else {
-                        self.rgb(228, 224, 242)
-                    }
+                    self.rgb(215, 215, 215)
                 } else {
-                    self.rgb(r / 3, g / 3, b / 3)
+                    self.rgb(68, 68, 68)
                 })
                 .fg(if active {
-                    if luminance(r, g, b) > 0.179 {
-                        Color::BLACK
+                    let fill = self.rgb(r, g, b);
+                    if luminance(fill.r, fill.g, fill.b) > 0.179 {
+                        self.rgb(0, 0, 0)
                     } else {
-                        Color::BRIGHT_WHITE
+                        self.rgb(255, 255, 255)
                     }
                 } else if self.light {
                     Color::BLACK
@@ -421,6 +396,35 @@ impl Theme {
                     Color::BRIGHT_WHITE
                 })
         }
+    }
+    pub fn widgets(self) -> opentui::theme::Theme {
+        let mut palette = opentui::theme::Theme::terminal();
+        let fg = self.canvas().fg.unwrap_or(Color::DEFAULT_FOREGROUND);
+        let bg = self.canvas().bg.unwrap_or(Color::DEFAULT_BACKGROUND);
+        let surface = self.panel().bg.unwrap_or(bg);
+        let accent = if self.basic() {
+            fg
+        } else {
+            self.accent().fg.unwrap_or(fg)
+        };
+        let selected = self.selected(true);
+        palette.background = bg;
+        palette.surface = surface;
+        palette.foreground = fg;
+        palette.muted = self.muted().fg.unwrap_or(fg);
+        palette.accent = accent;
+        palette.border = palette.muted;
+        palette.focus = accent;
+        palette.highlight_bg = selected.bg.unwrap_or(bg);
+        palette.highlight_fg = selected.fg.unwrap_or(fg);
+        palette.selection_bg = palette.highlight_bg;
+        palette.selection_fg = palette.highlight_fg;
+        palette.input_bg = bg;
+        palette.input_focused_bg = surface;
+        palette.cursor = accent;
+        palette.track = surface;
+        palette.thumb = accent;
+        palette
     }
 }
 
@@ -559,11 +563,8 @@ mod tests {
                         if light { 1. } else { luminance(22, 22, 31) }
                     ) >= 4.5
                 );
-                let text = if theme.selected(true).fg == Some(Color::BLACK) {
-                    0.
-                } else {
-                    1.
-                };
+                let ink = theme.selected(true).fg.unwrap();
+                let text = luminance(ink.r, ink.g, ink.b);
                 assert!(contrast(luminance(r, g, b), text) >= 4.5);
                 let monochrome = Theme {
                     depth: Depth::None,

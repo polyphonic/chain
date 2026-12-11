@@ -73,7 +73,7 @@ def find(label):
     until('All items · 1')
     until(label)
     send(b'\r')
-    until('F3 Library')
+    until('Enter Actions')
 try:
     until('Apple Keychain vault')
     stage = 'native unlock and metadata'

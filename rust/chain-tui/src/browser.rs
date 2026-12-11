@@ -5,6 +5,7 @@ use unicode_normalization::{char::is_combining_mark, UnicodeNormalization};
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Section {
     Search,
+    Favorites,
     Logins,
     Mfa,
     Cards,
@@ -16,8 +17,10 @@ pub enum Section {
     Codes,
     Deleted,
 }
-pub const SECTIONS: [Section; 11] = [
+pub const SECTIONS: [Section; 12] = [
     Section::Search,
+    Section::Favorites,
+    Section::Deleted,
     Section::Logins,
     Section::Mfa,
     Section::Cards,
@@ -27,12 +30,12 @@ pub const SECTIONS: [Section; 11] = [
     Section::Api,
     Section::Wifi,
     Section::Codes,
-    Section::Deleted,
 ];
 impl Section {
     pub fn title(self) -> &'static str {
         match self {
-            Self::Search => "Search",
+            Self::Search => "All items",
+            Self::Favorites => "Favorites",
             Self::Logins => "Logins",
             Self::Mfa => "With MFA",
             Self::Cards => "Wallet",
@@ -49,7 +52,9 @@ impl Section {
         match self {
             Self::Codes => 'C',
             Self::Deleted => 'T',
-            _ => char::from(b'1' + self.index() as u8),
+            Self::Favorites => 'f',
+            Self::Search => '1',
+            _ => char::from(b'2' + self.index() as u8 - 3),
         }
     }
     pub fn index(self) -> usize {
@@ -70,7 +75,7 @@ impl Section {
     }
     pub fn matches(self, row: &Summary, linked: &HashSet<String>) -> bool {
         match self {
-            Self::Search => row.category != Category::Deleted,
+            Self::Search | Self::Favorites => row.category != Category::Deleted,
             Self::Cards => matches!(
                 row.category,
                 Category::CreditCard

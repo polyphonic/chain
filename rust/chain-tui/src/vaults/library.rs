@@ -93,12 +93,10 @@ enum Edit {
     Copy(Option<String>),
 }
 
-fn item_menu(title: &str, row: &Reviewed) -> io::Result<Option<Edit>> {
-    let mut choices = vec![("Back".into(), "Keep the item as it is".into())];
-    let mut actions = vec![None];
+fn item_actions(row: &Reviewed) -> Vec<(String, String, Edit)> {
+    let mut actions = Vec::new();
     let mut add = |label: String, detail: &str, action| {
-        choices.push((label, detail.into()));
-        actions.push(Some(action));
+        actions.push((label, detail.into(), action));
     };
     if row.category == Category::Deleted {
         add(
@@ -159,7 +157,7 @@ fn item_menu(title: &str, row: &Reviewed) -> io::Result<Option<Edit>> {
             Edit::Change(records::Change::Lifecycle(Action::Trash, "trash.move")),
         );
     }
-    Ok(workspace::menu(title, &choices, 0)?.and_then(|i| actions[i].take()))
+    actions
 }
 
 pub(super) fn run(store: &mut Store, vault: Uuid) -> io::Result<()> {
@@ -208,7 +206,21 @@ fn browse(store: &mut Store, vault: Uuid, title: &str) -> io::Result<Command> {
     let (rows, reviewed) = snapshot(&session);
     let mut open = Some(session);
     let titles: Vec<_> = rows.iter().map(|r| r.title.clone()).collect();
-    let choice = workspace::library(title, rows, |_| true)?;
+    // Both labels and operations come from the same immutable snapshot. The
+    // widget tree receives only labels, never the database or field values.
+    let reviewed = std::rc::Rc::new(reviewed);
+    let choice = workspace::library(title, rows, {
+        let reviewed = reviewed.clone();
+        move |index| {
+            reviewed[index]
+                .as_ref()
+                .map(item_actions)
+                .unwrap_or_default()
+                .into_iter()
+                .map(|(name, note, _)| (name, note))
+                .collect()
+        }
+    })?;
     let row = choice.row.and_then(|i| reviewed[i].as_ref());
     let edit = match choice.command {
         Command::New => {
@@ -220,7 +232,10 @@ fn browse(store: &mut Store, vault: Uuid, title: &str) -> io::Result<Command> {
             let row =
                 row.ok_or_else(|| io::Error::other("This entry cannot be edited in Chain"))?;
             match choice.command {
-                Command::Open => item_menu(&titles[choice.row.unwrap()], row)?,
+                Command::Item(index) => item_actions(row)
+                    .into_iter()
+                    .nth(index)
+                    .map(|(_, _, edit)| edit),
                 Command::Edit if row.category != Category::Deleted => {
                     if !record::edit::template(row.category).is_empty()
                         && !matches!(row.category, Category::RecoveryCode | Category::Totp)

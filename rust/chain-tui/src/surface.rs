@@ -426,6 +426,7 @@ impl Paint for TextRows {
 }
 
 pub struct Frame<'a> {
+    pub widgets: bool,
     buffer: &'a Buffer,
     area: Rect,
     result: opentui::Result<()>,
@@ -433,10 +434,15 @@ pub struct Frame<'a> {
 impl<'a> Frame<'a> {
     pub fn new(buffer: &'a Buffer, width: u16, height: u16) -> Self {
         Self {
+            widgets: false,
             buffer,
             area: Rect::new(0, 0, width, height),
             result: Ok(()),
         }
+    }
+    pub fn with_widgets(mut self) -> Self {
+        self.widgets = true;
+        self
     }
     pub fn finish(self) -> opentui::Result<()> {
         self.result
