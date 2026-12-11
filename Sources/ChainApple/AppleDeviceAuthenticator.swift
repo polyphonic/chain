@@ -1,10 +1,29 @@
 import Foundation
 import LocalAuthentication
+import Security
 import ChainCore
 
 public struct AppleDeviceAuthenticator: HumanAuthenticator {
     private let policy: LAPolicy
+    private var vaultPasswordRequested: Bool?
     public init(policy: LAPolicy = .deviceOwnerAuthentication) { self.policy = policy }
+
+    /// Interactive vault unlocks have a password-only choice and a weekly reminder.
+    /// The date selects an OS prompt; it never authorizes access.
+    public static func vaultUnlock(policy: LAPolicy = .deviceOwnerAuthentication, usePassword: Bool = false) -> Self {
+        var authenticator = Self(policy: policy)
+        authenticator.vaultPasswordRequested = usePassword
+        return authenticator
+    }
+
+    private static let verifiedKey = "chain.lastDevicePasswordVerification"
+    static func passwordDue(lastVerified: Date?, now: Date) -> Bool {
+        guard let lastVerified else { return true }
+        return !(0 ..< 7 * 24 * 3600).contains(now.timeIntervalSince(lastVerified))
+    }
+    public static var vaultPasswordDue: Bool {
+        passwordDue(lastVerified: UserDefaults.standard.object(forKey: verifiedKey) as? Date, now: Date())
+    }
     @MainActor public func authenticate() async throws {
         try await authenticate(cancelled: { Task.isCancelled })
     }
@@ -27,11 +46,21 @@ public struct AppleDeviceAuthenticator: HumanAuthenticator {
             }
         }
         defer { cancellation.cancel(); context.invalidate() }
-        var error: NSError?
-        guard context.canEvaluatePolicy(policy, error: &error) else { throw ChainError.authenticationRequired }
+        let requiresPassword = vaultPasswordRequested.map { $0 || Self.vaultPasswordDue } ?? false
         do {
-            guard try await context.evaluatePolicy(policy, localizedReason: "Authorize Chain to access or manage your secrets") else { throw ChainError.authenticationRequired }
+            if requiresPassword {
+                guard let control = SecAccessControlCreateWithFlags(nil, kSecAttrAccessibleWhenUnlockedThisDeviceOnly, .devicePasscode, nil) else {
+                    throw ChainError.authenticationRequired
+                }
+                guard try await context.evaluateAccessControl(control, operation: .useItem, localizedReason: "Enter your Mac login password to unlock Chain") else {
+                    throw ChainError.authenticationRequired
+                }
+            } else {
+                guard context.canEvaluatePolicy(policy, error: nil),
+                      try await context.evaluatePolicy(policy, localizedReason: "Authorize Chain to access or manage your secrets") else { throw ChainError.authenticationRequired }
+            }
         } catch { throw cancelled() ? ChainError.cancelled : ChainError.authenticationRequired }
         guard !cancelled() else { throw ChainError.cancelled }
+        if requiresPassword { UserDefaults.standard.set(Date(), forKey: Self.verifiedKey) }
     }
 }

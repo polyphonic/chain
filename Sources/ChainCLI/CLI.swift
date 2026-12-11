@@ -307,6 +307,7 @@ struct Arguments {
         case "serve":
             guard args.flag("--stdio") else { throw ChainError.invalidInput }
             let exitOnLock = args.flag("--exit-on-lock")
+            let usePassword = args.flag("--mac-password")
             try args.finish()
             let reference = OwnerSessionReference()
             let configuration = try storageConfiguration
@@ -318,7 +319,8 @@ struct Arguments {
                 let code = try WiFiQRCode(payload: payload)
                 return OwnerQRSymbol(lines: code.lines, width: code.width, png: code.png)
             }, fileOperation: OwnerFiles().perform) {
-                try await deviceAuthenticate(cancelled: { reference.value?.authenticationAllowed != true })
+                try await AppleDeviceAuthenticator.vaultUnlock(usePassword: usePassword)
+                    .authenticate(cancelled: { reference.value?.authenticationAllowed != true })
             }
             reference.value = session
             let monitor = OwnerSessionMonitor(session: session)

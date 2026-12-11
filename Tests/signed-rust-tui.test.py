@@ -25,6 +25,7 @@ parser.add_argument('--binary', required=True, type=Path)
 parser.add_argument('--helper', required=True, type=Path)
 parser.add_argument('--manifest', required=True, type=Path)
 parser.add_argument('--output', required=True, type=Path)
+parser.add_argument('--mac-password', action='store_true', help='Choose the terminal password shortcut; enter the Mac login password only in the system dialog.')
 args = parser.parse_args()
 manifest = json.loads(args.manifest.read_text())
 assert manifest['complete'] is True and manifest['retainedForRecovery'] is True
@@ -76,8 +77,14 @@ def find(label):
 try:
     until('Apple Keychain vault')
     stage = 'native unlock and metadata'
-    print('ACTION: approve the initial Touch ID or Mac password prompt for the synthetic test vault.',flush=True)
-    send(b'\r'); until('Item details',75)
+    if args.mac_password:
+        until('P Mac Password')
+        print('ACTION: enter your Mac login password in the system dialog for the synthetic vault.', flush=True)
+        send(b'p')
+    else:
+        print('ACTION: approve the initial Touch ID or Mac password prompt for the synthetic test vault.',flush=True)
+        send(b'\r')
+    until('Item details',75)
     passed('authenticated native vault through signed owner helper')
     stage = 'repeated credential reveal'
     find('Synthetic Signed Login')

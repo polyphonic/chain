@@ -208,7 +208,7 @@ class RustOwnerTerminalTests(harness.TerminalHarness):
 
     @fixture_flags('--stalled-auth')
     def test_lock_cancels_stalled_authentication_without_late_unlock(self):
-        self.send(b'\r'); self.until('Approve Touch ID'); self.helper_started()
+        self.send(b'\r'); self.until('Approve the system prompt'); self.helper_started()
         start = time.monotonic(); self.send(b'l'); self.until('Locked. Enter to unlock')
         self.assertLess(time.monotonic() - start, 1)
         self.helper_stopped(); self.drain(0.4)
@@ -219,6 +219,16 @@ class RustOwnerTerminalTests(harness.TerminalHarness):
         self.send(b'\r'); self.drain(1)
         self.assertNotIn('Synthetic Login', self.text())
         self.helper_stopped(); self.finish()
+
+    @fixture_flags('--stalled-auth')
+    def test_password_shortcut_requests_password_only_and_can_cancel(self):
+        self.until('P Mac Password')
+        self.send(b'p'); self.until('Enter your Mac password'); self.helper_started()
+        argv = harness.subprocess.check_output(['ps', '-p', self.pid_file.read_text(), '-o', 'command='], text=True)
+        self.assertIn('--mac-password', argv.split())
+        self.send(b'\x1b'); self.helper_stopped()
+        self.assertNotIn('Synthetic Login', self.text())
+        self.finish()
 
     def test_quit_terminates_owner_helper(self):
         self.unlock(); self.finish(); self.helper_stopped()
@@ -258,7 +268,7 @@ class RustOwnerTerminalTests(harness.TerminalHarness):
 
     @fault_mode('stalled')
     def test_local_lock_remains_responsive_when_helper_sends_nothing(self):
-        self.send(b'\r'); self.until('Approve Touch ID'); self.helper_started()
+        self.send(b'\r'); self.until('Approve the system prompt'); self.helper_started()
         before = time.monotonic(); self.send(b'l'); self.until('Locked. Enter to unlock')
         self.assertLess(time.monotonic() - before, 1); self.helper_stopped(); self.finish()
 

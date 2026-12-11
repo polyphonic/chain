@@ -660,6 +660,9 @@ pub struct Client {
 }
 impl Client {
     pub fn start(config: Config) -> Result<Self, Failure> {
+        Self::start_for_unlock(config, false)
+    }
+    pub fn start_for_unlock(config: Config, use_password: bool) -> Result<Self, Failure> {
         config.validate()?;
         let (sender, events) = mpsc::sync_channel(2);
         let (commands, receiver) = mpsc::sync_channel(1);
@@ -668,7 +671,7 @@ impl Client {
         let stopped = Arc::clone(&cancel);
         let active = Arc::clone(&activity);
         let child = Arc::new(Mutex::new(None));
-        let pipe = Pipe::start(&config, Arc::clone(&child))?;
+        let pipe = Pipe::start(&config, Arc::clone(&child), use_password)?;
         let worker = thread::Builder::new()
             .name("chain-owner".into())
             .spawn(move || {
@@ -789,7 +792,11 @@ mod discovery;
 pub use discovery::{document_folder, list_vaults};
 
 impl Pipe {
-    fn start(config: &Config, child_slot: Arc<Mutex<Option<Child>>>) -> Result<Self, Failure> {
+    fn start(
+        config: &Config,
+        child_slot: Arc<Mutex<Option<Child>>>,
+        use_password: bool,
+    ) -> Result<Self, Failure> {
         let mut command = owner_command(&config.helper);
         command
             .args([
@@ -803,6 +810,9 @@ impl Pipe {
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
+        if use_password {
+            command.arg("--mac-password");
+        }
         let mut child = command.spawn().map_err(|_| Failure::Unavailable)?;
         let input = child.stdin.take().ok_or(Failure::Unavailable)?;
         let output = child.stdout.take().ok_or(Failure::Unavailable)?;

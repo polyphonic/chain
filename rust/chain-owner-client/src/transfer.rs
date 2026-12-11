@@ -17,7 +17,7 @@ impl PasswordTransfer {
             return Err(Failure::InvalidInput);
         }
         let mut conn = Self {
-            pipe: Pipe::start(config, Arc::new(Mutex::new(None)))?,
+            pipe: Pipe::start(config, Arc::new(Mutex::new(None)), false)?,
             cancel: AtomicBool::new(false),
         };
         let caps = conn.request("initialize", json!({}))?;

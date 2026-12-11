@@ -41,7 +41,7 @@ impl App {
                 frame,
                 "Apple Keychain vault",
                 self.status,
-                "Enter Unlock   Esc Cancel   Q Quit",
+                "Enter Unlock  P Mac Password  Esc Cancel  Q Quit",
                 theme,
             );
             return;

@@ -405,7 +405,7 @@ impl App {
             self.config.vault = id;
         }
     }
-    fn start(&mut self) {
+    fn start(&mut self, use_password: bool) {
         if self.client.is_some() {
             self.status = "Previous session is closing. Press Enter again shortly.";
             return;
@@ -427,11 +427,15 @@ impl App {
             }
         }
         self.hide();
-        match Client::start(self.config.clone()) {
+        match Client::start_for_unlock(self.config.clone(), use_password) {
             Ok(client) => {
                 self.client = Some(client);
                 self.active = true;
-                self.status = "Approve Touch ID or your Mac password. Esc cancels.";
+                self.status = if use_password {
+                    "Enter your Mac password in the system prompt. Esc cancels."
+                } else {
+                    "Approve the system prompt. Your Mac password is required every 7 days."
+                };
             }
             Err(error) => self.status = error.message(),
         }
@@ -1453,8 +1457,8 @@ impl App {
                 return false;
             }
             if !self.unlocked {
-                if key.code == KeyCode::Enter && !self.active {
-                    self.start();
+                if matches!(key.code, KeyCode::Enter | KeyCode::Char('p')) && !self.active {
+                    self.start(key.code == KeyCode::Char('p'));
                 } else if key.code == KeyCode::Char('n') && self.setup_offer && !self.active {
                     self.prompt = Some(prompt::Prompt::new(prompt::Purpose::VaultCreate, ""));
                     self.status = "Name the new vault · Enter continues · Esc cancels.";
