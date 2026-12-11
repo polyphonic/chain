@@ -18,12 +18,17 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 BINARY = Path(os.environ.get('CHAIN_TERMINAL_BINARY', ROOT / 'rust/target/release/chain'))
+FILE_VAULT = 'Synthetic KeePass'
 PASSWORD = b'synthetic-master-terminal-only'
 SECRET = b'synthetic-entry-terminal-only'
 
 
 class Terminal:
     def __init__(self, directory, *args, binary=None):
+        # CHAIN_HOME isolates the catalog, but a packaged terminal can still
+        # discover its bundled helper. Only the signed fixture tests need that.
+        if sys.platform == 'darwin' and not args and binary is None:
+            args = ('--vaults', '--helper', ROOT / 'Tests/empty-vault-list.sh')
         self.master, slave = pty.openpty()
         fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', 30, 100, 0, 0))
         self.buffer = b''
@@ -79,13 +84,13 @@ class Terminal:
 
     def create(self, path):
         self.menu('Create a KeePass vault')
-        self.answer('Vault name:', 'Personal')
+        self.answer('Vault name:', FILE_VAULT)
         self.answer('File path', str(path))
         self.answer('New master password (hidden):', PASSWORD)
         self.answer('Confirm master password (hidden):', PASSWORD)
         self.answer('Key file path')
         self.notice('Saved locally')
-        self.menu('Personal')
+        self.menu(FILE_VAULT)
         self.tools()
         self.menu('Add login')
         self.answer('Title:', 'Synthetic login')
@@ -171,7 +176,7 @@ class VaultSelection(unittest.TestCase):
             try:
                 t.create(path)
                 self.assertTrue(path.is_file())
-                self.assertIn(b'Personal', t.output)
+                self.assertIn(FILE_VAULT.encode(), t.output)
                 self.assertIn(str(path).encode(), t.output)
                 t.exit_tools()
                 self.assertEqual(t.wait_exit(), 0)
@@ -187,10 +192,10 @@ class VaultSelection(unittest.TestCase):
                 t.notice('no replacement was created')
                 self.assertNotIn(b'Master password', t.output)
                 self.assertFalse(path.exists())
-                t.menu('Locate a moved file'); t.menu('Personal')
+                t.menu('Locate a moved file'); t.menu(FILE_VAULT)
                 t.answer('File path',str(moved))
                 t.notice('Location updated')
-                t.menu('Personal'); t.tools()
+                t.menu(FILE_VAULT); t.tools()
                 t.menu('Change entry password'); t.factors()
                 t.menu('Synthetic login')
                 t.answer('Entry password (hidden):', b'synthetic-reviewed-edit')

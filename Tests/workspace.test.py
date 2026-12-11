@@ -200,6 +200,8 @@ class KeePassWorkspaceTests(Harness):
     def create_file(self, path):
         self.marker = "Open a KeePass file"
         self.arguments = ["--vaults"]
+        if sys.platform == "darwin":
+            self.arguments.extend(["--helper", ROOT / "Tests/empty-vault-list.sh"])
         super().setUp()
         self.send(b"/Create a KeePass vault\r\r")
         self.answer("Vault name:", b"Synthetic library")
