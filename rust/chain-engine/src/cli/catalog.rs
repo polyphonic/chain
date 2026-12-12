@@ -232,6 +232,8 @@ const MAC: &[Section] = &[
         cmd("export", "--json --reveal --output PATH [--format snapshot-json|chain-json]", "Export plaintext records to a new file")
             .note("The file contains secrets. Choose chain-json to import the records again."),
         cmd("attachment export", "ID --field FIELD --output PATH --reveal", "Save an attachment to a new file"),
+        cmd("attachment import", "SOURCE --label NAME [--local-only]", "Store a file up to 8 KiB as a new item"),
+        cmd("attachment read", "ID --field FIELD --reveal", "Read a small attachment as JSON with a name and base64 data"),
     ]),
     ("Fields and records", &[
         cmd("secret add", "--label NAME --category CATEGORY --stdin [--field FIELD]", "Add a field value from stdin"),

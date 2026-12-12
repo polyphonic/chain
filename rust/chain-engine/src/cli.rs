@@ -337,16 +337,22 @@ fn command(name: &str, args: &mut Args, after_scan: &mut bool) -> Result<Stage> 
             args.finish()?;
         }
         "attachment" => {
-            check(args.positional()? == "export")?;
-            uuid(&args.positional()?)?;
-            let field = args.require("--field")?;
-            let path = args.require("--output")?;
-            check(
-                args.flag("--reveal")
-                    && !field.is_empty()
-                    && !path.is_empty()
-                    && !path.contains('\0'),
-            )?;
+            let verb = args.positional()?;
+            if verb == "import" {
+                let path = args.positional()?;
+                check(!path.is_empty() && !path.contains('\0'))?;
+                label(&args.require("--label")?)?;
+                args.flag("--local-only");
+            } else {
+                check(matches!(verb.as_str(), "export" | "read"))?;
+                uuid(&args.positional()?)?;
+                let field = args.require("--field")?;
+                if verb == "export" {
+                    let path = args.require("--output")?;
+                    check(!path.is_empty() && !path.contains('\0'))?;
+                }
+                check(args.flag("--reveal") && !field.is_empty())?;
+            }
             args.finish()?;
         }
         "export" => {

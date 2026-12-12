@@ -13,13 +13,15 @@ use chain_owner_client::{Action, GrantView};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use opentui::style::Attributes;
 
-const FILES: [(&str, &str); 6] = [
+const FILES: [(&str, &str); 8] = [
     ("Import Apple Passwords CSV", "apple-csv"),
     ("Import Chrome CSV", "chrome-csv"),
     ("Import Firefox CSV", "firefox-csv"),
     ("Import generic CSV", "generic-csv"),
     ("Back up to an encrypted archive", "backup"),
     ("Restore an encrypted archive", "chain-archive"),
+    ("Import a small file · iCloud Keychain", "attachment"),
+    ("Import a small file · this Mac only", "attachment-local"),
 ];
 
 pub enum Kind {
@@ -103,7 +105,9 @@ impl Panel {
                     .map(|(i, (label, _))| format!("{} {label}", mark(i))),
             ),
             Kind::FileReview(review) => {
-                lines.push(if review.allowed {
+                lines.push(if review.allowed && review.insert == 1 {
+                    "1 record to insert. Enter to review.".into()
+                } else if review.allowed {
                     format!("{} records to insert. Enter to review.", review.insert)
                 } else {
                     "Nothing can be applied.".into()

@@ -2453,7 +2453,7 @@ impl App {
         actions.push((
             'I',
             "Import and recovery",
-            "Preview a password CSV, back up this vault or restore an encrypted archive.",
+            "Import a small file or password CSV, back up this vault or restore an archive.",
         ));
         actions.push((
             ',',
@@ -2604,6 +2604,28 @@ mod tests {
             Event::Key(KeyEvent::new(code, KeyModifiers::NONE)),
             Instant::now(),
         );
+    }
+    #[test]
+    fn file_import_review_requires_typing_and_shows_the_storage_policy() {
+        let mut app = app();
+        opened(&mut app, Instant::now());
+        render(&mut app, 120, 36);
+        app.searching = false;
+        let job = chain_owner_client::FileJob {
+            format: "attachment-local",
+            path: "/synthetic/.env".into(),
+            label: Some("Synthetic config".into()),
+            receipt: Some("test".into()),
+        };
+        app.open_prompt(prompt::Purpose::FileConfirm(job, 1), "");
+        let screen = render(&mut app, 120, 36);
+        assert!(screen.contains("this Mac only"));
+        assert!(screen.contains("Synthetic config"));
+        app.event(Event::Paste("IMPORT".into()), Instant::now());
+        press(&mut app, KeyCode::Enter);
+        assert!(app.prompt.as_ref().is_some_and(|p| p.value.is_empty()));
+        press(&mut app, KeyCode::Esc);
+        assert!(app.prompt.is_none() && !app.saving);
     }
     #[test]
     fn new_in_recently_deleted_explains_instead_of_claiming_a_draft() {

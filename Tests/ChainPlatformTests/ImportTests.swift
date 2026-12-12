@@ -5,6 +5,42 @@ import XCTest
 
 final class ImportTests: XCTestCase {
     let header = "Title,URL,Username,Password,Notes,OTPAuth\r\n"
+    func testFilePreviewBindsContentsTitleAndStorageWithoutReturningBytes() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let file = dir.appendingPathComponent(".env.production")
+        let bytes = Data("TOKEN=synthetic-a\r\n".utf8)
+        try bytes.write(to: file)
+        let owner = OwnerFiles(), store = MemoryStore()
+        let access = AccessController(store: store, audit: MemoryAudit())
+        var params: [String: JSONValue] = ["format": .string("attachment-local"), "path": .string(file.path),
+                                           "label": .string("Synthetic configuration")]
+        let preview = try owner.perform("file.preview", params, access)
+        let plan = try XCTUnwrap(preview.object?["plan"]?.object)
+        XCTAssertEqual(Set(plan.keys), ["label", "bytes", "storagePolicy"])
+        XCTAssertEqual(plan["storagePolicy"], .string("localOnly"))
+        XCTAssertEqual(plan["label"], params["label"])
+        XCTAssertEqual(plan["bytes"], try .encoded(bytes.count))
+        params["receipt"] = try XCTUnwrap(preview.object?["receipt"])
+        for (key, value) in [("format", "attachment"), ("label", "Another title")] {
+            var changed = params
+            changed[key] = .string(value)
+            XCTAssertThrowsError(try owner.perform("file.apply", changed, access))
+        }
+        try Data("TOKEN=synthetic-b\r\n".utf8).write(to: file)
+        XCTAssertThrowsError(try owner.perform("file.apply", params, access))
+        XCTAssertTrue(try store.summaries().isEmpty)
+        try bytes.write(to: file)
+        _ = try owner.perform("file.apply", params, access)
+        let item = try XCTUnwrap(store.summaries().first)
+        XCTAssertEqual(item.storagePolicy, .localOnly)
+        XCTAssertEqual(try AttachmentExport.read(item.id, field: "attachment", access: access),
+                       try CredentialAttachment(name: ".env.production", data: bytes))
+        XCTAssertThrowsError(try owner.perform("file.apply", params, access))
+        XCTAssertEqual(try store.summaries().count, 1)
+    }
+
     func testOwnerFileReviewBindsCSVAndArchiveToReviewedContents() throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: false)

@@ -350,9 +350,27 @@ struct Arguments {
             defer { monitor.stop(); session.close() }
             try await OwnerStdio.serve(session, exitOnLock: exitOnLock)
         case "attachment":
-            guard try args.command() == "export" else { throw ChainError.invalidInput }
-            let id = try uuid(args.positional()), field = try args.require("--field"), path = try args.require("--output")
-            guard args.flag("--reveal"), !field.isEmpty, !path.isEmpty, !path.contains("\0") else { throw ChainError.invalidInput }
+            let action = try args.command()
+            if action == "import" {
+                let source = try args.positional(), label = try args.require("--label")
+                let local = args.flag("--local-only")
+                try args.finish(); try await authenticate(controller)
+                let file = URL(fileURLWithPath: source)
+                let data = try RegularInputFile.read(file, limit: CredentialAttachment.maximumBytes)
+                let record = try OwnerFiles.fileRecord(file, data: data, label: label, localOnly: local)
+                try output(controller.createRecord(record, caller: .human))
+                return
+            }
+            let id = try uuid(args.positional()), field = try args.require("--field")
+            guard args.flag("--reveal"), !field.isEmpty else { throw ChainError.invalidInput }
+            if action == "read" {
+                try args.finish(); try await authenticate(controller)
+                try output(AttachmentExport.read(id, field: field, access: controller))
+                return
+            }
+            guard action == "export" else { throw ChainError.invalidInput }
+            let path = try args.require("--output")
+            guard !path.isEmpty, !path.contains("\0") else { throw ChainError.invalidInput }
             try args.finish(); try await authenticate(controller)
             try AttachmentExport.save(id, field: field, to: URL(fileURLWithPath: path), access: controller)
             try output(["exported": true])
