@@ -98,7 +98,12 @@ class ConsoleTests(unittest.TestCase):
 
     def test_help_layout_and_safe_usage_hints(self):
         colored = self.console("--help", NO_COLOR="")[1]
-        self.assertIn("\x1b[1;33m", colored)
+        self.assertIn("\x1b[1mChain\x1b[0m", colored)
+        plain = self.console("--help")[1].splitlines()
+        styled = colored.splitlines()
+        for i in range(4):
+            self.assertEqual(styled[i][:10], plain[i][:10])
+            self.assertRegex(styled[i], r"^  [\u2800-\u28ff]{8}(?:   |$)")
         self.assertLessEqual(len(colored.splitlines()), 23)
         for settings in [{"CLICOLOR": "0"}, {"TERM": "dumb"}]:
             self.assertNotIn("\x1b", self.console("--help", NO_COLOR="", **settings)[1])

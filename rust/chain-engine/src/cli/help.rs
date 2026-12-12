@@ -339,19 +339,19 @@ impl Guide {
     fn overview(&mut self, edition: Edition) {
         let version = format!("v{}", VERSION.trim());
         if self.width >= 44 {
-            // Eight cells by four rows: the two raised faces and recessed
-            // corners of brand/assets/chain-mark-mono.svg at terminal aspect.
-            let (face, link, bold, off) = if self.color {
-                ("\x1b[1;33m", "\x1b[0;33m", "\x1b[1m", "\x1b[0m")
+            // Braille cells give the monochrome link a 16×16 dot grid in
+            // eight columns. Leave the two diagonal cuts open at this scale.
+            let (bold, off) = if self.color {
+                ("\x1b[1m", "\x1b[0m")
             } else {
-                ("", "", "", "")
+                ("", "")
             };
             let _ = writeln!(
                 self.text,
-                "  {face}▄████▀{link}▗▄{off}
-  {face}██▀{link}  ▜█▛{off}   {bold}Chain{off} {version}
-  {link}▟█▙  {face}▄██{off}   Passwords and project secrets
-  {link}▀▘{face}▄████▀{off}"
+                "  ⣠⣾⣿⣿⠟⣡⣶⣄
+  ⣿⡿⠟⠁⠈⠻⡿⢋   {bold}Chain{off} {version}
+  ⣡⣾⣦⡀⢀⣴⣾⣿   Passwords and project secrets
+  ⠙⠿⢋⣴⣿⣿⡿⠋"
             );
         } else {
             self.line(2, &format!("Chain {version}"));
