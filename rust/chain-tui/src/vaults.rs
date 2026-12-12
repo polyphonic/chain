@@ -349,6 +349,7 @@ fn manage(store: &mut Store, id: Uuid) -> io::Result<()> {
     library::run(store, id)
 }
 
+#[cfg(target_os = "macos")]
 fn cloud_filename(name: &str) -> io::Result<String> {
     let stem = name.trim();
     if stem.is_empty()
