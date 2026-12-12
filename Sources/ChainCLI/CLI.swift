@@ -140,7 +140,7 @@ struct Arguments {
         else { values = input }
         var args = Arguments(values: values)
         // The Rust engine owns the command grammar, help and version text.
-        let console = Console.current
+        var console = Console.current
         let plan = try RustCLI.plan(values, console: console)
         if let text = plan.text { try FileHandle.standardOutput.write(contentsOf: Data(text.utf8)); return }
         if plan.kind == "menu" { try RustTerminal.commandMenu() }
@@ -152,6 +152,7 @@ struct Arguments {
         }
         let jsonErrors = args.flag("--json-errors")
         let requestedVaultID = try args.option("--vault").map(uuid)
+        console.selectedVault = requestedVaultID
         let vaultID = requestedVaultID ?? VaultDefaults.defaultID
         try plan.require(at: "global")
         let json = plan.readable == true && args.flag("--json")

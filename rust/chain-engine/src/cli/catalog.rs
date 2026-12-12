@@ -144,9 +144,11 @@ const MAC: &[Section] = &[
         cmd("item list", LIST, "List items by title or category").shortcut("list").readable()
             .example("chain list --category api-key"),
         cmd("item inspect", "ID", "Show field names and tags without values").shortcut("inspect").readable()
-            .note("Use chain list to find the item ID. Field values stay hidden."),
-        cmd("item get", "ID --field FIELD --reveal", "Reveal one field after authentication")
-            .note("Use chain inspect ID to find field names. The value goes to stdout."),
+            .note("Use chain list to find the item ID. See chain get --help to read one field.")
+            .example("chain --vault UUID inspect ID"),
+        cmd("item get", "ID --field FIELD --reveal", "Reveal one field after authentication").shortcut("get")
+            .note("Use chain inspect ID in the same vault to find the field name. Logins use password and API keys usually use value. The secret goes to stdout as JSON in the value field.")
+            .example("chain --vault UUID get ID --field password --reveal"),
         cmd("item create", ADD, "Add an item from JSON").note(INPUT),
         cmd("item edit", REPLACE, "Replace an item from JSON").note(INPUT),
         cmd("item delete", "ID --yes [--permanent]", "Move an item to the trash")
@@ -163,7 +165,9 @@ const MAC: &[Section] = &[
             .note("Checks run locally unless you request a Pwned Passwords lookup with --breaches."),
     ]),
     ("Vaults", &[
-        cmd("vault list", "", "List Chain vaults in Apple Keychain").readable(),
+        cmd("vault list", "", "List Chain vaults in Apple Keychain").readable()
+            .note("Pass --vault UUID on each command. Otherwise the CLI uses the default vault, even if you opened another vault in the library.")
+            .example("chain --vault UUID list"),
         cmd("vault status", "", "Show the vault, item count and grants").shortcut("status").readable()
             .example("chain --vault UUID status"),
         cmd("vault init", "[--name NAME]", "Initialize the selected vault"),
@@ -210,8 +214,8 @@ const MAC: &[Section] = &[
         cmd("grant revoke-agent", "--agent NAME [--expected-revision TOKEN --yes [--include-any-agent]]", "Preview or revoke an agent's grants")
             .note("Preview first. Use the returned revision with --yes to revoke. Removing shared grants affects every agent."),
         cmd("mcp", "[--kdbx-vault UUID] --agent NAME [--no-prompt]", "Start an MCP server over stdio")
-            .note("For Apple Keychain, use --vault UUID. Both the Mac and the vault must allow agent access. For KeePass, use --kdbx-vault UUID with an open sharing window. Only granted fields are available. --no-prompt denies reads that need approval.")
-            .example("chain --vault UUID mcp --agent build --no-prompt"),
+            .note("Start one server per vault. For Keychain, get the UUID from chain vault list. For KeePass, use --kdbx-vault UUID with an open sharing window. Both the Mac and the vault must allow agent access. The agent can find granted fields with chain_list, read one with chain_read and check receipts with chain_audit. --no-prompt denies reads that need approval.")
+            .example("chain --vault UUID mcp --agent build"),
         cmd("audit", "[--actor human|agent:NAME] [--item ID] [--outcome OUTCOME] [--since ISO_DATE] [--until ISO_DATE] [--limit N]", "Show recent activity")
             .example("chain audit --outcome denied --limit 10"),
         cmd("audit verify", "", "Check receipts for gaps and unfinished operations"),
@@ -271,7 +275,7 @@ const PORTABLE: &[Section] = &[(
             "--kdbx-vault UUID --agent NAME [--no-prompt]",
             "Start a KeePass MCP server over stdio",
         )
-        .note("Open a sharing window first. --no-prompt denies reads that require approval.")
+        .note("Open a sharing window first. Start one server per vault. The agent can find granted fields with chain_list, read one with chain_read and check receipts with chain_audit. --no-prompt denies reads that need approval.")
         .example(KDBX_MCP),
         ENGINE,
         HELP,

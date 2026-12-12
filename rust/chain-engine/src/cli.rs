@@ -1371,6 +1371,24 @@ mod tests {
     }
 
     #[test]
+    fn get_preserves_vault_and_requires_explicit_field_disclosure() {
+        let vault = "6F9619FF-8B86-D011-B42D-00C04FC964FF";
+        let item = "00000000-0000-4000-8000-000000000042";
+        for verb in ["get", "item get"] {
+            let base = format!("--vault {vault} {verb} {item}");
+            let cmd = p(&format!("{base} --field password --reveal"));
+            assert!(
+                matches!(cmd, Plan::Command { path, vault: Some(id), readable: false, shortcut, .. }
+                if path == "secret" && id.eq_ignore_ascii_case(vault)
+                    && shortcut == (verb == "get").then_some("item get"))
+            );
+            for incomplete in ["--field password", "--reveal", "--field password --json"] {
+                assert!(rejected(&p(&format!("{base} {incomplete}"))).is_some());
+            }
+        }
+    }
+
+    #[test]
     fn owner_session_accepts_the_terminal_password_shortcut() {
         let command = "serve --stdio --exit-on-lock --mac-password";
         assert!(matches!(p(command), Plan::Command { .. }));

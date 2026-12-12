@@ -74,6 +74,15 @@ class CommandMenuTests(Harness):
         self.assertNotIn("Esc Close", self.text())
 
     @menu_test
+    def test_find_vault_and_read_instructions_without_disclosing(self):
+        self.send(b"switch vault")
+        self.until("chain vault list [--json]")
+        self.send(b"\x15get value")
+        self.until("chain item get ID --field FIELD --reveal")
+        self.close_menu(b"\r")
+        self.assertIn("chain --vault UUID get ID --field password --reveal", self.text())
+
+    @menu_test
     def test_compact_no_matches_and_cancel(self):
         self.resize(42, 16)
         self.until("Enter Help")

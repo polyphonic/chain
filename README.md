@@ -29,6 +29,18 @@ For scripts, `chain help --json` prints a versioned catalog. Narrow it to a grou
 
 Commands marked `[--json]` show a readable summary in an interactive terminal and write JSON when piped. Use `--json` to request JSON in a terminal, `--json-errors` for structured errors on stderr, or `NO_COLOR=1` for plain help. Piping `chain menu` prints the index. Agents use the [MCP server](docs/mcp.md) for granted reads.
 
+## Read one field on Mac
+
+Run `chain vault list` to find the UUID of a Chain vault in Apple Keychain. Pass it on each command. If you omit `--vault`, the CLI uses the default vault, even if you opened a different one in the terminal library.
+
+```sh
+chain --vault UUID list
+chain --vault UUID inspect ID
+chain --vault UUID get ID --field password --reveal
+```
+
+Replace `UUID` with the vault ID and `ID` with an item ID from the list. `inspect` shows field names without values. Use `password` for a login or the field shown for your API key, usually `value`. `get` is short for `item get`. After authentication, it prints the secret to stdout as `{"value":"synthetic-example"}`.
+
 [Vault files](docs/keepass-vaults.md) · [Agent access](docs/mcp.md) · [Backup and restore](docs/recovery.md) · [Security boundaries](docs/threat-model.md) · [Contributing](CONTRIBUTING.md) · [Design guide](brand/GUIDE.md)
 
 ## License

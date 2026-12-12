@@ -8,6 +8,7 @@ struct Console {
     let interactive: Bool
     let columns: Int
     let color: Bool
+    var selectedVault: UUID?
 
     static var current: Self {
         let env = ProcessInfo.processInfo.environment
@@ -41,6 +42,16 @@ struct Console {
         }).joined(separator: "\n")
     }
 
+    // Only fixed syntax and parsed UUIDs belong in a copyable command. In
+    // particular, never substitute synced titles or field names into the hint.
+    private func hint(_ action: String) -> String {
+        let prefix = selectedVault.map { "chain --vault \($0.uuidString)" } ?? "chain"
+        if selectedVault != nil && prefix.count + action.count + 5 > columns {
+            return "    \(prefix) \\\n      \(action)"
+        }
+        return "    \(prefix) \(action)"
+    }
+
     func items(_ rows: [ItemSummary]) -> String {
         guard !rows.isEmpty else { return "  No matching items." }
         let width = rows.map(\.category.rawValue.count).max() ?? 0
@@ -54,7 +65,8 @@ struct Console {
             }
             return "    \(category)  \(name.padding(toLength: titleWidth, withPad: " ", startingAt: 0))  \(item.id.uuidString)"
         }
-        return (["  " + title] + entries + ["", "  Inspect fields: chain inspect ID"]).joined(separator: "\n")
+        let id = rows.count == 1 ? rows[0].id.uuidString : "ID"
+        return (["  " + title] + entries + ["", "  Inspect fields:", hint("inspect \(id)")]).joined(separator: "\n")
     }
 
     func inspection(_ receipt: RecordReceipt) -> String {
@@ -62,16 +74,18 @@ struct Console {
                     ("Category", receipt.item.category.rawValue), ("Fields", receipt.fields.joined(separator: ", "))]
         if !receipt.tags.isEmpty { rows.append(("Tags", receipt.tags.joined(separator: ", "))) }
         if let revision = receipt.item.revision { rows.append(("Revision", revision.uuidString)) }
-        return details("Item details", rows)
+        return details("Item details", rows) + "\n\n  Reveal one field (prints the value):\n"
+            + hint("get \(receipt.item.id.uuidString) --field FIELD --reveal")
     }
 
     func vaults(_ rows: [VaultDescriptor]) -> String {
         guard !rows.isEmpty else { return "  No Chain vaults in Apple Keychain. Run chain setup to create one." }
-        return details("Apple Keychain", rows.map { ($0.id.uuidString, $0.name) }) + "\n\n  Select a vault: chain --vault UUID status"
+        let vaults = rows.map { ($0.id.uuidString, $0.name + ($0.id == VaultDefaults.defaultID ? " (default)" : "")) }
+        return details("Apple Keychain", vaults) + "\n\n  Choose a vault on each command:\n    chain --vault UUID list"
     }
 
     func status(_ vault: VaultStatus) -> String {
-        guard let descriptor = vault.descriptor else { return "  Vault not initialized. Run chain setup." }
+        guard let descriptor = vault.descriptor else { return "  Vault not initialized. To set it up:\n" + hint("setup") }
         return details("Vault status", [("Name", descriptor.name), ("ID", descriptor.id.uuidString),
                                          ("Items", String(vault.itemCount)), ("Grants", String(vault.grantCount))])
     }

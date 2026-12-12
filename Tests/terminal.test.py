@@ -36,6 +36,8 @@ class ConsoleTests(unittest.TestCase):
 
             overview = read("--help")
             self.assertIn("chain menu", overview)
+            self.assertIn("chain vault list", overview)
+            self.assertIn("chain get --help", overview)
             self.assertNotRegex(overview, "--reveal|--apply")
             self.assertEqual(read("menu"), read("help", "--all"))
             catalog = json.loads(read("help", "--json"))
@@ -47,7 +49,10 @@ class ConsoleTests(unittest.TestCase):
             inspect = next(c for c in items if c.get("shortcut") == "inspect")
             self.assertEqual(inspect["path"], ["item", "inspect"])
             self.assertEqual(json.loads(read("inspect", "--help", "--json"))["commands"], [inspect])
-            self.assertIn("--reveal", next(c for c in items if c["name"] == "item get")["flags"])
+            get = next(c for c in items if c["name"] == "item get")
+            self.assertIn("--reveal", get["flags"])
+            self.assertEqual(json.loads(read("get", "--help", "--json"))["commands"], [get])
+            self.assertEqual(read("get", "--help"), read("item", "get", "--help"))
             self.assertEqual(read("help", "grant", "preview"), read("grant", "preview", "--help"))
             self.assertEqual(read("demo"), read("demo", "--json"))
             invalid = subprocess.run([BINARY, "--json-errors", "help", "item", "synthetic-private"],
@@ -93,7 +98,7 @@ class ConsoleTests(unittest.TestCase):
 
     def test_help_layout_and_safe_usage_hints(self):
         colored = self.console("--help", NO_COLOR="")[1]
-        self.assertIn("\x1b[33m", colored)
+        self.assertIn("\x1b[1;33m", colored)
         self.assertLessEqual(len(colored.splitlines()), 23)
         for settings in [{"CLICOLOR": "0"}, {"TERM": "dumb"}]:
             self.assertNotIn("\x1b", self.console("--help", NO_COLOR="", **settings)[1])

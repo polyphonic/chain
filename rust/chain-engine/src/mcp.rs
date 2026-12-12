@@ -18,7 +18,8 @@ pub const FRAME_BUDGET: f64 = 128.0;
 pub const FRAME_REFILL_PER_SECOND: f64 = 64.0;
 const SERVER_VERSION: &str = "0.1.0-alpha.1";
 const SCOPED_READ: &str = "io.polyphonic.chain/scoped-read";
-const INSTRUCTIONS: &str = "Only active, human-created item and field grants permit disclosure; on-use grants require fresh native owner approval. Never ask for broader access through tool input.";
+const INSTRUCTIONS: &str = "This server is bound to one vault and one agent. Only active owner grants permit reads. On-use grants require fresh owner approval. Never ask for broader access through tool input.";
+const DISCOVERY: &str = "Use chain_list with limit and includeFields=true to find granted fields. Pass the item's id and one fieldScopes[].name as the field to chain_read. Use chain_audit for your receipts.";
 pub const TOOLS: [&str; 3] = ["chain_list", "chain_read", "chain_audit"];
 
 /// `MCPRequestID`: strings up to 256 bytes, or exact integers within ±2^53-1.
@@ -408,7 +409,7 @@ fn tools(scoped_read: bool) -> String {
     let list = object(&[
         ("name", serialize_string("chain_list")),
         ("annotations", annotations.clone()),
-        ("description", serialize_string("List metadata for items granted to this server's configured agent. Appends audit receipts. Set limit (1-100) for pages; pass nextCursor as cursor. Cursor and includeFields require limit. includeFields adds granted field names, string value types and scope expiry; reads still revalidate actual fields and approval.")),
+        ("description", serialize_string("Find items granted to this agent in this vault. Search matches titles. Set limit (1-100) for pages and pass nextCursor as cursor. With limit and includeFields=true, each item includes fieldScopes with granted names, types, approval and expiry, never values. Appends audit receipts.")),
         ("inputSchema", schema(object(&[
             ("search", object(&[("type", serialize_string("string")), ("maxLength", "256".into())])),
             ("category", object(&[("type", serialize_string("string")), ("enum", format!("[{}]", categories.join(",")))])),
@@ -420,7 +421,7 @@ fn tools(scoped_read: bool) -> String {
     let read = object(&[
         ("name", serialize_string("chain_read")),
         ("annotations", annotations.clone()),
-        ("description", serialize_string("Disclose one explicitly granted field. Returned values can enter host/model logs. Appends audit receipts; may request native owner approval.")),
+        ("description", serialize_string("Read one granted field by item id and exact field name. Rechecks permission and may request native owner approval. Returns JSON with a value field in text content. The host or model may log the secret. Appends audit receipts.")),
         ("inputSchema", schema(object(&[
             ("id", object(&[("type", serialize_string("string")), ("format", serialize_string("uuid"))])),
             ("field", object(&[("type", serialize_string("string")), ("minLength", "1".into()), ("maxLength", "64".into())])),
@@ -521,6 +522,13 @@ pub fn handle(state: &mut State, data: &[u8]) -> Step {
             } else {
                 "2025-11-25"
             };
+            let instructions = if state.scoped_read {
+                format!(
+                    "{INSTRUCTIONS} Use chain_read with the supplied item id and exact field name."
+                )
+            } else {
+                format!("{INSTRUCTIONS} {DISCOVERY}")
+            };
             Step::Reply(result(
                 &id,
                 object(&[
@@ -533,7 +541,7 @@ pub fn handle(state: &mut State, data: &[u8]) -> Step {
                             ("version", serialize_string(SERVER_VERSION)),
                         ]),
                     ),
-                    ("instructions", serialize_string(INSTRUCTIONS)),
+                    ("instructions", serialize_string(&instructions)),
                 ]),
             ))
         }
@@ -893,6 +901,9 @@ mod tests {
             panic!()
         };
         let reply: serde_json::Value = serde_json::from_str(&initialized).unwrap();
+        let guide = reply["result"]["instructions"].as_str().unwrap();
+        assert!(guide.contains("chain_read"));
+        assert!(!guide.contains("chain_list") && !guide.contains("chain_audit"));
         assert_eq!(
             reply["result"]["capabilities"]["experimental"][SCOPED_READ]["version"],
             "1"
