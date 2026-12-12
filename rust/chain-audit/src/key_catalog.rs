@@ -79,8 +79,8 @@ pub fn open_document_history(
                 &account,
                 true,
                 &mut Zeroizing::new(*state),
-                &read_root,
-                &save_root,
+                read_root,
+                save_root,
             )
             .map(|_| ())
         },

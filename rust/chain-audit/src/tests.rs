@@ -46,6 +46,43 @@ fn query(limit: i64) -> AuditQuery {
 }
 
 #[test]
+fn capacity_failure_keeps_committed_history_readable() {
+    let dir = root();
+    let db = create(dir.path());
+    let pages: i64 = db
+        .db
+        .query_row("PRAGMA page_count", [], |r| r.get(0))
+        .unwrap();
+    let page: i64 = db
+        .db
+        .query_row("PRAGMA cipher_page_size", [], |r| r.get::<_, String>(0))
+        .unwrap()
+        .parse()
+        .unwrap();
+    crate::store::limit_growth(&db.db, pages * page).unwrap();
+    let mut committed = 0;
+    for n in 1..=1000 {
+        if db
+            .append(&event("human", n as f64), &Details::default())
+            .is_err()
+        {
+            break;
+        }
+        committed += 1;
+    }
+    assert!((1..1000).contains(&committed));
+    drop(db);
+    let reopened = open(dir.path());
+    reopened.verify().unwrap();
+    let rows = reopened.query(&query(100), None).unwrap().rows;
+    assert_eq!(rows.len(), committed.min(100));
+    assert_eq!(rows[0].event.time, committed as f64);
+    reopened
+        .append(&event("human", 1001.), &Details::default())
+        .unwrap();
+}
+
+#[test]
 fn replication_preserves_details_precision_and_rolls_back_conflicting_pages() {
     let src = root();
     let dst = root();
@@ -168,7 +205,7 @@ fn keepass_reopens_the_owner_repair_and_never_enrolls_from_a_pointer_alone() {
                     &scope,
                     &account,
                     true,
-                    &mut *zeroize::Zeroizing::new(*value),
+                    &mut zeroize::Zeroizing::new(*value),
                     load,
                     save,
                 )
