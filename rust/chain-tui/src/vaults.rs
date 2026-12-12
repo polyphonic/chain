@@ -95,15 +95,19 @@ pub fn run(args: &[OsString]) -> io::Result<Option<Vec<OsString>>> {
                             })?;
                             let directory = chain_owner_client::document_folder(helper).map_err(|_| io::Error::other(
                                 "Chain’s iCloud Drive folder is unavailable. Check iCloud Drive and the signed container entitlement, or choose Create for a local or provider folder."))?;
-                            let filename = prompt("Vault filename (including .kdbx): ")?;
-                            if filename.is_empty()
-                                || Path::new(&filename).file_name() != Some(filename.as_ref())
-                            {
-                                return Err(io::Error::other(
-                                    "Enter a filename in the Chain folder",
-                                ));
+                            let filename = cloud_filename(&name)?;
+                            let choices = [
+                                ("Save in Chain on iCloud Drive".into(), filename.clone()),
+                                (
+                                    "Choose another location".into(),
+                                    "Enter a path or use the file picker".into(),
+                                ),
+                            ];
+                            match crate::workspace::menu("Save KeePass vault", &choices, 0)? {
+                                Some(0) => directory.join(filename),
+                                Some(1) => choose_path(true)?,
+                                _ => return Ok(None),
                             }
-                            directory.join(filename)
                         }
                         #[cfg(not(target_os = "macos"))]
                         {
@@ -345,6 +349,25 @@ fn manage(store: &mut Store, id: Uuid) -> io::Result<()> {
     library::run(store, id)
 }
 
+fn cloud_filename(name: &str) -> io::Result<String> {
+    let stem = name.trim();
+    if stem.is_empty()
+        || stem.starts_with('.')
+        || stem.contains(['/', '\\', ':'])
+        || chain_vault::display(stem) != stem
+        || stem.len() > 128
+    {
+        return Err(io::Error::other(
+            "Use a visible vault name without path separators.",
+        ));
+    }
+    if stem.to_ascii_lowercase().ends_with(".kdbx") {
+        Ok(stem.into())
+    } else {
+        Ok(format!("{stem}.kdbx"))
+    }
+}
+
 fn catalog_choice(store: &Store, helper: bool) -> io::Result<String> {
     let mut rows: Vec<_> = store
         .catalog
@@ -357,6 +380,13 @@ fn catalog_choice(store: &Store, helper: bool) -> io::Result<String> {
         actions.push(key.into());
         rows.push((name.into(), detail.into()));
     };
+    if cfg!(target_os = "macos") && helper {
+        add(
+            "i",
+            "Create in iCloud Drive",
+            "Save a KeePass vault in the Chain folder using its name as the filename",
+        );
+    }
     add(
         "o",
         "Open a KeePass file",
@@ -369,11 +399,6 @@ fn catalog_choice(store: &Store, helper: bool) -> io::Result<String> {
             "d",
             "Refresh Apple vaults",
             "Find vaults available to the signed owner",
-        );
-        add(
-            "i",
-            "Create in iCloud Drive",
-            "Choose a filename for the new vault",
         );
     }
     add("l", "Locate a moved file", "Reconnect a vault to its file");
@@ -394,8 +419,43 @@ fn catalog_choice(store: &Store, helper: bool) -> io::Result<String> {
         .unwrap_or_else(|| "q".into()))
 }
 
-fn tools(store: &mut Store, id: Uuid) -> io::Result<()> {
-    let mut quick: Option<chain_vault::quick_unlock::QuickUnlock> = None;
+type Quick = Option<chain_vault::quick_unlock::QuickUnlock>;
+
+fn unlock_password(id: Uuid, quick: &mut Quick) -> io::Result<zeroize::Zeroizing<String>> {
+    if quick.as_ref().is_some_and(|handle| handle.password_due()) {
+        *quick = None;
+    }
+    if let Some(handle) = quick {
+        match prompt("Use device quick unlock? [Y/n] ")?
+            .trim()
+            .to_ascii_lowercase()
+            .as_str()
+        {
+            "" | "y" => return handle.password(id),
+            "n" => {}
+            _ => return Err(crate::workspace::lifecycle::relock()),
+        }
+    }
+    hidden_password("Master password (hidden): ")
+}
+
+fn create_record(
+    store: &mut Store,
+    id: Uuid,
+    session: kdbx::Session,
+    record: &chain_engine::record::Interchange,
+) -> io::Result<Uuid> {
+    let duplicate = session.has_duplicate(record)?;
+    if duplicate
+        && prompt("An item of this type has the same title. Type DUPLICATE to add another: ")?
+            != "DUPLICATE"
+    {
+        return Err(crate::workspace::lifecycle::relock());
+    }
+    store.create_record(id, session, record, duplicate)
+}
+
+fn tools(store: &mut Store, id: Uuid, quick: &mut Quick) -> io::Result<()> {
     loop {
         let entry = store
             .catalog
@@ -417,6 +477,7 @@ fn tools(store: &mut Store, id: Uuid) -> io::Result<()> {
             ("a", "Add login"),
             ("G", "Add generated login"),
             ("r", "Add typed record"),
+            ("file", "Import a small file"),
             ("O", "Import authenticator URI"),
             ("I", "Import CSV"),
             ("s", "Inspect field names"),
@@ -443,10 +504,12 @@ fn tools(store: &mut Store, id: Uuid) -> io::Result<()> {
             ("k", "Link authenticator"),
             ("g", "Show verification code"),
             ("c", "Compare backup or conflict copy"),
+            ("backup", "Save encrypted backup"),
             ("S", "Check cloud upload"),
             ("i", "Agent permissions"),
             ("j", "Open agent sharing window"),
             ("audit", "Recent access activity"),
+            ("space", "Check history capacity"),
             ("b", "Enable device quick unlock"),
             ("z", "Forget quick unlock"),
             ("f", "Change master password or key file"),
@@ -475,7 +538,7 @@ fn tools(store: &mut Store, id: Uuid) -> io::Result<()> {
                 continue;
             }
             "z" => {
-                quick = None;
+                *quick = None;
                 notice!("Quick unlock cleared for this terminal session.");
                 continue;
             }
@@ -486,7 +549,8 @@ fn tools(store: &mut Store, id: Uuid) -> io::Result<()> {
                 })?;
                 search = Some(query);
             }
-            "favorites" | "l" | "t" | "b" | "h" | "H" | "i" | "j" | "c" | "m" | "I" | "audit" => {}
+            "favorites" | "l" | "t" | "b" | "h" | "H" | "i" | "j" | "c" | "m" | "I" | "audit"
+            | "backup" | "file" | "space" => {}
             "a" | "G" => {
                 login = Some((
                     prompt("Title: ")?,
@@ -519,22 +583,11 @@ fn tools(store: &mut Store, id: Uuid) -> io::Result<()> {
         {
             continue;
         }
-        let password =
-            if let Some(enrollment) = quick.as_ref().filter(|_| action != "b" && action != "f") {
-                if prompt("Use device quick unlock? [y/N] ")? == "y" {
-                    match enrollment.password(id) {
-                        Ok(password) => password,
-                        Err(error) => {
-                            notice!("{error}");
-                            continue;
-                        }
-                    }
-                } else {
-                    hidden_password("Master password (hidden): ")?
-                }
-            } else {
-                hidden_password("Master password (hidden): ")?
-            };
+        let password = if matches!(action.as_str(), "b" | "f") {
+            hidden_password("Master password (hidden): ")?
+        } else {
+            unlock_password(id, quick)?
+        };
         let key = with_key_file(&password)?;
         let mut session = kdbx::Session::open(&path, key, writable_digest.as_deref())?;
         if action == "b" {
@@ -547,7 +600,7 @@ fn tools(store: &mut Store, id: Uuid) -> io::Result<()> {
             let device: Option<PathBuf> = None;
             match chain_vault::quick_unlock::QuickUnlock::enroll(id, &password, device.as_deref()) {
                 Ok(handle) => {
-                    quick = Some(handle);
+                    *quick = Some(handle);
                     notice!("Quick unlock enabled until you leave this vault. Any key file is still required.");
                 }
                 Err(error) => notice!("{error}"),
@@ -555,8 +608,30 @@ fn tools(store: &mut Store, id: Uuid) -> io::Result<()> {
             continue;
         }
         drop(password);
+        if action == "space" {
+            let space = store.access(id, &session)?.history_space(&session)?;
+            let access = space.access_remaining.map_or_else(
+                || "Encrypted database".into(),
+                |n| format!("{n} receipt slots left in this vault"),
+            );
+            notice!(
+                "Access: {access}\nEdits: {} receipt slots left in this catalog\nA read needs two receipts. Chain keeps existing history when full.",
+                space.edits_remaining
+            );
+            continue;
+        }
+        if action == "backup" {
+            let destination = absolute_destination(&choose_path(true)?)?;
+            store.access(id, &session)?.backup(&session, &destination)?;
+            notice!("Encrypted backup saved. Keep its original master factors.");
+            continue;
+        }
+        if action == "file" {
+            let source = prompt("File to store (up to 8 KiB): ")?;
+            record = Some(kdbx::file_record(Path::new(&source), &prompt("Title: ")?)?);
+        }
         if action == "f" {
-            quick = None;
+            *quick = None;
         }
         if action == "I" {
             let Some(name) = crate::workspace::csv_format()? else {
@@ -592,7 +667,7 @@ fn tools(store: &mut Store, id: Uuid) -> io::Result<()> {
             let agent = prompt("Exact agent launcher name: ")?;
             let share = store.access(id, &session)?.share(&session, &agent)?;
             drop(session);
-            sharing::window(id, &agent, share, || match &quick {
+            sharing::window(id, &agent, share, || match quick.as_ref() {
                 Some(handle) => handle.confirm_presence(id).is_ok(),
                 None => {
                     // No device enrollment can approve this request.
@@ -629,11 +704,14 @@ fn tools(store: &mut Store, id: Uuid) -> io::Result<()> {
             continue;
         }
         if matches!(action.as_str(), "l" | "t" | "/" | "favorites") {
-            records::pick(&session, &action, search.as_deref(), "Records")?;
+            let access = store.access(id, &session)?;
+            records::pick(&access, &session, &action, search.as_deref(), "Records")?;
             continue;
         }
         if login.is_none() && record.is_none() && new_key.is_none() {
-            let Some((id, revision)) = records::pick(&session, &action, None, actions[index].1)?
+            let access = store.access(id, &session)?;
+            let Some((id, revision)) =
+                records::pick(&access, &session, &action, None, actions[index].1)?
             else {
                 continue;
             };
@@ -648,12 +726,7 @@ fn tools(store: &mut Store, id: Uuid) -> io::Result<()> {
                     } else {
                         None
                     };
-                    let value = store.access(entry.id, &session)?.owner_field(
-                        &session,
-                        id,
-                        &revision,
-                        field.as_deref(),
-                    )?;
+                    let value = access.owner_field(&session, id, &revision, field.as_deref())?;
                     drop(session);
                     records::show_field(value)?;
                     continue;
@@ -683,19 +756,17 @@ fn tools(store: &mut Store, id: Uuid) -> io::Result<()> {
             {
                 continue;
             }
-            let change = records::Change::prompt(&action, &session, &item)?;
+            let change = records::Change::prompt(&action, &access, &session, &item)?;
             change.save(store, entry.id, session, id, &revision)?;
         } else {
-            let added = if let Some((title, user, password)) = login {
-                Some(session.add_login(&title, &user, &password)?)
-            } else if let Some(record) = record {
-                Some(session.add_record(&record)?)
+            if let Some((title, user, password)) = login {
+                record = Some(kdbx::Session::login_record(&title, &user, &password)?);
+            }
+            if let Some(record) = record {
+                let added = create_record(store, id, session, &record)?;
+                notice!("Entry {added}");
             } else {
-                None
-            };
-            store.save_kdbx(id, &mut session, new_key)?;
-            if let Some(id) = added {
-                notice!("Entry {id}");
+                store.save_kdbx(id, &mut session, new_key)?;
             }
         }
         notice!(

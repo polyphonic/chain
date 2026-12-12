@@ -299,6 +299,8 @@ pub fn wifi_qr(payload: &str) -> io::Result<()> {
 
 pub struct Row {
     pub title: String,
+    /// Approved search metadata only. Never render these strings in the list.
+    pub search: zeroize::Zeroizing<Vec<String>>,
     pub kind: String,
     pub favorite: bool,
     pub deleted: bool,
@@ -383,7 +385,9 @@ impl Library {
                     n => !row.deleted && self.sections[n] == row.kind,
                 };
                 section
-                    && (row.title.to_lowercase().contains(&query)
+                    && (query.is_empty()
+                        || chain_engine::record::search::matches_candidates(&row.search, &query)
+                            .unwrap_or(false)
                         || row.kind.to_lowercase().contains(&query))
             })
             .map(|(i, _)| i)

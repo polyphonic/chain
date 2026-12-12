@@ -1,4 +1,4 @@
-use super::{factors, prompt, records, Location, Store, Uuid};
+use super::{prompt, records, Location, Quick, Store, Uuid};
 use crate::workspace::{self, Command, Row};
 use chain_engine::{
     policy::{Category, FieldType},
@@ -16,7 +16,12 @@ struct Reviewed {
     attachments: Vec<(String, usize)>,
 }
 
-fn unlock(store: &Store, vault: Uuid) -> io::Result<kdbx::Session> {
+fn unlock(
+    store: &Store,
+    vault: Uuid,
+    quick: &mut Quick,
+    offer_quick: &mut bool,
+) -> io::Result<kdbx::Session> {
     let location = store
         .catalog
         .entries
@@ -30,7 +35,30 @@ fn unlock(store: &Store, vault: Uuid) -> io::Result<kdbx::Session> {
     else {
         return Err(io::Error::other("Choose a KeePass file"));
     };
-    kdbx::Session::open(path, factors(false)?, writable_digest.as_deref())
+    let password = super::unlock_password(vault, quick)?;
+    let session = kdbx::Session::open(
+        path,
+        super::with_key_file(&password)?,
+        writable_digest.as_deref(),
+    )?;
+    if std::mem::take(offer_quick) && quick.is_none() {
+        match prompt("Use Touch ID for later unlocks in this session? [Y/n] ")?
+            .trim()
+            .to_ascii_lowercase()
+            .as_str()
+        {
+            "" | "y" => {
+                match chain_vault::quick_unlock::QuickUnlock::enroll(vault, &password, None) {
+                    Ok(handle) => *quick = Some(handle),
+                    Err(e) if e.kind() == io::ErrorKind::Unsupported => notice!("{e}"),
+                    Err(e) => return Err(e),
+                }
+            }
+            "n" => {}
+            _ => return Err(workspace::lifecycle::relock()),
+        }
+    }
+    Ok(session)
 }
 
 fn snapshot(session: &kdbx::Session) -> (Vec<Row>, Vec<Option<Reviewed>>) {
@@ -39,6 +67,7 @@ fn snapshot(session: &kdbx::Session) -> (Vec<Row>, Vec<Option<Reviewed>>) {
     for (id, title) in session.entries() {
         let Ok(item) = session.record(id) else {
             rows.push(Row {
+                search: zeroize::Zeroizing::new(vec![title.clone()]),
                 title,
                 kind: "KeePass entry".into(),
                 favorite: false,
@@ -64,6 +93,7 @@ fn snapshot(session: &kdbx::Session) -> (Vec<Row>, Vec<Option<Reviewed>>) {
             .join("\n");
         rows.push(Row {
             title,
+            search: zeroize::Zeroizing::new(record::search::candidates(&item)),
             kind: crate::browser::category_title(category).into(),
             favorite,
             deleted: category == Category::Deleted,
@@ -161,6 +191,8 @@ fn item_actions(row: &Reviewed) -> Vec<(String, String, Edit)> {
 }
 
 pub(super) fn run(store: &mut Store, vault: Uuid) -> io::Result<()> {
+    let mut quick = None;
+    let mut offer_quick = cfg!(target_os = "macos");
     let title = store
         .catalog
         .entries
@@ -177,14 +209,15 @@ pub(super) fn run(store: &mut Store, vault: Uuid) -> io::Result<()> {
         match workspace::dialog::entrance(&message)? {
             Entrance::Back => return Ok(()),
             Entrance::Tools => {
-                super::tools(store, vault)?;
+                offer_quick = false;
+                super::tools(store, vault, &mut quick)?;
                 continue;
             }
             Entrance::Unlock => {}
         }
-        match browse(store, vault, &title) {
+        match browse(store, vault, &title, &mut quick, &mut offer_quick) {
             Ok(Command::Quit) => return Ok(()),
-            Ok(Command::Tools) => super::tools(store, vault)?,
+            Ok(Command::Tools) => super::tools(store, vault, &mut quick)?,
             Ok(_) => message = "Locked. Unlock to browse again.".into(),
             Err(e) if workspace::lifecycle::interrupted(&e) => return Err(e),
             Err(e) if e.kind() == io::ErrorKind::UnexpectedEof => return Ok(()),
@@ -200,10 +233,18 @@ pub(super) fn run(store: &mut Store, vault: Uuid) -> io::Result<()> {
     }
 }
 
-fn browse(store: &mut Store, vault: Uuid, title: &str) -> io::Result<Command> {
-    let session = unlock(store, vault)?;
+fn browse(
+    store: &mut Store,
+    vault: Uuid,
+    title: &str,
+    quick: &mut Quick,
+    offer_quick: &mut bool,
+) -> io::Result<Command> {
+    let session = unlock(store, vault, quick, offer_quick)?;
     let fingerprint = session.fingerprint();
-    let (rows, reviewed) = snapshot(&session);
+    let (rows, reviewed) = store
+        .access(vault, &session)?
+        .owner_metadata(&session, None, || Ok(snapshot(&session)))?;
     let mut open = Some(session);
     let titles: Vec<_> = rows.iter().map(|r| r.title.clone()).collect();
     // Both labels and operations come from the same immutable snapshot. The
@@ -290,9 +331,9 @@ fn browse(store: &mut Store, vault: Uuid, title: &str) -> io::Result<Command> {
     } else {
         None
     };
-    let mut session = match open {
+    let session = match open {
         Some(session) => session,
-        None => unlock(store, vault)?,
+        None => unlock(store, vault, quick, offer_quick)?,
     };
     if session.fingerprint() != fingerprint {
         return Err(io::Error::other("Vault changed since review"));
@@ -332,8 +373,7 @@ fn browse(store: &mut Store, vault: Uuid, title: &str) -> io::Result<Command> {
             workspace::wifi_qr(&value)?;
         }
         Edit::New => {
-            session.add_record(&new_record.unwrap())?;
-            store.save_kdbx(vault, &mut session, None)?;
+            super::create_record(store, vault, session, &new_record.unwrap())?;
         }
         Edit::Change(change) => {
             let row = row.unwrap();

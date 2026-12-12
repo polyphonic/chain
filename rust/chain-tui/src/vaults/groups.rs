@@ -38,7 +38,9 @@ pub(super) fn manage(store: &mut Store, vault: Uuid, session: Session) -> io::Re
             (id, "group.rename", GroupChange::Rename { id, name })
         }
         Some(2) => {
-            let Some((entry, expected)) = super::records::pick(&session, "l", None, "Move item")?
+            let access = store.access(vault, &session)?;
+            let Some((entry, expected)) =
+                super::records::pick(&access, &session, "l", None, "Move item")?
             else {
                 return Ok(());
             };

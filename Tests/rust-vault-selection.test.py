@@ -167,6 +167,114 @@ class VaultSelection(unittest.TestCase):
             finally:
                 t.close()
 
+    @unittest.skipUnless(sys.platform == 'darwin', 'Mac document folder')
+    def test_default_cloud_filename_and_alternate_location(self):
+        with tempfile.TemporaryDirectory(prefix='chain-location-') as tmp:
+            root = Path(tmp).resolve()
+            cloud = root / ('long-directory-' * 7)
+            cloud.mkdir()
+            helper = root / 'folder'
+            helper.write_text(
+                '#!/usr/bin/env python3\nimport json, sys\n'
+                'if sys.argv[1:] == ["vault", "list"]: print("[]")\n'
+                f'elif sys.argv[1:] == ["vault", "drive-folder"]: print(json.dumps({{"path": {str(cloud)!r}}}))\n'
+                'else: sys.exit(1)\n')
+            helper.chmod(0o700)
+            for alternate in (False, True):
+                target = (root if alternate else cloud) / 'Synthetic location.kdbx'
+                t = Terminal(root / str(alternate), '--vaults', '--helper', helper)
+                try:
+                    t.expect('Create in iCloud Drive')
+                    t.answer('Select   Enter Open')
+                    t.answer('Vault name:', 'Synthetic location')
+                    t.expect('Save in Chain on iCloud Drive')
+                    t.expect(target.name)
+                    if alternate:
+                        t.menu('Choose another location')
+                        t.answer('File path', str(target))
+                    else:
+                        t.answer('Select   Enter Open')
+                    t.answer('New master password (hidden):', PASSWORD)
+                    t.answer('Confirm master password (hidden):', PASSWORD)
+                    t.answer('Key file path')
+                    t.notice('Saved locally')
+                    t.expect('Select   Enter Open')
+                    os.write(t.master, b'q')
+                    self.assertEqual(t.wait_exit(), 0)
+                    self.assertTrue(target.is_file())
+                finally:
+                    t.close()
+
+    def test_one_shot_hidden_factors_and_library_file_tools(self):
+        with tempfile.TemporaryDirectory(prefix='chain-commands-') as tmp:
+            root = Path(tmp).resolve()
+            path, home = root / 'Example.kdbx', root / 'catalog'
+            t = Terminal(home, 'kdbx', 'create', path)
+            try:
+                t.answer('New master password (hidden):', PASSWORD)
+                t.answer('Confirm master password (hidden):', PASSWORD)
+                t.answer('Key file path')
+                t.expect('{"vault":')
+                self.assertEqual(t.wait_exit(), 0)
+            finally:
+                t.close()
+            source, backup = root / '.env', root / 'copy.kdbx'
+            source.write_bytes(b'TOKEN=' + SECRET + b'\r\n')
+            exported = root / 'export.env'
+
+            def export(terminal, confirmation):
+                terminal.menu('Export attachment')
+                terminal.factors()
+                terminal.menu('Synthetic environment')
+                terminal.expect('.env')
+                terminal.answer('Select   Enter Open')
+                terminal.answer('New attachment output path:', str(exported))
+                terminal.answer('Type EXPORT', confirmation)
+
+            t = Terminal(home, '--kdbx', path)
+            try:
+                t.tools()
+                t.menu('Import a small file'); t.factors()
+                t.answer('File to store', str(source))
+                t.answer('Title:', 'Synthetic environment')
+                t.notice('Entry ')
+                t.notice('Saved locally;')
+                export(t, 'cancel')
+                t.expect('Select   Enter Open')
+                self.assertFalse(exported.exists())
+                os.write(t.master, b'q')
+                t.tools()
+                export(t, 'EXPORT')
+                t.notice('Attachment saved to')
+                self.assertEqual(exported.read_bytes(), source.read_bytes())
+                self.assertEqual(exported.stat().st_mode & 0o077, 0)
+                t.menu('Save encrypted backup'); t.factors()
+                t.answer('File path', str(backup))
+                t.notice('Encrypted backup saved')
+                t.menu('Check history capacity'); t.factors()
+                t.notice('receipt slots left in this vault')
+                t.exit_tools(catalog=False)
+                self.assertEqual(t.wait_exit(), 0)
+            finally:
+                t.close()
+            self.assertEqual(backup.read_bytes(), path.read_bytes())
+            exported.write_bytes(b'preserve existing file')
+            t = Terminal(home, '--kdbx', path)
+            try:
+                t.tools()
+                export(t, 'EXPORT')
+                self.assertNotEqual(t.wait_exit(), 0)
+                self.assertEqual(exported.read_bytes(), b'preserve existing file')
+            finally:
+                t.close()
+            t = Terminal(home, 'kdbx', 'list', backup)
+            try:
+                t.factors()
+                t.expect('Synthetic environment')
+                self.assertEqual(t.wait_exit(), 0)
+            finally:
+                t.close()
+
     def test_create_edit_reopen_move_missing_and_no_replacement(self):
         with tempfile.TemporaryDirectory(prefix='chain-selector-') as tmp:
             root = Path(tmp)
@@ -201,11 +309,14 @@ class VaultSelection(unittest.TestCase):
                 t.answer('Entry password (hidden):', b'synthetic-reviewed-edit')
                 t.notice('Saved locally; encrypted predecessor retained.')
                 self.assertNotIn(b'synthetic-reviewed-edit', t.output)
-                audit, = (home / 'edit-audit').glob('*.json')
-                evidence = json.loads(audit.read_text())
-                self.assertIn(evidence['record'].encode(),t.output)
-                self.assertEqual(evidence['status'], 'saved')
-                self.assertEqual(set(evidence), {'vault', 'record', 'status', 'time', 'operation'})
+                receipts = [json.loads(p.read_text()) for p in (home / 'edit-audit').glob('*.json')]
+                self.assertCountEqual([r['operation'] for r in receipts], ['record.create', 'record.password.edit'])
+                self.assertEqual(len({r['record'] for r in receipts}), 1)
+                for evidence in receipts:
+                    self.assertIn(evidence['record'].encode(), t.output)
+                    self.assertEqual(evidence['vault'], catalog['selected'])
+                    self.assertEqual(evidence['status'], 'saved')
+                    self.assertEqual(set(evidence), {'vault', 'record', 'status', 'time', 'operation'})
                 t.exit_tools()
                 self.assertEqual(t.wait_exit(), 0)
             finally:
@@ -217,6 +328,8 @@ class VaultSelection(unittest.TestCase):
             t = Terminal(home, str(moved))
             try:
                 t.answer('Enter Unlock'); t.factors()
+                if sys.platform == 'darwin':
+                    t.answer('Use Touch ID for later unlocks', 'n')
                 t.expect('Synthetic login'); os.write(t.master,b'q')
                 self.assertEqual(t.wait_exit(), 0)
             finally:

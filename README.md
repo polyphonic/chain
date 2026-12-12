@@ -41,6 +41,30 @@ chain --vault UUID get ID --field password --reveal
 
 Replace `UUID` with the vault ID and `ID` with an item ID from the list. `inspect` shows field names without values. Use `password` for a login or the field shown for your API key, usually `value`. `get` is short for `item get`. After authentication, it prints the secret to stdout as `{"value":"synthetic-example"}`.
 
+## Use a KeePass file
+
+In the signed Mac library, choose **Create in iCloud Drive**. Confirm the filename in the Chain folder or choose another location. To run a single command, give `chain kdbx` an absolute file path. Each invocation unlocks the file separately.
+
+```sh
+chain kdbx create "$HOME/Example.kdbx"
+chain kdbx list "$HOME/Example.kdbx"
+chain kdbx inspect "$HOME/Example.kdbx" ID
+chain kdbx get "$HOME/Example.kdbx" ID --field password --reveal
+```
+
+Use F2 to add a login interactively. `chain help kdbx` lists the commands for scripts. The [KeePass guide](docs/keepass-vaults.md) covers private input, editing, backups and conflicts.
+
+## Store a small file
+
+In an Apple Keychain vault, open **Import and recovery** (`I`) and choose **Import a small file** for iCloud Keychain or this Mac only. Enter the absolute path and a title. Check the size and storage choice before typing `IMPORT`. In a KeePass vault, press F2 and choose **Import a small file**.
+
+```sh
+chain --vault UUID attachment import /absolute/path/.env --label Example
+chain kdbx import-file /absolute/path/Example.kdbx /absolute/path/.env --label Example
+```
+
+Add `--local-only` to the Apple command to exclude the record from iCloud Keychain. Both commands preserve the filename and up to 8 KiB of data. The original file stays on disk. Chain treats `.env` as a file without interpreting or encrypting individual variables.
+
 [Vault files](docs/keepass-vaults.md) · [Agent access](docs/mcp.md) · [Backup and restore](docs/recovery.md) · [Security boundaries](docs/threat-model.md) · [Contributing](CONTRIBUTING.md) · [Design guide](brand/GUIDE.md)
 
 ## License

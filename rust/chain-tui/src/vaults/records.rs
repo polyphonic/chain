@@ -4,7 +4,7 @@ use chain_engine::{
     policy::{Category, FieldType},
     record::{self, edit::Mutation, lifecycle::Action, Interchange, Map, StoragePolicy},
 };
-use chain_vault::{catalog::Store, kdbx::Session};
+use chain_vault::{access::Access, catalog::Store, kdbx::Session};
 use std::io;
 use uuid::Uuid;
 
@@ -116,39 +116,43 @@ pub(super) fn passkey() -> io::Result<Interchange> {
 }
 
 pub(super) fn pick(
+    access: &Access,
     session: &Session,
     filter: &str,
     query: Option<&str>,
     title: &str,
 ) -> io::Result<Option<(Uuid, String)>> {
-    let mut rows = Vec::new();
-    let mut records = Vec::new();
-    for (id, title) in session.entries() {
-        let item = match session.record(id) {
-            Ok(item) => item,
-            Err(_) => continue,
-        };
-        if (item.summary.category == Category::Deleted) != matches!(filter, "t" | "u" | "D")
-            || (matches!(filter, "k" | "g") && item.summary.category != Category::Totp)
-            || (matches!(filter, "p" | "P" | "login")
-                && item.summary.category != Category::Password)
-            || (filter == "x" && item.summary.category != Category::RecoveryCode)
-            || (filter == "favorites" && !record::is_favorite(&item).unwrap_or(false))
-            || query.is_some_and(|q| !record::search::matches(&item, q).unwrap_or(false))
-        {
-            continue;
+    let (rows, mut records) = access.owner_metadata(session, None, || {
+        let mut rows = Vec::new();
+        let mut records = Vec::new();
+        for (id, title) in session.entries() {
+            let item = match session.record(id) {
+                Ok(item) => item,
+                Err(_) => continue,
+            };
+            if (item.summary.category == Category::Deleted) != matches!(filter, "t" | "u" | "D")
+                || (matches!(filter, "k" | "g") && item.summary.category != Category::Totp)
+                || (matches!(filter, "p" | "P" | "login")
+                    && item.summary.category != Category::Password)
+                || (filter == "x" && item.summary.category != Category::RecoveryCode)
+                || (filter == "favorites" && !record::is_favorite(&item).unwrap_or(false))
+                || query.is_some_and(|q| !record::search::matches(&item, q).unwrap_or(false))
+            {
+                continue;
+            }
+            records.push((id, item.summary.revision_token()));
+            let favorite = if record::is_favorite(&item).unwrap_or(false) {
+                " ★"
+            } else {
+                ""
+            };
+            rows.push((
+                format!("{}{favorite}", chain_vault::display(&title)),
+                format!("{} · {id}", record::category_name(item.summary.category)),
+            ));
         }
-        records.push((id, item.summary.revision_token()));
-        let favorite = if record::is_favorite(&item).unwrap_or(false) {
-            " ★"
-        } else {
-            ""
-        };
-        rows.push((
-            format!("{}{favorite}", chain_vault::display(&title)),
-            format!("{} · {id}", record::category_name(item.summary.category)),
-        ));
-    }
+        Ok((rows, records))
+    })?;
     if rows.is_empty() {
         notice!("No matching records.");
         return Ok(None);
@@ -184,7 +188,12 @@ pub(super) enum Change {
 }
 
 impl Change {
-    pub(super) fn prompt(action: &str, session: &Session, item: &record::Item) -> io::Result<Self> {
+    pub(super) fn prompt(
+        action: &str,
+        access: &Access,
+        session: &Session,
+        item: &record::Item,
+    ) -> io::Result<Self> {
         Ok(match action {
             "p" => Self::Password(hidden_password("Entry password (hidden): ")?),
             "P" => Self::Password(generate()?),
@@ -215,7 +224,7 @@ impl Change {
                 ];
                 let login = match crate::workspace::menu("Authenticator link", &choices, 0)? {
                     Some(0) => Some(
-                        pick(session, "login", None, "Link to login")?
+                        pick(access, session, "login", None, "Link to login")?
                             .ok_or_else(crate::workspace::lifecycle::relock)?
                             .0
                             .to_string(),

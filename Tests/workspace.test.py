@@ -302,6 +302,9 @@ class KeePassWorkspaceTests(Harness):
         self.until("Unlock vault")
         self.send(b"\r")
         self.factors()
+        if sys.platform == "darwin" and not getattr(self, "declined_touch_id", False):
+            self.answer("Use Touch ID for later unlocks", b"n")
+            self.declined_touch_id = True
         self.until("Item details")
 
     def show_qr(self):
@@ -316,7 +319,7 @@ class KeePassWorkspaceTests(Harness):
     @terminal_test
     def test_review_favorite_reopen_and_show_wifi_qr(self):
         self.unlock()
-        self.send(b"/Guest\r")
+        self.send(b"/Fixture\r")  # Search the SSID without rendering it.
         self.until("All items · 1")
         self.send(b"*")
         self.unlock()

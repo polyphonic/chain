@@ -69,6 +69,8 @@ test-tui:
 	python3 -m venv .build/tui-venv
 	.build/tui-venv/bin/pip install -r Tests/requirements-tui.txt
 	.build/tui-venv/bin/python Tests/rust-tui.test.py
+	.build/tui-venv/bin/python Tests/rust-vault-selection.test.py
+	python3 Tests/kdbx-command.test.py
 ifeq ($(shell uname -s),Darwin)
 	python3 scripts/build-rust-engine.py --if-stale
 	swift build --force-resolved-versions --product ChainOwnerFixture
