@@ -8,8 +8,14 @@ npm pack
 shasum -a 256 chain-*.tgz
 ```
 
-Attach the reviewed tarball to a GitHub release tagged `v<package version>`. Set up npm trusted publishing for GitHub Actions, owner `polyphonic`, repository `chain`, workflow `publish.yml`, environment `npm`. Require reviewer approval on that GitHub environment and protect `main`. Trusted publishing uses OIDC, without an npm token in the repository.
+Attach the reviewed tarball to a GitHub release tagged `v<package version>`. Protect `main` and require review on the GitHub `npm` environment. The workflow runs only on manual dispatch from protected `main`.
+
+On npm, enable account 2FA for each maintainer and register a security key. In **chain → Settings → Publishing access**, choose **Require two-factor authentication and disallow tokens**. Review existing trusted publishers separately: OIDC can still publish directly if granted that permission.
+
+When ready for the first release, add a [GitHub Actions trusted publisher](https://docs.npmjs.com/trusted-publishers/) for owner `polyphonic`, repository `chain`, workflow `publish.yml`, environment `npm`. Allow staging only. Leave `npm publish` and `npm dist-tag` unchecked. npm expires new connections without a successful first publish within two days.
 
 Provide recipients with the complete corresponding source for that binary, including build scripts, at no additional charge. Link it from the package listing and release alongside the binary. Check the Swift, Rust and native dependency notices in the packed archive before approval.
 
-The workflow runs only on manual dispatch from protected `main`. Supply the SHA-256 of the reviewed tarball. It checks the package against this checkout, verifies both architectures, Developer ID signing, Gatekeeper and the stapled ticket, then publishes those exact bytes under `next`. A tag or merge alone does not publish. Keep the current `latest` tag until a maintainer separately authorizes promotion.
+Dispatch `publish.yml` with the SHA-256 of the reviewed tarball. It checks the package against the checkout, verifies both architectures, Developer ID signing, Gatekeeper and the stapled ticket, then stages the verified bytes for `next` using OIDC. The runner needs npm 11.15.0 or newer. npm provenance requires a public source repository.
+
+In npm’s [Staged Packages](https://docs.npmjs.com/staged-publishing/) tab, check the version and `next` tag. Download the staged tarball and compare its SHA-256 with the reviewed digest. **Approve** with 2FA publishes the package. Keep `latest` until a maintainer separately authorizes promotion.
