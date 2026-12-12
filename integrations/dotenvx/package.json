@@ -1,0 +1,14 @@
+{
+  "name": "chain-dotenvx",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "chain-dotenvx": "chain-dotenvx.mjs"
+  },
+  "scripts": {
+    "test": "node --test test.mjs"
+  },
+  "dependencies": {
+    "@dotenvx/primitives": "4.3.0"
+  }
+}
