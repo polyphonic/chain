@@ -56,6 +56,12 @@ pub struct OwnerField {
     pub expires_at: Option<f64>,
 }
 
+pub struct HistorySpace {
+    /// None when access events go to the native encrypted store.
+    pub access_remaining: Option<usize>,
+    pub edits_remaining: usize,
+}
+
 impl Access {
     pub(crate) fn open(catalog: PathBuf, vault: Uuid, session: &Session) -> io::Result<Self> {
         let mut access = Self::prepare(catalog, vault, session)?;
@@ -482,6 +488,22 @@ impl Access {
         })
     }
 
+    /// Aggregate storage diagnostic only, available even if a new audit read
+    /// cannot be recorded. Never return event metadata through this path.
+    pub fn history_space(&self, session: &Session) -> io::Result<HistorySpace> {
+        self.check(session)?;
+        #[cfg(target_vendor = "apple")]
+        let portable = self.history.is_none();
+        #[cfg(not(target_vendor = "apple"))]
+        let portable = true;
+        Ok(HistorySpace {
+            access_remaining: portable
+                .then(|| files::receipt_space(&self.directory.join("audit")))
+                .transpose()?,
+            edits_remaining: files::receipt_space(&self.catalog.with_file_name("edit-audit"))?,
+        })
+    }
+
     pub fn recent_activity(&self, session: &Session) -> io::Result<Vec<AuditEvent>> {
         self.owner_read(session, "audit", None, || {
             Ok(self
@@ -571,16 +593,11 @@ impl Access {
                 .map_err(|_| crate::document_audit::unavailable());
         }
         let directory = self.directory.join("audit");
-        files::private_dir(&directory)?;
-        files::sync_parent(&directory)?;
         let path = directory.join(format!("{}-{}.json", event.time as u64, event.id));
         let bytes = event.encode();
         AuditEvent::from_json(&json::parse(bytes.as_bytes()).map_err(|_| denied())?)
             .map_err(|_| denied())?;
-        files::stage(&path, bytes.as_bytes())?
-            .persist_noclobber(&path)
-            .map_err(|e| e.error)?;
-        files::sync_parent(&path)
+        files::new_receipt(&path, bytes.as_bytes())
     }
 }
 

@@ -190,6 +190,75 @@ pub(crate) fn sync_parent(path: &Path) -> io::Result<()> {
     Ok(())
 }
 
+// Standalone terminals have no shared Keychain entitlement. Keep the existing
+// portable receipt format and bound its inode use until native custody is
+// available. Reserve and install under one lock; never evict earlier evidence.
+pub(crate) const MAX_RECEIPTS: usize = 16_384;
+
+fn remaining(dir: &Path, limit: usize) -> io::Result<usize> {
+    let mut slots = limit;
+    for entry in fs::read_dir(dir)?.take(limit) {
+        entry?;
+        slots -= 1;
+    }
+    Ok(slots)
+}
+
+// Advisory only. Never inspect receipt contents or reserve a slot for a status query.
+pub(crate) fn receipt_space(dir: &Path) -> io::Result<usize> {
+    match fs::symlink_metadata(dir) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(MAX_RECEIPTS),
+        result => result?,
+    };
+    private_dir(dir)?;
+    remaining(dir, MAX_RECEIPTS)
+}
+
+pub(crate) fn new_receipt(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    install_receipt(path, bytes, MAX_RECEIPTS)
+}
+
+fn install_receipt(path: &Path, bytes: &[u8], limit: usize) -> io::Result<()> {
+    let dir = path
+        .parent()
+        .ok_or_else(|| invalid("Missing history directory"))?;
+    private_dir(dir)?;
+    sync_parent(dir)?;
+    let _guard = lock(&dir.with_extension("receipts.lock"))?;
+    if bytes.len() > 4096 {
+        return Err(invalid("Access receipt too large"));
+    }
+    if remaining(dir, limit)? == 0 {
+        return Err(invalid(
+            "Device history is full. Existing receipts were retained. Check history capacity in Vault tools or with kdbx status.",
+        ));
+    }
+    stage(path, bytes)?
+        .persist_noclobber(path)
+        .map_err(|e| e.error)?;
+    sync_parent(path)
+}
+
+#[test]
+fn full_history_keeps_prior_receipts_and_refuses_new_operations() {
+    let home = tempfile::tempdir().unwrap();
+    let dir = home.path().join("audit");
+    let first = dir.join("first.json");
+    install_receipt(&first, b"first", 2).unwrap();
+    let busy = lock(&dir.with_extension("receipts.lock")).unwrap();
+    let second = dir.join("second.json");
+    assert_eq!(
+        install_receipt(&second, b"second", 2).unwrap_err().kind(),
+        io::ErrorKind::WouldBlock
+    );
+    assert!(!second.exists());
+    drop(busy);
+    install_receipt(&second, b"second", 2).unwrap();
+    assert!(install_receipt(&dir.join("third.json"), b"third", 2).is_err());
+    assert_eq!(fs::read(first).unwrap(), b"first");
+    assert_eq!(fs::read_dir(dir).unwrap().count(), 2);
+}
+
 /// Preserve the exact destination inode displaced by the save, including a
 /// third-party rename that occurs after Chain's last optimistic read.
 #[cfg(any(target_os = "macos", target_os = "ios", target_os = "linux"))]

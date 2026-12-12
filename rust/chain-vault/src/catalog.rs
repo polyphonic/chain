@@ -430,8 +430,6 @@ impl Store {
         change: impl FnOnce(&mut crate::kdbx::Session) -> io::Result<T>,
     ) -> io::Result<T> {
         let audit = self.path.with_file_name("edit-audit");
-        files::private_dir(&audit)?;
-        files::sync_parent(&audit)?;
         let path = audit.join(format!("{}.json", Uuid::new_v4()));
         let receipt = |status: &str| {
             let time = std::time::SystemTime::now()
@@ -441,13 +439,12 @@ impl Store {
             let bytes = serde_json::to_vec(
                 &serde_json::json!({"operation":operation,"vault":vault,"record":record,"status":status,"time":time}),
             )?;
-            let staged = files::stage(&path, &bytes)?;
             if status == "started" {
-                staged.persist_noclobber(&path)
-            } else {
-                staged.persist(&path)
+                return files::new_receipt(&path, &bytes);
             }
-            .map_err(|e| e.error)?;
+            files::stage(&path, &bytes)?
+                .persist(&path)
+                .map_err(|e| e.error)?;
             files::sync_parent(&path)
         };
         receipt("started")?;
