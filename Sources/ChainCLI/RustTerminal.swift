@@ -25,7 +25,7 @@ enum RustTerminal {
         try execute(["mcp", "--kdbx-vault", vault.uuidString, "--agent", name] + (noPrompt ? ["--no-prompt"] : []))
     }
 
-    private static func execute(_ args: [String]) throws -> Never {
+    static func execute(_ args: [String]) throws -> Never {
         guard let host = Bundle.main.executableURL?.resolvingSymlinksInPath() else { throw ChainError.dependencyMissing }
         let terminal = host.deletingLastPathComponent().appendingPathComponent("chain-terminal")
         guard FileManager.default.isExecutableFile(atPath: terminal.path) else { throw ChainError.dependencyMissing }

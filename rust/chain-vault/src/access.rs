@@ -420,6 +420,21 @@ impl Access {
         Ok(value)
     }
 
+    pub fn backup(&self, session: &Session, destination: &std::path::Path) -> io::Result<()> {
+        self.owner_read(session, "backup", None, || {
+            session.restore_copy(destination)
+        })
+    }
+
+    pub fn owner_metadata<T>(
+        &self,
+        session: &Session,
+        item: Option<Uuid>,
+        read: impl FnOnce() -> io::Result<T>,
+    ) -> io::Result<T> {
+        self.owner_read(session, "list", item, read)
+    }
+
     /// Release the reviewed record only to an authenticated owner editor.
     pub fn editable_record(
         &self,

@@ -126,6 +126,28 @@ macro_rules! projects {
 
 type Section = (&'static str, &'static [Command]);
 
+const FACTORS: &str = "Use the hidden terminal prompts or pipe one JSON object with masterPassword and an optional keyFile path using --stdin-json. Never pass a password as an argument. A successful save confirms only the local file.";
+const KDBX_RECORD: &str = "Pipe one JSON object with masterPassword, an optional keyFile path and record (version 1, label, category, fields). Edit replaces the record. Use inspect to check the revision first.";
+#[rustfmt::skip]
+const KDBX: Section = ("KeePass files", &[
+    cmd("kdbx create", "FILE [--stdin-json]", "Create a new encrypted .kdbx file").note(FACTORS),
+    cmd("kdbx status", "FILE [--stdin-json]", "Check cloud upload and local history capacity").note(FACTORS),
+    cmd("kdbx audit", "FILE [--stdin-json]", "Show recent access receipts on this device").note(FACTORS),
+    cmd("kdbx import-file", "FILE SOURCE --label NAME [--stdin-json]", "Store a file up to 8 KiB as a new item").note(FACTORS),
+    cmd("kdbx list", "FILE [--trash] [--stdin-json]", "List entries without values").note(FACTORS),
+    cmd("kdbx search", "FILE TEXT [--stdin-json]", "Search titles, tags, usernames and domains").note(FACTORS),
+    cmd("kdbx inspect", "FILE ID [--stdin-json]", "Show field names and the current revision").note(FACTORS),
+    cmd("kdbx get", "FILE ID --field FIELD --reveal [--stdin-json]", "Write one field to stdout as JSON").note(FACTORS),
+    cmd("kdbx attachment", "FILE ID --field FIELD --reveal [--stdin-json]", "Read a small attachment as JSON with a name and base64 data").note(FACTORS),
+    cmd("kdbx add", "FILE --stdin-json [--allow-duplicate]", "Save an item from JSON").note(KDBX_RECORD),
+    cmd("kdbx edit", "FILE ID --expected-revision TOKEN --stdin-json", "Replace a reviewed item").note(KDBX_RECORD),
+    cmd("kdbx delete", "FILE ID --expected-revision TOKEN --yes [--stdin-json]", "Move an item to the trash").note(FACTORS),
+    cmd("kdbx restore", "FILE ID --expected-revision TOKEN [--stdin-json]", "Restore a trashed item").note(FACTORS),
+    cmd("kdbx purge", "FILE ID --expected-revision TOKEN --yes [--stdin-json]", "Permanently delete a trashed item").note(FACTORS),
+    cmd("kdbx backup", "FILE NEW_FILE [--stdin-json]", "Verify and copy an encrypted vault").note(FACTORS),
+    cmd("kdbx recover", "BACKUP NEW_FILE [--stdin-json]", "Restore and register a new vault").note(FACTORS),
+]);
+
 #[rustfmt::skip]
 const MAC: &[Section] = &[
     ("Getting started", &[
@@ -138,6 +160,7 @@ const MAC: &[Section] = &[
             .note("This runs in memory. For an interactive sample vault, use chain tui --demo."),
         HELP,
     ]),
+    KDBX,
     ("Items", &[
         cmd("search", "TEXT [--category CATEGORY]", "Search titles, tags, usernames and domains")
             .readable().example("chain search github --category password"),
@@ -267,7 +290,7 @@ const MAC: &[Section] = &[
     ("Project aliases", projects!("folder")),
 ];
 
-const PORTABLE: &[Section] = &[(
+const PORTABLE: &[Section] = &[KDBX, (
     "Commands",
     &[
         TUI,

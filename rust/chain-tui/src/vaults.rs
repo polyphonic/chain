@@ -5,6 +5,7 @@ macro_rules! notice {
     };
 }
 mod breach;
+pub(crate) mod command;
 mod draft;
 mod groups;
 mod library;
@@ -798,6 +799,11 @@ fn factors(create: bool) -> io::Result<kdbx::DatabaseKey> {
     } else {
         "Master password (hidden): "
     })?;
+    if create && password.len() < 12 {
+        return Err(io::Error::other(
+            "Use at least 12 bytes for a new master password",
+        ));
+    }
     if create
         && hidden_password("Confirm master password (hidden): ")?.as_str() != password.as_str()
     {

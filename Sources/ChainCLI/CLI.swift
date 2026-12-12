@@ -162,6 +162,7 @@ struct Arguments {
             command = route.0; args.values.insert(route.1, at: 0)
         }
         try plan.require(at: "early")
+        if command == "kdbx" { try RustTerminal.execute(values) }
         if command == "capabilities" {
             _ = args.flag("--json"); try args.finish(); try output(BackendCapabilities()); return
         }

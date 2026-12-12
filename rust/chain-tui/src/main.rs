@@ -55,6 +55,9 @@ fn run() -> io::Result<()> {
     if commands::discover(&args)? {
         return Ok(());
     }
+    if args.first().is_some_and(|word| word == "kdbx") {
+        return vaults::command::run(&args[1..]);
+    }
     if args.len() >= 2
         && args[0] == "engine"
         && args[1] == "self-test"

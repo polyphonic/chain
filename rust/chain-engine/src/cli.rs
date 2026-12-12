@@ -18,6 +18,7 @@ use crate::record::{
 
 pub mod catalog;
 pub mod help;
+pub mod kdbx;
 use catalog::Edition;
 pub const VERSION: &str = "0.1.0-alpha.1\n";
 
@@ -819,6 +820,19 @@ fn plan_for(argv: &[String], interactive: bool) -> Plan {
             Err(code) => return reject(Stage::Global, code),
         }
     };
+    if name == "kdbx" {
+        if vault.is_some() || json_errors || kdbx::Request::parse(&args.values).is_err() {
+            return reject(Stage::Early, Code::InvalidInput);
+        }
+        return Plan::Command {
+            stage: Stage::Early,
+            path: name,
+            json_errors,
+            vault,
+            shortcut: None,
+            readable: false,
+        };
+    }
     let entry = Edition::Mac.find(&name);
     let shortcut = entry.filter(|c| c.shortcut == Some(&name)).map(|c| c.name);
     if let Some((noun, verb)) = shortcut.and_then(|path| path.split_once(' ')) {

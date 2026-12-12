@@ -41,15 +41,46 @@ pub struct Session {
 /// Read a user-selected inline attachment under the same bound as the shared record type.
 pub fn read_attachment(path: &Path) -> io::Result<String> {
     use base64::{engine::general_purpose::STANDARD, Engine};
-    let bytes = files::read(path, 8192)?;
+    let bytes = zeroize::Zeroizing::new(files::read(path, 8192)?);
     let name = path
         .file_name()
         .and_then(|n| n.to_str())
         .ok_or_else(|| invalid("Choose a file with a Unicode name"))?;
-    let value =
-        serde_json::to_string(&serde_json::json!({"name":name,"data":STANDARD.encode(bytes)}))?;
+    let value = serde_json::to_string(
+        &serde_json::json!({"name":name,"data":STANDARD.encode(bytes.as_slice())}),
+    )?;
     record::validate::attachment(&value).map_err(edit_error)?;
     Ok(value)
+}
+
+/// Match the native file record, including the nonsecret filename placeholder.
+pub fn file_record(path: &Path, label: &str) -> io::Result<Interchange> {
+    use record::Value;
+    let attachment = read_attachment(path)?;
+    let name = path
+        .file_name()
+        .and_then(|s| s.to_str())
+        .ok_or_else(|| invalid("Missing filename"))?;
+    let app = Value::Object(Map(vec![
+        ("kind".into(), Value::String("file".into())),
+        ("fileType".into(), Value::String("public.data".into())),
+    ]));
+    Interchange::new(
+        label,
+        Category::SecureNote,
+        Map(vec![
+            ("value".into(), name.into()),
+            ("attachment".into(), attachment),
+        ]),
+        vec![],
+        Map(vec![(
+            "attachment".into(),
+            chain_engine::policy::FieldType::Attachment,
+        )]),
+        Map(vec![("chain.app".into(), app)]),
+        StoragePolicy::ICloud,
+    )
+    .map_err(edit_error)
 }
 
 pub fn key(password: &str, key_file: Option<&Path>) -> io::Result<DatabaseKey> {
@@ -60,7 +91,7 @@ pub fn key(password: &str, key_file: Option<&Path>) -> io::Result<DatabaseKey> {
     }
     let mut key = DatabaseKey::new().with_password(password);
     if let Some(path) = key_file {
-        let bytes = files::read(path, 1024 * 1024)?;
+        let bytes = zeroize::Zeroizing::new(files::read(path, 1024 * 1024)?);
         key = key
             .with_keyfile(&mut bytes.as_slice())
             .map_err(|_| invalid("Cannot use key file; choose the original KeePass key file"))?;
@@ -260,7 +291,11 @@ impl Session {
         rows
     }
     pub fn add_login(&mut self, title: &str, username: &str, password: &str) -> io::Result<Uuid> {
-        let record = Interchange::new(
+        self.add_record(&Self::login_record(title, username, password)?)
+    }
+
+    pub fn login_record(title: &str, username: &str, password: &str) -> io::Result<Interchange> {
+        Interchange::new(
             title,
             Category::Password,
             Map(vec![
@@ -272,8 +307,19 @@ impl Session {
             Map::default(),
             StoragePolicy::ICloud,
         )
-        .map_err(edit_error)?;
-        self.add_record(&record)
+        .map_err(edit_error)
+    }
+
+    pub fn has_duplicate(&self, draft: &Interchange) -> io::Result<bool> {
+        let title = record::csv::title_key(&draft.label);
+        for (id, name) in self.entries() {
+            if record::csv::title_key(&name) == title
+                && self.record(id)?.summary.category == draft.category
+            {
+                return Ok(true);
+            }
+        }
+        Ok(false)
     }
 
     pub fn add_record(&mut self, record: &Interchange) -> io::Result<Uuid> {
@@ -685,6 +731,11 @@ impl Session {
     }
 
     fn install(&self, bytes: &[u8]) -> io::Result<()> {
+        if crate::provider::status(&self.path) == crate::provider::Status::Conflict {
+            return Err(invalid(
+                "Resolve the conflicting file versions before saving.",
+            ));
+        }
         let staged = files::stage(&self.path, bytes)?;
         let backup = self
             .path

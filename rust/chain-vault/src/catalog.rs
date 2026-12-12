@@ -406,6 +406,22 @@ impl Store {
         Ok(id)
     }
 
+    pub fn create_record(
+        &mut self,
+        vault: Uuid,
+        session: crate::kdbx::Session,
+        record: &chain_engine::record::Interchange,
+        allow_duplicate: bool,
+    ) -> io::Result<Uuid> {
+        let id = Uuid::new_v4();
+        self.update_record(vault, session, id, "record.create", |db| {
+            if !allow_duplicate && db.has_duplicate(record)? {
+                return Err(invalid("An item of this type already has that title. Review it before adding a duplicate."));
+            }
+            db.insert_record(id, record)
+        })
+    }
+
     /// Keep edit evidence beside this device's catalog. An unfinished attempt
     /// needs reconciliation if the file or catalog write was interrupted.
     pub fn edit_password(
