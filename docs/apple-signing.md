@@ -11,7 +11,7 @@ bin="$PWD/.build/Acceptance.app/Contents/MacOS"
 "$bin/chain" engine self-test --require-rust
 ```
 
-Use a fresh output path for each run. `Tests/signed-host.test.py` creates a new synthetic vault and retains it for the terminal and recovery checks. Approve the native macOS authentication dialogs. `CHAIN_HOME` changes the local audit directory; it does not isolate Keychain or device agent policy.
+Use a fresh output path for each run. `Tests/signed-host.test.py` creates a synthetic vault and retains it for the terminal and recovery checks. Approve the native macOS authentication dialogs. A signed Keychain owner uses its provisioned history location even when `CHAIN_HOME` points to a temporary terminal catalog. Use a disposable macOS account for these checks. Only an unentitled development binary can redirect Keychain test receipts to `CHAIN_HOME`.
 
 ```sh
 python3 Tests/signed-host.test.py --binary "$bin/chain" --output .build/owner-proof

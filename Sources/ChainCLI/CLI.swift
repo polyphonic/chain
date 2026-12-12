@@ -52,16 +52,6 @@ struct Arguments {
     @MainActor static func keychainStore(vaultID: UUID = VaultDefaults.defaultID) throws -> KeychainStore {
         try storageConfiguration.store(vaultID: vaultID)
     }
-    @MainActor static func deviceAuthenticate() async throws {
-        try await deviceAuthenticate(cancelled: { false })
-    }
-    @MainActor static func deviceAuthenticate(cancelled: @escaping @MainActor () -> Bool) async throws {
-        try await AppleDeviceAuthenticator().authenticate(cancelled: cancelled)
-    }
-    @MainActor static func authenticate(_ controller: AccessController,
-        evaluate: @MainActor () async throws -> Void = deviceAuthenticate) async throws {
-        try await HumanAuthentication.authorize(controller, evaluate: evaluate)
-    }
     static func output<T: Encodable>(_ value: T) throws {
         try FileHandle.standardOutput.write(contentsOf: Codec.encode(value) + Data([10]))
     }
@@ -73,14 +63,14 @@ struct Arguments {
     }
     @MainActor private static func openAudit(vaultID: UUID) throws -> RustAuditStore {
         let directory: URL
-        if let path = ProcessInfo.processInfo.environment["CHAIN_HOME"] {
+        // A launcher cannot split the signed owner's history or enroll an
+        // additional device key by changing its working directory or environment.
+        if !AppleAuditLocation.hostHasKeychainEntitlement,
+           let path = ProcessInfo.processInfo.environment["CHAIN_HOME"] {
             guard path.hasPrefix("/") else { throw ChainError.invalidInput }
             directory = URL(fileURLWithPath: path)
-            // Unsigned development builds cannot reach the Keychain; signed hosts never take this path.
-            if !AppleAuditLocation.hostHasKeychainEntitlement {
-                return try AppleAuditLocation.openDevelopment(root: directory, vaultID: vaultID,
-                    configuration: storageConfiguration)
-            }
+            return try AppleAuditLocation.openDevelopment(root: directory, vaultID: vaultID,
+                configuration: storageConfiguration)
         } else if let group = Bundle.main.object(forInfoDictionaryKey: "ChainAuditAppGroup") as? String {
             directory = try AppleAuditLocation.sharedRoot(group: group, configuration: storageConfiguration)
         } else {
@@ -241,9 +231,30 @@ struct Arguments {
             guard !(demo && file != nil), !(file != nil && requestedVaultID != nil) else { throw ChainError.invalidInput }
             try RustTerminal.run(demo: demo, vault: requestedVaultID, file: file)
         }
-        let ownedVault = try vault(id: vaultID)
-        let controller = ownedVault.access
         try plan.require(at: "command")
+        // Discovery runs before the first vault exists. An empty result and a
+        // document folder lookup must not enroll a device history key.
+        if command == "vault", args.values == ["drive-folder"] {
+            let directory = try await Task.detached(priority: .userInitiated) { try Vaults.documentContainer() }.value
+            try output(["path": directory.path])
+            return
+        }
+        if command == "vault", args.values == ["list"], AppleAuditLocation.hostHasKeychainEntitlement {
+            let descriptors = try keychainStore().vaults()
+            if descriptors.isEmpty {
+                try console.write(descriptors, human: human, format: console.vaults)
+                return
+            }
+        }
+        // A named creation has no source vault. Open only its own audit store.
+        let ownerID = command == "vault" && args.values.first == "create" ? UUID() : vaultID
+        let ownedVault = try vault(id: ownerID)
+        let controller = ownedVault.access
+        func authenticate(_ access: AccessController) async throws {
+            try await HumanAuthentication.authorize(access) {
+                try await AppleDeviceAuthenticator.vaultUnlock(vaultID: ownerID).authenticate()
+            }
+        }
         switch command {
         case "wifi":
             switch try args.command() {
@@ -331,7 +342,7 @@ struct Arguments {
                 let code = try WiFiQRCode(payload: payload)
                 return OwnerQRSymbol(lines: code.lines, width: code.width, png: code.png)
             }, fileOperation: OwnerFiles().perform) {
-                try await AppleDeviceAuthenticator.vaultUnlock(usePassword: usePassword)
+                try await AppleDeviceAuthenticator.vaultUnlock(usePassword: usePassword, vaultID: vaultID)
                     .authenticate(cancelled: { reference.value?.authenticationAllowed != true })
             }
             reference.value = session
@@ -409,10 +420,6 @@ struct Arguments {
             }
         case "vault":
             switch try args.command() {
-            case "drive-folder":
-                try args.finish()
-                let directory = try await Task.detached(priority: .userInitiated) { try Vaults.documentContainer() }.value
-                try output(["path": directory.path])
             case "init":
                 let name = try args.option("--name") ?? "Personal"
                 try args.finish(); try await authenticate(controller)
@@ -422,8 +429,8 @@ struct Arguments {
                 try console.write(controller.perform(.human, .vaultStatus) { try keychainStore().vaults() }, human: human, format: console.vaults)
             case "create":
                 let name = try args.require("--name"); try args.finish()
-                let created = try vault(id: UUID()); try await authenticate(created.access)
-                try output(created.initialize(name: name, caller: .human))
+                try await authenticate(controller)
+                try output(ownedVault.initialize(name: name, caller: .human))
             case "rename":
                 let name = try args.require("--name"); try args.finish(); try await authenticate(controller)
                 try output(ownedVault.rename(name, caller: .human))

@@ -6,23 +6,31 @@ import ChainCore
 public struct AppleDeviceAuthenticator: HumanAuthenticator {
     private let policy: LAPolicy
     private var vaultPasswordRequested: Bool?
+    private var vaultID: UUID?
     public init(policy: LAPolicy = .deviceOwnerAuthentication) { self.policy = policy }
 
     /// Interactive vault unlocks have a password-only choice and a weekly reminder.
     /// The date selects an OS prompt; it never authorizes access.
-    public static func vaultUnlock(policy: LAPolicy = .deviceOwnerAuthentication, usePassword: Bool = false) -> Self {
+    public static func vaultUnlock(policy: LAPolicy = .deviceOwnerAuthentication, usePassword: Bool = false, vaultID: UUID? = nil) -> Self {
         var authenticator = Self(policy: policy)
         authenticator.vaultPasswordRequested = usePassword
+        authenticator.vaultID = vaultID
         return authenticator
     }
 
-    private static let verifiedKey = "chain.lastDevicePasswordVerification"
+    static func verifiedKey(for vaultID: UUID?) -> String {
+        let prefix = "chain.lastDevicePasswordVerification"
+        return vaultID.map { prefix + "." + $0.uuidString.lowercased() } ?? prefix
+    }
     static func passwordDue(lastVerified: Date?, now: Date) -> Bool {
         guard let lastVerified else { return true }
         return !(0 ..< 7 * 24 * 3600).contains(now.timeIntervalSince(lastVerified))
     }
     public static var vaultPasswordDue: Bool {
-        passwordDue(lastVerified: UserDefaults.standard.object(forKey: verifiedKey) as? Date, now: Date())
+        vaultPasswordDue(for: nil)
+    }
+    public static func vaultPasswordDue(for vaultID: UUID?) -> Bool {
+        passwordDue(lastVerified: UserDefaults.standard.object(forKey: verifiedKey(for: vaultID)) as? Date, now: Date())
     }
     @MainActor public func authenticate() async throws {
         try await authenticate(cancelled: { Task.isCancelled })
@@ -46,7 +54,7 @@ public struct AppleDeviceAuthenticator: HumanAuthenticator {
             }
         }
         defer { cancellation.cancel(); context.invalidate() }
-        let requiresPassword = vaultPasswordRequested.map { $0 || Self.vaultPasswordDue } ?? false
+        let requiresPassword = vaultPasswordRequested.map { $0 || Self.vaultPasswordDue(for: vaultID) } ?? false
         do {
             if requiresPassword {
                 guard let control = SecAccessControlCreateWithFlags(nil, kSecAttrAccessibleWhenUnlockedThisDeviceOnly, .devicePasscode, nil) else {
@@ -61,6 +69,6 @@ public struct AppleDeviceAuthenticator: HumanAuthenticator {
             }
         } catch { throw cancelled() ? ChainError.cancelled : ChainError.authenticationRequired }
         guard !cancelled() else { throw ChainError.cancelled }
-        if requiresPassword { UserDefaults.standard.set(Date(), forKey: Self.verifiedKey) }
+        if requiresPassword { UserDefaults.standard.set(Date(), forKey: Self.verifiedKey(for: vaultID)) }
     }
 }

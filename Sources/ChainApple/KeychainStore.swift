@@ -90,7 +90,11 @@ public final class KeychainStore: VaultStore, VaultCatalog, ConditionalSecretSto
         }
     }
 
-    private func add<T: Encodable>(_ value: T, _ kind: String, _ id: UUID, attributes: [String: Any] = [:]) throws {
+    private func add<T: Encodable>(_ value: T, _ kind: String, _ id: UUID, attributes: [String: Any]) throws {
+        guard let category = attributes[kSecAttrDescription as String] as? String,
+              category.hasPrefix("Chain "), category.count > 6,
+              let label = attributes[kSecAttrLabel as String] as? String, !label.isEmpty
+        else { throw ChainError.invalidInput }
         var q = query(kind, id)
         q[kSecValueData as String] = try Codec.encode(value)
         if storage == .iCloud {
@@ -258,7 +262,11 @@ public final class KeychainStore: VaultStore, VaultCatalog, ConditionalSecretSto
         guard descriptor.id == previous.id, descriptor.createdAt == previous.createdAt else { throw ChainError.conflict }
         var attributes = try descriptorAttributes(descriptor)
         attributes[kSecValueData as String] = try Codec.encode(descriptor)
-        try check(SecItemUpdate(query("vault", identity ?? Self.descriptorAccount) as CFDictionary, attributes as CFDictionary))
+        var selector = query("vault", identity ?? Self.descriptorAccount)
+        selector[kSecAttrGeneric as String] = try Codec.encode(previous)
+        let status = SecItemUpdate(selector as CFDictionary, attributes as CFDictionary)
+        if status == errSecItemNotFound { throw ChainError.conflict }
+        try check(status)
         // Metadata-only reindex. A failure is resumable by repeating rename; never rewrites secrets.
         for (summary, kind) in try itemRows() {
             var q = query("item", summary.id, policy: summary.storagePolicy ?? .iCloud)
@@ -270,6 +278,7 @@ public final class KeychainStore: VaultStore, VaultCatalog, ConditionalSecretSto
             let status = SecItemUpdate(q as CFDictionary, labels as CFDictionary)
             if status != errSecItemNotFound { try check(status) }
         }
+        try refreshGrantLabels(vaultName: descriptor.name)
     }
     /// Refresh human-readable metadata without reading or rewriting credential values.
     /// Safe to repeat after an interrupted naming migration.
@@ -294,15 +303,24 @@ public final class KeychainStore: VaultStore, VaultCatalog, ConditionalSecretSto
             let status = SecItemUpdate(query as CFDictionary, attributes as CFDictionary)
             if status != errSecItemNotFound { try check(status) }
         }
+        try refreshGrantLabels(vaultName: descriptor.name)
+    }
+    private func refreshGrantLabels(vaultName: String) throws {
         for grant in try grants() {
             let status = SecItemUpdate(self.query("grant", grant.id) as CFDictionary,
-                grantAttributes(grant, vaultName: descriptor.name) as CFDictionary)
+                grantAttributes(grant, vaultName: vaultName) as CFDictionary)
             if status != errSecItemNotFound { try check(status) }
         }
     }
     public func deleteVaultDescriptor() throws {
         guard try summaries().isEmpty, try grants().isEmpty else { throw ChainError.conflict }
-        try check(SecItemDelete(query("vault", identity ?? Self.descriptorAccount) as CFDictionary))
+        let descriptor = try vaultDescriptor()
+        var selector = query("vault", identity ?? Self.descriptorAccount)
+        selector[kSecAttrGeneric as String] = try Codec.encode(descriptor)
+        guard try summaries().isEmpty, try grants().isEmpty else { throw ChainError.conflict }
+        let status = SecItemDelete(selector as CFDictionary)
+        if status == errSecItemNotFound { throw ChainError.conflict }
+        try check(status)
     }
     /// Metadata-only catalog of this exact Chain namespace, never arbitrary Keychain items.
     public func vaults() throws -> [VaultDescriptor] {
