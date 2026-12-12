@@ -16,7 +16,9 @@ use crate::record::{
     FOLDER_CATALOG_ID,
 };
 
-pub const HELP: &str = include_str!("cli_help.txt");
+pub mod catalog;
+pub mod help;
+use catalog::Edition;
 pub const VERSION: &str = "0.1.0-alpha.1\n";
 
 /// Where the Swift dispatcher raises a grammar rejection.
@@ -44,7 +46,7 @@ impl Stage {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Plan {
-    Help,
+    Help(help::Page),
     Version,
     /// An accepted command and its normalized values.
     Command {
@@ -52,6 +54,8 @@ pub enum Plan {
         path: String,
         json_errors: bool,
         vault: Option<String>,
+        shortcut: Option<&'static str>,
+        readable: bool,
     },
     /// A rejection the host raises at `stage`. `code` is the Swift error.
     Reject {
@@ -306,7 +310,11 @@ fn command(name: &str, args: &mut Args, after_scan: &mut bool) -> Result<Stage> 
                 "assign" => {
                     item_id(&args.positional()?)?;
                     let clear = args.flag("--clear");
-                    let raw = args.option(if name == "project" { "--project" } else { "--folder" })?;
+                    let raw = args.option(if name == "project" {
+                        "--project"
+                    } else {
+                        "--folder"
+                    })?;
                     check(clear != raw.is_some())?;
                     if let Some(raw) = raw {
                         item_id(&raw)?;
@@ -761,15 +769,16 @@ impl OptionalChecks for Option<&String> {
 
 /// Plan an invocation (`CommandLine.arguments` without the executable).
 pub fn plan(argv: &[String]) -> Plan {
+    plan_for(argv, false)
+}
+
+fn plan_for(argv: &[String], interactive: bool) -> Plan {
     let mut args = Args {
         values: argv.to_vec(),
     };
     let json_errors = argv.iter().any(|a| a == "--json-errors");
     args.flag("--json-errors");
-    if args.values == ["--help"] || args.values == ["help"] {
-        return Plan::Help;
-    }
-    if args.values == ["--version"] {
+    if args.values == ["--version"] || args.values == ["-V"] {
         return Plan::Version;
     }
     let reject = |stage, code| Plan::Reject {
@@ -791,6 +800,11 @@ pub fn plan(argv: &[String]) -> Plan {
         Ok(v) => v,
         Err(code) => return reject(Stage::Global, code),
     };
+    match Edition::Mac.help(&args.values, interactive && !json_errors) {
+        Ok(Some(page)) => return Plan::Help(page),
+        Err(code) => return reject(Stage::Global, code),
+        Ok(None) => {}
+    }
     let mut name = if args.values.is_empty() {
         "tui".to_owned()
     } else {
@@ -799,10 +813,27 @@ pub fn plan(argv: &[String]) -> Plan {
             Err(code) => return reject(Stage::Global, code),
         }
     };
+    let entry = Edition::Mac.find(&name);
+    let shortcut = entry.filter(|c| c.shortcut == Some(&name)).map(|c| c.name);
+    if let Some((noun, verb)) = shortcut.and_then(|path| path.split_once(' ')) {
+        name = noun.to_owned();
+        args.values.insert(0, verb.to_owned());
+    }
+    // Only metadata and diagnostics opt into a human display. In particular,
+    // --json on export is part of the required disclosure syntax.
+    let readable = entry
+        .or_else(|| {
+            let action = args.values.first()?;
+            if name.len() > 64 || action.len() > 64 {
+                return None;
+            }
+            Edition::Mac.find(&format!("{name} {action}"))
+        })
+        .is_some_and(|c| c.readable);
+    if readable {
+        args.flag("--json");
+    }
     if name == "item" {
-        if args.values == ["--help"] {
-            return Plan::Help;
-        }
         let verb = match args.positional() {
             Ok(v) => v,
             Err(code) => return reject(Stage::Early, code),
@@ -835,6 +866,8 @@ pub fn plan(argv: &[String]) -> Plan {
             path: name,
             json_errors,
             vault,
+            shortcut,
+            readable,
         },
         Err(code) => {
             let stage = if early {
@@ -1022,10 +1055,27 @@ pub mod abi {
                     .iter()
                     .map(|a| Ok(a.str()?.to_owned()))
                     .collect::<Result<Vec<_>>>()?;
-                match plan(&argv) {
-                    Plan::Help => encode_object(vec![
+                let interactive = matches!(request.get("interactive"), Some(Json::Bool(true)));
+                match plan_for(&argv, interactive) {
+                    Plan::Help(page) if page.view == help::View::Menu => {
+                        encode_object(vec![("kind".into(), encode_string("menu"))])
+                    }
+                    Plan::Help(page) => encode_object(vec![
                         ("kind".into(), encode_string("help")),
-                        ("text".into(), encode_string(HELP)),
+                        (
+                            "text".into(),
+                            encode_string(
+                                &Edition::Mac.render(
+                                    &page,
+                                    request
+                                        .get("columns")
+                                        .and_then(|c| c.int().ok())
+                                        .and_then(|v| usize::try_from(v).ok())
+                                        .unwrap_or(80),
+                                    matches!(request.get("color"), Some(Json::Bool(true))),
+                                ),
+                            ),
+                        ),
                     ]),
                     Plan::Version => encode_object(vec![
                         ("kind".into(), encode_string("version")),
@@ -1035,23 +1085,40 @@ pub mod abi {
                         stage,
                         path,
                         json_errors,
+                        shortcut,
+                        readable,
                         ..
-                    } => encode_object(vec![
-                        ("kind".into(), encode_string("command")),
-                        ("command".into(), encode_string(&path)),
-                        ("stage".into(), encode_string(stage.name())),
-                        ("jsonErrors".into(), json_errors.to_string()),
-                    ]),
+                    } => {
+                        let mut fields = vec![
+                            ("kind".into(), encode_string("command")),
+                            ("command".into(), encode_string(&path)),
+                            ("stage".into(), encode_string(stage.name())),
+                            ("jsonErrors".into(), json_errors.to_string()),
+                        ];
+                        if let Some(route) = shortcut {
+                            fields.push(("shortcut".into(), encode_string(route)));
+                        }
+                        if readable {
+                            fields.push(("readable".into(), "true".into()));
+                        }
+                        encode_object(fields)
+                    }
                     Plan::Reject {
                         stage,
                         code,
                         json_errors,
-                    } => encode_object(vec![
-                        ("kind".into(), encode_string("reject")),
-                        ("stage".into(), encode_string(stage.name())),
-                        ("code".into(), encode_string(code.as_str())),
-                        ("jsonErrors".into(), json_errors.to_string()),
-                    ]),
+                    } => {
+                        let mut fields = vec![
+                            ("kind".into(), encode_string("reject")),
+                            ("stage".into(), encode_string(stage.name())),
+                            ("code".into(), encode_string(code.as_str())),
+                            ("jsonErrors".into(), json_errors.to_string()),
+                        ];
+                        if interactive && !json_errors && code == Code::InvalidInput {
+                            fields.push(("hint".into(), encode_string(&Edition::Mac.hint(&argv))));
+                        }
+                        encode_object(fields)
+                    }
                 }
             }
             OP_JSON_ERROR => json_error(
@@ -1111,9 +1178,9 @@ mod tests {
 
     #[test]
     fn swift_argument_semantics() {
-        assert_eq!(p("--help"), Plan::Help);
-        assert_eq!(p("--json-errors help"), Plan::Help);
-        assert_eq!(p("item --help"), Plan::Help);
+        assert!(matches!(p("--help"), Plan::Help(_)));
+        assert_eq!(p("--json-errors help"), p("--help"));
+        assert_eq!(p("item --help"), p("help item"));
         assert_eq!(p("--version"), Plan::Version);
         assert_eq!(
             rejected(&p("--namespace --vault x")),
@@ -1163,6 +1230,144 @@ mod tests {
         assert!(rejected(&p("grant add --agent a --items 6F9619FF-8B86-D011-B42D-00C04FC964FF --fields value --ttl inf")).is_some());
         assert!(rejected(&p("trash purge 00000000-0000-0000-0000-000000000003 --yes")).is_some());
         assert!(matches!(p("trash inspect 6F9619FF-8B86-D011-B42D-00C04FC964FF --expected-revision legacy-0000000000000000000000000000000000000000000000000000000000000000"), Plan::Command { .. }));
+    }
+
+    #[test]
+    fn discoverable_commands_stay_scoped_to_the_host() {
+        for edition in [Edition::Mac, Edition::Portable] {
+            let index = edition
+                .help(&["help".into(), "--json".into()], false)
+                .unwrap()
+                .unwrap();
+            let json: serde_json::Value =
+                serde_json::from_str(&edition.render(&index, 80, true)).unwrap();
+            let entries = json["commands"].as_array().unwrap();
+            let mut names = std::collections::HashSet::new();
+            for entry in entries {
+                let name = entry["name"].as_str().unwrap();
+                assert!(names.insert(name), "duplicate path: {name}");
+                let mut args = name.split(' ').map(str::to_string).collect::<Vec<_>>();
+                args.push("--help".into());
+                let page = edition.help(&args, false).unwrap().unwrap();
+                assert_eq!(page.topic, name);
+                let text = edition.render(&page, 80, false);
+                assert!(text.contains(&format!("chain {name}")), "{text}");
+                assert!(text.lines().all(|line| line.len() <= 80), "{text}");
+            }
+            assert_eq!(names.contains("item list"), edition == Edition::Mac);
+            assert!(!names.contains("clipboard-lease") && !names.contains("env run"));
+        }
+        let root = Edition::Mac
+            .help(&["--help".into()], false)
+            .unwrap()
+            .unwrap();
+        let screen = Edition::Mac.render(&root, 80, false);
+        assert!(screen.lines().count() <= 23 && !screen.contains('\x1b'));
+        assert!(Edition::Mac
+            .render(&root, 40, false)
+            .lines()
+            .all(|s| s.len() <= 40));
+    }
+
+    #[test]
+    fn mac_examples_are_accepted_by_the_execution_grammar() {
+        for (_, cmd) in Edition::Mac.commands() {
+            if cmd.example.is_empty() {
+                continue;
+            }
+            let argv = cmd
+                .example
+                .strip_prefix("chain ")
+                .unwrap()
+                .split_ascii_whitespace()
+                .map(|word| {
+                    match word {
+                        "ID" | "UUID" => "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+                        word => word,
+                    }
+                    .to_owned()
+                })
+                .collect::<Vec<_>>();
+            let result = plan(&argv);
+            if cmd.name == "help" {
+                assert!(matches!(result, Plan::Help(_)));
+            } else {
+                assert!(
+                    matches!(result, Plan::Command { .. }),
+                    "{}: {result:?}",
+                    cmd.example
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn discovery_never_executes_or_echoes_arguments() {
+        assert!(matches!(p("help grant preview --json"), Plan::Help(_)));
+        assert_eq!(
+            p("help grant preview --json"),
+            p("grant preview --help --json")
+        );
+        assert_eq!(p("-h"), p("--help"));
+        assert_eq!(p("-V"), p("--version"));
+        assert!(matches!(p("search help"), Plan::Command { .. }));
+        assert!(matches!(p("setup --name -h"), Plan::Command { .. }));
+        assert!(matches!(p("audit"), Plan::Command { .. }));
+        assert!(matches!(
+            p("menu"),
+            Plan::Help(help::Page {
+                view: help::View::Index,
+                ..
+            })
+        ));
+        assert!(matches!(
+            plan_for(&["menu".into()], true),
+            Plan::Help(help::Page {
+                view: help::View::Menu,
+                ..
+            })
+        ));
+        assert!(matches!(plan_for(&["item".into()], true), Plan::Help(_)));
+        assert!(matches!(
+            plan_for(&["audit".into()], true),
+            Plan::Command { .. }
+        ));
+        for input in [
+            "help unrecognized",
+            "help item unknown",
+            "item --help --delete",
+            "menu --agent build",
+            "grant add --help --yes",
+        ] {
+            assert_eq!(
+                rejected(&p(input)),
+                Some((Stage::Global, Code::InvalidInput))
+            );
+        }
+        assert_eq!(
+            Edition::Mac.hint(&["item".into(), "unknown".into()]),
+            "chain help item"
+        );
+    }
+
+    #[test]
+    fn metadata_shortcuts_preserve_vault_and_disclosure_grammar() {
+        let id = "6F9619FF-8B86-D011-B42D-00C04FC964FF";
+        for (alias, path, args) in [
+            ("status", "vault status", ""),
+            ("list", "item list", "--category api-key"),
+            ("inspect", "item inspect", id),
+        ] {
+            let cmd = p(&format!("--vault {id} {alias} {args} --json"));
+            assert!(
+                matches!(cmd, Plan::Command { shortcut: Some(route), readable: true, vault: Some(_), .. } if route == path)
+            );
+            assert!(rejected(&p(&format!("{alias} {args} --reveal"))).is_some());
+        }
+        assert!(rejected(&p("list --json --json")).is_some());
+        assert!(rejected(&p("export --reveal --output file")).is_some());
+        assert!(rejected(&p(&format!("item get {id} --field value --json"))).is_some());
+        assert!(rejected(&p("mcp --agent test --json")).is_some());
     }
 
     #[test]
@@ -1312,6 +1517,5 @@ mod tests {
             );
         }
         assert!(!json_error("conflict", None, None, None, Some(&[3]), None).contains("invalidRows"));
-        assert!(HELP.starts_with("Chain — passwords") && HELP.ends_with("manager.\n"));
     }
 }

@@ -1,0 +1,305 @@
+//! Public command reference. The printed guide, picker, shortcuts and machine
+//! catalog use these same paths. Execution still goes through the CLI grammar.
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Edition {
+    Mac,
+    Portable,
+}
+
+#[derive(Debug)]
+pub struct Command {
+    pub name: &'static str,
+    pub arguments: &'static str,
+    pub summary: &'static str,
+    pub note: &'static str,
+    pub example: &'static str,
+    pub shortcut: Option<&'static str>,
+    pub readable: bool,
+}
+
+const fn cmd(name: &'static str, arguments: &'static str, summary: &'static str) -> Command {
+    Command {
+        name,
+        arguments,
+        summary,
+        note: "",
+        example: "",
+        shortcut: None,
+        readable: false,
+    }
+}
+
+impl Command {
+    const fn note(mut self, note: &'static str) -> Self {
+        self.note = note;
+        self
+    }
+
+    const fn example(mut self, example: &'static str) -> Self {
+        self.example = example;
+        self
+    }
+
+    const fn shortcut(mut self, name: &'static str) -> Self {
+        self.shortcut = Some(name);
+        self
+    }
+
+    const fn readable(mut self) -> Self {
+        self.readable = true;
+        self
+    }
+
+    pub fn usage(&self) -> String {
+        let mut line = format!("chain {}", self.name);
+        if !self.arguments.is_empty() {
+            line.push(' ');
+            line.push_str(self.arguments);
+        }
+        if self.readable {
+            line.push_str(" [--json]");
+        }
+        line
+    }
+}
+
+const TUI: Command = cmd("tui", "[--demo | --kdbx PATH]", "Open the vault library")
+    .note("Run chain on its own to choose a vault. Use --demo for sample data or --kdbx to open a KeePass file.")
+    .example("chain tui --demo");
+const MENU: Command = cmd("menu", "[--all] [--json]", "Find a command by typing a few words")
+    .note("Use Up and Down to choose a result. Enter prints its help without running it. Esc closes the menu. Pipes and --all show the index. Use --json for the catalog.");
+const ENGINE: Command = cmd(
+    "engine self-test",
+    "[--require-rust]",
+    "Test the engine with sample data",
+);
+const HELP: Command = cmd("help", "[COMMAND [ACTION] | --all] [--json]", "Read usage and examples")
+    .note("Use --all for the full index or --json for the command catalog. Put --help after any command for details.")
+    .example("chain help --json");
+const KDBX_MCP: &str = "chain mcp --kdbx-vault UUID --agent NAME --no-prompt";
+const GRANT: &str = "(--agent NAME | --any-agent) --items IDS --fields FIELDS (--ttl SECONDS [--long-lived] | --until-revoked) [--approve-on-use]";
+const ADD: &str = "--stdin-json [--id UUID] [--allow-duplicate]";
+const REPLACE: &str = "ID --stdin-json [--expected-revision TOKEN] [--allow-category-change] [--allow-storage-policy-change]";
+const LIST: &str = "[--search TEXT] [--category CATEGORY]";
+const INPUT: &str = "Send one JSON object on stdin with version 1, label, category and a fields object. Run chain capabilities --json for categories. Keep secret values out of arguments.";
+const ACCESS: &str = "Separate item IDs and field names with commas. A grant covers every listed field on every listed item. Use --long-lived for more than a day and --approve-on-use for approval on each read. The MCP host receives any values it reads.";
+const ENV: &str = "Preview only. This build disables dotenvx apply and run because they require local-only custody.";
+
+// Both spellings are supported; the assignment flag matches the spelling.
+macro_rules! projects {
+    ($noun:literal) => {
+        &[
+            cmd(
+                concat!($noun, " list"),
+                "",
+                "Show names, IDs and the catalog revision",
+            ),
+            cmd(concat!($noun, " create"), "--name NAME", "Create a project"),
+            cmd(
+                concat!($noun, " rename"),
+                "ID --name NAME --expected-revision TOKEN",
+                "Rename a project",
+            ),
+            cmd(
+                concat!($noun, " assign"),
+                concat!(
+                    "ITEM_ID (--",
+                    $noun,
+                    " PROJECT_ID | --clear) --expected-revision TOKEN"
+                ),
+                "Move an item into or out of a project",
+            ),
+            cmd(
+                concat!($noun, " delete"),
+                "ID --expected-revision TOKEN --yes",
+                "Delete a project and keep its items",
+            ),
+            cmd(
+                concat!($noun, " repair"),
+                "--expected-revision TOKEN --preserve-as UUID --yes",
+                "Repair the project catalog",
+            ),
+        ]
+    };
+}
+
+type Section = (&'static str, &'static [Command]);
+
+#[rustfmt::skip]
+const MAC: &[Section] = &[
+    ("Getting started", &[
+        TUI, MENU,
+        cmd("setup", "[--name NAME] [--login LABEL [--url URL]]", "Set up a Chain vault in Apple Keychain")
+            .note("Chain uses its own records in iCloud Keychain. It cannot see your Apple Passwords library. Use --login to enter your first username and password privately. Run chain doctor to check signing and Keychain access.")
+            .example("chain setup --name Work"),
+        cmd("doctor", "", "Check the Mac installation and dependencies").readable(),
+        cmd("demo", "", "Test agent access with sample data").readable()
+            .note("This runs in memory. For an interactive sample vault, use chain tui --demo."),
+        HELP,
+    ]),
+    ("Items", &[
+        cmd("search", "TEXT [--category CATEGORY]", "Search titles, tags, usernames and domains")
+            .readable().example("chain search github --category password"),
+        cmd("item list", LIST, "List items by title or category").shortcut("list").readable()
+            .example("chain list --category api-key"),
+        cmd("item inspect", "ID", "Show field names and tags without values").shortcut("inspect").readable()
+            .note("Use chain list to find the item ID. Field values stay hidden."),
+        cmd("item get", "ID --field FIELD --reveal", "Reveal one field after authentication")
+            .note("Use chain inspect ID to find field names. The value goes to stdout."),
+        cmd("item create", ADD, "Add an item from JSON").note(INPUT),
+        cmd("item edit", REPLACE, "Replace an item from JSON").note(INPUT),
+        cmd("item delete", "ID --yes [--permanent]", "Move an item to the trash")
+            .note("Use chain trash restore to undo a move. --permanent skips the trash and cannot be undone."),
+        cmd("login add", "--label NAME [--url URL] [--stdin-json]", "Save a login")
+            .note("The prompts hide both fields. For a script, pipe a JSON object with username and password using --stdin-json.")
+            .example("chain login add --label GitHub --url https://github.com"),
+        cmd("login list", "", "List saved logins").readable(),
+        cmd("login verify", "ID", "Check a login without revealing it"),
+        cmd("generate", "--reveal [--kind password|pin|passphrase] [--length N] [--no-symbols] [--no-digits] [--words N] [--separator TEXT]", "Generate a password, PIN or passphrase")
+            .note("Use --length for a password or PIN. Use --words and --separator for a passphrase. The result goes to stdout.")
+            .example("chain generate --kind passphrase --words 6 --reveal"),
+        cmd("security check", "[--breaches]", "Review password health")
+            .note("Checks run locally unless you request a Pwned Passwords lookup with --breaches."),
+    ]),
+    ("Vaults", &[
+        cmd("vault list", "", "List Chain vaults in Apple Keychain").readable(),
+        cmd("vault status", "", "Show the vault, item count and grants").shortcut("status").readable()
+            .example("chain --vault UUID status"),
+        cmd("vault init", "[--name NAME]", "Initialize the selected vault"),
+        cmd("vault create", "--name NAME", "Create another vault").example("chain vault create --name Work"),
+        cmd("vault rename", "--name NAME", "Rename the selected vault"),
+        cmd("vault delete", "--yes", "Delete the selected vault if empty"),
+        cmd("vault drive-folder", "", "Locate the Chain folder in iCloud Drive"),
+        cmd("vault migrate-legacy", "[--apply]", "Preview copying legacy Chain records")
+            .note("Use --apply to copy the records. The originals stay in place."),
+    ]),
+    ("Projects", projects!("project")),
+    ("Favorites and trash", &[
+        cmd("favorite list", "", "List favorites"),
+        cmd("favorite get", "ITEM_ID", "Check whether an item is a favorite"),
+        cmd("favorite add", "ITEM_ID --expected-revision TOKEN", "Mark an item as a favorite"),
+        cmd("favorite remove", "ITEM_ID --expected-revision TOKEN", "Remove a favorite"),
+        cmd("trash list", "[--summaries]", "List recently deleted items"),
+        cmd("trash inspect", "ID [--expected-revision TOKEN]", "Inspect a deleted item"),
+        cmd("trash restore", "ID --yes [--expected-revision TOKEN]", "Restore a deleted item"),
+        cmd("trash purge", "ID --yes [--expected-revision TOKEN]", "Permanently delete a trashed item"),
+    ]),
+    ("Codes and Wi-Fi", &[
+        cmd("totp import", "--label NAME (--stdin | --qr-file PATH) [--login ID]", "Add an authenticator from stdin or a QR image")
+            .note("Use a private PNG file with --qr-file or send the setup URI on stdin."),
+        cmd("totp link", "ID --login ID", "Link an authenticator to a login"),
+        cmd("totp unlink", "ID", "Unlink an authenticator"),
+        cmd("secret totp", "ID", "Generate a current verification code"),
+        cmd("recovery-code add", "--label NAME [--service NAME] [--account NAME] --stdin", "Save a recovery code from stdin"),
+        cmd("recovery-code list", "", "List recovery codes without values").readable(),
+        cmd("recovery-code use", "ID --yes --reveal [--expected-revision TOKEN]", "Reveal a code and mark it used"),
+        cmd("wifi add", "--label NAME --ssid SSID --authentication WPA|WEP|nopass [--hidden] --stdin", "Save a network with its password from stdin"),
+        cmd("wifi list", "", "List saved networks").readable(),
+        cmd("wifi qr", "ID --output PATH --reveal", "Save a Wi-Fi QR code to a new PNG")
+            .note("The QR code contains the network credentials."),
+    ]),
+    ("Agents and audit", &[
+        cmd("grant list", "[--agent NAME]", "Review existing grants").readable()
+            .note("Filtering by agent also shows grants shared with all agents.")
+            .example("chain grant list --agent build"),
+        cmd("grant preview", GRANT, "Check access before granting it").note(ACCESS)
+            .example("chain grant preview --agent build --items ID --fields value --ttl 900"),
+        cmd("grant add", GRANT, "Grant access to specific fields").note(ACCESS),
+        cmd("grant revoke", "ID", "Revoke one grant"),
+        cmd("grant revoke-agent", "--agent NAME [--expected-revision TOKEN --yes [--include-any-agent]]", "Preview or revoke an agent's grants")
+            .note("Preview first. Use the returned revision with --yes to revoke. Removing shared grants affects every agent."),
+        cmd("mcp", "[--kdbx-vault UUID] --agent NAME [--no-prompt]", "Start an MCP server over stdio")
+            .note("For Apple Keychain, use --vault UUID. Both the Mac and the vault must allow agent access. For KeePass, use --kdbx-vault UUID with an open sharing window. Only granted fields are available. --no-prompt denies reads that need approval.")
+            .example("chain --vault UUID mcp --agent build --no-prompt"),
+        cmd("audit", "[--actor human|agent:NAME] [--item ID] [--outcome OUTCOME] [--since ISO_DATE] [--until ISO_DATE] [--limit N]", "Show recent activity")
+            .example("chain audit --outcome denied --limit 10"),
+        cmd("audit verify", "", "Check receipts for gaps and unfinished operations"),
+        cmd("audit rotate", "", "Start a new log segment and keep the old one"),
+    ]),
+    ("Backup and transfer", &[
+        cmd("backup", "--output PATH [--password-stdin]", "Create an encrypted backup")
+            .note("Use a separate recovery password of at least 16 bytes. Chain prompts privately unless you use --password-stdin."),
+        cmd("restore", "--file PATH [--apply] [--password-stdin]", "Preview restoring an encrypted backup")
+            .note("Add --apply to restore records. Agent grants are never restored."),
+        cmd("import", "FORMAT (--file PATH | --stdin) [--apply]", "Preview an import from CSV or JSON")
+            .note("Formats: apple-csv, chrome-csv, firefox-csv, generic-csv and chain-json. Add --apply to save.")
+            .example("chain import chrome-csv --file logins.csv"),
+        cmd("export", "--json --reveal --output PATH [--format snapshot-json|chain-json]", "Export plaintext records to a new file")
+            .note("The file contains secrets. Choose chain-json to import the records again."),
+        cmd("attachment export", "ID --field FIELD --output PATH --reveal", "Save an attachment to a new file"),
+    ]),
+    ("Fields and records", &[
+        cmd("secret add", "--label NAME --category CATEGORY --stdin [--field FIELD]", "Add a field value from stdin"),
+        cmd("secret update", "ID --field FIELD --stdin [--label NAME]", "Update a field from stdin"),
+        cmd("secret list", LIST, "List item metadata").readable(),
+        cmd("secret get", "ID --field FIELD --reveal", "Reveal a single field"),
+        cmd("secret delete", "ID --yes [--permanent]", "Trash an item or delete it permanently"),
+        cmd("record add", ADD, "Add a complete record").note(INPUT),
+        cmd("record replace", REPLACE, "Replace a complete record").note(INPUT),
+        cmd("record inspect", "ID", "Inspect record metadata").readable(),
+        cmd("record get", "ID --reveal", "Reveal a whole record and its revision"),
+    ]),
+    ("Environment and files", &[
+        cmd("init", "[PATH] [--recursive]", "Preview environment files").note(ENV),
+        cmd("env init", "[PATH] [--recursive]", "Preview environment files").note(ENV),
+        cmd("env migrate", "[PATH [--recursive] | --file PATH]", "Preview a dotenvx migration").note(ENV),
+        cmd("env recover", "--stage PATH", "Inspect a retained migration stage").note(ENV),
+        cmd("files inspect", "PATH", "Check Cryptomator format markers"),
+        cmd("files add", "PATH --label NAME --stdin", "Register a file vault using stdin"),
+        cmd("files list", "", "List registered file vaults").readable(),
+        cmd("files mounters", "--engine PATH", "List providers from the Cryptomator CLI"),
+        cmd("files unlock", "ID --engine PATH --mounter PROVIDER [--mount PATH]", "Unlock a registered file vault")
+            .note("Use absolute paths. Filesystem providers require an empty mount directory. Omit --mount for WebDAV FallbackMounter."),
+    ]),
+    ("Diagnostics and integration", &[
+        cmd("capabilities", "[--json]", "Report backend features and limits as JSON"),
+        ENGINE,
+        cmd("serve", "--stdio [--exit-on-lock] [--mac-password]", "Start a locked owner session over JSON-RPC")
+            .note("For Chain's owner interface. Use chain mcp for agents."),
+    ]),
+    ("Project aliases", projects!("folder")),
+];
+
+const PORTABLE: &[Section] = &[(
+    "Commands",
+    &[
+        TUI,
+        MENU,
+        cmd(
+            "mcp",
+            "--kdbx-vault UUID --agent NAME [--no-prompt]",
+            "Start a KeePass MCP server over stdio",
+        )
+        .note("Open a sharing window first. --no-prompt denies reads that require approval.")
+        .example(KDBX_MCP),
+        ENGINE,
+        HELP,
+    ],
+)];
+
+impl Edition {
+    pub fn commands(self) -> impl Iterator<Item = (&'static str, &'static Command)> {
+        let sections = match self {
+            Self::Mac => MAC,
+            Self::Portable => PORTABLE,
+        };
+        sections
+            .iter()
+            .flat_map(|&(group, rows)| rows.iter().map(move |row| (group, row)))
+    }
+
+    pub fn find(self, name: &str) -> Option<&'static Command> {
+        self.commands()
+            .map(|(_, c)| c)
+            .find(|c| c.name == name || c.shortcut == Some(name))
+    }
+
+    pub fn is_group(self, topic: &str) -> bool {
+        self.commands().any(|(_, c)| {
+            c.name
+                .split_once(' ')
+                .is_some_and(|(group, _)| group == topic)
+        })
+    }
+}

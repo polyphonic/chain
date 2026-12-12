@@ -1,6 +1,7 @@
 //! Rust vault terminal, portable CLI and scoped KDBX MCP transport.
 #[cfg_attr(not(unix), allow(dead_code))]
 mod browser;
+mod commands;
 #[cfg(unix)]
 mod confirmation;
 #[cfg_attr(not(unix), allow(dead_code))]
@@ -47,19 +48,11 @@ fn file_workspace<T: Default>(mut open: impl FnMut() -> io::Result<T>) -> io::Re
 }
 fn run() -> io::Result<()> {
     let mut args: Vec<_> = std::env::args_os().skip(1).collect();
-    if args.len() == 1 && args[0] == "--version" {
+    if args.len() == 1 && (args[0] == "--version" || args[0] == "-V") {
         print!("{}", chain_engine::cli::VERSION);
         return Ok(());
     }
-    if args.len() == 1 && (args[0] == "--help" || args[0] == "help") {
-        println!(
-            "chain [tui]                   Open the vault selector
-chain --kdbx PATH              Open a KeePass-compatible file
-chain mcp --kdbx-vault UUID --agent NAME [--no-prompt]
-                               Start a device-local field-granted MCP session
-chain engine self-test [--require-rust]
-chain tui --demo               Open the synthetic demonstration"
-        );
+    if commands::discover(&args)? {
         return Ok(());
     }
     if args.len() >= 2

@@ -14,6 +14,7 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[1]
 Harness = runpy.run_path(str(ROOT / "Tests/rust-tui.test.py"))["TerminalHarness"]
 BINARY = Path(os.environ.get("CHAIN_TERMINAL_BINARY", ROOT / "rust/target/release/chain"))
+CLI = os.environ.get("CHAIN_TEST_BINARY")
 
 
 def terminal_test(fn):
@@ -36,6 +37,57 @@ def suspend_and_resume(test, keyboard=False):
         test.assertEqual(termios.tcgetattr(test.slave)[3] & local, test.original[3] & local)
     finally:
         os.kill(test.process.pid, signal.SIGCONT)
+
+
+def menu_test(fn):
+    fn.binary = Path(CLI).resolve() if CLI else BINARY
+    return fn
+
+
+class CommandMenuTests(Harness):
+    marker = "Commands"
+    arguments = ["menu"] if CLI else ["--mac-command-menu"]
+
+    def setUp(self):
+        self.home = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(patch.dict(os.environ, CHAIN_HOME=str(self.home)))
+        super().setUp()
+
+    def close_menu(self, key):
+        self.send(key)
+        self.reap(5)
+        self.drain()
+        self.assertEqual(self.process.returncode, 0)
+        self.assertEqual(termios.tcgetattr(self.master), self.original)
+        self.assertNotIn(b"\x1b[?1049h", self.output)
+        self.assertEqual(list(self.home.iterdir()), [])
+
+    @menu_test
+    def test_filter_and_open_help_without_running_anything(self):
+        self.send(b"grant")
+        self.until("chain grant list [--agent NAME]")
+        self.send(b"\x1b[B")
+        self.until("chain grant preview --agent build")
+        self.close_menu(b"\r")
+        self.assertIn("USAGE", self.text())
+        self.assertIn("--approve-on-use", self.text())
+        self.assertNotIn("Esc Close", self.text())
+
+    @menu_test
+    def test_compact_no_matches_and_cancel(self):
+        self.resize(42, 16)
+        self.until("Enter Help")
+        self.send(b"no-such-command\r")
+        self.until("No matches")
+        self.close_menu(b"\x1b")
+        self.assertNotIn("USAGE", self.text())
+
+    @menu_test
+    def test_interrupt_before_opening_destructive_help(self):
+        self.send(b"vault delete")
+        self.until("chain vault delete --yes")
+        self.close_menu(b"\x03")
+        self.assertNotIn("USAGE", self.text())
 
 
 class WorkspaceTests(Harness):

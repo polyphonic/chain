@@ -5,6 +5,11 @@ import Security
 
 /// Hand the controlling terminal and its signals to the packaged Rust process.
 enum RustTerminal {
+    static func commandMenu() throws -> Never {
+        guard isatty(STDIN_FILENO) != 0, isatty(STDOUT_FILENO) != 0 else { throw ChainError.terminalRequired }
+        try execute(["--mac-command-menu"])
+    }
+
     static func run(demo: Bool, vault: UUID?, file: String?) throws -> Never {
         guard isatty(STDIN_FILENO) != 0, isatty(STDOUT_FILENO) != 0 else { throw ChainError.terminalRequired }
         guard let host = Bundle.main.executableURL?.resolvingSymlinksInPath() else { throw ChainError.dependencyMissing }

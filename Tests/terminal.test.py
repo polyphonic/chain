@@ -1,13 +1,16 @@
-"""Real PTY proof of hidden input/cancellation. Synthetic data only; no auth bypass.
+"""Command discovery, terminal output and private prompts. Synthetic data only.
 
 Every case ends before LocalAuthentication or Keychain access. Native persistence
 is independently tested by the opt-in Swift test on CI's disposable Keychain.
 """
 import errno
 import faulthandler
+import fcntl
+import json
 import os
 import pty
 import select
+import struct
 import subprocess
 import tempfile
 import termios
@@ -18,6 +21,93 @@ from pathlib import Path
 BINARY = str(Path(os.environ.get('CHAIN_TEST_BINARY', 'dist/chain')).resolve())
 COMMAND = [BINARY, "login", "add", "--label", "Synthetic GitHub", "--url", "https://github.com"]
 LAUNCHER = str(Path(".build/terminal-launch").resolve())
+
+
+class ConsoleTests(unittest.TestCase):
+    def test_piped_discovery_is_scoped_and_storage_free(self):
+        with tempfile.TemporaryDirectory(prefix="chain-discovery-") as home:
+            env = {**os.environ, "CHAIN_HOME": home, "TERM": "xterm-256color", "FORCE_COLOR": "1"}
+
+            def read(*args):
+                result = subprocess.run([BINARY, *args], input="", text=True, capture_output=True, env=env, timeout=5)
+                self.assertEqual((result.returncode, result.stderr), (0, ""))
+                self.assertNotIn("\x1b", result.stdout)
+                return result.stdout
+
+            overview = read("--help")
+            self.assertIn("chain menu", overview)
+            self.assertNotRegex(overview, "--reveal|--apply")
+            self.assertEqual(read("menu"), read("help", "--all"))
+            catalog = json.loads(read("help", "--json"))
+            self.assertEqual(catalog["edition"], "macos")
+            self.assertEqual(catalog["schemaVersion"], 1)
+            self.assertEqual(catalog["version"], read("-V").strip())
+            items = json.loads(read("help", "item", "--json"))["commands"]
+            self.assertTrue(all(c["path"][0] == "item" for c in items))
+            inspect = next(c for c in items if c.get("shortcut") == "inspect")
+            self.assertEqual(inspect["path"], ["item", "inspect"])
+            self.assertEqual(json.loads(read("inspect", "--help", "--json"))["commands"], [inspect])
+            self.assertIn("--reveal", next(c for c in items if c["name"] == "item get")["flags"])
+            self.assertEqual(read("help", "grant", "preview"), read("grant", "preview", "--help"))
+            self.assertEqual(read("demo"), read("demo", "--json"))
+            invalid = subprocess.run([BINARY, "--json-errors", "help", "item", "synthetic-private"],
+                                     input="", text=True, capture_output=True, env=env, timeout=5)
+            self.assertEqual((invalid.returncode, invalid.stdout), (1, ""))
+            self.assertEqual(json.loads(invalid.stderr)["error"]["code"], "invalidInput")
+            self.assertNotRegex(invalid.stderr, "synthetic-private|Try ")
+            self.assertEqual(os.listdir(home), [])
+
+    def console(self, *args, columns=80, **env):
+        with tempfile.TemporaryDirectory(prefix="chain-console-") as directory:
+            master, slave = pty.openpty()
+            try:
+                fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 24, columns, 0, 0))
+                environment = {**os.environ, "CHAIN_HOME": directory, "TERM": "xterm-256color",
+                               "NO_COLOR": "1", "CLICOLOR": "1", **env}
+                # Drain during the write: even one page of styled text can fill a Darwin PTY.
+                output = b""
+                deadline = time.monotonic() + 5
+                with subprocess.Popen([BINARY, *args], stdin=slave, stdout=slave,
+                                      stderr=subprocess.PIPE, env=environment) as process:
+                    while time.monotonic() < deadline:
+                        if select.select([master], [], [], 0.05)[0]:
+                            output += os.read(master, 8192)
+                        elif process.poll() is not None:
+                            self.assertEqual(os.listdir(directory), [])
+                            return process.returncode, output.decode(), process.stderr.read().decode()
+                    process.kill()
+                    self.fail("Console command did not exit")
+            finally:
+                os.close(master)
+                os.close(slave)
+
+    def test_human_console_and_explicit_json(self):
+        status, output, errors = self.console("demo")
+        self.assertEqual((status, errors), (0, ""))
+        self.assertIn("Denied by default", output)
+        self.assertNotIn("\x1b", output)
+        for flag in ["--json", "--json-errors"]:
+            status, output, errors = self.console("demo", flag)
+            self.assertEqual((status, errors), (0, ""))
+            self.assertEqual(json.loads(output)["revocation"], "passed")
+
+    def test_help_layout_and_safe_usage_hints(self):
+        colored = self.console("--help", NO_COLOR="")[1]
+        self.assertIn("\x1b[33m", colored)
+        self.assertLessEqual(len(colored.splitlines()), 23)
+        for settings in [{"CLICOLOR": "0"}, {"TERM": "dumb"}]:
+            self.assertNotIn("\x1b", self.console("--help", NO_COLOR="", **settings)[1])
+        self.assertEqual(json.loads(self.console("help", "item", "--json", NO_COLOR="")[1])["edition"], "macos")
+        status, output, errors = self.console("-h", columns=40)
+        self.assertEqual((status, errors), (0, ""))
+        self.assertIn("Chain v", output)
+        self.assertTrue(all(len(line) <= 40 for line in output.splitlines()))
+        self.assertNotIn("\x1b", output)
+        self.assertIn("chain item create", self.console("item")[1])
+        status, output, errors = self.console("item", "synthetic-private")
+        self.assertEqual((status, output), (1, ""))
+        self.assertIn("Try chain help item", errors)
+        self.assertNotIn("synthetic-private", errors)
 
 
 class TerminalTests(unittest.TestCase):

@@ -13,6 +13,22 @@ rust/target/release/chain --kdbx /absolute/path/to/Personal.kdbx
 
 For a real Keychain vault, follow the [signed Mac build](docs/apple-signing.md). An ordinary development executable cannot access the provisioned group. The npm package is not a substitute for a signed source build until a native release has been published.
 
+## Find a command
+
+Run `chain` to open the vault library, or `chain menu` to search commands from your shell. Type a few words, move with Up and Down, then press Enter to print the selected command's help. Esc closes the menu. Browsing commands never opens a vault or runs the selection.
+
+```sh
+chain --help              # Everyday commands
+chain help --all          # Full index for this build
+chain tui --demo          # Try the library with sample data
+```
+
+On the signed Mac CLI, `chain list`, `chain inspect ID` and `chain status` are shortcuts for `chain item list`, `chain item inspect ID` and `chain vault status`. Use `chain search TEXT` to match titles, tags, usernames and domains. `chain help item` lists the available actions. `chain item create --help` gives the exact syntax.
+
+For scripts, `chain help --json` prints a versioned catalog. Narrow it to a group or action with `chain help item --json` or `chain help item inspect --json`. Use `chain capabilities --json` on Mac to check backend support. The catalog describes command syntax, not permissions.
+
+Commands marked `[--json]` show a readable summary in an interactive terminal and write JSON when piped. Use `--json` to request JSON in a terminal, `--json-errors` for structured errors on stderr, or `NO_COLOR=1` for plain help. Piping `chain menu` prints the index. Agents use the [MCP server](docs/mcp.md) for granted reads.
+
 [Vault files](docs/keepass-vaults.md) · [Agent access](docs/mcp.md) · [Backup and restore](docs/recovery.md) · [Security boundaries](docs/threat-model.md) · [Contributing](CONTRIBUTING.md) · [Design guide](brand/GUIDE.md)
 
 ## License

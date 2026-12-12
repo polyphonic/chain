@@ -121,6 +121,10 @@ struct Arguments {
     @MainActor static func main() async {
         umask(0o077)
         do { try await run(Array(CommandLine.arguments.dropFirst())) }
+        catch let usage as RustCLI.UsageError {
+            try? FileHandle.standardError.write(contentsOf: Data("chain: invalidInput\n  Try \(usage.hint)\n".utf8))
+            exit(1)
+        }
         catch {
             // If the shared renderer itself fails, emit a fixed non-secret failure.
             let machine = CommandLine.arguments.contains("--json-errors") || error is CredentialImportFailure || error is RecoveryRestoreFailure
@@ -136,17 +140,26 @@ struct Arguments {
         else { values = input }
         var args = Arguments(values: values)
         // The Rust engine owns the command grammar, help and version text.
-        let plan = try RustCLI.plan(values)
+        let console = Console.current
+        let plan = try RustCLI.plan(values, console: console)
         if let text = plan.text { try FileHandle.standardOutput.write(contentsOf: Data(text.utf8)); return }
+        if plan.kind == "menu" { try RustTerminal.commandMenu() }
+        if let hint = plan.hint { throw RustCLI.UsageError(hint: hint) }
         // Do not redirect an invocation meant for a different store into the shared vault.
         let environment = ProcessInfo.processInfo.environment
         guard environment["CHAIN_NAMESPACE"] == nil, environment["CHAIN_ACCESS_GROUP"] == nil else {
             throw ChainError.invalidInput
         }
-        _ = args.flag("--json-errors")
+        let jsonErrors = args.flag("--json-errors")
         let requestedVaultID = try args.option("--vault").map(uuid)
         let vaultID = requestedVaultID ?? VaultDefaults.defaultID
         try plan.require(at: "global")
+        let json = plan.readable == true && args.flag("--json")
+        let human = plan.readable == true && console.interactive && !jsonErrors && !json
+        if let path = plan.shortcut {
+            _ = try args.command()
+            args.values.insert(contentsOf: path.split(separator: " ").map(String.init), at: 0)
+        }
         var command = args.values.isEmpty ? "tui" : try args.command()
         if command == "item" {
             let verb = try args.command()
@@ -203,7 +216,7 @@ struct Arguments {
             catch { availability = "unavailable (OSStatus \(probe.lastStatus)); requires signed/provisioned host in a logged-in user session" }
             let signedFor = (Bundle.main.bundleIdentifier ?? "unbundled development binary") + "; Keychain access group " +
                 KeychainConfiguration.sharedAccessGroup
-            try output(["platform": "macOS", "iCloudKeychainAccess": availability, "keychain": "io.polyphonic.chain; iCloud sync-eligible records; no local-only fallback",
+            try console.write(["platform": "macOS", "iCloudKeychainAccess": availability, "keychain": "io.polyphonic.chain; iCloud sync-eligible records; no local-only fallback",
                         "signedFor": signedFor,
                         "applePasswords": "No supported whole-store mirror implemented",
                         "mcp": "stdio; exact item/field grants; default deny",
@@ -212,10 +225,10 @@ struct Arguments {
                         "sync": "Requires a provisioned signed executable and iCloud Keychain; replication is not observable through SecItem",
                         "localState": "Device-bound grants and audit receipts only; upstream dotenvx custody is separate",
                         "cryptomator": "registered format-8 vaults; external CLI and mounter required",
-                        "assurance": "POC; no audit or production-security claim"])
+                         "assurance": "POC; no audit or production-security claim"], human: human, format: console.doctor)
             return
         }
-        if command == "demo" { try args.finish(); try demo(); return }
+        if command == "demo" { try args.finish(); try demo(console, human: human); return }
         if command == "clipboard-lease" {
             guard args.flag("--stdio") else { throw ChainError.invalidInput }; try args.finish()
             let clipboard = SecretClipboard()
@@ -250,7 +263,7 @@ struct Arguments {
                 try await authenticate(controller); try output(controller.createRecord(record, caller: .human))
             case "list":
                 try args.finish(); try await authenticate(controller)
-                try output(controller.list(.human).filter { $0.category == .wifi })
+                try console.write(controller.list(.human).filter { $0.category == .wifi }, human: human, format: console.items)
             case "qr":
                 let id = try uuid(args.positional()), path = try args.require("--output")
                 guard args.flag("--reveal"), !path.isEmpty, !path.contains("\0") else { throw ChainError.invalidInput }
@@ -274,7 +287,7 @@ struct Arguments {
                 try await authenticate(controller); try output(controller.createRecord(record, caller: .human))
             case "list":
                 try args.finish(); try await authenticate(controller)
-                try output(controller.list(.human).filter { $0.category == .recoveryCode })
+                try console.write(controller.list(.human).filter { $0.category == .recoveryCode }, human: human, format: console.items)
             case "use":
                 let id = try uuid(args.positional()), expected = try args.option("--expected-revision")
                 guard args.flag("--yes"), args.flag("--reveal") else { throw ChainError.invalidInput }
@@ -294,7 +307,7 @@ struct Arguments {
                   !query.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains),
                   rawCategory == nil || category != nil else { throw ChainError.invalidInput }
             try args.finish(); try await authenticate(controller)
-            try output(controller.searchMetadata(query, category: category, caller: .human))
+            try console.write(controller.searchMetadata(query, category: category, caller: .human), human: human, format: console.items)
         case "favorite":
             let command = try FavoriteCommand(&args)
             try await authenticate(controller)
@@ -389,7 +402,7 @@ struct Arguments {
                 try await authenticate(controller)
                 try output(controller.createLogin(login, label: label, caller: .human))
             case "list":
-                try args.finish(); try output(controller.list(.human).filter { $0.category == .password })
+                try args.finish(); try console.write(controller.list(.human).filter { $0.category == .password }, human: human, format: console.items)
             case "verify":
                 let id = try uuid(args.positional()); try args.finish(); try await authenticate(controller)
                 try output(controller.verifyLogin(id, caller: .human))
@@ -407,7 +420,7 @@ struct Arguments {
                 try output(ownedVault.initialize(name: name, caller: .human))
             case "list":
                 try args.finish()
-                try output(controller.perform(.human, .vaultStatus) { try keychainStore().vaults() })
+                try console.write(controller.perform(.human, .vaultStatus) { try keychainStore().vaults() }, human: human, format: console.vaults)
             case "create":
                 let name = try args.require("--name"); try args.finish()
                 let created = try vault(id: UUID()); try await authenticate(created.access)
@@ -425,7 +438,7 @@ struct Arguments {
                 try output(controller.migrateLegacy(legacy, apply: apply, caller: .human))
             case "status":
                 try args.finish(); try await authenticate(controller)
-                try output(ownedVault.status(caller: .human))
+                try console.write(ownedVault.status(caller: .human), human: human, format: console.status)
             default: throw ChainError.invalidInput
             }
         case "secret":
@@ -435,9 +448,9 @@ struct Arguments {
                 let category = rawCategory.flatMap(Category.init(rawValue:))
                 guard rawCategory == nil || category != nil, (query?.utf8.count ?? 0) <= 256 else { throw ChainError.invalidInput }
                 try args.finish()
-                try output(controller.list(.human).filter {
+                try console.write(controller.list(.human).filter {
                     (category == nil || $0.category == category) && (query == nil || $0.label.localizedCaseInsensitiveContains(query!))
-                }.sorted { $0.id.uuidString < $1.id.uuidString })
+                }.sorted { $0.id.uuidString < $1.id.uuidString }, human: human, format: console.items)
             case "add":
                 let label = try args.require("--label")
                 guard let category = Category(rawValue: try args.require("--category")), args.flag("--stdin") else { throw ChainError.invalidInput }
@@ -505,7 +518,8 @@ struct Arguments {
                 let agent = try args.option("--agent")
                 guard agent == nil || Grant.validAgent(agent!) else { throw ChainError.invalidInput }
                 try args.finish(); try await authenticate(controller)
-                try output(controller.grants(caller: .human).filter { agent == nil || $0.includes(agent: agent!) })
+                try console.write(controller.grants(caller: .human).filter { agent == nil || $0.includes(agent: agent!) },
+                                  human: human, format: console.grants)
             case "revoke-agent":
                 let agent = try args.require("--agent"), revision = try args.option("--expected-revision")
                 let apply = args.flag("--yes"), shared = args.flag("--include-any-agent")
@@ -549,7 +563,7 @@ struct Arguments {
                 try output(controller.record(id, caller: .human))
             case "inspect":
                 let id = try uuid(args.positional()); try args.finish(); try await authenticate(controller)
-                try output(controller.inspectRecord(id, caller: .human))
+                try console.write(controller.inspectRecord(id, caller: .human), human: human, format: console.inspection)
             default: throw ChainError.invalidInput
             }
         case "security":
@@ -657,7 +671,7 @@ struct Arguments {
             switch try args.command() {
             case "list":
                 try args.finish()
-                try output(controller.list(.human).filter { $0.category == .vaultPassword })
+                try console.write(controller.list(.human).filter { $0.category == .vaultPassword }, human: human, format: console.items)
             case "add":
                 let directory = URL(fileURLWithPath: try args.positional()).standardizedFileURL
                 let label = try args.require("--label")
@@ -710,7 +724,7 @@ struct Arguments {
         throw ChainError.localCustodyUnsupported
     }
     static func serve(_ server: MCPServer) throws { try MCPStdio.serve(server) }
-    static func demo() throws {
+    static func demo(_ console: Console, human: Bool) throws {
         let audit = MemoryAudit(), store = MemoryStore()
         let controller = AccessController(store: store, audit: audit)
         let item = try SecretItem(label: "Synthetic demo", category: .apiKey, fields: ["value": "demo-only-never-a-real-key"])
@@ -723,23 +737,28 @@ struct Arguments {
         try controller.revoke(grant.id, caller: .human)
         do { _ = try controller.read(item.summary.id, field: "value", caller: .agent("demo")); throw ChainError.conflict }
         catch ChainError.denied {}
-        try output(["proof": "synthetic-memory-only", "defaultDeny": "passed", "grantRead": "passed", "revocation": "passed", "auditEvents": String(try audit.events().count)])
+        try console.write(["proof": "synthetic-memory-only", "defaultDeny": "passed", "grantRead": "passed", "revocation": "passed", "auditEvents": String(try audit.events().count)], human: human, format: console.demo)
     }
 }
 
 @MainActor private final class OwnerSessionReference { weak var value: OwnerSession? }
 
 /// Binding to the shared Rust command grammar and error rendering.
-struct RustCLI {
+struct RustCLI: Decodable {
+    struct UsageError: Error { let hint: String }
     let kind: String
     let text: String?
     let stage: String?
     let code: String?
+    let hint: String?
+    let shortcut: String?
+    let readable: Bool?
 
-    static func plan(_ argv: [String]) throws -> RustCLI {
-        struct Plan: Decodable { let kind: String; let text: String?; let stage: String?; let code: String? }
-        let plan = try Codec.decode(Plan.self, RustEngineBridge.request(.cliPlan, .object(["argv": .array(argv.map(JSONValue.string))])))
-        return RustCLI(kind: plan.kind, text: plan.text, stage: plan.stage, code: plan.code)
+    static func plan(_ argv: [String], console: Console) throws -> RustCLI {
+        try Codec.decode(Self.self, RustEngineBridge.request(.cliPlan, .object([
+            "argv": .array(argv.map(JSONValue.string)), "interactive": .bool(console.interactive),
+            "color": .bool(console.color), "columns": .integer(Int64(console.columns))
+        ])))
     }
     /// Raise a Rust grammar rejection at the point the Swift dispatcher would.
     func require(at point: String) throws {
