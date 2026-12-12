@@ -107,8 +107,7 @@ struct Console {
 
     func doctor(_ report: [String: String]) -> String {
         details("Chain on macOS", [("Host", report["signedFor"] ?? ""), ("Keychain", report["iCloudKeychainAccess"] ?? ""),
-                                   ("MCP", report["mcp"] ?? ""), ("dotenvx", report["dotenvx"] ?? ""),
-                                   ("File vaults", report["cryptomator"] ?? "")]) + "\n\n  Full report: chain doctor --json"
+                                   ("MCP", report["mcp"] ?? ""), ("Local state", report["localState"] ?? "")]) + "\n\n  Full report: chain doctor --json"
     }
 
     func demo(_ proof: [String: String]) -> String {

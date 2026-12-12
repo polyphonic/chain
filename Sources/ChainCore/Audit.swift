@@ -368,7 +368,7 @@ public final class AccessController {
             try recovery.encrypt(bytes, to: file, password: password)
             guard try recovery.decrypt(file, password: password) == bytes else { throw ChainError.storageFailure }
             return BackupReceipt(verified: true, records: bundle.items.count,
-                                 scope: "Chain records only; dotenvx keys and Cryptomator files require separate backups")
+                                 scope: "Chain records only; back up external keys and files separately")
         }
     }
     public func restoreArchive(from file: URL, password: String, apply: Bool = false, caller: Caller) throws -> RestorePlan {

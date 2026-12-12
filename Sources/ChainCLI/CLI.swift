@@ -221,11 +221,9 @@ struct Arguments {
                         "signedFor": signedFor,
                         "applePasswords": "No supported whole-store mirror implemented",
                         "mcp": "stdio; exact item/field grants; default deny",
-                        "dotenvx": (try? ToolRunner.dotenvx()) != nil ? "available" : "missing",
                         "vault": "Named vaults; --vault UUID scopes CLI and MCP; run chain setup",
                         "sync": "Requires a provisioned signed executable and iCloud Keychain; replication is not observable through SecItem",
-                        "localState": "Device-bound grants and audit receipts only; upstream dotenvx custody is separate",
-                        "cryptomator": "registered format-8 vaults; external CLI and mounter required",
+                        "localState": "Vault catalog, device-bound grants and audit receipts",
                          "assurance": "POC; no audit or production-security claim"], human: human, format: console.doctor)
             return
         }

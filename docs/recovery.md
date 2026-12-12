@@ -2,7 +2,9 @@
 
 `chain backup --output PATH` asks privately for a separate recovery password and its confirmation, authenticates with macOS immediately before reading the vault, then creates an Apple Encrypted Archive using Apple's scrypt password profile. No custom cipher or key derivation is implemented. Choose a strong recovery password of 16–512 UTF-8 bytes and store it independently of this Mac. The Mac login password is not the backup password.
 
-The archive contains versioned Chain record JSON, including fields, tags, IDs, timestamps and Cryptomator references/passwords. It contains **no agent grants, dotenvx native keys, encrypted attachment files or audit history**. Archive plaintext exists in process memory; only ciphertext is written to disk. Existing backup paths are never overwritten. Ciphertext is read back and decrypted before success is reported. A failure after file publication may leave a valid archive; inspect before retrying.
+The archive contains the selected vault's Chain records, including fields, tags, IDs, timestamps and inline attachments. A manual backup includes local-only records. If the same vault stores an encrypted document and its decryption key, this backup contains both. Back up any other vaults, external keys and external files separately. The archive excludes agent grants and audit history.
+
+Chain encrypts the records in memory, writes to a new path and decrypts the result to check it. A failure after the write may leave a valid archive. Inspect it before retrying.
 
 ```sh
 chain backup --output /absolute/path/chain-records.aea
