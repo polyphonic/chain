@@ -2,28 +2,27 @@
   "name": "chain",
   "version": "0.1.0-alpha.1",
   "description": "macOS Keychain CLI and scoped MCP access for humans and agents",
-  "type": "module",
-  "license": "GPL-3.0-only",
+  "keywords": [
+    "macos",
+    "keychain",
+    "password-manager",
+    "mcp",
+    "dotenvx",
+    "secrets",
+    "agents"
+  ],
   "homepage": "https://github.com/polyphonic/chain#readme",
+  "bugs": {
+    "url": "https://github.com/polyphonic/chain/issues"
+  },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/polyphonic/chain.git"
   },
-  "bugs": {
-    "url": "https://github.com/polyphonic/chain/issues"
-  },
+  "license": "GPL-3.0-only",
+  "type": "module",
   "bin": {
     "chain": "bin/chain.mjs"
-  },
-  "os": [
-    "darwin"
-  ],
-  "cpu": [
-    "arm64",
-    "x64"
-  ],
-  "engines": {
-    "node": ">=22"
   },
   "files": [
     "bin/chain.mjs",
@@ -35,55 +34,56 @@
     "rust/THIRD_PARTY_NOTICES.md"
   ],
   "scripts": {
-    "precommit": "lint-staged && git diff --cached --check",
-    "env:check": "sh .husky/check-env",
-    "prepare": "node --input-type=module -e \"if (process.env.NODE_ENV !== 'production') (await import('husky')).default()\"",
-    "brand:install": "make brand-install",
     "brand:build": "make brand-build",
     "brand:check": "make brand-check",
-    "brand:serve": "make brand-serve",
+    "brand:install": "make brand-install",
     "brand:prepare-deploy": "make brand-prepare-deploy",
+    "brand:serve": "make brand-serve",
     "build": "node scripts/build-native.mjs",
     "build:universal": "node scripts/build-native.mjs --universal",
-    "test": "swift test --force-resolved-versions",
-    "test:protocol": "node --test Tests/protocol.test.mjs",
+    "env:check": "sh .husky/check-env",
     "prepack": "node scripts/check-package.mjs",
+    "precommit": "lint-staged && git diff --cached --check",
+    "prepare": "node --input-type=module -e \"if (process.env.NODE_ENV !== 'production') (await import('husky')).default()\"",
     "prepublishOnly": "node scripts/check-release.mjs",
-    "test:terminal": "python3 Tests/terminal.test.py",
+    "test": "swift test --force-resolved-versions",
     "test:install": "node --test Tests/install.test.mjs",
+    "test:protocol": "node --test Tests/protocol.test.mjs",
+    "test:terminal": "python3 Tests/terminal.test.py",
     "test:tui": "make test-tui"
-  },
-  "lint-staged": {
-    "*.{js,cjs,mjs,jsx,ts,tsx,json,jsonc,css,scss,md,mdx}": "biome check --write --no-errors-on-unmatched"
   },
   "commitlint": {
     "extends": [
       "@commitlint/config-conventional"
     ]
   },
+  "lint-staged": {
+    "*.{js,cjs,mjs,jsx,ts,tsx,json,jsonc,css,scss,md,mdx}": "biome check --write --no-errors-on-unmatched"
+  },
   "dependencies": {
     "@dotenvx/dotenvx": "2.38.2"
   },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.10",
+    "@commitlint/cli": "21.3.0",
+    "@commitlint/config-conventional": "21.3.0",
+    "husky": "9.1.7",
+    "lint-staged": "17.7.0",
+    "ultracite": "8.3.2"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "os": [
+    "darwin"
+  ],
+  "cpu": [
+    "arm64",
+    "x64"
+  ],
   "publishConfig": {
     "access": "public",
-    "tag": "next",
-    "provenance": true
-  },
-  "keywords": [
-    "macos",
-    "keychain",
-    "password-manager",
-    "mcp",
-    "dotenvx",
-    "secrets",
-    "agents"
-  ],
-  "devDependencies": {
-    "@biomejs/biome": "2.5.15",
-    "@commitlint/cli": "20.5.3",
-    "@commitlint/config-conventional": "20.5.3",
-    "husky": "9.1.7",
-    "lint-staged": "17.6.0",
-    "ultracite": "7.12.4"
+    "provenance": true,
+    "tag": "next"
   }
 }
