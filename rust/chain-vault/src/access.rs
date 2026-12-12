@@ -64,11 +64,12 @@ pub struct HistorySpace {
 
 impl Access {
     pub(crate) fn open(catalog: PathBuf, vault: Uuid, session: &Session) -> io::Result<Self> {
-        let mut access = Self::prepare(catalog, vault, session)?;
+        let access = Self::prepare(catalog, vault, session)?;
         #[cfg(target_vendor = "apple")]
-        {
-            access.history = access.open_history()?;
-        }
+        let access = Self {
+            history: access.open_history()?,
+            ..access
+        };
         Ok(access)
     }
     #[cfg(target_vendor = "apple")]
