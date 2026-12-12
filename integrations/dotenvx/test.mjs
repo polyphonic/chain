@@ -124,9 +124,84 @@ test("dotenvx CLI decrypts a Chain document and Chain reads upstream output", {
   );
 });
 
+const kdbx = process.env.CHAIN_KDBX_BINARY;
+const keychain = process.env.CHAIN_ENV_FIXTURE;
+
+function fixture(id, command) {
+  assert.equal(
+    spawnSync(keychain, ["--vault", id, command], { timeout: 30_000 }).status,
+    0
+  );
+}
+
+test("mixed custody: only the KeePass side receives master factors", {
+  skip: !(kdbx && keychain),
+}, (t) => {
+  const options = sandbox(t);
+  const apple = randomUUID();
+  const db = join(options.cwd, "Mixed.kdbx");
+  const file = join(options.cwd, name);
+  const router = join(options.cwd, "mixed");
+  fixture(apple, "fixture-init");
+  t.after(() => fixture(apple, "fixture-cleanup"));
+  const factors = { masterPassword: master };
+  assert.equal(
+    spawnSync(kdbx, ["kdbx", "create", db, "--stdin-json"], {
+      ...options,
+      input: JSON.stringify(factors),
+    }).status,
+    0
+  );
+  // Only the test fixture can receive Apple commands. Reject a master
+  // password on its input, even if the fixture would ignore the extra data.
+  writeFileSync(
+    router,
+    `#!/usr/bin/env node
+const args = process.argv.slice(2);
+const input = require('node:fs').readFileSync(0);
+const portable = args[0] === "kdbx";
+if (!portable && (args[0] !== "--vault" || args[1] !== ${JSON.stringify(apple)} || input.includes("masterPassword"))) process.exit(1);
+const binary = portable ? ${JSON.stringify(kdbx)} : ${JSON.stringify(keychain)};
+process.exit(require('node:child_process').spawnSync(binary, args, {input, stdio:['pipe','inherit','inherit']}).status ?? 1);
+`,
+    { mode: 0o700 }
+  );
+  writeFileSync(file, source);
+  for (const keysInApple of [true, false]) {
+    const selection = keysInApple
+      ? ["--kdbx", db, "--keys-vault", apple]
+      : ["--vault", apple, "--keys-kdbx", db];
+    const side = keysInApple ? "vault" : "keys";
+    const invoke = (args, request) =>
+      spawnSync(
+        process.execPath,
+        [cli, "--chain", router, ...selection, ...args],
+        {
+          ...options,
+          env: { ...options.env, CHAIN_TEST_SYNC_KEYS: "1" },
+          input: JSON.stringify(request),
+        }
+      );
+    const input = { [side]: factors };
+    const save = invoke(
+      ["encrypt", "--file", file, "--label", "Synthetic mixed"],
+      input
+    );
+    assert.equal(save.status, 0);
+    const { fileID, keyID } = JSON.parse(save.stdout);
+    const reveal = ["r", fileID, keyID];
+    const wrong = invoke(reveal, { vault: factors, keys: factors });
+    assert.equal(wrong.status, 1);
+    assert.equal(wrong.stdout.length, 0);
+    const opened = invoke(reveal, input);
+    assert.equal(opened.status, 0);
+    assert.ok(opened.stdout.equals(source));
+  }
+});
+
 for (const [backend, binary] of [
-  ["KeePass", process.env.CHAIN_KDBX_BINARY],
-  ["Keychain fixture", process.env.CHAIN_ENV_FIXTURE],
+  ["KeePass", kdbx],
+  ["Keychain fixture", keychain],
 ]) {
   test(`${backend}: independent custody, reopen, import, cancelled saves, key loss`, {
     skip: !binary,
@@ -145,14 +220,6 @@ for (const [backend, binary] of [
       ? ["--vault", vault, "--keys-vault", custody]
       : ["--kdbx", vault, "--keys-kdbx", custody];
     const policy = apple ? ["--keys-local-only"] : [];
-    function fixture(id, command) {
-      assert.equal(
-        spawnSync(binary, ["--vault", id, command], {
-          timeout: options.timeout,
-        }).status,
-        0
-      );
-    }
     for (const [id, input] of [
       [vault, factors.vault],
       [custody, factors.keys],

@@ -27,9 +27,11 @@ func run() throws {
         let data = FileHandle.standardInput.readData(ofLength: 600_001)
         guard data.count <= 600_000 else { throw ChainError.invalidInput }
         let record = try Codec.decode(CredentialRecord.self, data)
+        let localKey = record.fields["value"] == ".env.keys" &&
+            ProcessInfo.processInfo.environment["CHAIN_TEST_SYNC_KEYS"] != "1"
         guard record.category == .secureNote, record.label.hasPrefix("Synthetic "),
               record.fieldTypes["attachment"] == .attachment,
-              (record.fields["value"] == ".env.keys") == (record.storagePolicy == .localOnly)
+              localKey == (record.storagePolicy == .localOnly)
         else { throw ChainError.invalidInput }
         try FileHandle.standardOutput.write(contentsOf: Codec.encode(vault.access.createRecord(record, caller: .human)))
         return
