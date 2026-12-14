@@ -82,11 +82,11 @@ def main():
     history.write_text('{"synthetic":"preserve-on-uninstall"}\n')
     history_bytes = history.read_bytes()
     tap = prefix / 'Library/Taps/polyphonic/homebrew-chain'
-    formula = tap / 'Formula/chain.rb'
+    formula = tap / 'Formula/tap.rb'
     formula.parent.mkdir(parents=True)
-    cellar = prefix / 'Cellar/chain'
+    cellar = prefix / 'Cellar/tap'
     installed_binary = prefix / 'bin/chain'
-    token = 'polyphonic/chain/chain'
+    token = 'polyphonic/chain/tap'
     archive_digests = {}
 
     def prepare(version, *, wrong_checksum=False):
@@ -131,7 +131,7 @@ def main():
         assert plistlib.loads((contents / 'Info.plist').read_bytes())['CFBundleShortVersionString'] == version
         assert (cellar / version / 'THIRD_PARTY_NOTICES.md').is_file()
         assert not (prefix / 'bin/chain-terminal').exists()
-        run([brew, 'test', 'chain'])
+        run([brew, 'test', token])
 
     first = prepare('0.0.0-synthetic.1', wrong_checksum=True)
     assert 'checksum' in install(failure=True).lower()
@@ -153,14 +153,14 @@ def main():
     check_install('0.0.0-synthetic.1', first)
     print('Synthetic formula linked the CLI and kept its bundle in libexec', flush=True)
     second = prepare('0.0.0-synthetic.2')
-    run([brew, 'upgrade', 'chain'], timeout=120)
+    run([brew, 'upgrade', token], timeout=120)
     assert first != second
     check_install('0.0.0-synthetic.2', second)
     assert history.read_bytes() == history_bytes
     print('Upgrade replaced the payload and preserved external state', flush=True)
     # Automatic cleanup is disabled for the isolated prefix.
-    run([brew, 'cleanup', 'chain'])
-    run([brew, 'uninstall', 'chain'], timeout=120)
+    run([brew, 'cleanup', token])
+    run([brew, 'uninstall', token], timeout=120)
     assert not cellar.exists() and not installed_binary.exists() and not installed_binary.is_symlink()
     assert history.read_bytes() == history_bytes
     report = {'homebrew': brew_version, 'syntheticOnly': True, 'signatureVerified': False, 'payloadLaunched': True,

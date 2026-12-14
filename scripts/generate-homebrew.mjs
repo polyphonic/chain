@@ -13,7 +13,7 @@ export function renderFormula(version, sha256) {
     );
   }
   const template = readFileSync(
-    new URL("../Formula/chain.rb.in", import.meta.url),
+    new URL("../Formula/tap.rb.in", import.meta.url),
     "utf8"
   );
   return template

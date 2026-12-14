@@ -56,7 +56,7 @@ test("generation works outside the checkout and refuses to replace reviewed outp
   const script = fileURLToPath(
     new URL("../scripts/generate-homebrew.mjs", import.meta.url)
   );
-  const output = join(root, "chain.rb");
+  const output = join(root, "tap.rb");
   try {
     const run = (...args) =>
       spawnSync(process.execPath, [script, ...args], {

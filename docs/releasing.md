@@ -26,22 +26,22 @@ Provide recipients with the complete corresponding source for that binary, inclu
 
 ## Publish
 
-Dispatch `publish.yml` with the SHA-256 of the reviewed tarball. The macOS job checks the package against the checkout and verifies both architectures, Developer ID signing, Gatekeeper and the stapled ticket. It installs the formula from the reviewed tarball, compares the installed bundle byte for byte and runs `brew test chain`. The next job stages those same bytes for `next` using OIDC. The runner needs npm 11.15.0 or newer. npm provenance requires a public source repository.
+Dispatch `publish.yml` with the SHA-256 of the reviewed tarball. The macOS job checks the package against the checkout and verifies both architectures, Developer ID signing, Gatekeeper and the stapled ticket. It installs the formula from the reviewed tarball, compares the installed bundle byte for byte and runs `brew test polyphonic/chain/tap`. The next job stages those same bytes for `next` using OIDC. The runner needs npm 11.15.0 or newer. npm provenance requires a public source repository.
 
 In npm’s [Staged Packages](https://docs.npmjs.com/staged-publishing/) tab, check the version and `next` tag. Download the staged tarball and compare its SHA-256 with the reviewed digest. **Approve** with 2FA publishes the package. Keep `latest` until a maintainer separately authorizes promotion.
 
-The `homebrew` job waits up to 30 minutes for `chain@next` to point to the reviewed version. It downloads the public tarball and checks its SHA-256 before updating `Formula/chain.rb` on the tap's `main` branch. If approval takes longer or the tap update fails, use **Re-run failed jobs** after resolving the issue. This resumes Homebrew without staging npm again. If the digest differs, investigate the published package before retrying.
+The `homebrew` job waits up to 30 minutes for `chain@next` to point to the reviewed version. It downloads the public tarball and checks its SHA-256 before updating `Formula/tap.rb` on the tap's `main` branch. If approval takes longer or the tap update fails, use **Re-run failed jobs** after resolving the issue. This resumes Homebrew without staging npm again. If the digest differs, investigate the published package before retrying.
 
 ## Check installation
 
 On a clean Mac running macOS 15 or later, test each installer separately. Both provide a command named `chain`.
 
 ```sh
-brew install polyphonic/chain/chain
-brew test chain
+brew install polyphonic/chain/tap
+brew test polyphonic/chain/tap
 chain --version
 ```
 
-The full name selects the `polyphonic/chain` tap and its `chain` formula. After installation, use `brew upgrade chain`. For npm, run `npm install -g chain@next` with Node.js 22 or later and check `chain --version` against the same release.
+The `tap` formula installs the `chain` command. Use `brew upgrade polyphonic/chain/tap` for updates. For npm, run `npm install -g chain@next` with Node.js 22 or later and check `chain --version` against the same release.
 
 For a local rehearsal, run `node --test Tests/homebrew.test.mjs` and `python3 Tests/homebrew-lifecycle.test.py --output .build/brew-proof` with a fresh output directory. The lifecycle test uses synthetic packages in its own Homebrew prefix. Use a directory outside system temporary storage so Homebrew can protect its own files during installation.
