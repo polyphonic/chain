@@ -335,6 +335,39 @@ class VaultSelection(unittest.TestCase):
             finally:
                 t.close()
 
+    def test_library_field_change_invalidates_cli_review(self):
+        with tempfile.TemporaryDirectory(prefix='chain-field-') as tmp:
+            root = Path(tmp).resolve()
+            path, home = root / 'Synthetic.kdbx', root / 'catalog'
+
+            def command(verb, *args, **values):
+                return subprocess.run([BINARY, 'kdbx', verb, path, *args, '--stdin-json'],
+                                      input=json.dumps({'masterPassword': PASSWORD.decode(), **values}),
+                                      env=dict(os.environ, CHAIN_HOME=str(home)),
+                                      capture_output=True, text=True, timeout=30)
+
+            t = Terminal(home)
+            try:
+                t.create(path)
+                row, = json.loads(command('ls').stdout)
+                t.menu('Edit field'); t.factors()
+                t.menu('Synthetic login'); t.menu('username')
+                t.answer('New field value (hidden):', 'synthetic-renamed')
+                t.notice('Saved locally; encrypted predecessor retained.')
+                self.assertNotIn(b'synthetic-renamed', t.output)
+                t.exit_tools()
+                self.assertEqual(t.wait_exit(), 0)
+            finally:
+                t.close()
+            stale = command('edit', row['id'], '--field', 'username', '--expected-revision',
+                            row['revision'], value='synthetic-stale')
+            self.assertNotEqual(stale.returncode, 0)
+            self.assertEqual(stale.stdout, '')
+            for key, value in [('username', 'synthetic-renamed'), ('password', SECRET.decode())]:
+                result = command('show', row['id'], '--field', key, '--reveal')
+                self.assertEqual(result.returncode, 0)
+                self.assertEqual(json.loads(result.stdout)['value'], value)
+
     def test_device_grant_and_sharing_policy(self):
         with tempfile.TemporaryDirectory(prefix='chain-grants-') as tmp:
             root = Path(tmp)

@@ -145,6 +145,34 @@ class KeePassCommands(unittest.TestCase):
         reviewed = self.command("inspect", item)["revision"]
         self.command("edit", item, "--expected-revision", reviewed, record=record)
         self.assertEqual(xc("show", "-s", "-a", "Password"), LOGIN)
+        token = self.command("show", item)["revision"]
+        self.command("edit", item, "--field", "password", "--expected-revision", token,
+                     raw=json.dumps({"masterPassword": MASTER, "value": LOGIN + "-rotated"}))
+        self.assertEqual(xc("show", "-s", "-a", "Password"), LOGIN + "-rotated")
+        self.assertEqual(xc("show", "-a", "UserName"), "synthetic")
+
+    @unittest.skipUnless(os.environ.get("CHAIN_KEEPASSXC_CLI"), "Set CHAIN_KEEPASSXC_CLI for external editor proof")
+    def test_keepassxc_group_roundtrip(self):
+        def xc(verb, *args):
+            result = subprocess.run([os.environ["CHAIN_KEEPASSXC_CLI"], verb, "-q", self.file, *args],
+                                    input=MASTER + "\n", capture_output=True, text=True, timeout=30)
+            self.assertEqual(result.returncode, 0, "KeePassXC rejected the group operation")
+            return result.stdout.splitlines()
+
+        self.command("create")
+        item = self.command("add", record={"version": 1, "category": "password", "label": "Example",
+                                           "fields": {"password": LOGIN}})["id"]
+        root, = self.command("groups")
+        group = self.command("mkdir", root["id"], "--name", "Team", "--expected-revision", root["revision"])["id"]
+        token = self.command("show", item)["revision"]
+        self.command("mv", item, group, "--expected-revision", token, "--yes")
+        self.assertIn("Example", xc("ls", "Team"))
+        xc("mkdir", "Other")
+        xc("mv", "Team/Example", "Other")
+        other, = [g for g in self.command("groups") if g["path"].endswith(" / Other")]
+        moved, = self.command("ls", "--group", other["id"])
+        self.assertEqual((moved["id"], moved["groupID"]), (item, other["id"]))
+        self.assertEqual(self.command("show", item, "--field", "password", "--reveal")["value"], LOGIN)
 
     @unittest.skipUnless(os.environ.get("CHAIN_KEEPASSXC_CLI"), "Set CHAIN_KEEPASSXC_CLI for external editor proof")
     def test_keepassxc_native_entry_key_file_and_binary(self):
@@ -213,6 +241,37 @@ class KeePassCommands(unittest.TestCase):
         self.assertEqual(len(self.command("search", "fixture")), 4)
         self.assertEqual(self.command("search", LOGIN), [])
         self.assertEqual(self.command("search", "424242"), [])
+
+    def test_field_edit_preserves_unselected_values_and_rejects_stale_or_mixed_input(self):
+        self.command("create")
+        seed = "JBSWY3DPEHPK3PXP"
+        record = {"version": 2, "category": "password", "label": "Synthetic", "tags": ["Example"],
+                  "fields": {"password": LOGIN, "username": "owner", "otp": seed}, "fieldTypes": {"otp": "mfa"}}
+        item = self.command("add", record=record)["id"]
+        old = self.command("show", item)
+        edit = (item, "--expected-revision", old["revision"])
+        replacement = " " + LOGIN + "-e\u0301-密碼 "
+        payload = json.dumps({"masterPassword": MASTER, "value": replacement})
+        before = self.file.read_bytes()
+        for bad in [None, 123, "", "invalid\npassword"]:
+            self.command("edit", *edit, "--field", "password", reject=True,
+                         raw=json.dumps({"masterPassword": MASTER, "value": bad}))
+        self.command("edit", *edit, "--field", "password", record=record, reject=True)
+        self.command("edit", *edit, "--field", "password", reject=True,
+                     raw=json.dumps({"masterPassword": MASTER, "value": replacement, "record": record}))
+        self.command("edit", *edit, "--field", "missing", raw=payload, reject=True)
+        self.command("edit", *edit, raw=payload, reject=True)
+        self.command("ls", raw=payload, reject=True)
+        self.assertEqual(before, self.file.read_bytes())
+        saved = self.command("edit", *edit, "--field", "password", raw=payload)
+        self.assertNotEqual(old["revision"], saved["revision"])
+        self.command("edit", *edit, "--field", "username", raw=payload, reject=True)
+        row, = self.command("search", "example")
+        self.assertEqual(row["revision"], saved["revision"])
+        self.assertEqual(self.command("get", item, "--field", "username", "--reveal")["value"], "owner")
+        self.assertEqual(self.command("get", item, "--field", "password", "--reveal")["value"], replacement)
+        self.assertRegex(self.command("show", item, "--field", "otp", "--reveal")["value"], r"^\d{6}$")
+        self.assertNotIn(seed, json.dumps(self.command("audit")))
 
     def test_environment_file_is_a_separate_attachment(self):
         self.command("create")

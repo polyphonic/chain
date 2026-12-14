@@ -437,6 +437,31 @@ impl Store {
         })
     }
 
+    pub fn edit_field(
+        &mut self,
+        vault: Uuid,
+        session: crate::kdbx::Session,
+        record: Uuid,
+        expected: &str,
+        field: &str,
+        value: &str,
+    ) -> io::Result<String> {
+        use chain_engine::record::{edit::Mutation, Map};
+        self.update_record(vault, session, record, "record.edit", |db| {
+            if db.record(record)?.field(field).is_none() {
+                return Err(invalid("Choose an existing field from the reviewed item"));
+            }
+            db.edit(
+                record,
+                expected,
+                Mutation::Fields {
+                    values: Map(vec![(field.to_owned(), value.to_owned())]),
+                    label: None,
+                },
+            )
+        })
+    }
+
     pub fn update_group(
         &mut self,
         vault: Uuid,

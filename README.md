@@ -45,6 +45,8 @@ With iCloud Keychain enabled, Apple syncs ordinary Chain credentials automatical
 
 Both vault types support `ls`, `show` and `analyze`. For example, `chain --vault UUID show ID` inspects an item. Add `--field username --reveal` to read one field or use `--totp --reveal` with an authenticator ID. `analyze` checks for weak and reused passwords locally.
 
+To update a Keychain field, pipe the new value to `chain --vault UUID secret update ID --field password --stdin --expected-revision TOKEN`. Copy `TOKEN` from the top-level `revision` in `show`. If the item changed since you inspected it, Chain refuses the update. For a KeePass file, use [edit with --field](docs/keepass-vaults.md#edit-one-field).
+
 `get` and `show` return the current code for an authenticator field. For attachments, use the attachment commands. For a recovery code, use `recovery-code use` on Mac or **Consume recovery code** in the KeePass library.
 
 ## Use a KeePass file

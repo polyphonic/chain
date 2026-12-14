@@ -3,6 +3,36 @@ import XCTest
 @testable import ChainCore
 
 final class ConsoleTests: XCTestCase {
+    func testShowRevisionWorksForCurrentAndLegacyFieldEdits() throws {
+        for legacy in [false, true] {
+            var item = try SecretItem(label: "Synthetic", category: .password,
+                                      fields: ["username": "owner", "password": "synthetic-private"])
+            if legacy { item.summary.revision = nil }
+            let store = MemoryStore(), controller = AccessController(store: store, audit: MemoryAudit())
+            try store.insert(item)
+            let receipt = try controller.inspectRecord(item.summary.id, caller: .human)
+            let review = try ItemReview(receipt)
+            let output = try Codec.encode(review)
+            XCTAssertFalse(String(decoding: output, as: UTF8.self).contains("synthetic-private"))
+            let token = try XCTUnwrap(Codec.decode(JSONValue.self, output).object?["revision"]?.string)
+            XCTAssertEqual(token.hasPrefix("legacy-"), legacy)
+            let console = Console(interactive: true, columns: 80, color: false)
+            XCTAssertTrue(console.inspection(receipt).contains(token))
+            let show = try RustCLI.plan(["show", review.id.uuidString], console: console)
+            XCTAssertEqual(show.shortcut, "record inspect")
+            let plan = try RustCLI.plan(["secret", "update", review.id.uuidString, "--field", "password",
+                                         "--stdin", "--expected-revision", token], console: console)
+            XCTAssertEqual(plan.kind, "command")
+            _ = try controller.update(review.id, fields: ["password": "synthetic-new"],
+                                      expectedRevision: token, caller: .human)
+            XCTAssertThrowsError(try controller.update(review.id, fields: ["username": "stale"],
+                                                       expectedRevision: token, caller: .human)) {
+                XCTAssertEqual($0 as? ChainError, .conflict)
+            }
+            XCTAssertEqual(try store.read(review.id).fields, ["username": "owner", "password": "synthetic-new"])
+        }
+    }
+
     func testMetadataKeepsValuesAndTerminalControlsOffScreen() throws {
         var item = try SecretItem(label: "Synthetic", category: .apiKey, fields: ["value": "synthetic-private"])
         item.summary.label = "Title\u{1b}]52;c;text\u{7}\n\u{202e}Mixed"

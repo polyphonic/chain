@@ -33,6 +33,7 @@ pub enum Operation {
     Attach(String, String, String),
     ExportAttachment(String, String, String, String),
     Edit(String, String),
+    EditField(String, String, String),
     Delete(String, String),
     Restore(String, String),
     Purge(String, String),
@@ -133,7 +134,13 @@ impl Request {
                 let id = item_id(&args.positional()?)?;
                 let token = review(&mut args, None)?;
                 match verb.as_str() {
-                    "edit" if stdin => Operation::Edit(id, token),
+                    "edit" if stdin => match args.option("--field")? {
+                        Some(field) => {
+                            check(field_name(&field))?;
+                            Operation::EditField(id, token, field)
+                        }
+                        None => Operation::Edit(id, token),
+                    },
                     "mv" if args.flag("--yes") => {
                         Operation::Move(id, token, uuid(&args.positional()?)?)
                     }

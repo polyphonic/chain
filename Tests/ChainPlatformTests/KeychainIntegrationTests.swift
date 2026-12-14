@@ -39,7 +39,11 @@ final class KeychainIntegrationTests: XCTestCase {
         XCTAssertEqual(try reopened.access.read(item.summary.id, field: "value", caller: .agent("test")), "synthetic-noncredential")
         try reopened.access.revoke(grant.id, caller: .human)
         XCTAssertThrowsError(try reopened.access.read(item.summary.id, field: "value", caller: .agent("test"))) { XCTAssertEqual($0 as? ChainError, .denied) }
-        _ = try reopened.access.update(item.summary.id, fields: ["value": "synthetic-updated"], caller: .human)
+        let review = try RecordRevision.token(reopened.access.inspectRecord(item.summary.id, caller: .human).item)
+        _ = try reopened.access.update(item.summary.id, fields: ["value": "synthetic-updated"], expectedRevision: review, caller: .human)
+        XCTAssertThrowsError(try vault.access.update(item.summary.id, fields: ["value": "stale"], expectedRevision: review, caller: .human)) {
+            XCTAssertEqual($0 as? ChainError, .conflict)
+        }
         XCTAssertEqual(try store.read(item.summary.id).fields["value"], "synthetic-updated")
         let expected = try store.read(item.summary.id)
         let replacement = try SecretItem(id: item.summary.id, label: "CAS fixture", category: .apiKey, fields: ["value": "synthetic-cas"])
@@ -47,8 +51,8 @@ final class KeychainIntegrationTests: XCTestCase {
         XCTAssertThrowsError(try store.replace(expected, matching: expected)) { XCTAssertEqual($0 as? ChainError, .conflict) }
         XCTAssertThrowsError(try store.delete(item.summary.id, matching: expected)) { XCTAssertEqual($0 as? ChainError, .conflict) }
         XCTAssertEqual(try store.read(item.summary.id).fields["value"], "synthetic-cas")
-        let login = try LoginCredential(username: "synthetic-github-user", password: "synthetic-login-password", website: "https://github.com")
-        let receipt = try reopened.access.createLogin(login, label: "Synthetic GitHub login", caller: .human)
+        let login = try LoginCredential(username: "synthetic-user", password: "synthetic-login-password", website: "https://example.com")
+        let receipt = try reopened.access.createLogin(login, label: "Synthetic login", caller: .human)
         defer { try? store.delete(receipt.item.id) }
         XCTAssertTrue(receipt.verified)
         XCTAssertTrue(try vault.access.verifyLogin(receipt.item.id, caller: .human).verified)

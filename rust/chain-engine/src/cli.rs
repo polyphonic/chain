@@ -474,6 +474,9 @@ fn command(name: &str, args: &mut Args, after_scan: &mut bool) -> Result<Stage> 
                 uuid(&args.positional()?)?;
                 args.require("--field")?;
                 args.option("--label")?;
+                if let Some(expected) = args.option("--expected-revision")? {
+                    revision(&expected)?;
+                }
                 check(args.flag("--stdin"))?;
                 args.finish()?;
             }
@@ -1463,6 +1466,32 @@ mod tests {
                 ..
             }
         ));
+    }
+
+    #[test]
+    fn field_edits_validate_the_review_before_reading_input() {
+        let id = "00000000-0000-4000-8000-000000000042";
+        let apple = format!("secret update {id} --field password --stdin");
+        let file = format!("kdbx edit /tmp/example.kdbx {id} --field password --stdin-json");
+        let token = format!("{id}@{}", "a".repeat(64));
+        assert!(matches!(p(&apple), Plan::Command { .. }));
+        assert!(matches!(
+            p(&format!("{apple} --expected-revision {id}")),
+            Plan::Command { .. }
+        ));
+        assert!(matches!(
+            p(&format!("{file} --expected-revision {token}")),
+            Plan::Command { .. }
+        ));
+        for bad in [
+            format!("{apple} --expected-revision {token}"),
+            format!("{file} --expected-revision {id}"),
+            format!("{file} --expected-revision {token} --field username"),
+            format!("{file} --expected-revision {token} --value synthetic"),
+            file,
+        ] {
+            assert!(rejected(&p(&bad)).is_some());
+        }
     }
 
     #[test]

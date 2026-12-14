@@ -18,7 +18,13 @@ fn invalid() -> io::Error {
     io::Error::other("Invalid KeePass request. See chain help kdbx.")
 }
 
-fn input(request: &Request) -> io::Result<(kdbx::DatabaseKey, Option<Interchange>)> {
+struct Input {
+    key: kdbx::DatabaseKey,
+    record: Option<Interchange>,
+    field_value: Option<Zeroizing<String>>,
+}
+
+fn input(request: &Request) -> io::Result<Input> {
     let create = matches!(request.operation, Operation::Create);
     if !request.stdin {
         if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
@@ -26,7 +32,11 @@ fn input(request: &Request) -> io::Result<(kdbx::DatabaseKey, Option<Interchange
                 "Unlock in a terminal or use --stdin-json.",
             ));
         }
-        return Ok((factors(create)?, None));
+        return Ok(Input {
+            key: factors(create)?,
+            record: None,
+            field_value: None,
+        });
     }
     if io::stdin().is_terminal() {
         return Err(io::Error::other(
@@ -41,7 +51,7 @@ fn input(request: &Request) -> io::Result<(kdbx::DatabaseKey, Option<Interchange
     let mut value = record::json::parse(&bytes).map_err(|_| invalid())?;
     bytes.zeroize();
     value
-        .only_keys(&["masterPassword", "keyFile", "record"])
+        .only_keys(&["masterPassword", "keyFile", "record", "value"])
         .map_err(|_| invalid())?;
     let record = value
         .get("record")
@@ -70,12 +80,24 @@ fn input(request: &Request) -> io::Result<(kdbx::DatabaseKey, Option<Interchange
         return Err(invalid());
     };
     let password = Zeroizing::new(std::mem::take(password));
+    let field_value = match fields.iter_mut().find(|(k, _)| k == "value") {
+        Some((_, record::json::Json::String(text))) => Some(Zeroizing::new(std::mem::take(text))),
+        Some(_) => return Err(invalid()),
+        None => None,
+    };
+    if field_value.is_some() != matches!(request.operation, Operation::EditField(..)) {
+        return Err(invalid());
+    }
     if create && password.len() < 12 {
         return Err(io::Error::other(
             "Use at least 12 bytes for a new master password",
         ));
     }
-    Ok((kdbx::key(&password, key_file.as_deref())?, record))
+    Ok(Input {
+        key: kdbx::key(&password, key_file.as_deref())?,
+        record,
+        field_value,
+    })
 }
 
 fn path(raw: &str) -> io::Result<PathBuf> {
@@ -194,7 +216,11 @@ fn saved(store: &Store, vault: Uuid, revision: &str) -> io::Result<Value> {
 fn execute(request: Request) -> io::Result<Value> {
     use Operation::*;
     let file = path(&request.file)?;
-    let (key, record) = input(&request)?;
+    let Input {
+        key,
+        record,
+        field_value,
+    } = input(&request)?;
     let mut store = Store::open(&catalog::default_directory()?)?;
     match &request.operation {
         Create => {
@@ -360,6 +386,12 @@ fn execute(request: Request) -> io::Result<Value> {
             let record = record.ok_or_else(invalid)?;
             let revision = store.update_record(vault, session, id, "record.edit", |db|
                 db.edit(id, &revision, Mutation::Replace(&record)))?;
+            saved(&store, vault, &revision)
+        }
+        EditField(id, token, field) => {
+            let revision = reviewed(&token, &session)?;
+            let value = field_value.ok_or_else(invalid)?;
+            let revision = store.edit_field(vault, session, uuid(&id)?, &revision, &field, &value)?;
             saved(&store, vault, &revision)
         }
         Purge(id, revision) => {

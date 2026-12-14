@@ -776,9 +776,9 @@ public final class AccessController {
             } else { try store.delete(id) }
         }
     }
-    public func update(_ id: UUID, fields: [String: String], label: String? = nil, caller: Caller) throws -> ItemSummary {
+    public func update(_ id: UUID, fields: [String: String], label: String? = nil, expectedRevision: String? = nil, caller: Caller) throws -> ItemSummary {
         let patch: JSONValue = .object(["fields": .object(fields.mapValues(JSONValue.string)), "label": label.map(JSONValue.string) ?? .null])
-        return try editRecord(id, mutation: ["patch": patch], caller: caller).item
+        return try editRecord(id, mutation: ["patch": patch], expectedRevision: expectedRevision, caller: caller).item
     }
     public func grant(_ grant: Grant, caller: Caller) throws {
         var observed: [ItemSummary] = []

@@ -255,20 +255,9 @@ impl Change {
             Self::Password(password) => {
                 store.edit_password(vault, session, id, revision, &password)
             }
-            Self::Field(name, value) => {
-                store.update_record(vault, session, id, "record.edit", |db| {
-                    let fields = Map(vec![(name, value.to_string())]);
-                    db.edit(
-                        id,
-                        revision,
-                        Mutation::Fields {
-                            values: fields,
-                            label: None,
-                        },
-                    )
-                    .map(drop)
-                })
-            }
+            Self::Field(name, value) => store
+                .edit_field(vault, session, id, revision, &name, &value)
+                .map(drop),
             Self::Attachment(source) => {
                 store.update_record(vault, session, id, "attachment.add", |db| {
                     db.attach(id, revision, &source)

@@ -2,6 +2,28 @@ import ChainCore
 import Darwin
 import Foundation
 
+/// `show` exposes the edit token at the top level on both backends, even
+/// for older items whose summary has no revision UUID.
+struct ItemReview: Encodable {
+    let id: UUID
+    let label: String
+    let category: ChainCore.Category
+    let revision: String
+    let fields: [String]
+    let fieldTypes: [String: CredentialFieldType]
+    let tags: [String]
+
+    init(_ receipt: RecordReceipt) throws {
+        id = receipt.item.id
+        label = receipt.item.label
+        category = receipt.item.category
+        revision = try RecordRevision.token(receipt.item)
+        fields = receipt.fields
+        fieldTypes = receipt.fieldTypes
+        tags = receipt.tags
+    }
+}
+
 /// Human formatting is opt-in per result type. In particular, a record or
 /// revealed field never goes through the metadata display.
 struct Console {
@@ -73,7 +95,7 @@ struct Console {
         var rows = [("Title", receipt.item.label), ("ID", receipt.item.id.uuidString),
                     ("Category", receipt.item.category.rawValue), ("Fields", receipt.fields.joined(separator: ", "))]
         if !receipt.tags.isEmpty { rows.append(("Tags", receipt.tags.joined(separator: ", "))) }
-        if let revision = receipt.item.revision { rows.append(("Revision", revision.uuidString)) }
+        if let revision = try? RecordRevision.token(receipt.item) { rows.append(("Revision", revision)) }
         return details("Item details", rows) + "\n\n  Reveal one field (prints the value):\n"
             + hint("get \(receipt.item.id.uuidString) --field FIELD --reveal")
     }

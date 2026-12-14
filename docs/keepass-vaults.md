@@ -35,7 +35,19 @@ Run these commands in a terminal for a hidden password prompt, or pass `--stdin-
 }
 ```
 
-Include `keyFile` alongside `masterPassword` if required. Omit `record` for other operations. `add` rejects duplicate titles within a category unless you pass `--allow-duplicate`. `edit` replaces the whole record. Inspect it before editing and pass the complete `revision` string to `--expected-revision`. The token covers the encrypted file too, so another editor's save invalidates it even if this entry looks unchanged.
+Include `keyFile` alongside `masterPassword` if required. `add` rejects duplicate titles within a category unless you pass `--allow-duplicate`. Only `add` and full-record `edit` take a `record` object. Use version 2 for records with `fieldTypes` (such as `{"otp":"mfa"}`) and version 3 for records with `metadata`.
+
+## Edit one field
+
+Read the item with `chain kdbx show "$file" "$id"`. Choose an existing field and copy the complete `revision` string. It covers the encrypted file, so another editor's save invalidates it even if this entry looks unchanged.
+
+```sh
+chain kdbx edit "$file" "$id" --field password --expected-revision "$revision" --stdin-json
+```
+
+Pipe one JSON object to the command, for example `{"masterPassword":"synthetic-example-only","value":"synthetic-new-password"}`. Supply `keyFile` if needed. Chain changes just that field and returns a new revision. To replace the whole record, omit `--field` and send `record` instead of `value`.
+
+## Trash and restore
 
 ```sh
 chain kdbx delete "$file" "$id" --expected-revision "$revision" --yes

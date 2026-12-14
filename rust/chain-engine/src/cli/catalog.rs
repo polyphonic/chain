@@ -128,7 +128,7 @@ macro_rules! projects {
 type Section = (&'static str, &'static [Command]);
 
 const FACTORS: &str = "Use the hidden terminal prompts or pipe one JSON object with masterPassword and an optional keyFile path using --stdin-json. Never pass a password as an argument. A successful save confirms only the local file.";
-const KDBX_RECORD: &str = "Pipe one JSON object with masterPassword, an optional keyFile path and record (version 1, label, category, fields). Edit replaces the record. Use inspect to check the revision first.";
+const KDBX_RECORD: &str = "Pipe one JSON object with masterPassword, an optional keyFile path and record (version 1, label, category, fields).";
 #[rustfmt::skip]
 const KDBX: Section = ("KeePass files", &[
     cmd("kdbx create", "FILE [--stdin-json]", "Create a new encrypted .kdbx file").shortcut("kdbx db-create").note(FACTORS),
@@ -151,7 +151,8 @@ const KDBX: Section = ("KeePass files", &[
     cmd("kdbx attachment-import", "FILE ID SOURCE --expected-revision TOKEN [--stdin-json]", "Attach a file up to 16 MiB to an existing entry").note("Use the absolute source path. The filename must be new on this entry."),
     cmd("kdbx attachment-export", "FILE ID NAME --output PATH --expected-revision TOKEN --reveal [--stdin-json]", "Save a native attachment to a new private file").note("Use inspect to find the attachment name and revision. The output is unencrypted."),
     cmd("kdbx add", "FILE --stdin-json [--allow-duplicate]", "Save an item from JSON").note(KDBX_RECORD),
-    cmd("kdbx edit", "FILE ID --expected-revision TOKEN --stdin-json", "Replace a reviewed item").note(KDBX_RECORD),
+    cmd("kdbx edit", "FILE ID [--field FIELD] --expected-revision TOKEN --stdin-json", "Change one field or replace a reviewed item")
+        .note("Use the revision from show. Pipe masterPassword and any keyFile with either a string value for --field or a complete record for replacement. Choose an existing field name."),
     cmd("kdbx delete", "FILE ID --expected-revision TOKEN --yes [--stdin-json]", "Move an item to the trash").shortcut("kdbx rm").note(FACTORS),
     cmd("kdbx restore", "FILE ID --expected-revision TOKEN [--stdin-json]", "Restore a trashed item").note(FACTORS),
     cmd("kdbx purge", "FILE ID --expected-revision TOKEN --yes [--stdin-json]", "Permanently delete a trashed item").note(FACTORS),
@@ -272,7 +273,8 @@ const MAC: &[Section] = &[
     ]),
     ("Fields and records", &[
         cmd("secret add", "--label NAME --category CATEGORY --stdin [--field FIELD]", "Add a field value from stdin"),
-        cmd("secret update", "ID --field FIELD --stdin [--label NAME]", "Update a field from stdin"),
+        cmd("secret update", "ID --field FIELD --stdin [--label NAME] [--expected-revision TOKEN]", "Update a field from stdin")
+            .note("Pass the item's revision from show to refuse the edit if another writer changed the record."),
         cmd("secret list", LIST, "List item metadata").shortcut("ls").readable(),
         cmd("secret get", "ID --field FIELD --reveal", "Reveal a single field"),
         cmd("secret delete", "ID --yes [--permanent]", "Trash an item or delete it permanently"),

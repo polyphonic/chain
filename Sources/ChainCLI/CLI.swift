@@ -504,11 +504,12 @@ struct Arguments {
             case "update":
                 let id = try uuid(args.positional()), field = try args.require("--field")
                 let label = try args.option("--label")
+                let expected = try args.option("--expected-revision")
                 guard args.flag("--stdin") else { throw ChainError.invalidInput }
                 try args.finish()
                 let value = try stdinSecret()
                 try await authenticate(controller)
-                try output(controller.update(id, fields: [field: value], label: label, caller: .human))
+                try output(controller.update(id, fields: [field: value], label: label, expectedRevision: expected, caller: .human))
             case "totp":
                 let id = try uuid(args.positional()); try args.finish(); try await authenticate(controller)
                 let receipt = try controller.totp(id, caller: .human)
@@ -596,7 +597,9 @@ struct Arguments {
                 try output(controller.record(id, caller: .human))
             case "inspect":
                 let id = try uuid(args.positional()); try args.finish(); try await authenticate(controller)
-                try console.write(controller.inspectRecord(id, caller: .human), human: human, format: console.inspection)
+                let receipt = try controller.inspectRecord(id, caller: .human)
+                if plan.shortcut == "record inspect" { try output(ItemReview(receipt)) }
+                else { try console.write(receipt, human: human, format: console.inspection) }
             default: throw ChainError.invalidInput
             }
         case "security":
