@@ -27,7 +27,7 @@ pub(super) struct Image {
     pub(super) tags: Vec<String>,
 }
 
-// KeePassXC treats these exact field names specially. Namespace every other
+// Preserve the native names of standard fields. Namespace every other
 // name so a Chain custom field named "Title" cannot overwrite the entry title.
 fn field_name(category: Category, key: &str) -> String {
     match (category, key) {
@@ -253,7 +253,7 @@ pub(super) fn transfer_fields(
             continue;
         }
         if out.fields.contains(key) {
-            return Err(invalid("An external field collides with a Chain field. Rename it in KeePassXC before transfer"));
+            return Err(invalid("An external field collides with a Chain field. Rename it in the original editor before transfer"));
         }
         out.fields.insert(key, value.get().clone());
         out.field_types.insert(

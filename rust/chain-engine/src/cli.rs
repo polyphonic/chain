@@ -121,6 +121,25 @@ fn item_id(value: &str) -> Result<String> {
     check(id != FOLDER_CATALOG_ID)?;
     Ok(id)
 }
+
+// Both owners inspect by default. A disclosure must select exactly one value.
+enum Show {
+    Inspect(String),
+    Read(String, Option<String>),
+}
+
+fn show(args: &mut Args) -> Result<Show> {
+    let id = item_id(&args.positional()?)?;
+    let result = if args.flag("--reveal") {
+        let field = args.option("--field")?;
+        check(field.is_some() != args.flag("--totp") && field.as_deref().map_or(true, field_name))?;
+        Show::Read(id, field)
+    } else {
+        Show::Inspect(id)
+    };
+    args.finish()?;
+    Ok(result)
+}
 /// A record revision token: a UUID or `legacy-` and 64 hex digits.
 fn revision(value: &str) -> Result<()> {
     let legacy = value
@@ -833,6 +852,22 @@ fn plan_for(argv: &[String], interactive: bool) -> Plan {
             readable: false,
         };
     }
+    if name == "show" {
+        let (path, route) = match show(&mut args) {
+            Ok(Show::Inspect(_)) => ("record", "record inspect"),
+            Ok(Show::Read(_, Some(_))) => ("secret", "secret get"),
+            Ok(Show::Read(_, None)) => ("secret", "secret totp"),
+            Err(code) => return reject(Stage::Early, code),
+        };
+        return Plan::Command {
+            stage: Stage::Command,
+            path: path.into(),
+            json_errors,
+            vault,
+            shortcut: Some(route),
+            readable: false,
+        };
+    }
     let entry = Edition::Mac.find(&name);
     let shortcut = entry.filter(|c| c.shortcut == Some(&name)).map(|c| c.name);
     if let Some((noun, verb)) = shortcut.and_then(|path| path.split_once(' ')) {
@@ -1020,7 +1055,7 @@ pub fn human_error(code: &str, sync_message: &str, invalid_rows: Option<&[i64]>)
         "operationFailed"
     };
     let suffix = match code {
-        "localCustodyUnsupported" => "; dotenvx native custody is local-only; this operation is disabled by the iCloud-only storage policy".to_owned(),
+        "localCustodyUnsupported" => "; this operation requires a device-only key and cannot meet the sync policy".to_owned(),
         "syncUnavailable" => format!("; {sync_message}. No local-only fallback was used"),
         "vaultNotInitialized" => "; run chain setup first".into(),
         "terminalRequired" => "; run in an interactive terminal, or use --stdin-json for login add".into(),
@@ -1376,6 +1411,7 @@ mod tests {
         for (alias, path, args) in [
             ("status", "vault status", ""),
             ("list", "item list", "--category api-key"),
+            ("ls", "secret list", "--category api-key"),
             ("inspect", "item inspect", id),
         ] {
             let cmd = p(&format!("--vault {id} {alias} {args} --json"));
@@ -1388,6 +1424,45 @@ mod tests {
         assert!(rejected(&p("export --reveal --output file")).is_some());
         assert!(rejected(&p(&format!("item get {id} --field value --json"))).is_some());
         assert!(rejected(&p("mcp --agent test --json")).is_some());
+    }
+
+    #[test]
+    fn show_requires_one_explicit_selector_on_both_backends() {
+        let vault = "6F9619FF-8B86-D011-B42D-00C04FC964FF";
+        let item = "00000000-0000-4000-8000-000000000042";
+        for (args, route) in [
+            ("", "record inspect"),
+            ("--field password --reveal", "secret get"),
+            ("--totp --reveal", "secret totp"),
+        ] {
+            let mac = p(&format!("--vault {vault} show {item} {args}"));
+            assert!(
+                matches!(mac, Plan::Command { shortcut: Some(s), vault: Some(id), .. }
+                if s == route && id.eq_ignore_ascii_case(vault))
+            );
+            let file = p(&format!("kdbx show /tmp/example.kdbx {item} {args}"));
+            assert!(matches!(file, Plan::Command { vault: None, .. }));
+        }
+        for bad in [
+            "--field password",
+            "--totp",
+            "--reveal",
+            "--totp --field password --reveal",
+            "--field password --field value --reveal",
+            "--totp --reveal --reveal",
+            "--all --reveal",
+        ] {
+            for prefix in ["show", "kdbx show /tmp/example.kdbx"] {
+                assert!(rejected(&p(&format!("{prefix} {item} {bad}"))).is_some());
+            }
+        }
+        assert!(matches!(
+            p("analyze"),
+            Plan::Command {
+                shortcut: Some("security check"),
+                ..
+            }
+        ));
     }
 
     #[test]

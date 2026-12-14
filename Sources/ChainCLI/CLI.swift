@@ -149,6 +149,9 @@ struct Arguments {
         let human = plan.readable == true && console.interactive && !jsonErrors && !json
         if let path = plan.shortcut {
             _ = try args.command()
+            if path == "secret totp" {
+                guard args.flag("--totp"), args.flag("--reveal") else { throw ChainError.invalidInput }
+            }
             args.values.insert(contentsOf: path.split(separator: " ").map(String.init), at: 0)
         }
         var command = args.values.isEmpty ? "tui" : try args.command()
@@ -494,7 +497,10 @@ struct Arguments {
                 let id = try uuid(args.positional()), field = try args.require("--field")
                 guard args.flag("--reveal") else { throw ChainError.invalidInput }
                 try args.finish(); try await authenticate(controller)
-                try output(["value": controller.read(id, field: field, caller: .human)])
+                guard let value = try controller.copyableValue(id, field: field, caller: .human).value else {
+                    throw ChainError.unsupported
+                }
+                try output(["value": value])
             case "update":
                 let id = try uuid(args.positional()), field = try args.require("--field")
                 let label = try args.option("--label")
@@ -505,7 +511,9 @@ struct Arguments {
                 try output(controller.update(id, fields: [field: value], label: label, caller: .human))
             case "totp":
                 let id = try uuid(args.positional()); try args.finish(); try await authenticate(controller)
-                try output(controller.totp(id, caller: .human))
+                let receipt = try controller.totp(id, caller: .human)
+                if plan.shortcut == "secret totp" { try output(["value": receipt.code]) }
+                else { try output(receipt) }
             case "delete":
                 let id = try uuid(args.positional())
                 guard args.flag("--yes") else { throw ChainError.invalidInput }

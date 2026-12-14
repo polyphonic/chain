@@ -436,6 +436,50 @@ impl Access {
         self.owner_read(session, "list", item, read)
     }
 
+    /// Only the interactive owner can opt into a subsequent range lookup.
+    /// Complete the local read receipts before releasing findings or a plan.
+    pub fn password_health(
+        &self,
+        session: &Session,
+        breaches: bool,
+    ) -> io::Result<(record::health::Report, Option<record::health::RangePlan>)> {
+        self.owner_read(session, "read", None, || {
+            let mut rows = Vec::new();
+            for (id, _) in session.entries() {
+                let Ok(item) = session.record(id) else {
+                    continue;
+                };
+                if item.summary.category != chain_engine::policy::Category::Password
+                    || record::require_user_record(&item).is_err()
+                {
+                    continue;
+                }
+                let key = if item.field("password").is_some() {
+                    "password"
+                } else {
+                    "value"
+                };
+                if item.field_type(key) != chain_engine::policy::FieldType::Password {
+                    continue;
+                }
+                if let Some(value) = item.field(key) {
+                    if rows.len() >= 10_000 {
+                        return Err(invalid("Too many logins to check in one scan"));
+                    }
+                    rows.push((id.to_string(), zeroize::Zeroizing::new(value.to_owned())));
+                }
+            }
+            let passwords = || rows.iter().map(|(id, value)| (id.as_str(), value.as_str()));
+            let report = record::health::inspect(passwords())
+                .map_err(|_| invalid("Could not check passwords in this vault"))?;
+            let plan = breaches
+                .then(|| record::health::range_plan(passwords()))
+                .transpose()
+                .map_err(|_| invalid("Breach lookup exceeds the scan limit"))?;
+            Ok((report, plan))
+        })
+    }
+
     /// Release the reviewed record only to an authenticated owner editor.
     pub fn editable_record(
         &self,

@@ -40,8 +40,10 @@ extension PasswordHealthTests {
         let unseen = try SecretItem(label: "Synthetic unseen", category: .password, fields: ["password": "synthetic-unseen-password"])
         let wallet = try SecretItem(label: "Synthetic wallet", category: .walletRecovery, fields: ["value": "never-send-wallet"])
         let otp = try SecretItem(label: "Synthetic OTP", category: .totp, fields: ["value": "JBSWY3DPEHPK3PXP"])
+        let legacyOTP = try SecretItem(label: "Synthetic legacy", category: .password,
+                                       fields: ["value": "JBSWY3DPEHPK3PXP"], fieldTypes: ["value": .mfa])
         var prefixes: [String] = []
-        let report = try PasswordHealth.inspect([first, second, unseen, wallet, otp], breachLookup: { prefix, _ in
+        let report = try PasswordHealth.inspect([first, second, unseen, wallet, otp, legacyOTP], breachLookup: { prefix, _ in
             prefixes.append(prefix)
             return Data((prefix == "707D6" ? "5F06A22C0AA4C0651F17CA006B6E496577F:23\r\n" : "26442DF96039367E45D848958CF75CFDF91:0\r\n").utf8)
         })

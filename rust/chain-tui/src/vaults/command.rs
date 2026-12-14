@@ -137,9 +137,32 @@ fn open(
 
 fn summary(session: &kdbx::Session, id: Uuid) -> io::Result<Value> {
     let item = session.record(id)?;
+    let attachments = session
+        .attachments(id)?
+        .into_iter()
+        .map(|(name, size)| json!({"name": name, "bytes": size}))
+        .collect::<Vec<_>>();
     Ok(json!({"id":id.to_string(), "label":item.summary.label,
         "category":record::category_name(item.summary.category), "revision":format!("{}@{}", item.summary.revision_token(), session.fingerprint()),
+        "groupID":session.entry_group(id), "attachments": attachments,
         "fields":item.fields.0.iter().map(|(key,_)| key).collect::<Vec<_>>() }))
+}
+
+fn info(session: &kdbx::Session) -> Value {
+    let mut categories = std::collections::BTreeMap::new();
+    let mut trash = 0;
+    let mut unsupported = 0;
+    for (id, _) in session.entries() {
+        match session.record(id) {
+            Ok(item) if item.summary.category == Category::Deleted => trash += 1,
+            Ok(item) => {
+                let name = record::category_name(item.summary.category);
+                *categories.entry(name).or_insert(0) += 1;
+            }
+            Err(_) => unsupported += 1,
+        }
+    }
+    json!({"groups":session.groups().len(), "categories":categories, "trash":trash, "unsupported":unsupported})
 }
 
 // Other KeePass editors can keep Chain's custom revision while changing a
@@ -189,6 +212,49 @@ fn execute(request: Request) -> io::Result<Value> {
     let uuid = |id: &str| Uuid::parse_str(id).map_err(|_| invalid());
     match request.operation {
         Create | Recover(_) => unreachable!(),
+        Groups => store.access(vault, &session)?.owner_metadata(&session, None, || {
+            let image = session.fingerprint();
+            Ok(Value::Array(session.groups().into_iter().map(|group| {
+                json!({"id": group.id, "path": group.path, "root": group.id == session.root_id(),
+                    "revision":format!("{}@{image}", group.id)})
+            }).collect()))
+        }),
+        CreateGroup(parent, token, name) => {
+            reviewed(&token, &session)?;
+            let change = kdbx::GroupChange::Create { parent: uuid(&parent)?, id: Uuid::new_v4(), name };
+            Ok(json!({"id":store.update_group(vault, session, change)?}))
+        }
+        RenameGroup(id, token, name) => {
+            reviewed(&token, &session)?;
+            let change = kdbx::GroupChange::Rename { id: uuid(&id)?, name };
+            store.update_group(vault, session, change)?;
+            Ok(json!({"renamed":true}))
+        }
+        RemoveGroup(id, token) => {
+            reviewed(&token, &session)?;
+            let change = kdbx::GroupChange::RemoveEmpty { id: uuid(&id)? };
+            store.update_group(vault, session, change)?;
+            Ok(json!({"removed":true}))
+        }
+        Move(id, token, to) => {
+            let expected = reviewed(&token, &session)?;
+            let change = kdbx::GroupChange::Assign { entry:uuid(&id)?, expected, to:uuid(&to)? };
+            store.update_group(vault, session, change)?;
+            Ok(json!({"moved":true}))
+        }
+        Info => store.access(vault, &session)?.owner_metadata(&session, None, || Ok(info(&session))),
+        Analyze => {
+            let (mut report, _) = store.access(vault, &session)?.password_health(&session, false)?;
+            // Match the UUID spelling returned by list, even for direct JSON joins.
+            for id in report.reuse_groups.iter_mut().flatten() {
+                id.make_ascii_lowercase();
+            }
+            let findings = report.findings.into_iter()
+                .map(|(id, concerns)| json!({"itemID":id.to_ascii_lowercase(),"concerns":concerns}))
+                .collect::<Vec<_>>();
+            Ok(json!({"checked":report.checked, "findings":findings,
+                "reuseGroups":report.reuse_groups, "breachChecked":false}))
+        }
         Status => {
             let space = store.access(vault, &session)?.history_space(&session)?;
             Ok(json!({
@@ -210,17 +276,25 @@ fn execute(request: Request) -> io::Result<Value> {
             let id = store.create_record(vault, session, &record, false)?;
             Ok(json!({"id":id.to_string()}))
         }
-        List { trash, search } => store.access(vault, &session)?.owner_metadata(&session, None, || {
+        List { trash, search, group } => store.access(vault, &session)?.owner_metadata(&session, None, || {
             let mut rows = Vec::new();
             let image = session.fingerprint();
+            let group = group.as_deref().map(uuid).transpose()?;
+            if group.is_some_and(|id| !session.groups().iter().any(|g| g.id == id)) {
+                return Err(io::Error::other("Choose a listed group"));
+            }
             for (id, label) in session.entries() {
+                let parent = session.entry_group(id);
+                if group.is_some() && group != parent {
+                    continue;
+                }
                 match session.record(id) {
                     Ok(item) if (item.summary.category == Category::Deleted) == trash => {
                         if search.as_ref().is_some_and(|q| !record::search::matches(&item, q).unwrap_or(false)) {
                             continue;
                         }
                         rows.push(json!({"id":id.to_string(), "label":label, "category":record::category_name(item.summary.category),
-                                         "revision":format!("{}@{image}",item.summary.revision_token())}));
+                                          "groupID":parent, "revision":format!("{}@{image}",item.summary.revision_token())}));
                     }
                     Err(_) if !trash && search.is_none() => rows.push(json!({"id":id.to_string(),"label":label,"unsupported":true})),
                     _ => {}
@@ -247,8 +321,30 @@ fn execute(request: Request) -> io::Result<Value> {
         Get(id, field) => {
             let id = uuid(&id)?;
             let revision = session.password_revision(id)?;
-            let value = store.access(vault, &session)?.reveal_field(&session, id, &revision, Some(&field))?;
+            let value = store.access(vault, &session)?.reveal_field(&session, id, &revision, field.as_deref())?;
             Ok(json!({"value":value.as_str()}))
+        }
+        Attach(id, token, source) => {
+            let id = uuid(&id)?;
+            let revision = reviewed(&token, &session)?;
+            let source = PathBuf::from(source);
+            if !source.is_absolute() {
+                return Err(invalid());
+            }
+            super::records::Change::Attachment(source).save(&mut store, vault, session, id, &revision)?;
+            Ok(json!({"attached":true}))
+        }
+        ExportAttachment(id, token, name, output) => {
+            let id = uuid(&id)?;
+            let revision = reviewed(&token, &session)?;
+            let output = Path::new(&output);
+            if !output.is_absolute() {
+                return Err(invalid());
+            }
+            store.access(vault, &session)?.export_attachment(
+                &session, id, &revision, &name, &absolute_destination(output)?
+            )?;
+            Ok(json!({"exported":true}))
         }
         Backup(dest) => {
             store.access(vault, &session)?.backup(&session, &path(&dest)?)?;

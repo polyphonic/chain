@@ -282,11 +282,13 @@ public final class AccessController {
             ])))
         }
     }
-    /// A single human-selected clipboard value. Never returns an OTP seed or an
+    /// A single human-selected text value. Never returns an OTP seed or an
     /// attachment payload, and never expands MCP's existing grant authority.
     public func copyableValue(_ id: UUID, field: String, expectedRevision: String? = nil, caller: Caller) throws -> PresentedField {
         try withHumanRecord(id, expectedRevision: expectedRevision, caller: caller) { item in
-            try Codec.decode(PresentedField.self, RustRecord.request(RustRecord.Operation.presentation.rawValue, .object([
+            try FolderCatalog.requireUserRecord(item)
+            guard item.summary.category != .recoveryCode else { throw ChainError.unsupported }
+            return try Codec.decode(PresentedField.self, RustRecord.request(RustRecord.Operation.presentation.rawValue, .object([
                 "item": try .encoded(item), "field": .string(field), "time": .number(now().timeIntervalSince1970)
             ])))
         }

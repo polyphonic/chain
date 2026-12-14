@@ -167,7 +167,7 @@ fn read_document(path: &Path) -> io::Result<Vec<u8>> {
         Ok(keepass::config::DatabaseVersion::KDB4(0 | 1))
     ) {
         return Err(invalid(
-            "This version cannot be edited. Open it in KeePassXC and save a KDBX 4.0 or 4.1 copy.",
+            "This version cannot be edited. Use a compatible editor to save a KDBX 4.0 or 4.1 copy.",
         ));
     }
     Ok(bytes)
@@ -270,7 +270,7 @@ impl Session {
     pub(crate) fn path(&self) -> &Path {
         &self.path
     }
-    pub(crate) fn root_id(&self) -> Uuid {
+    pub fn root_id(&self) -> Uuid {
         self.database.root().id().uuid()
     }
     pub fn fingerprint(&self) -> String {
@@ -385,7 +385,7 @@ impl Session {
                         }
                     }
                     return Err(invalid(
-                        "This entry is in the KeePass recycle bin. Restore it in KeePassXC.",
+                        "This entry is in the recycle bin. Restore it in the original editor.",
                     ));
                 }
                 group = self

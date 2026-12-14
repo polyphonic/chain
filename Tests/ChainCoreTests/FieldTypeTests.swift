@@ -2,6 +2,24 @@ import XCTest
 @testable import ChainCore
 
 final class FieldTypeTests: XCTestCase {
+    func testOwnerFieldReadReturnsCurrentCodeAndRequiresSeparateRecoveryConsumption() throws {
+        let now = Date(timeIntervalSince1970: 59)
+        let store = MemoryStore(), access = AccessController(store: store, audit: MemoryAudit(), now: { now })
+        let otp = try SecretItem(label: "Synthetic OTP", category: .totp,
+                                 fields: ["value": "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ", "digits": "8"])
+        try store.insert(otp)
+        let field = try access.copyableValue(otp.summary.id, field: "value", caller: .human)
+        XCTAssertEqual(field.value, "94287082")
+        XCTAssertEqual(field.value, try access.totp(otp.summary.id, caller: .human).code)
+        let recovery = try SecretItem(label: "Synthetic recovery", category: .recoveryCode,
+                                      fields: ["value": "synthetic-code", "state": "available"])
+        try store.insert(recovery)
+        XCTAssertThrowsError(try access.copyableValue(recovery.summary.id, field: "value", caller: .human)) {
+            XCTAssertEqual($0 as? ChainError, .unsupported)
+        }
+        XCTAssertEqual(try store.read(recovery.summary.id).fields["state"], "available")
+    }
+
     func testClipboardSelectsOneFieldAndGeneratesOTPWithoutReturningItsSeed() throws {
         let now = Date(timeIntervalSince1970: 59)
         let store = MemoryStore(), access = AccessController(store: store, audit: MemoryAudit(), now: { now })

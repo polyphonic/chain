@@ -41,6 +41,12 @@ chain --vault UUID get ID --field password --reveal
 
 Replace `UUID` with the vault ID and `ID` with an item ID from the list. `inspect` shows field names without values. Use `password` for a login or the field shown for your API key, usually `value`. `get` is short for `item get`. After authentication, it prints the secret to stdout as `{"value":"synthetic-example"}`.
 
+With iCloud Keychain enabled, Apple syncs ordinary Chain credentials automatically between approved devices on the same Apple Account. Device-only items, permissions and access history stay on the Mac. Chain vaults are separate from the Apple Passwords library.
+
+Both vault types support `ls`, `show` and `analyze`. For example, `chain --vault UUID show ID` inspects an item. Add `--field username --reveal` to read one field or use `--totp --reveal` with an authenticator ID. `analyze` checks for weak and reused passwords locally.
+
+`get` and `show` return the current code for an authenticator field. For attachments, use the attachment commands. For a recovery code, use `recovery-code use` on Mac or **Consume recovery code** in the KeePass library.
+
 ## Use a KeePass file
 
 In the signed Mac library, choose **Create in iCloud Drive**. Confirm the filename in the Chain folder or choose another location. To run a single command, give `chain kdbx` an absolute file path. Each invocation unlocks the file separately.
@@ -71,4 +77,4 @@ Add `--local-only` to the Apple command to exclude the record from iCloud Keycha
 
 Chain core is available under the [GNU GPL version 3 only](LICENSE). If you distribute a modified version under this license, your recipients get the same GPL rights. For binaries, you must also provide access to the corresponding source under the GPL. You can keep private changes private.
 
-Contact Polyphonic for separate commercial licensing. Third-party components keep their own licenses; see [NOTICE](NOTICE).
+Contact Polyphonic for separate commercial licensing. See [NOTICE](NOTICE) for the licenses included with binaries.

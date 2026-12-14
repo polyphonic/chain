@@ -156,8 +156,7 @@ unsafe extern "C" fn chain_document_list(
             .map(|(id, title)| {
                 let item = session.record(id).ok();
                 let category = item.as_ref().map(|r| r.summary.category);
-                let group = session.database.entry(keepass::db::EntryId::from_uuid(id))
-                    .map(|e| e.parent().id().uuid()).filter(|id| *id != session.root_id());
+                let group = session.entry_group(id).filter(|id| *id != session.root_id());
                 let revision = item.as_ref().filter(|r| {
                     r.summary.category == Category::Deleted || record::require_user_record(r).is_ok()
                 }).map(|r| r.summary.revision_token());

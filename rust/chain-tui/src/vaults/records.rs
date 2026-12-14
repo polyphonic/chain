@@ -341,31 +341,18 @@ pub(super) fn inspect(item: &record::Item, attachments: &[(String, usize)]) -> i
     crate::workspace::dialog::message("Fields", &lines.join("\n"), false)
 }
 
-pub(super) fn health(session: Session, path: &std::path::Path, breaches: bool) -> io::Result<()> {
-    let mut rows = Vec::new();
-    let mut labels = std::collections::HashMap::new();
-    for (id, title) in session.entries() {
-        let Ok(item) = session.record(id) else {
-            continue;
-        };
-        if item.summary.category != Category::Password
-            || record::require_user_record(&item).is_err()
-        {
-            continue;
-        }
-        if let Some(value) = item.field("password").or_else(|| item.field("value")) {
-            labels.insert(id.to_string(), title);
-            rows.push((id.to_string(), zeroize::Zeroizing::new(value.to_owned())));
-        }
-    }
-    let passwords = || rows.iter().map(|(id, value)| (id.as_str(), value.as_str()));
-    let mut report = record::health::inspect(passwords())
-        .map_err(|_| invalid("Could not check passwords in this vault"))?;
-    let plan = breaches
-        .then(|| record::health::range_plan(passwords()))
-        .transpose()
-        .map_err(|_| invalid("Breach lookup exceeds the scan limit"))?;
-    drop(rows);
+pub(super) fn health(
+    access: &Access,
+    session: Session,
+    path: &std::path::Path,
+    breaches: bool,
+) -> io::Result<()> {
+    let (mut report, plan) = access.password_health(&session, breaches)?;
+    let labels: std::collections::HashMap<_, _> = session
+        .entries()
+        .into_iter()
+        .map(|(id, title)| (id.to_string().to_ascii_uppercase(), title))
+        .collect();
     if let Some(plan) = plan {
         let original = session.fingerprint();
         drop(session);

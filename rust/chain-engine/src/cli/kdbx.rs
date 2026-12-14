@@ -1,5 +1,5 @@
 //! One-shot owner commands. The host supplies the master factors, never argv.
-use super::{check, field_name, item_id, revision, Args, Code, Result};
+use super::{check, field_name, item_id, revision, show, uuid, Args, Code, Folder, Result, Show};
 
 pub struct Request {
     pub file: String,
@@ -10,19 +10,46 @@ pub struct Request {
 pub enum Operation {
     Create,
     Status,
+    Info,
+    Analyze,
     Audit,
     ImportFile(String, String),
-    List { trash: bool, search: Option<String> },
+    List {
+        trash: bool,
+        search: Option<String>,
+        group: Option<String>,
+    },
+    Groups,
+    CreateGroup(String, String, String),
+    RenameGroup(String, String, String),
+    RemoveGroup(String, String),
+    Move(String, String, String),
     Inspect(String),
-    Add { allow_duplicate: bool },
-    Get(String, String),
+    Add {
+        allow_duplicate: bool,
+    },
+    Get(String, Option<String>),
     Attachment(String, String),
+    Attach(String, String, String),
+    ExportAttachment(String, String, String, String),
     Edit(String, String),
     Delete(String, String),
     Restore(String, String),
     Purge(String, String),
     Backup(String),
     Recover(String),
+}
+
+fn review(args: &mut Args, group: Option<&str>) -> Result<String> {
+    let token = args.require("--expected-revision")?;
+    let (item, image) = token.split_once('@').ok_or(Code::InvalidInput)?;
+    if let Some(id) = group {
+        check(item.eq_ignore_ascii_case(id))?;
+    } else {
+        revision(item)?;
+    }
+    check(image.len() == 64 && image.bytes().all(|b| b.is_ascii_hexdigit()))?;
+    Ok(token)
 }
 
 impl Request {
@@ -35,7 +62,9 @@ impl Request {
         check(!file.is_empty())?;
         let stdin = args.flag("--stdin-json");
         let operation = match verb.as_str() {
-            "create" => Operation::Create,
+            "create" | "db-create" => Operation::Create,
+            "db-info" => Operation::Info,
+            "analyze" => Operation::Analyze,
             "status" => Operation::Status,
             "audit" => Operation::Audit,
             "import-file" => {
@@ -45,19 +74,47 @@ impl Request {
                 check(!source.is_empty() && !source.contains('\0'))?;
                 Operation::ImportFile(source, label)
             }
-            "list" => Operation::List {
-                trash: args.flag("--trash"),
-                search: None,
-            },
+            "list" | "ls" => {
+                let group = args.option("--group")?.as_deref().map(uuid).transpose()?;
+                let trash = args.flag("--trash");
+                check(!trash || group.is_none())?;
+                Operation::List {
+                    trash,
+                    search: None,
+                    group,
+                }
+            }
+            "groups" => Operation::Groups,
+            "mkdir" | "group-rename" | "rmdir" => {
+                let group = uuid(&args.positional()?)?;
+                let token = review(&mut args, Some(&group))?;
+                if verb == "rmdir" {
+                    check(args.flag("--yes"))?;
+                    Operation::RemoveGroup(group, token)
+                } else {
+                    let name = args.require("--name")?;
+                    check(Folder::valid_name(&name))?;
+                    if verb == "mkdir" {
+                        Operation::CreateGroup(group, token, name)
+                    } else {
+                        Operation::RenameGroup(group, token, name)
+                    }
+                }
+            }
             "search" => {
                 let query = args.positional()?;
                 crate::record::search::validate(&query).map_err(|_| Code::InvalidInput)?;
                 Operation::List {
                     trash: false,
                     search: Some(query),
+                    group: None,
                 }
             }
             "inspect" => Operation::Inspect(item_id(&args.positional()?)?),
+            "show" => match show(&mut args)? {
+                Show::Inspect(id) => Operation::Inspect(id),
+                Show::Read(id, field) => Operation::Get(id, field),
+            },
             "add" if stdin => Operation::Add {
                 allow_duplicate: args.flag("--allow-duplicate"),
             },
@@ -68,18 +125,26 @@ impl Request {
                 if verb == "attachment" {
                     Operation::Attachment(id, field)
                 } else {
-                    Operation::Get(id, field)
+                    Operation::Get(id, Some(field))
                 }
             }
-            "edit" | "delete" | "restore" | "purge" => {
+            "edit" | "delete" | "rm" | "restore" | "purge" | "mv" | "attachment-import"
+            | "attachment-export" => {
                 let id = item_id(&args.positional()?)?;
-                let token = args.require("--expected-revision")?;
-                let (item, image) = token.split_once('@').ok_or(Code::InvalidInput)?;
-                revision(item)?;
-                check(image.len() == 64 && image.bytes().all(|b| b.is_ascii_hexdigit()))?;
+                let token = review(&mut args, None)?;
                 match verb.as_str() {
                     "edit" if stdin => Operation::Edit(id, token),
-                    "delete" if args.flag("--yes") => Operation::Delete(id, token),
+                    "mv" if args.flag("--yes") => {
+                        Operation::Move(id, token, uuid(&args.positional()?)?)
+                    }
+                    "delete" | "rm" if args.flag("--yes") => Operation::Delete(id, token),
+                    "attachment-import" => Operation::Attach(id, token, args.positional()?),
+                    "attachment-export" if args.flag("--reveal") => Operation::ExportAttachment(
+                        id,
+                        token,
+                        args.positional()?,
+                        args.require("--output")?,
+                    ),
                     "restore" => Operation::Restore(id, token),
                     "purge" if args.flag("--yes") => Operation::Purge(id, token),
                     _ => return Err(Code::InvalidInput),

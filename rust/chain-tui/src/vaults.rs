@@ -701,7 +701,7 @@ fn tools(store: &mut Store, id: Uuid, quick: &mut Quick) -> io::Result<()> {
             continue;
         }
         if action == "h" || action == "H" {
-            records::health(session, &path, action == "H")?;
+            records::health(&store.access(id, &session)?, session, &path, action == "H")?;
             continue;
         }
         if matches!(action.as_str(), "l" | "t" | "/" | "favorites") {

@@ -125,7 +125,7 @@ impl Portable {
         let (config, attachments, mut stream, xml) = keepass::read_envelope(bytes, key)
             .map_err(|e| match e {
                 keepass::db::DatabaseOpenError::Key(_) => invalid("Cannot unlock. Check the password and original key file. Hardware challenge-response and account-bound factors are unsupported."),
-                _ => invalid("Unsupported KDBX header, resource settings, or damaged file. Open the original in KeePassXC."),
+                _ => invalid("Unsupported KDBX header, resource settings, or damaged file. Check the file in its original editor."),
             })?;
         let xml = rotate(
             std::str::from_utf8(&xml).map_err(|_| structure())?,

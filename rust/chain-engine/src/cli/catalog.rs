@@ -84,7 +84,8 @@ const REPLACE: &str = "ID --stdin-json [--expected-revision TOKEN] [--allow-cate
 const LIST: &str = "[--search TEXT] [--category CATEGORY]";
 const INPUT: &str = "Send one JSON object on stdin with version 1, label, category and a fields object. Run chain capabilities --json for categories. Keep secret values out of arguments.";
 const ACCESS: &str = "Separate item IDs and field names with commas. A grant covers every listed field on every listed item. Use --long-lived for more than a day and --approve-on-use for approval on each read. The MCP host receives any values it reads.";
-const ENV: &str = "Preview only. This build disables dotenvx apply and run because they require local-only custody.";
+const ENV: &str = "Preview only. Applying a migration or running a command requires a device-only key and is disabled.";
+const SHOW: &str = "Without a selector, show returns metadata only. Use --field with a field name or --totp with an authenticator ID. Both require --reveal and write the selected value to stdout.";
 
 // Both spellings are supported; the assignment flag matches the spelling.
 macro_rules! projects {
@@ -130,18 +131,28 @@ const FACTORS: &str = "Use the hidden terminal prompts or pipe one JSON object w
 const KDBX_RECORD: &str = "Pipe one JSON object with masterPassword, an optional keyFile path and record (version 1, label, category, fields). Edit replaces the record. Use inspect to check the revision first.";
 #[rustfmt::skip]
 const KDBX: Section = ("KeePass files", &[
-    cmd("kdbx create", "FILE [--stdin-json]", "Create a new encrypted .kdbx file").note(FACTORS),
+    cmd("kdbx create", "FILE [--stdin-json]", "Create a new encrypted .kdbx file").shortcut("kdbx db-create").note(FACTORS),
+    cmd("kdbx db-info", "FILE [--stdin-json]", "Count groups, items by category, trash and unsupported entries").note(FACTORS),
+    cmd("kdbx analyze", "FILE [--stdin-json]", "Check for weak and reused passwords locally").note("Returns login IDs and findings. No passwords or hashes leave the device."),
     cmd("kdbx status", "FILE [--stdin-json]", "Check cloud upload and local history capacity").note(FACTORS),
     cmd("kdbx audit", "FILE [--stdin-json]", "Show recent access receipts on this device").note(FACTORS),
     cmd("kdbx import-file", "FILE SOURCE --label NAME [--stdin-json]", "Store a file up to 8 KiB as a new item").note(FACTORS),
-    cmd("kdbx list", "FILE [--trash] [--stdin-json]", "List entries without values").note(FACTORS),
+    cmd("kdbx list", "FILE [--trash | --group ID] [--stdin-json]", "List entries without values").shortcut("kdbx ls").note(FACTORS),
+    cmd("kdbx groups", "FILE [--stdin-json]", "List native group paths, IDs and revisions").note("Use IDs to distinguish groups with the same name. Any save invalidates these revisions."),
+    cmd("kdbx mkdir", "FILE PARENT_ID --name NAME --expected-revision TOKEN [--stdin-json]", "Create a group under the reviewed parent").note("Use the parent's revision from groups."),
+    cmd("kdbx group-rename", "FILE GROUP_ID --name NAME --expected-revision TOKEN [--stdin-json]", "Rename a reviewed group"),
+    cmd("kdbx mv", "FILE ID GROUP_ID --expected-revision TOKEN --yes [--stdin-json]", "Move an item to a group").note("Use the item's revision from show and the destination ID from groups."),
+    cmd("kdbx rmdir", "FILE GROUP_ID --expected-revision TOKEN --yes [--stdin-json]", "Remove an empty group other than the root"),
     cmd("kdbx search", "FILE TEXT [--stdin-json]", "Search titles, tags, usernames and domains").note(FACTORS),
-    cmd("kdbx inspect", "FILE ID [--stdin-json]", "Show field names and the current revision").note(FACTORS),
+    cmd("kdbx inspect", "FILE ID [--stdin-json]", "Show fields, native attachment names and the current revision").note(FACTORS),
+    cmd("kdbx show", "FILE ID [(--field FIELD | --totp) --reveal] [--stdin-json]", "Inspect an entry or reveal one value").note(SHOW),
     cmd("kdbx get", "FILE ID --field FIELD --reveal [--stdin-json]", "Write one field to stdout as JSON").note(FACTORS),
     cmd("kdbx attachment", "FILE ID --field FIELD --reveal [--stdin-json]", "Read a small attachment as JSON with a name and base64 data").note(FACTORS),
+    cmd("kdbx attachment-import", "FILE ID SOURCE --expected-revision TOKEN [--stdin-json]", "Attach a file up to 16 MiB to an existing entry").note("Use the absolute source path. The filename must be new on this entry."),
+    cmd("kdbx attachment-export", "FILE ID NAME --output PATH --expected-revision TOKEN --reveal [--stdin-json]", "Save a native attachment to a new private file").note("Use inspect to find the attachment name and revision. The output is unencrypted."),
     cmd("kdbx add", "FILE --stdin-json [--allow-duplicate]", "Save an item from JSON").note(KDBX_RECORD),
     cmd("kdbx edit", "FILE ID --expected-revision TOKEN --stdin-json", "Replace a reviewed item").note(KDBX_RECORD),
-    cmd("kdbx delete", "FILE ID --expected-revision TOKEN --yes [--stdin-json]", "Move an item to the trash").note(FACTORS),
+    cmd("kdbx delete", "FILE ID --expected-revision TOKEN --yes [--stdin-json]", "Move an item to the trash").shortcut("kdbx rm").note(FACTORS),
     cmd("kdbx restore", "FILE ID --expected-revision TOKEN [--stdin-json]", "Restore a trashed item").note(FACTORS),
     cmd("kdbx purge", "FILE ID --expected-revision TOKEN --yes [--stdin-json]", "Permanently delete a trashed item").note(FACTORS),
     cmd("kdbx backup", "FILE NEW_FILE [--stdin-json]", "Verify and copy an encrypted vault").note(FACTORS),
@@ -163,12 +174,13 @@ const MAC: &[Section] = &[
     KDBX,
     ("Items", &[
         cmd("search", "TEXT [--category CATEGORY]", "Search titles, tags, usernames and domains")
-            .readable().example("chain search github --category password"),
+            .readable().example("chain search example --category password"),
         cmd("item list", LIST, "List items by title or category").shortcut("list").readable()
             .example("chain list --category api-key"),
         cmd("item inspect", "ID", "Show field names and tags without values").shortcut("inspect").readable()
             .note("Use chain list to find the item ID. See chain get --help to read one field.")
             .example("chain --vault UUID inspect ID"),
+        cmd("show", "ID [(--field FIELD | --totp) --reveal]", "Inspect an item or reveal one value").note(SHOW),
         cmd("item get", "ID --field FIELD --reveal", "Reveal one field after authentication").shortcut("get")
             .note("Use chain inspect ID in the same vault to find the field name. Logins use password and API keys usually use value. The secret goes to stdout as JSON in the value field.")
             .example("chain --vault UUID get ID --field password --reveal"),
@@ -178,14 +190,14 @@ const MAC: &[Section] = &[
             .note("Use chain trash restore to undo a move. --permanent skips the trash and cannot be undone."),
         cmd("login add", "--label NAME [--url URL] [--stdin-json]", "Save a login")
             .note("The prompts hide both fields. For a script, pipe a JSON object with username and password using --stdin-json.")
-            .example("chain login add --label GitHub --url https://github.com"),
+            .example("chain login add --label Example --url https://example.com"),
         cmd("login list", "", "List saved logins").readable(),
         cmd("login verify", "ID", "Check a login without revealing it"),
         cmd("generate", "--reveal [--kind password|pin|passphrase] [--length N] [--no-symbols] [--no-digits] [--words N] [--separator TEXT]", "Generate a password, PIN or passphrase")
             .note("Use --length for a password or PIN. Use --words and --separator for a passphrase. The result goes to stdout.")
             .example("chain generate --kind passphrase --words 6 --reveal"),
-        cmd("security check", "[--breaches]", "Review password health")
-            .note("Checks run locally unless you request a Pwned Passwords lookup with --breaches."),
+        cmd("security check", "[--breaches]", "Review password health").shortcut("analyze")
+            .note("Checks run locally. With --breaches, Chain sends five-character password hash prefixes to api.pwnedpasswords.com."),
     ]),
     ("Vaults", &[
         cmd("vault list", "", "List Chain vaults in Apple Keychain").readable()
@@ -251,7 +263,7 @@ const MAC: &[Section] = &[
             .note("Add --apply to restore records. Agent grants are never restored."),
         cmd("import", "FORMAT (--file PATH | --stdin) [--apply]", "Preview an import from CSV or JSON")
             .note("Formats: apple-csv, chrome-csv, firefox-csv, generic-csv and chain-json. Add --apply to save.")
-            .example("chain import chrome-csv --file logins.csv"),
+            .example("chain import generic-csv --file logins.csv"),
         cmd("export", "--json --reveal --output PATH [--format snapshot-json|chain-json]", "Export plaintext records to a new file")
             .note("The file contains secrets. Choose chain-json to import the records again."),
         cmd("attachment export", "ID --field FIELD --output PATH --reveal", "Save an attachment to a new file"),
@@ -261,7 +273,7 @@ const MAC: &[Section] = &[
     ("Fields and records", &[
         cmd("secret add", "--label NAME --category CATEGORY --stdin [--field FIELD]", "Add a field value from stdin"),
         cmd("secret update", "ID --field FIELD --stdin [--label NAME]", "Update a field from stdin"),
-        cmd("secret list", LIST, "List item metadata").readable(),
+        cmd("secret list", LIST, "List item metadata").shortcut("ls").readable(),
         cmd("secret get", "ID --field FIELD --reveal", "Reveal a single field"),
         cmd("secret delete", "ID --yes [--permanent]", "Trash an item or delete it permanently"),
         cmd("record add", ADD, "Add a complete record").note(INPUT),
@@ -272,12 +284,12 @@ const MAC: &[Section] = &[
     ("Environment and files", &[
         cmd("init", "[PATH] [--recursive]", "Preview environment files").note(ENV),
         cmd("env init", "[PATH] [--recursive]", "Preview environment files").note(ENV),
-        cmd("env migrate", "[PATH [--recursive] | --file PATH]", "Preview a dotenvx migration").note(ENV),
+        cmd("env migrate", "[PATH [--recursive] | --file PATH]", "Preview an environment file migration").note(ENV),
         cmd("env recover", "--stage PATH", "Inspect a retained migration stage").note(ENV),
-        cmd("files inspect", "PATH", "Check Cryptomator format markers"),
+        cmd("files inspect", "PATH", "Check the file vault format"),
         cmd("files add", "PATH --label NAME --stdin", "Register a file vault using stdin"),
         cmd("files list", "", "List registered file vaults").readable(),
-        cmd("files mounters", "--engine PATH", "List providers from the Cryptomator CLI"),
+        cmd("files mounters", "--engine PATH", "List providers from the selected file vault engine"),
         cmd("files unlock", "ID --engine PATH --mounter PROVIDER [--mount PATH]", "Unlock a registered file vault")
             .note("Use absolute paths. Filesystem providers require an empty mount directory. Omit --mount for WebDAV FallbackMounter."),
     ]),

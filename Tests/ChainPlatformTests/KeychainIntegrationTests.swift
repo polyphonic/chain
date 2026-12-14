@@ -52,6 +52,8 @@ final class KeychainIntegrationTests: XCTestCase {
         defer { try? store.delete(receipt.item.id) }
         XCTAssertTrue(receipt.verified)
         XCTAssertTrue(try vault.access.verifyLogin(receipt.item.id, caller: .human).verified)
+        XCTAssertEqual(try reopened.access.copyableValue(receipt.item.id, field: "password", caller: .human).value, login.password)
+        XCTAssertEqual(try reopened.access.passwordHealth(caller: .human).checked, 1)
         XCTAssertEqual(try vault.access.read(receipt.item.id, field: "username", caller: .human), login.username)
         XCTAssertEqual(try vault.access.read(receipt.item.id, field: "password", caller: .human), login.password)
         let fixtureURL = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/password-edit.json")

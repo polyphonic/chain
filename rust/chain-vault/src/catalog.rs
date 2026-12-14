@@ -378,7 +378,7 @@ impl Store {
             *writable_digest = Some(receipt);
         }
         self.catalog = next;
-        self.persist().map_err(|_| io::Error::other("Vault created at the selected path, but catalog registration could not be confirmed. Keep the file and its factors. Open it in KeePassXC if Chain cannot find it."))?;
+        self.persist().map_err(|_| io::Error::other("Vault created, but catalog registration could not be confirmed. Keep the file and its unlock factors. Choose Open a KeePass file to locate it."))?;
         Ok(id)
     }
 
@@ -434,6 +434,25 @@ impl Store {
     ) -> io::Result<()> {
         self.update_record(vault, session, record, "record.password.edit", |db| {
             db.set_password(record, expected, password).map(drop)
+        })
+    }
+
+    pub fn update_group(
+        &mut self,
+        vault: Uuid,
+        session: crate::kdbx::Session,
+        change: crate::kdbx::GroupChange,
+    ) -> io::Result<Uuid> {
+        use crate::kdbx::GroupChange::*;
+        let (id, operation) = match &change {
+            Create { id, .. } => (*id, "group.create"),
+            Rename { id, .. } => (*id, "group.rename"),
+            Assign { entry, .. } => (*entry, "record.move"),
+            RemoveEmpty { id } => (*id, "group.delete"),
+        };
+        self.update_record(vault, session, id, operation, |db| {
+            db.change_group(change)?;
+            Ok(id)
         })
     }
 
@@ -515,7 +534,7 @@ impl Store {
         crate::access::Access::open(self.path.clone(), id, session)?
             .persist_edit(session, new_key)?;
         *writable_digest = session.catalog_receipt().map(str::to_owned);
-        latest.persist().map_err(|_| io::Error::other("Vault saved locally, but its catalog receipt could not be confirmed. Do not repeat the edit. Inspect the file in KeePassXC."))?;
+        latest.persist().map_err(|_| io::Error::other("Vault saved locally, but its catalog receipt could not be confirmed. Reopen the file and check the record before editing again."))?;
         *self = latest;
         Ok(())
     }

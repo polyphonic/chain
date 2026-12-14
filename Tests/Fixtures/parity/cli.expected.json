@@ -3215,7 +3215,7 @@
       "args": ["env", "run"],
       "status": 1,
       "stdout": "",
-      "stderr": "chain: localCustodyUnsupported; dotenvx native custody is local-only; this operation is disabled by the iCloud-only storage policy\n"
+      "stderr": "chain: localCustodyUnsupported; this operation requires a device-only key and cannot meet the sync policy\n"
     },
     {
       "args": ["env", "migrate", "--file", "/x", "--recursive"],
