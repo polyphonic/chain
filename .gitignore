@@ -8,6 +8,10 @@ AGENTS.local.md
 .obsidian/
 *.pem
 *.key
+*.rev
+SHA256SUMS
+SHA256SUMS.asc
+SHA256SUMS.ml-dsa-87
 *.kdbx
 .env
 .env.*

@@ -4,15 +4,29 @@ Both installers use the same signed macOS CLI tarball. The [Homebrew tap](https:
 
 ## Prepare the release
 
+Before the first release, [create the release keys](release-keys.md) and review both public keys on protected `main`. The workflow stops if either key or signature is missing.
+
 Build both macOS architectures with `npm run build:universal`. Sign the host and terminal with Developer ID and the correct entitlements, notarize and staple the bundle, and verify a clean installation. The package includes both executables and the license notices. Validate locally before packaging:
 
 ```sh
 CHAIN_PUBLISH_APPROVED=1 node scripts/check-release.mjs
-npm pack
-shasum -a 256 chain-*.tgz
+version=$(node -p 'require("./package.json").version')
+assets="Artifacts/v$version"
+mkdir -p "$assets"
+npm pack --pack-destination "$assets"
+shasum -a 256 "$assets/chain-$version.tgz"
 ```
 
-Attach `chain-<version>.tgz` to a GitHub release tagged `v<version>`. The workflow runs only on manual dispatch from protected `main`.
+Review the archive and record its digest independently. On the signing Mac, set `REVIEWED_SHA256` to that lowercase digest. Mount only the signing drive and adjust its path below.
+
+```sh
+export GPG_TTY="$(tty)"
+node scripts/release-signatures.mjs sign "$assets" "$REVIEWED_SHA256" \
+  /Volumes/ChainSigning/chain/chain-ml-dsa-87.key
+node scripts/release-signatures.mjs verify "$assets"
+```
+
+The signer checks the digest before prompting and verifies both signatures before writing the files. Attach `chain-<version>.tgz`, `SHA256SUMS`, `SHA256SUMS.asc` and `SHA256SUMS.ml-dsa-87` to the GitHub release tagged `v<version>`. Eject the signing drive. A rebuild needs a fresh review and signatures.
 
 ## Configure publishing
 
@@ -26,7 +40,9 @@ Provide recipients with the complete corresponding source for that binary, inclu
 
 ## Publish
 
-Dispatch `publish.yml` with the SHA-256 of the reviewed tarball. The macOS job checks the package against the checkout and verifies both architectures, Developer ID signing, Gatekeeper and the stapled ticket. It installs the formula from the reviewed tarball, compares the installed bundle byte for byte and runs `brew test polyphonic/chain/tap`. The next job stages those same bytes for `next` using OIDC. The runner needs npm 11.15.0 or newer. npm provenance requires a public source repository.
+Dispatch `publish.yml` from protected `main` with the SHA-256 recorded at review. Before unpacking, the macOS job checks that digest, the exact filename and both signatures against the keys in `signing/`. It checks the package against the checkout and verifies both architectures, Developer ID signing, Gatekeeper and the stapled ticket.
+
+The job installs the formula from the reviewed tarball, compares the installed bundle byte for byte and runs `brew test polyphonic/chain/tap`. The next job stages those same bytes for `next` using OIDC. The runner needs npm 11.15.0 or newer. npm provenance requires a public source repository.
 
 In npm’s [Staged Packages](https://docs.npmjs.com/staged-publishing/) tab, check the version and `next` tag. Download the staged tarball and compare its SHA-256 with the reviewed digest. **Approve** with 2FA publishes the package. Keep `latest` until a maintainer separately authorizes promotion.
 

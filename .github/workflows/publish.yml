@@ -31,17 +31,24 @@ jobs:
         with:
           node-version: '24'
           package-manager-cache: false
-      - name: Download and verify the native release
+      - name: Verify the reviewed SHA-256, OpenPGP and ML-DSA-87 signatures
         env:
           GH_TOKEN: ${{ github.token }}
           EXPECTED: ${{ inputs.sha256 }}
         run: |
           [[ "$EXPECTED" =~ ^[0-9a-f]{64}$ ]]
           version=$(node -p 'require("./package.json").version')
-          archive="$RUNNER_TEMP/reviewed.tgz"
-          gh release download "v$version" --pattern "chain-$version.tgz" --output "$archive"
-          echo "$EXPECTED  $archive" | shasum -a 256 --check
-          python3 scripts/verify-npm-tarball.py "$archive"
+          assets="$RUNNER_TEMP/chain-release"
+          mkdir "$assets"
+          gh release download "v$version" --dir "$assets" --pattern "chain-$version.tgz" \
+            --pattern SHA256SUMS --pattern SHA256SUMS.asc --pattern SHA256SUMS.ml-dsa-87
+          unset GH_TOKEN
+          echo "$EXPECTED  $assets/chain-$version.tgz" | shasum -a 256 --check
+          node scripts/release-signatures.mjs verify "$assets"
+          mv "$assets/chain-$version.tgz" "$RUNNER_TEMP/reviewed.tgz"
+      - name: Check the package contents and Apple signatures
+        run: |
+          python3 scripts/verify-npm-tarball.py "$RUNNER_TEMP/reviewed.tgz"
           CHAIN_PUBLISH_APPROVED=1 node scripts/check-release.mjs
       - name: Prepare the CLI formula from the same reviewed tarball
         id: formula
