@@ -1,4 +1,4 @@
-name: Stage the reviewed native package for npm approval
+name: Publish the Chain CLI to npm and Homebrew
 on:
   workflow_dispatch:
     inputs:
@@ -21,6 +21,8 @@ jobs:
       contents: read
     outputs:
       artifact: ${{ steps.upload.outputs.artifact-id }}
+      version: ${{ steps.formula.outputs.version }}
+      formula: ${{ steps.formula.outputs.formula }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -41,6 +43,30 @@ jobs:
           echo "$EXPECTED  $archive" | shasum -a 256 --check
           python3 scripts/verify-npm-tarball.py "$archive"
           CHAIN_PUBLISH_APPROVED=1 node scripts/check-release.mjs
+      - name: Prepare the CLI formula from the same reviewed tarball
+        id: formula
+        env:
+          EXPECTED: ${{ inputs.sha256 }}
+        run: |
+          version=$(node -p 'require("./package.json").version')
+          node scripts/generate-homebrew.mjs "$version" "$EXPECTED" "$RUNNER_TEMP/chain.rb"
+          ruby -c "$RUNNER_TEMP/chain.rb"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "formula=$(base64 < "$RUNNER_TEMP/chain.rb" | tr -d '\n')" >> "$GITHUB_OUTPUT"
+      - name: Test the formula before staging npm
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: '1'
+          HOMEBREW_NO_ANALYTICS: '1'
+        run: |
+          # This version isn't public yet. Point only the runner's copy at the reviewed bytes.
+          tap="$(brew --repository)/Library/Taps/polyphonic/homebrew-chain"
+          mkdir -p "$tap/Formula"
+          sed "s|^  url .*|  url \"file://$RUNNER_TEMP/reviewed.tgz\"|" "$RUNNER_TEMP/chain.rb" > "$tap/Formula/chain.rb"
+          brew install polyphonic/chain/chain
+          installed="$(brew --prefix chain)/libexec/Chain.app"
+          diff -qr dist/Chain.app "$installed"
+          codesign --verify --strict "$installed"
+          brew test chain
       - id: upload
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
@@ -78,3 +104,63 @@ jobs:
           provenance=--provenance
           if [[ "$REPOSITORY_PRIVATE" == true ]]; then provenance=--no-provenance; fi
           npm stage publish ./reviewed.tgz --access public --tag next --ignore-scripts "$provenance" --registry=https://registry.npmjs.org/
+          echo 'Approve the reviewed package on npm with 2FA. Homebrew waits for the public tarball.' >> "$GITHUB_STEP_SUMMARY"
+
+  homebrew:
+    needs: [verify, stage]
+    environment: homebrew
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    permissions: {}
+    env:
+      VERSION: ${{ needs.verify.outputs.version }}
+    steps:
+      - name: Wait for npm approval and verify the public archive
+        env:
+          EXPECTED: ${{ inputs.sha256 }}
+        run: |
+          set -euo pipefail
+          [[ "$EXPECTED" =~ ^[0-9a-f]{64}$ ]]
+          url="https://registry.npmjs.org/chain/-/chain-$VERSION.tgz"
+          for attempt in {1..60}; do
+            status=$(curl -sS --max-time 15 -o next.json -w '%{http_code}' https://registry.npmjs.org/chain/next)
+            if [[ "$status" == 200 ]] && jq -e --arg v "$VERSION" --arg url "$url" \
+              '.name == "chain" and .version == $v and .dist.tarball == $url' next.json > /dev/null; then
+              curl -fsS --retry 3 --max-time 90 "$url" -o published.tgz
+              echo "$EXPECTED  published.tgz" | sha256sum --check
+              exit 0
+            fi
+            echo "Waiting for chain@$VERSION on next ($attempt/60)"
+            sleep 30
+          done
+          echo "::error::After npm approval, re-run failed jobs to finish Homebrew."
+          exit 1
+      - name: Update polyphonic/chain/chain
+        env:
+          GH_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          FORMULA: ${{ needs.verify.outputs.formula }}
+        run: |
+          set -euo pipefail
+          : "${GH_TOKEN:?Configure HOMEBREW_TAP_TOKEN in the homebrew environment}"
+          : "${FORMULA:?Missing verified formula}"
+          # GitHub signs the commit and rejects it if main changed after our read.
+          tap=$(gh api graphql -f query='query {
+            repository(owner: "polyphonic", name: "homebrew-chain") {
+              ref(qualifiedName: "refs/heads/main") { target { oid } }
+              object(expression: "main:Formula/chain.rb") { ... on Blob { text } }
+            }
+          }' --jq '.data.repository')
+          if [[ "$(jq -j '.object.text // ""' <<< "$tap" | base64 | tr -d '\n')" == "$FORMULA" ]]; then
+            echo "Formula already matches chain@$VERSION."
+            exit 0
+          fi
+          head=$(jq -er '.ref.target.oid' <<< "$tap")
+          gh api graphql -f query='mutation($head: GitObjectID!, $message: String!, $formula: Base64String!) {
+            createCommitOnBranch(input: {
+              branch: { repositoryNameWithOwner: "polyphonic/homebrew-chain", branchName: "main" }
+              expectedHeadOid: $head
+              message: { headline: $message }
+              fileChanges: { additions: [{ path: "Formula/chain.rb", contents: $formula }] }
+            }) { commit { url } }
+          }' -f head="$head" -f message="build(formula): update chain to $VERSION" \
+            -f formula="$FORMULA" --jq '.data.createCommitOnBranch.commit.url'
