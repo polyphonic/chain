@@ -511,21 +511,22 @@ class RustOwnerTerminalTests(harness.TerminalHarness):
         def check_surfaces():
             for row in self.screen.buffer.values():
                 for cell in row.values():
-                    if cell.bg in ('e5c45b', 'c8c8c8'):
+                    if cell.bg in ('e5c45b', 'c3c8d0', '735819', '505864'):
                         if cell.data.strip():
-                            self.assertEqual(cell.fg, '000000')
+                            self.assertEqual(cell.fg, '000000' if cell.bg in ('e5c45b','c3c8d0') else 'ffffff')
                     else:
-                        self.assertRegex(cell.bg, r'^([0-9a-f]{2})\1\1$')
+                        self.assertIn(cell.bg, ('08090b','151619','444444','d7d7d7','fafafa','ffffff'))
 
         self.unlock(); self.until('synthetic-user')
-        for metal in ('e5c45b', 'c8c8c8'):
+        initial = self.screen.buffer[0][0].bg
+        for metal in (('e5c45b' if initial == '08090b' else '735819'), '505864'):
             y, line = next((i, line) for i, line in enumerate(self.screen.display) if '▶ Synthetic Login' in line)
             self.assertEqual(self.screen.buffer[y][line.index('Synthetic Login')].bg, metal)
             check_surfaces()
             self.send(b'\r'); self.until('Enter Actions'); check_surfaces()
             self.send(b'\x05'); self.until('Edit entry'); check_surfaces()
             self.send(b'\x1b'); self.send(b'\x1b')
-            if metal == 'e5c45b':
+            if metal != '505864':
                 self.send(b',\x1b[A\x1b[C\r')
                 self.until('Appearance saved')
                 self.assertEqual(self.screen.buffer[0][0].bg, 'fafafa')
@@ -540,7 +541,7 @@ class RustOwnerTerminalTests(harness.TerminalHarness):
         self.send(b'\x0c'); self.helper_stopped(); self.clipboard_state('cleared'); self.finish()
 
     def test_appearance_and_help_never_reveal_or_change_records(self):
-        self.unlock(); self.send(b','); self.until('APPEARANCE'); self.until('Iris')
+        self.unlock(); self.send(b','); self.until('APPEARANCE'); self.until('999')
         self.send(b'\x1b[Bm\r'); self.until('Appearance saved for future sessions')
         self.send(b'?'); self.until('KEYBOARD HELP'); self.send(b'\x1b')
         self.until('synthetic-user'); self.assertNotIn(b'synthetic-live-secret',self.output)
@@ -928,7 +929,7 @@ class RustOwnerTerminalTests(harness.TerminalHarness):
         self.send(b','); self.until('Enter saves for future sessions')
         self.send(b'\x1b[Bm\r'); self.until('Appearance saved for future sessions.')
         saved = Path(self.directory.name) / 'terminal-appearance.json'
-        self.assertEqual(json.loads(saved.read_text()), {'version': 1, 'accent': 'Iris', 'light': True})
+        self.assertEqual(json.loads(saved.read_text()), {'version': 1, 'accent': '999', 'light': True})
         self.assertEqual(saved.stat().st_mode & 0o777, 0o600)
         self.finish()
 

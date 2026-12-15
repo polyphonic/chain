@@ -120,8 +120,10 @@ import XCTest
     }
     func testOneAuthenticationSupportsSnapshotCreateEditAndStaleWriteConflict() async throws {
         let auth = Authentication(), session = try make(auth: auth)
-        let locked = try await rpc(session, "vault.snapshot")
-        XCTAssertEqual(code(locked), "authenticationRequired")
+        for method in ["vault.snapshot", "library.list"] {
+            let locked = try await rpc(session, method)
+            XCTAssertEqual(code(locked), "authenticationRequired")
+        }
         _ = try await rpc(session, "session.unlock")
         _ = try await rpc(session, "session.unlock")
         let id = UUID().uuidString

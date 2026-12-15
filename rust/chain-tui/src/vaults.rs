@@ -8,6 +8,7 @@ mod breach;
 pub(crate) mod command;
 mod draft;
 mod groups;
+mod home;
 mod library;
 mod permissions;
 mod picker;
@@ -25,9 +26,6 @@ use std::{
     path::{Path, PathBuf},
 };
 use uuid::Uuid;
-
-const CHOICES: &str = "KeePass compatible: an encrypted .kdbx file for Chain and compatible apps. Keep it locally or in a synced folder, including iCloud Drive. A local save does not confirm sync.\nOpen a KDBX 4.0 or 4.1 database to view or edit records, change unlock factors or restore an encrypted backup.";
-const APPLE: &str = "Apple Keychain: for Apple-only use. Eligible Chain items can sync through iCloud Keychain. Inline attachments up to 8 KiB each are supported. These are Chain items, separate from Apple Passwords. iCloud Keychain is separate from iCloud Drive.";
 
 pub fn run(args: &[OsString]) -> io::Result<Option<Vec<OsString>>> {
     if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
@@ -69,22 +67,81 @@ pub fn run(args: &[OsString]) -> io::Result<Option<Vec<OsString>>> {
     };
     let directory = catalog::default_directory()?;
     let mut store = Store::open(&directory)?;
+    let mut startup = (args[0] == "--startup")
+        .then_some(store.catalog.startup)
+        .flatten();
     #[cfg(target_os = "macos")]
     if let Some(path) = &helper {
-        if let Err(error) = discover_apple(&mut store, path) {
-            notice!("{error} Choose Refresh to retry.");
-            store = Store::open(&directory)?;
+        let file = store
+            .catalog
+            .entries
+            .iter()
+            .any(|e| Some(e.id) == startup && matches!(e.location, Location::Kdbx { .. }));
+        if !file {
+            match discover_apple(&mut store, path, false) {
+                Ok(found) if startup.is_some_and(|id| !found.contains(&id)) => {
+                    startup = None;
+                    notice!(
+                        "Your default Keychain vault is unavailable. Choose a vault or refresh."
+                    );
+                }
+                Ok(_) => {}
+                Err(error) => {
+                    startup = None;
+                    notice!("{error} Choose Refresh to retry.");
+                    store = Store::open(&directory)?;
+                }
+            }
         }
     }
     loop {
         let result = (|| -> io::Result<Option<Vec<OsString>>> {
-            let action = catalog_choice(&store, helper.is_some())?;
+            let automatic = startup.take();
+            let action = match automatic
+                .and_then(|id| store.catalog.entries.iter().position(|e| e.id == id))
+            {
+                Some(i) => (i + 1).to_string(),
+                None => home::choose(&store, helper.is_some())?,
+            };
             match action.as_str() {
                 "q" => return Ok(Some(vec![])),
+                "appearance" => home::appearance()?,
+                _ if action.starts_with("default:") || action.starts_with("remove:") => {
+                    let (verb, raw) = action.split_once(':').unwrap();
+                    let id = parse_id(raw)?;
+                    let entry = store
+                        .catalog
+                        .entries
+                        .iter()
+                        .find(|entry| entry.id == id)
+                        .ok_or_else(|| io::Error::other("Choose a registered vault"))?;
+                    if verb == "default" {
+                        store.catalog.startup = (store.catalog.startup != Some(id)).then_some(id);
+                        store.catalog.selected = Some(id);
+                    } else {
+                        let title = format!("Remove {} from this list?", entry.label());
+                        let choices = [
+                            ("Keep in list".into(), entry.location_label()),
+                            (
+                                "Remove from list".into(),
+                                "Keeps the vault, its contents and all backups.".into(),
+                            ),
+                        ];
+                        if crate::workspace::menu(&title, &choices, 0)? != Some(1) {
+                            return Ok(None);
+                        }
+                        store.catalog.forget(id)?;
+                    }
+                    store.save()?;
+                }
                 "x" => transfer::run(&mut store, helper.as_deref())?,
                 "c" | "o" | "i" => {
                     let create = action != "o";
-                    let name = prompt("Vault name: ")?;
+                    let mut name = if create {
+                        prompt("Vault name: ")?
+                    } else {
+                        String::new()
+                    };
                     let path = if action == "i" {
                         #[cfg(target_os = "macos")]
                         {
@@ -93,25 +150,53 @@ pub fn run(args: &[OsString]) -> io::Result<Option<Vec<OsString>>> {
                                     "Select a signed helper to use the Chain iCloud Drive folder",
                                 )
                             })?;
-                            let directory = chain_owner_client::document_folder(helper).map_err(|_| io::Error::other(
-                                "Chain’s iCloud Drive folder is unavailable. Check iCloud Drive and the signed container entitlement, or choose Create for a local or provider folder."))?;
+                            let directory = chain_owner_client::document_folder(helper).ok();
                             let filename = cloud_filename(&name)?;
-                            let choices = [
-                                ("Save in Chain on iCloud Drive".into(), filename.clone()),
+                            let mut choices = vec![
                                 (
                                     "Choose another location".into(),
-                                    "Enter a path or use the file picker".into(),
+                                    "Open the Mac save dialog".into(),
                                 ),
+                                ("Enter a path".into(), "Tab completes folder names".into()),
                             ];
-                            match crate::workspace::menu("Save KeePass vault", &choices, 0)? {
-                                Some(0) => directory.join(filename),
-                                Some(1) => choose_path(true)?,
-                                _ => return Ok(None),
+                            if directory.is_some() {
+                                choices.insert(
+                                    0,
+                                    ("Save in Chain on iCloud Drive".into(), filename.clone()),
+                                );
+                            }
+                            let title = if directory.is_some() {
+                                "Save KeePass vault"
+                            } else {
+                                "iCloud Drive unavailable · Save KeePass vault"
+                            };
+                            let Some(i) = crate::workspace::menu(title, &choices, 0)? else {
+                                return Ok(None);
+                            };
+                            if let (Some(dir), 0) = (directory, i) {
+                                dir.join(filename)
+                            } else if i + 1 == choices.len() {
+                                choose_path(true)?
+                            } else {
+                                picker::save_as(&filename)?
                             }
                         }
                         #[cfg(not(target_os = "macos"))]
                         {
                             return Err(io::Error::other("Choose Create and select a folder"));
+                        }
+                    } else if !create {
+                        match crate::workspace::menu(
+                            "Open KeePass",
+                            &[
+                                ("Choose a file".into(), "Open the file picker".into()),
+                                ("Enter a path".into(), "Tab completes folder names".into()),
+                            ],
+                            0,
+                        )? {
+                            Some(0) => picker::choose(false)?,
+                            Some(_) => choose_path(false)?,
+                            None => return Ok(None),
                         }
                     } else {
                         choose_path(create)?
@@ -127,7 +212,7 @@ pub fn run(args: &[OsString]) -> io::Result<Option<Vec<OsString>>> {
                         .iter()
                         .any(|e| matches!(&e.location,Location::Kdbx {path:p,..} if *p==path))
                     {
-                        notice!("Already in the catalog. Select its number.");
+                        notice!("Already registered. Choose this vault in My vaults.");
                         return Ok(None);
                     }
                     if create {
@@ -135,6 +220,11 @@ pub fn run(args: &[OsString]) -> io::Result<Option<Vec<OsString>>> {
                         notice!("Saved locally. Sync has not been confirmed.");
                     } else {
                         let fingerprint = kdbx::check_format(&path)?;
+                        name = path
+                            .file_stem()
+                            .unwrap_or_default()
+                            .to_string_lossy()
+                            .into_owned();
                         store.catalog.add(
                             name,
                             Location::Kdbx {
@@ -147,40 +237,25 @@ pub fn run(args: &[OsString]) -> io::Result<Option<Vec<OsString>>> {
                     }
                 }
                 #[cfg(target_os = "macos")]
-                "d" if helper.is_some() => discover_apple(&mut store, helper.as_ref().unwrap())?,
+                "d" if helper.is_some() => {
+                    discover_apple(&mut store, helper.as_ref().unwrap(), true)?;
+                }
                 "a" if cfg!(target_os = "macos") && helper.is_some() => {
                     let name = prompt("Vault name: ")?;
-                    let existing = prompt(
-                        "Existing vault UUID, or Enter to create after native authentication: ",
-                    )?;
-                    let vault = if existing.is_empty() {
-                        Uuid::new_v4()
-                    } else {
-                        parse_id(&existing)?
-                    };
+                    let vault = Uuid::new_v4();
                     let helper = helper.as_ref().unwrap().clone();
-                    let location = Location::apple(vault, &helper)?;
-                    if let Some(known) = store
-                        .catalog
-                        .entries
-                        .iter()
-                        .find(|entry| entry.location.same_vault(&location))
-                    {
-                        store.catalog.selected = Some(known.id);
-                    } else {
-                        store.catalog.add(name.clone(), location)?;
-                    }
-                    store.save()?;
-                    let mut launch = vec![
+                    Location::apple(vault, &helper)?;
+                    // Register on discovery after successful native creation. A
+                    // cancelled prompt must not leave a phantom registration.
+                    let launch = vec![
                         "--live".into(),
                         "--helper".into(),
                         helper.into_os_string(),
                         "--vault".into(),
                         vault.to_string().into(),
+                        "--create-vault".into(),
+                        name.into(),
                     ];
-                    if existing.is_empty() {
-                        launch.extend(["--create-vault".into(), name.into()]);
-                    }
                     return Ok(Some(launch));
                 }
                 "r" => {
@@ -214,8 +289,10 @@ pub fn run(args: &[OsString]) -> io::Result<Option<Vec<OsString>>> {
                         .find(|e| e.id == id)
                         .unwrap()
                         .clone();
-                    store.catalog.selected = Some(id);
-                    store.save()?;
+                    if store.catalog.selected != Some(id) {
+                        store.catalog.selected = Some(id);
+                        store.save()?;
+                    }
                     match entry.location {
                         Location::AppleKeychain { vault, .. } => {
                             let trusted = helper.as_ref().ok_or_else(|| {
@@ -230,16 +307,20 @@ pub fn run(args: &[OsString]) -> io::Result<Option<Vec<OsString>>> {
                                     "This vault registration does not match the signed Chain CLI",
                                 ));
                             }
-                            return Ok(Some(vec![
+                            let mut launch = vec![
                                 "--live".into(),
                                 "--helper".into(),
                                 trusted.clone().into_os_string(),
                                 "--vault".into(),
                                 vault.to_string().into(),
-                            ]));
+                            ];
+                            if automatic.is_some() {
+                                launch.insert(0, "--auto-unlock".into());
+                            }
+                            return Ok(Some(launch));
                         }
                         Location::Kdbx { .. } => {
-                            manage(&mut store, id)?;
+                            manage(&mut store, id, automatic.is_some())?;
                         }
                     }
                 }
@@ -265,7 +346,7 @@ pub fn run(args: &[OsString]) -> io::Result<Option<Vec<OsString>>> {
 }
 
 #[cfg(target_os = "macos")]
-fn discover_apple(store: &mut Store, helper: &Path) -> io::Result<()> {
+fn discover_apple(store: &mut Store, helper: &Path, restore_hidden: bool) -> io::Result<Vec<Uuid>> {
     let verified = Location::apple(Uuid::nil(), helper)?;
     let descriptors = chain_owner_client::list_vaults(helper).map_err(|error| {
         io::Error::other(format!(
@@ -276,11 +357,20 @@ fn discover_apple(store: &mut Store, helper: &Path) -> io::Result<()> {
     // A partial response never replaces the catalog. Keep offline or renamed
     // registrations and preserve the owner's selection, including an empty one.
     let mut candidate = store.catalog.clone();
+    let mut found = vec![];
     let selected = candidate.selected;
     for (uuid, name) in descriptors {
         let mut location = verified.clone();
         if let Location::AppleKeychain { vault, .. } = &mut location {
             *vault = parse_id(&uuid)?;
+        }
+        if !restore_hidden
+            && candidate
+                .hidden_apple
+                .iter()
+                .any(|v| v.same_vault(&location))
+        {
+            continue;
         }
         if let Some(entry) = candidate
             .entries
@@ -288,8 +378,10 @@ fn discover_apple(store: &mut Store, helper: &Path) -> io::Result<()> {
             .find(|entry| entry.location.same_vault(&location))
         {
             entry.location = location;
+            entry.name = name;
+            found.push(entry.id);
         } else {
-            candidate.add(name, location)?;
+            found.push(candidate.add(name, location)?);
         }
     }
     candidate.selected = selected;
@@ -297,7 +389,7 @@ fn discover_apple(store: &mut Store, helper: &Path) -> io::Result<()> {
         store.catalog = candidate;
         store.save()?;
     }
-    Ok(())
+    Ok(found)
 }
 
 pub fn explicit(path: &Path) -> io::Result<()> {
@@ -333,10 +425,10 @@ pub fn explicit(path: &Path) -> io::Result<()> {
     };
     store.catalog.selected = Some(id);
     store.save()?;
-    manage(&mut store, id)
+    manage(&mut store, id, false)
 }
 
-fn manage(store: &mut Store, id: Uuid) -> io::Result<()> {
+fn manage(store: &mut Store, id: Uuid, automatic: bool) -> io::Result<()> {
     if let Some(Location::Kdbx { path, .. }) = store
         .catalog
         .entries
@@ -346,7 +438,7 @@ fn manage(store: &mut Store, id: Uuid) -> io::Result<()> {
     {
         kdbx::check_location(path)?;
     }
-    library::run(store, id)
+    library::run(store, id, automatic)
 }
 
 #[cfg(target_os = "macos")]
@@ -369,58 +461,20 @@ fn cloud_filename(name: &str) -> io::Result<String> {
     }
 }
 
-fn catalog_choice(store: &Store, helper: bool) -> io::Result<String> {
-    let mut rows: Vec<_> = store
-        .catalog
-        .entries
-        .iter()
-        .map(|e| (e.label(), e.location_label()))
-        .collect();
-    let mut actions: Vec<_> = (1..=rows.len()).map(|n| n.to_string()).collect();
-    let mut add = |key: &str, name: &str, detail: &str| {
-        actions.push(key.into());
-        rows.push((name.into(), detail.into()));
-    };
-    if cfg!(target_os = "macos") && helper {
-        add(
-            "i",
-            "Create in iCloud Drive",
-            "Save a KeePass vault in the Chain folder using its name as the filename",
-        );
-    }
-    add(
-        "o",
-        "Open a KeePass file",
-        "Choose an existing .kdbx database",
-    );
-    add("c", "Create a KeePass vault", CHOICES);
-    if cfg!(target_os = "macos") && helper {
-        add("a", "Add Apple Keychain vault", APPLE);
-        add(
-            "d",
-            "Refresh Apple vaults",
-            "Find vaults available to the signed owner",
-        );
-    }
-    add("l", "Locate a moved file", "Reconnect a vault to its file");
-    add("r", "Restore an encrypted copy", "Restore to a new file");
-    add(
-        "x",
-        "Copy between vaults",
-        "Review the source and destination",
-    );
-    let selected = store
-        .catalog
-        .entries
-        .iter()
-        .position(|e| Some(e.id) == store.catalog.selected)
-        .unwrap_or(0);
-    Ok(crate::workspace::menu("Vaults", &rows, selected)?
-        .map(|i| actions[i].clone())
-        .unwrap_or_else(|| "q".into()))
-}
-
 type Quick = Option<chain_vault::quick_unlock::QuickUnlock>;
+
+#[cfg(target_os = "macos")]
+fn clipboard_expiry(expires_at: Option<f64>) -> io::Result<(f64, std::time::Duration)> {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_err(io::Error::other)?
+        .as_secs_f64();
+    let expiry = expires_at.unwrap_or(now + 30.).min(now + 30.);
+    if expiry <= now {
+        return Err(io::Error::other("Verification code expired"));
+    }
+    Ok((expiry, std::time::Duration::from_secs_f64(expiry - now)))
+}
 
 fn unlock_password(id: Uuid, quick: &mut Quick) -> io::Result<zeroize::Zeroizing<String>> {
     if quick.as_ref().is_some_and(|handle| handle.password_due()) {
@@ -432,7 +486,10 @@ fn unlock_password(id: Uuid, quick: &mut Quick) -> io::Result<zeroize::Zeroizing
             .to_ascii_lowercase()
             .as_str()
         {
-            "" | "y" => return handle.password(id),
+            "" | "y" => match handle.password(id) {
+                Err(e) if e.kind() == io::ErrorKind::Unsupported => {}
+                result => return result,
+            },
             "n" => {}
             _ => return Err(crate::workspace::lifecycle::relock()),
         }

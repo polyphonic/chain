@@ -160,6 +160,25 @@ class OwnerWorkspaceTests(Harness):
         super().setUp()
 
     @terminal_test
+    def test_trash_is_separate_but_one_step_from_licenses(self):
+        self.send(b"\r")
+        self.until("Synthetic Login")
+        labels = ["All items", "Favorites", "Logins", "Wallet", "Developer", "Secrets",
+                  "Files", "Codes", "Notes", ".env Files", "Passkeys", "Licenses", "Trash"]
+        rail = [line[:20] for line in self.screen.display]
+        positions = [next(i for i, line in enumerate(rail) if label in line) for label in labels]
+        self.assertEqual(positions, sorted(positions))
+        self.assertGreater(positions[-1] - positions[-2], 1)
+        self.send(b"\x1b[D" + b"\x1b[B" * 11)
+        self.until("Licenses · 0")
+        self.send(b"\x1b[B")
+        self.until("Trash · 0")
+        self.send(b"\x1b[A")
+        self.until("Licenses · 0")
+        self.send(b"\x0c")
+        self.finish()
+
+    @terminal_test
     def test_arrows_edit_search_and_choose_a_new_item_type(self):
         self.send(b"\r")
         self.until("Synthetic Login")
@@ -285,7 +304,8 @@ class KeePassWorkspaceTests(Harness):
         self.until("Unlock vault")
         # Reopen through the file-manager entry point and a second process.
         self.send(b"\x1b")
-        self.until("Open a KeePass file")
+        self.until("D Set default")
+        self.assertIn("Synthetic library", self.text())
         self.finish()
         self.assertNotIn(self.secret, self.output)
         self.assertNotIn(self.master_password, self.output)

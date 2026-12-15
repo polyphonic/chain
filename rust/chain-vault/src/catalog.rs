@@ -155,6 +155,12 @@ impl Entry {
 pub struct Catalog {
     pub version: u8,
     pub selected: Option<Uuid>,
+    /// Explicit startup preference, independent of last selection and CLI scope.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub startup: Option<Uuid>,
+    /// Discovery must not immediately recreate a removed Keychain registration.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub hidden_apple: Vec<Location>,
     pub entries: Vec<Entry>,
 }
 impl Default for Catalog {
@@ -162,6 +168,8 @@ impl Default for Catalog {
         Self {
             version: 1,
             selected: None,
+            startup: None,
+            hidden_apple: Vec::new(),
             entries: vec![],
         }
     }
@@ -222,11 +230,45 @@ impl Catalog {
                 return Err(invalid("Vault locations must be absolute Unicode paths"));
             }
         }
-        if self.selected.is_some_and(|id| !ids.contains(&id)) {
+        if self.hidden_apple.len() > 256
+            || self
+                .hidden_apple
+                .iter()
+                .any(|v| !matches!(v, Location::AppleKeychain { .. }))
+        {
+            return Err(invalid("Invalid Keychain discovery preferences"));
+        }
+        if [self.selected, self.startup]
+            .into_iter()
+            .flatten()
+            .any(|id| !ids.contains(&id))
+        {
             return Err(invalid(
                 "Selected vault is missing from catalog; no replacement was created",
             ));
         }
+        Ok(())
+    }
+    pub fn forget(&mut self, id: Uuid) -> io::Result<()> {
+        let index = self
+            .entries
+            .iter()
+            .position(|e| e.id == id)
+            .ok_or_else(|| invalid("Choose a registered vault"))?;
+        let location = &self.entries[index].location;
+        if matches!(location, Location::AppleKeychain { .. })
+            && !self.hidden_apple.iter().any(|v| v.same_vault(location))
+        {
+            if self.hidden_apple.len() >= 256 {
+                return Err(invalid(
+                    "Refresh Apple vaults before removing another registration",
+                ));
+            }
+            self.hidden_apple.push(location.clone());
+        }
+        self.entries.remove(index);
+        self.selected = self.selected.filter(|&selected| selected != id);
+        self.startup = self.startup.filter(|&startup| startup != id);
         Ok(())
     }
     pub fn add(&mut self, name: String, location: Location) -> io::Result<Uuid> {
@@ -243,6 +285,7 @@ impl Catalog {
         }
         let id = Uuid::new_v4();
         let mut candidate = self.clone();
+        candidate.hidden_apple.retain(|v| !v.same_vault(&location));
         candidate.entries.push(Entry { id, name, location });
         candidate.selected = Some(id);
         candidate.validate()?;

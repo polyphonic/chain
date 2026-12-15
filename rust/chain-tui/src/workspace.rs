@@ -12,7 +12,7 @@ use std::{
     time::{Duration, Instant, SystemTime},
 };
 
-fn terminal() -> io::Result<App> {
+pub(crate) fn terminal() -> io::Result<App> {
     let saved = crate::theme::Theme::load();
     let palette = saved.widgets();
     let mut options = AppOptions {
@@ -42,11 +42,52 @@ fn terminal() -> io::Result<App> {
     Ok(app)
 }
 
-fn fits() -> bool {
+pub(crate) fn fits() -> bool {
     crossterm::terminal::size().is_ok_and(|(cols, lines)| cols >= 50 && lines >= 12)
 }
 
-fn heading(app: &App, title: &str) -> Text {
+// Keep Trash at the foot of a tall rail. The gap is never a destination:
+// stepping down/up crosses it in a single keypress. Short rails scroll normally.
+fn rail_rows(sections: &[String], height: u16) -> Vec<String> {
+    let mut rows = sections.to_vec();
+    let trash = rows.pop().unwrap();
+    rows.resize(
+        rows.len().max(usize::from(height.saturating_sub(1))),
+        String::new(),
+    );
+    rows.push(trash);
+    rows
+}
+fn rail_index(section: usize, count: usize) -> usize {
+    if section + 1 == crate::browser::SECTIONS.len() {
+        count - 1
+    } else {
+        section
+    }
+}
+fn rail_section(index: usize, current: usize) -> usize {
+    let trash = crate::browser::SECTIONS.len() - 1;
+    if index >= trash && current == trash {
+        trash - 1
+    } else {
+        index.min(trash)
+    }
+}
+fn style_rail(rail: &Select, theme: crate::theme::Theme) {
+    let widget = rail.clone();
+    rail.filter(opentui::post::from_fn(move |surface, _| {
+        if surface.height() as usize == widget.option_count()
+            && widget.selected() + 1 != widget.option_count()
+        {
+            let y = surface.height() - 1;
+            for x in 0..surface.width() {
+                surface.set_fg(x, y, theme.danger());
+            }
+        }
+    }));
+}
+
+pub(crate) fn heading(app: &App, title: &str) -> Text {
     Text::new(
         app,
         vec![
@@ -302,6 +343,7 @@ pub struct Row {
     /// Approved search metadata only. Never render these strings in the list.
     pub search: zeroize::Zeroizing<Vec<String>>,
     pub kind: String,
+    pub collection: String,
     pub favorite: bool,
     pub deleted: bool,
     /// Metadata labels only. Never a field value, OTP seed or QR payload.
@@ -381,8 +423,8 @@ impl Library {
                 let section = match self.section {
                     0 => !row.deleted,
                     1 => row.favorite && !row.deleted,
-                    2 => row.deleted,
-                    n => !row.deleted && self.sections[n] == row.kind,
+                    n if n + 1 == self.sections.len() => row.deleted,
+                    n => !row.deleted && self.sections[n] == row.collection,
                 };
                 section
                     && (query.is_empty()
@@ -443,13 +485,10 @@ pub fn library(
         row.title = display_safe(&row.title);
         row.kind = display_safe(&row.kind);
     }
-    let kinds: std::collections::BTreeSet<_> = rows
+    let sections: Vec<String> = crate::browser::SECTIONS
         .iter()
-        .filter(|r| !r.deleted)
-        .map(|r| r.kind.clone())
+        .map(|s| s.title().into())
         .collect();
-    let mut sections = vec!["All items".into(), "Favorites".into(), "Trash".into()];
-    sections.extend(kinds);
     let rail = Select::new(&app)
         .options(sections.clone())
         .show_description(false)
@@ -481,6 +520,7 @@ pub fn library(
         .bg(app.theme().surface)
         .child(&list);
     let theme = crate::theme::Theme::load();
+    style_rail(&rail, theme);
     for select in [&rail, &list] {
         let palette = app.theme();
         let update = move |select: &Select, focused| {
@@ -516,10 +556,11 @@ pub fn library(
     }));
     state.borrow_mut().filter("");
     rail.on_change({
-        let (state, input) = (state.clone(), input.clone());
+        let (state, input, rail) = (state.clone(), input.clone(), rail.clone());
         move |_, index, _| {
             let mut model = state.borrow_mut();
-            model.section = index;
+            model.section = rail_section(index, model.section);
+            rail.select(rail_index(model.section, rail.option_count()));
             model.filter(&input.value());
         }
     });
@@ -590,7 +631,16 @@ pub fn library(
         let filters = filters.clone();
         let actions = actions.clone();
         let (rail, items, detail) = (rail.clone(), items.clone(), detail.clone());
-        move |width, height| {
+        let sections = state.borrow().sections.clone();
+        move |width, height: u16| {
+            let trash = rail.selected() + 1 == rail.option_count();
+            rail.options(rail_rows(
+                &sections,
+                height.saturating_sub(if width >= 66 { 6 } else { 5 }),
+            ));
+            if trash {
+                rail.select(rail.option_count() - 1);
+            }
             let usable = width >= 50 && height >= 12;
             page.visible(usable);
             small.visible(!usable);
@@ -835,9 +885,9 @@ pub fn library(
             } else if key.matches("2") || key.matches("f") {
                 1
             } else {
-                2
+                crate::browser::SECTIONS.len() - 1
             };
-            rail.select(section);
+            rail.select(rail_index(section, rail.option_count()));
             let mut model = state.borrow_mut();
             model.section = section;
             model.filter(&input.value());

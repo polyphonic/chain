@@ -546,7 +546,9 @@ impl App {
         } else if self.help {
             "↑↓ Scroll   Esc Back   Ctrl-L Lock"
         } else if self.appearance.is_some() {
-            if theme.light {
+            if theme.mode() == 0 {
+                "↑↓ Accent   ← → System   Enter Save   Esc Cancel"
+            } else if theme.light {
                 "↑↓ Accent   ← → Light   Enter Save   Esc Cancel"
             } else {
                 "↑↓ Accent   ← → Dark   Enter Save   Esc Cancel"
@@ -709,7 +711,6 @@ impl App {
                 let start = (theme.preset + 1).saturating_sub(room);
                 let mut lines = Vec::new();
                 for (i, (name, _)) in PRESETS.iter().enumerate().skip(start).take(room) {
-                    let name = if i == 0 { "Gold" } else { name };
                     lines.push(Line::styled(
                         format!("{} {name}", if i == self.theme.preset { "›" } else { " " }),
                         if i == self.theme.preset {

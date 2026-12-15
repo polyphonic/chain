@@ -65,7 +65,7 @@ impl Command {
 }
 
 const TUI: Command = cmd("tui", "[--demo | --kdbx PATH]", "Open the vault library")
-    .note("Run chain on its own to choose a vault. Use --demo for sample data or --kdbx to open a KeePass file.")
+    .note("Run chain tui to manage vaults. Press D on a vault to set or clear the default for bare chain. Use --demo for sample data or --kdbx to open a KeePass file.")
     .example("chain tui --demo");
 const MENU: Command = cmd("menu", "[--all] [--json]", "Find a command by typing a few words")
     .note("Use Up and Down to choose a result. Enter prints its help without running it. Esc closes the menu. Pipes and --all show the index. Use --json for the catalog.");

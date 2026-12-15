@@ -233,7 +233,7 @@ struct Arguments {
             let file = try args.option("--kdbx")
             try args.finish()
             guard !(demo && file != nil), !(file != nil && requestedVaultID != nil) else { throw ChainError.invalidInput }
-            try RustTerminal.run(demo: demo, vault: requestedVaultID, file: file)
+            try RustTerminal.run(demo: demo, vault: requestedVaultID, file: file, startup: input.isEmpty)
         }
         try plan.require(at: "command")
         // Discovery runs before the first vault exists. An empty result and a

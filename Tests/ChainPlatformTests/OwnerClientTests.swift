@@ -36,6 +36,35 @@ import ChainCore
         do { try await connection.revokeGrant(reviewed); XCTFail("Stale policy accepted") }
         catch let error as OwnerOperationFailure { XCTAssertEqual(error.problem.code, "conflict") }
     }
+    func testLibraryClassifiesFilesAndSecretsWithoutSendingPrivateFields() async throws {
+        let client = try client(); defer { client.disconnect() }
+        try await client.unlock()
+        XCTAssertTrue(client.supportedMethods.contains("library.list"))
+        let data = Data("synthetic-private-file".utf8)
+        for (label, name) in [("Environment", ".env.test"), ("Document", "synthetic-private.txt")] {
+            let file = try CredentialAttachment(name: name, data: data)
+            _ = try await client.create(CredentialRecord(label: label, category: .secureNote,
+                fields: ["value": name, "attachment": file.value()], fieldTypes: ["attachment": .attachment],
+                metadata: ["chain.app": .object(["kind": .string("file")])]), id: UUID())
+        }
+        _ = try await client.create(CredentialRecord(label: "Token", category: .apiKey,
+            fields: ["value": "synthetic-private-key"],
+            metadata: ["chain.app": .object(["kind": .string("secret"), "favorite": .bool(true)])]), id: UUID())
+        let response = try await client.request("library.list")
+        let rows = try XCTUnwrap(response.array)
+        XCTAssertEqual(rows.count, 3)
+        var collections: [String: String] = [:]
+        for row in rows {
+            let label = try XCTUnwrap(row.object?["item"]?.object?["label"]?.string)
+            collections[label] = row.object?["collection"]?.string
+            XCTAssertEqual(row.object?["favorite"]?.bool, label == "Token")
+        }
+        XCTAssertEqual(collections, ["Document": "file", "Environment": "environment", "Token": "secret"])
+        let wire = String(decoding: try JSONEncoder().encode(response), as: UTF8.self)
+        for marker in [data.base64EncodedString(), ".env.test", "synthetic-private"] {
+            XCTAssertFalse(wire.contains(marker))
+        }
+    }
     func testTypedAutoFillMetadataUsesOnlyPublicFieldsAndSiteOrigins() async throws {
         let client = try client(); defer { client.disconnect() }
         try await client.unlock()

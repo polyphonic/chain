@@ -341,6 +341,7 @@ private actor OwnerSessionBackend {
             let folderID = params["folderID"] == .null ? nil : try id(params, "folderID")
             return try result(access.assignFolder(folderID, to: id(params), expectedRevision: text(params, "expectedRevision"), caller: .human))
         case "record.list": try keys(params, []); return try result(access.list(.human))
+        case "library.list": try keys(params, []); return try result(access.libraryRows())
         case "record.search":
             try keys(params, ["query", "category"])
             let rawCategory = try params["category"].map { _ in try selector(params, "category") }

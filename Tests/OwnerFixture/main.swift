@@ -203,6 +203,7 @@ private final class IdentifiedStore: VaultStore, ConditionalSecretStore {
             return OwnerQRSymbol(lines: code.lines, width: code.width, png: code.png)
         }) {
             if CommandLine.arguments.contains("--stalled-auth") { try await Task.sleep(for: .seconds(120)) }
+            if CommandLine.arguments.contains("--cancel-auth") { throw ChainError.cancelled }
             if CommandLine.arguments.contains("--slow-auth") { try await Task.sleep(for: .milliseconds(300)) }
         }
         try await OwnerStdio.serve(session, exitOnLock: CommandLine.arguments.contains("--exit-on-lock"))

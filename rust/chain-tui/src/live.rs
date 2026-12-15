@@ -481,7 +481,10 @@ impl App {
             self.config.vault = id;
         }
     }
-    fn start(&mut self, use_password: bool) {
+    pub(crate) fn startup_error(&self) -> Option<&'static str> {
+        (!self.active && !self.unlocked).then_some(self.status)
+    }
+    pub(crate) fn start(&mut self, use_password: bool) {
         if self.client.is_some() {
             self.status = "Previous session is closing. Press Enter again shortly.";
             return;
@@ -1657,9 +1660,9 @@ impl App {
                         self.theme.preset = (self.theme.preset + PRESETS.len() - 1) % PRESETS.len()
                     }
                     KeyCode::Down => self.theme.preset = (self.theme.preset + 1) % PRESETS.len(),
-                    KeyCode::Char('m') | KeyCode::Left | KeyCode::Right => {
-                        self.theme.light = !self.theme.light
-                    }
+                    KeyCode::Char('m') | KeyCode::Left | KeyCode::Right => self.theme.set_mode(
+                        (self.theme.mode() + if key.code == KeyCode::Left { 2 } else { 1 }) % 3,
+                    ),
                     KeyCode::Enter => {
                         self.appearance = None;
                         self.status = if self.theme.save() {
@@ -1696,8 +1699,8 @@ impl App {
             }
             if key.modifiers.contains(KeyModifiers::ALT) {
                 if let KeyCode::Char(c) = key.code {
-                    if let Some(section) = SECTIONS.iter().find(|s| s.shortcut() == c) {
-                        self.section(*section);
+                    if let Some(section) = browser::shortcut(c) {
+                        self.section(section);
                     }
                 }
                 return false;
@@ -1820,8 +1823,8 @@ impl App {
                 return false;
             }
             if let KeyCode::Char(c) = key.code {
-                if let Some(section) = SECTIONS.iter().find(|s| s.shortcut() == c) {
-                    self.section(*section);
+                if let Some(section) = browser::shortcut(c) {
+                    self.section(section);
                     return false;
                 }
             }

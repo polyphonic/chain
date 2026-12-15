@@ -7,6 +7,7 @@ from pathlib import Path
 import pty
 import re
 import select
+import shlex
 import signal
 import struct
 import sys
@@ -141,6 +142,203 @@ class VaultSelection(unittest.TestCase):
         subprocess.run(['cc', str(ROOT / 'Tests/terminal-launch.c'), '-o', str(staging)], check=True)
         os.replace(staging, launcher)
 
+    def test_startup_vault_is_explicit_cancelable_and_removable(self):
+        with tempfile.TemporaryDirectory(prefix='chain-startup-') as tmp:
+            home = Path(tmp) / 'catalog'
+            file = Path(tmp).resolve() / 'Synthetic.kdbx'
+            subprocess.run([BINARY, 'kdbx', 'create', file, '--stdin-json'], check=True,
+                           input=json.dumps({'masterPassword':PASSWORD.decode()}).encode(),
+                           env=dict(os.environ, CHAIN_HOME=str(home)), capture_output=True)
+            catalog = home / 'vault-catalog.json'
+            original = file.read_bytes()
+            self.assertNotIn('startup', json.loads(catalog.read_text()))
+            t = Terminal(home)
+            try:
+                t.expect('D Set default')
+                os.write(t.master,b'd')
+                t.expect('D Clear default')
+                os.write(t.master,b'q')
+                self.assertEqual(t.wait_exit(),0)
+            finally:
+                t.close()
+            data = json.loads(catalog.read_text())
+            self.assertEqual(data['startup'],data['entries'][0]['id'])
+            startup = ('--startup', '--helper', ROOT / 'Tests/empty-vault-list.sh') if sys.platform == 'darwin' else ('--startup',)
+            t = Terminal(home,*startup)
+            try:
+                t.expect('Master password (hidden):')
+                self.assertNotIn(b'My vaults',t.output)
+                self.assertNotIn(b'Enter Unlock',t.output)
+                os.write(t.master,b'\x1b')
+                t.expect('My vaults')
+                t.expect('D Clear default')
+                os.write(t.master,b'q')
+                self.assertEqual(t.wait_exit(),0)
+            finally:
+                t.close()
+            moved = file.with_suffix('.moved')
+            file.rename(moved)
+            t = Terminal(home,*startup)
+            try:
+                t.notice('no replacement was created')
+                t.expect('My vaults')
+                self.assertFalse(file.exists())
+                self.assertNotIn(b'Master password',t.output)
+                os.write(t.master,b'q')
+                self.assertEqual(t.wait_exit(),0)
+            finally:
+                t.close()
+            moved.rename(file)
+            t = Terminal(home)
+            try:
+                t.expect('D Clear default')
+                os.write(t.master,b'r')
+                t.expect('Keep in list')
+                t.menu('Remove from list')
+                t.expect('0 registered')
+                os.write(t.master,b'q')
+                self.assertEqual(t.wait_exit(),0)
+            finally:
+                t.close()
+            data = json.loads(catalog.read_text())
+            self.assertNotIn('startup',data)
+            self.assertEqual(data['entries'],[])
+            self.assertEqual(file.read_bytes(),original)
+
+    def test_direct_unlock_requires_key_file_and_completes_its_path(self):
+        with tempfile.TemporaryDirectory(prefix='chain-factors-') as tmp:
+            root = Path(tmp).resolve()
+            home, vault, key = root / 'catalog', root / 'Synthetic.kdbx', root / 'extra-factor.key'
+            key.write_bytes(bytes(range(32)))
+            subprocess.run([BINARY, 'kdbx', 'create', vault, '--stdin-json'], check=True,
+                           input=json.dumps({'masterPassword': PASSWORD.decode(), 'keyFile': str(key)}).encode(),
+                           env=dict(os.environ, CHAIN_HOME=str(home)), capture_output=True)
+            t = Terminal(home)
+            try:
+                t.expect('D Set default')
+                os.write(t.master, b'd')
+                t.expect('D Clear default')
+                os.write(t.master, b'q')
+                self.assertEqual(t.wait_exit(), 0)
+            finally:
+                t.close()
+            startup = ('--startup', '--helper', ROOT / 'Tests/empty-vault-list.sh') if sys.platform == 'darwin' else ('--startup',)
+            for include_key in (False, True):
+                t = Terminal(home, *startup)
+                try:
+                    t.expect('Include key file')
+                    if include_key:
+                        os.write(t.master, b'\x1bOR')
+                        t.expect(' required')
+                    t.line(PASSWORD)
+                    if include_key:
+                        t.answer('Key file path', os.fsencode(root / 'extra-fac') + b'\t')
+                        if sys.platform == 'darwin':
+                            t.answer('Use Touch ID for later unlocks', b'n')
+                        t.expect('Item details')
+                        os.write(t.master, b'\x0c')
+                        t.expect('Enter Unlock')
+                        os.write(t.master, b'q')
+                    else:
+                        t.notice('Nothing was automatically retried')
+                        self.assertNotIn(b'Item details', t.output)
+                    t.expect('My vaults')
+                    os.write(t.master, b'q')
+                    self.assertEqual(t.wait_exit(), 0)
+                finally:
+                    t.close()
+
+    @unittest.skipUnless(sys.platform=='darwin','Mac discovery')
+    def test_forgotten_apple_vault_requires_deliberate_refresh(self):
+        with tempfile.TemporaryDirectory(prefix='chain-forget-') as tmp:
+            home = Path(tmp) / 'catalog'
+            helper = Path(tmp) / 'helper'
+            row = {'id':'00000000-0000-4000-8000-000000000123','name':'Synthetic hidden','createdAt':'2026-11-25T12:00:00Z','schemaVersion':1}
+            helper.write_text("#!/bin/sh\n[ \"$*\" = 'vault list' ] || exit 3\necho '"+json.dumps([row])+"'\n")
+            helper.chmod(0o700)
+            t = Terminal(home,'--vaults','--helper',helper)
+            try:
+                t.expect('Synthetic hidden')
+                os.write(t.master,b'r')
+                t.expect('Keep in list')
+                t.menu('Remove from list')
+                t.expect('0 registered')
+                os.write(t.master,b'q')
+                self.assertEqual(t.wait_exit(),0)
+            finally:
+                t.close()
+            t = Terminal(home,'--startup','--helper',helper)
+            try:
+                t.expect('0 registered')
+                t.menu('Refresh Apple vaults')
+                t.expect('Synthetic hidden')
+                os.write(t.master,b'q')
+                self.assertEqual(t.wait_exit(),0)
+            finally:
+                t.close()
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'Mac owner fixture')
+    def test_default_keychain_attempts_once_and_returns_to_manager_on_cancel(self):
+        with tempfile.TemporaryDirectory(prefix='chain-owner-startup-') as tmp:
+            home = Path(tmp) / 'catalog'
+            helper = Path(tmp) / 'helper'
+            attempts = Path(tmp) / 'attempts'
+            fixture = shlex.quote(str(ROOT / '.build/debug/ChainOwnerFixture'))
+            for cancel in (False, True):
+                flags = '--cancel-auth' if cancel else ''
+                helper.write_text(f'''#!/bin/sh
+if [ "$*" = "vault list" ]; then exec {fixture} "$@"; fi
+echo attempt >> {shlex.quote(str(attempts))}
+exec {fixture} --tui-fixture {flags} "$@"
+''')
+                helper.chmod(0o700)
+                if not cancel:
+                    t = Terminal(home, '--vaults', '--helper', helper)
+                    try:
+                        t.expect('D Set default')
+                        os.write(t.master, b'd')
+                        t.expect('D Clear default')
+                        os.write(t.master, b'q')
+                        self.assertEqual(t.wait_exit(), 0)
+                        self.assertFalse(attempts.exists())
+                    finally:
+                        t.close()
+                t = Terminal(home, '--startup', '--helper', helper)
+                try:
+                    if cancel:
+                        t.expect('D Clear default')
+                        self.assertNotIn(b'Synthetic Login', t.output)
+                    else:
+                        t.expect('Synthetic Login')
+                        self.assertNotIn(b'My vaults', t.output)
+                        os.write(t.master, b'\x0c')
+                        t.expect('Locked')
+                    os.write(t.master, b'q')
+                    self.assertEqual(t.wait_exit(), 0)
+                    self.assertEqual(attempts.read_text().splitlines(), ['attempt'])
+                    attempts.unlink()
+                finally:
+                    t.close()
+
+    def test_manager_appearance_migrates_silver_and_saves_system(self):
+        with tempfile.TemporaryDirectory(prefix='chain-appearance-') as tmp:
+            home=Path(tmp)
+            prefs=home/'terminal-appearance.json'
+            prefs.write_text(json.dumps({'version':1,'accent':'Silver','light':False}))
+            prefs.chmod(0o600)
+            t=Terminal(home)
+            try:
+                t.expect('Select   Enter Open')
+                os.write(t.master,b',')
+                t.expect('Enter Save')
+                os.write(t.master,b'\t\x1b[D\x1b[D\r')
+                t.expect('Select   Enter Open')
+                os.write(t.master,b'q')
+                self.assertEqual(t.wait_exit(),0)
+            finally:
+                t.close()
+            self.assertEqual(json.loads(prefs.read_text()),{'version':1,'accent':'999','light':None})
+
     @unittest.skipUnless(sys.platform == 'darwin' and os.environ.get('CHAIN_SIGNED_SELECTOR_FIXTURE'),
                          'Requires a signed CLI bundle with a synthetic vault-list executable')
     def test_packaged_terminal_discovers_its_own_signed_helper(self):
@@ -190,7 +388,7 @@ class VaultSelection(unittest.TestCase):
                     t.expect('Save in Chain on iCloud Drive')
                     t.expect(target.name)
                     if alternate:
-                        t.menu('Choose another location')
+                        t.menu('Enter a path')
                         t.answer('File path', str(target))
                     else:
                         t.answer('Select   Enter Open')
@@ -285,7 +483,8 @@ class VaultSelection(unittest.TestCase):
                 t.create(path)
                 self.assertTrue(path.is_file())
                 self.assertIn(FILE_VAULT.encode(), t.output)
-                self.assertIn(str(path).encode(), t.output)
+                # The location wraps inside the new detail pane.
+                self.assertTrue(path.name.encode() in t.output)
                 t.exit_tools()
                 self.assertEqual(t.wait_exit(), 0)
             finally:

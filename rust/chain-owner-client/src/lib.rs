@@ -1031,7 +1031,11 @@ fn list_rows(
     methods: &[Value],
     cancel: &AtomicBool,
 ) -> Result<Vec<Summary>, Failure> {
-    let mut rows = wire::summaries(pipe.request("record.list", json!({}), cancel)?)?;
+    let mut rows = if methods.contains(&json!("library.list")) {
+        wire::library_rows(pipe.request("library.list", json!({}), cancel)?)?
+    } else {
+        wire::summaries(pipe.request("record.list", json!({}), cancel)?)?
+    };
     if rows
         .iter()
         .any(|r| r.category == chain_engine::policy::Category::Deleted)
@@ -1258,7 +1262,12 @@ fn serve(
         .ok_or(Failure::Protocol)?
         .to_owned();
     let rows = list_rows(&mut pipe, methods, cancel)?;
-    let favorites = if methods.contains(&json!("favorite.list")) {
+    let favorites = if methods.contains(&json!("library.list")) {
+        rows.iter()
+            .filter(|r| r.library.is_some_and(|i| i.favorite))
+            .map(|r| r.id.to_ascii_lowercase())
+            .collect()
+    } else if methods.contains(&json!("favorite.list")) {
         let value = pipe.request("favorite.list", json!({}), cancel)?;
         let list = value.as_array().ok_or(Failure::Protocol)?;
         if list.len() > 1000 {

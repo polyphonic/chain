@@ -2,7 +2,9 @@
 
 Open a KDBX 4.0 or 4.1 database with `chain --kdbx /absolute/path/to/Personal.kdbx`. For an older database, save a version 4 copy in a compatible editor and keep the original. The device catalog stores the location and a fingerprint. If a file moves, choose **Locate a moved file**. Copying a database does not copy its agent grants.
 
-For a new vault in the signed Mac library, confirm the proposed filename in Chain on iCloud Drive. With iCloud Drive enabled, macOS syncs the encrypted file automatically. On another device, open that file with its master password and any required key file. Use **Choose another location** for a different folder. If iCloud Drive is unavailable, use **Create a KeePass vault** from the library.
+In `chain tui`, choose **Add vault** and then **Create in iCloud Drive**. Confirm the filename in the Chain folder. If iCloud Drive is unavailable or you prefer another folder, select **Choose another location** or **Enter a path**. Tab completes paths.
+
+With iCloud Drive enabled, macOS syncs the encrypted file automatically. On another device, open that file with its master password and any required key file.
 
 New master passwords must be at least 12 UTF-8 bytes long. Store the password and any key file separately from the vault. The first password unlock in the Mac library offers Touch ID for the rest of the session. Quick unlock still requires any key file. Leaving the vault ends enrollment. After seven days or a clock rollback the password is due again.
 

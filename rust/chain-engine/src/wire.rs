@@ -108,6 +108,8 @@ pub fn timestamp(value: &str) -> Result<f64, Invalid> {
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Summary {
+    #[serde(skip)]
+    pub library: Option<LibraryInfo>,
     pub id: String,
     pub label: String,
     pub category: Category,
@@ -117,6 +119,40 @@ pub struct Summary {
     pub linked_login_id: Option<String>,
     pub revision: Option<String>,
     pub storage_policy: Option<String>,
+}
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Collection {
+    Secret,
+    File,
+    Environment,
+}
+#[derive(Clone, Copy, Deserialize)]
+pub struct LibraryInfo {
+    pub collection: Option<Collection>,
+    pub favorite: bool,
+}
+
+pub fn library_rows(value: Value) -> Result<Vec<Summary>, Invalid> {
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Row {
+        item: Summary,
+        favorite: bool,
+        collection: Option<Collection>,
+    }
+    let rows: Vec<Row> = serde_json::from_value(value).map_err(|_| Invalid::Malformed)?;
+    validate_rows(
+        rows.into_iter()
+            .map(|mut row| {
+                row.item.library = Some(LibraryInfo {
+                    favorite: row.favorite,
+                    collection: row.collection,
+                });
+                row.item
+            })
+            .collect(),
+    )
 }
 impl Summary {
     pub fn validate(&self) -> Result<(), Invalid> {
@@ -141,6 +177,9 @@ impl Summary {
 }
 pub fn summaries(value: Value) -> Result<Vec<Summary>, Invalid> {
     let rows: Vec<Summary> = serde_json::from_value(value).map_err(|_| Invalid::Malformed)?;
+    validate_rows(rows)
+}
+fn validate_rows(rows: Vec<Summary>) -> Result<Vec<Summary>, Invalid> {
     if rows.len() > 10_000 {
         return Err(Invalid::Malformed);
     }

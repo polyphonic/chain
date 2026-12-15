@@ -15,7 +15,9 @@ For a real Keychain vault, follow the [signed Mac build](docs/apple-signing.md).
 
 ## Find a command
 
-Run `chain` to open the vault library, or `chain menu` to search commands from your shell. Type a few words, move with Up and Down, then press Enter to print the selected command's help. Esc closes the menu. Browsing commands never opens a vault or runs the selection.
+Run `chain` to open the vault manager. Select a vault and press `d` to go straight to its unlock prompt on future launches. `chain tui` always opens the manager, where you can press `d` again to clear the default. Press `r` to remove a vault from the list and keep its contents.
+
+Use `chain menu` to search commands from your shell. Type a few words, move with Up and Down, then press Enter to print the selected command's help. Esc closes the menu. Browsing commands never opens a vault or runs the selection.
 
 ```sh
 chain --help              # Everyday commands
@@ -31,7 +33,7 @@ Commands marked `[--json]` show a readable summary in an interactive terminal an
 
 ## Read one field on Mac
 
-Run `chain vault list` to find the UUID of a Chain vault in Apple Keychain. Pass it on each command. If you omit `--vault`, the CLI uses the default vault, even if you opened a different one in the terminal library.
+Run `chain vault list` to find the UUID of a Chain vault in Apple Keychain. Pass it on each command. The startup preference affects only bare `chain`. Apple commands without `--vault` still use the original default Keychain vault.
 
 ```sh
 chain --vault UUID list

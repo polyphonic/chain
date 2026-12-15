@@ -21,6 +21,7 @@ fn unlock(
     vault: Uuid,
     quick: &mut Quick,
     offer_quick: &mut bool,
+    automatic: Option<&str>,
 ) -> io::Result<kdbx::Session> {
     let location = store
         .catalog
@@ -35,12 +36,16 @@ fn unlock(
     else {
         return Err(io::Error::other("Choose a KeePass file"));
     };
-    let password = super::unlock_password(vault, quick)?;
-    let session = kdbx::Session::open(
-        path,
-        super::with_key_file(&password)?,
-        writable_digest.as_deref(),
-    )?;
+    let (password, ask_key) = match automatic {
+        Some(title) => workspace::dialog::startup_password(title)?,
+        None => (super::unlock_password(vault, quick)?, true),
+    };
+    let key = if ask_key {
+        super::with_key_file(&password)?
+    } else {
+        kdbx::key(&password, None)?
+    };
+    let session = kdbx::Session::open(path, key, writable_digest.as_deref())?;
     if std::mem::take(offer_quick) && quick.is_none() {
         match prompt("Use Touch ID for later unlocks in this session? [Y/n] ")?
             .trim()
@@ -70,6 +75,7 @@ fn snapshot(session: &kdbx::Session) -> (Vec<Row>, Vec<Option<Reviewed>>) {
                 search: zeroize::Zeroizing::new(vec![title.clone()]),
                 title,
                 kind: "KeePass entry".into(),
+                collection: "KeePass entry".into(),
                 favorite: false,
                 deleted: false,
                 details: "This entry cannot be edited in Chain.".into(),
@@ -95,6 +101,7 @@ fn snapshot(session: &kdbx::Session) -> (Vec<Row>, Vec<Option<Reviewed>>) {
             title,
             search: zeroize::Zeroizing::new(record::search::candidates(&item)),
             kind: crate::browser::category_title(category).into(),
+            collection: crate::browser::item_collection(&item).title().into(),
             favorite,
             deleted: category == Category::Deleted,
             details,
@@ -190,7 +197,7 @@ fn item_actions(row: &Reviewed) -> Vec<(String, String, Edit)> {
     actions
 }
 
-pub(super) fn run(store: &mut Store, vault: Uuid) -> io::Result<()> {
+pub(super) fn run(store: &mut Store, vault: Uuid, mut automatic: bool) -> io::Result<()> {
     let mut quick = None;
     let mut offer_quick = cfg!(target_os = "macos");
     let title = store
@@ -206,7 +213,12 @@ pub(super) fn run(store: &mut Store, vault: Uuid) -> io::Result<()> {
     );
     loop {
         use workspace::dialog::Entrance;
-        match workspace::dialog::entrance(&message)? {
+        let direct = std::mem::take(&mut automatic);
+        match if direct {
+            Entrance::Unlock
+        } else {
+            workspace::dialog::entrance(&message)?
+        } {
             Entrance::Back => return Ok(()),
             Entrance::Tools => {
                 offer_quick = false;
@@ -215,12 +227,13 @@ pub(super) fn run(store: &mut Store, vault: Uuid) -> io::Result<()> {
             }
             Entrance::Unlock => {}
         }
-        match browse(store, vault, &title, &mut quick, &mut offer_quick) {
+        match browse(store, vault, &title, &mut quick, &mut offer_quick, direct) {
             Ok(Command::Quit) => return Ok(()),
             Ok(Command::Tools) => super::tools(store, vault, &mut quick)?,
             Ok(_) => message = "Locked. Unlock to browse again.".into(),
             Err(e) if workspace::lifecycle::interrupted(&e) => return Err(e),
             Err(e) if e.kind() == io::ErrorKind::UnexpectedEof => return Ok(()),
+            Err(e) if direct => return Err(e),
             Err(e) => {
                 // A failed save may have reached disk. Do not retry it.
                 message = format!(
@@ -239,8 +252,9 @@ fn browse(
     title: &str,
     quick: &mut Quick,
     offer_quick: &mut bool,
+    automatic: bool,
 ) -> io::Result<Command> {
-    let session = unlock(store, vault, quick, offer_quick)?;
+    let session = unlock(store, vault, quick, offer_quick, automatic.then_some(title))?;
     let fingerprint = session.fingerprint();
     let (rows, reviewed) = store
         .access(vault, &session)?
@@ -333,7 +347,7 @@ fn browse(
     };
     let session = match open {
         Some(session) => session,
-        None => unlock(store, vault, quick, offer_quick)?,
+        None => unlock(store, vault, quick, offer_quick, None)?,
     };
     if session.fingerprint() != fingerprint {
         return Err(io::Error::other("Vault changed since review"));
@@ -392,7 +406,6 @@ fn browse(
         }
         #[cfg(target_os = "macos")]
         Edit::Copy(field) => {
-            use std::time::{Duration, SystemTime, UNIX_EPOCH};
             let helper = chain_vault::catalog::bundled_apple_helper(&std::env::current_exe()?)?
                 .ok_or_else(|| io::Error::other("Open the signed Mac terminal to copy a field"))?;
             let config = chain_owner_client::Config {
@@ -408,14 +421,7 @@ fn browse(
                 field.as_deref(),
             )?;
             drop(session);
-            let now = SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .map_err(io::Error::other)?
-                .as_secs_f64();
-            let expiry = field.expires_at.unwrap_or(now + 30.).min(now + 30.);
-            if expiry <= now {
-                return Err(io::Error::other("Verification code expired"));
-            }
+            let (expiry, lifetime) = super::clipboard_expiry(field.expires_at)?;
             let _lease = chain_owner_client::Lease::start(
                 &config,
                 field.value.to_string(),
@@ -427,7 +433,7 @@ fn browse(
                 "Copied locally",
                 "The clipboard clears on expiry or lock.",
                 true,
-                Duration::from_secs_f64(expiry - now),
+                lifetime,
             )?;
         }
     }

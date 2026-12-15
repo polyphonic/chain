@@ -10,14 +10,14 @@ enum RustTerminal {
         try execute(["--mac-command-menu"])
     }
 
-    static func run(demo: Bool, vault: UUID?, file: String?) throws -> Never {
+    static func run(demo: Bool, vault: UUID?, file: String?, startup: Bool) throws -> Never {
         guard isatty(STDIN_FILENO) != 0, isatty(STDOUT_FILENO) != 0 else { throw ChainError.terminalRequired }
         guard let host = Bundle.main.executableURL?.resolvingSymlinksInPath() else { throw ChainError.dependencyMissing }
         let args: [String]
         if let file { args = ["--kdbx", file] }
         else if demo { args = ["--demo"] }
         else if let vault { args = ["--live", "--helper", host.path, "--vault", vault.uuidString] }
-        else { args = ["--vaults", "--helper", host.path] }
+        else { args = [startup ? "--startup" : "--vaults", "--helper", host.path] }
         try execute(args)
     }
 

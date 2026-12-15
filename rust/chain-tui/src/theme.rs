@@ -3,6 +3,7 @@ use opentui::style::{Attributes, Color, Style};
 pub struct Theme {
     pub preset: usize,
     pub light: bool,
+    system: bool,
     pub depth: Depth,
 }
 /// The colour depth the terminal advertises, resolved like the Swift TUI:
@@ -103,16 +104,24 @@ fn bright(r: u8, g: u8, b: u8) -> Color {
         _ => Color::BRIGHT_MAGENTA,
     }
 }
-pub const PRESETS: [(&str, (u8, u8, u8)); 8] = [
-    ("Chain", (229, 196, 91)),
-    ("Iris", (110, 86, 207)),
-    ("Lavender", (155, 138, 251)),
-    ("Ocean", (79, 139, 214)),
-    ("Mint", (56, 169, 149)),
-    ("Rose", (214, 107, 155)),
-    ("Amber", (201, 144, 61)),
-    ("Silver", (200, 200, 200)),
-];
+pub const PRESETS: [(&str, (u8, u8, u8)); 2] = [("18K", (229, 196, 91)), ("999", (195, 200, 208))];
+
+fn system_light() -> bool {
+    static LIGHT: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *LIGHT.get_or_init(|| {
+        #[cfg(target_os = "macos")]
+        if let Ok(result) = std::process::Command::new("/usr/bin/defaults")
+            .args(["read", "-g", "AppleInterfaceStyle"])
+            .output()
+        {
+            return !result.stdout.starts_with(b"Dark");
+        }
+        std::env::var("COLORFGBG")
+            .ok()
+            .and_then(|s| s.rsplit(';').next()?.parse::<u8>().ok())
+            .is_some_and(|n| matches!(n, 7 | 15))
+    })
+}
 /// A private terminal preference file under `CHAIN_HOME` (or Application
 /// Support). Preferences never hold credential data.
 #[cfg(unix)]
@@ -244,14 +253,9 @@ impl Theme {
             .filter(|bytes| bytes.len() <= 1024)
             .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok());
         if let Some(saved) = saved {
-            if let Some(index) = saved
-                .get("accent")
-                .and_then(|a| a.as_str())
-                .and_then(|a| PRESETS.iter().position(|(name, _)| *name == a))
-            {
-                theme.preset = index;
-            }
+            theme.preset = usize::from(matches!(saved["accent"].as_str(), Some("999" | "Silver")));
             if let Some(light) = saved.get("light").and_then(|l| l.as_bool()) {
+                theme.system = false;
                 theme.light = light;
             }
         }
@@ -263,13 +267,35 @@ impl Theme {
         let Some(path) = appearance_file() else {
             return false;
         };
-        let body = serde_json::json!({"version": 1, "accent": PRESETS[self.preset].0, "light": self.light}).to_string();
+        let body = serde_json::json!({"version": 1, "accent": PRESETS[self.preset].0, "light": (!self.system).then_some(self.light)}).to_string();
         write_preference(&path, &body)
+    }
+    #[cfg(not(unix))]
+    pub fn save(self) -> bool {
+        false
+    }
+    pub fn mode(self) -> usize {
+        if self.system {
+            0
+        } else if self.light {
+            1
+        } else {
+            2
+        }
+    }
+    pub fn set_mode(&mut self, mode: usize) {
+        self.system = mode == 0;
+        self.light = if self.system {
+            system_light()
+        } else {
+            mode == 1
+        };
     }
     pub fn new() -> Self {
         Self {
             preset: 0,
-            light: false,
+            light: system_light(),
+            system: true,
             depth: Depth::detect(|key| std::env::var(key).ok()),
         }
     }
@@ -290,8 +316,14 @@ impl Theme {
             _ => bright(r, g, b),
         }
     }
-    fn chain(self) -> bool {
-        matches!(PRESETS[self.preset].0, "Chain" | "Silver")
+    pub fn danger(self) -> Color {
+        if self.basic() {
+            Color::DEFAULT_FOREGROUND
+        } else if self.light {
+            self.rgb(179, 38, 54)
+        } else {
+            self.rgb(255, 143, 143)
+        }
     }
     pub fn canvas(self) -> Style {
         if self.basic() {
@@ -301,12 +333,12 @@ impl Theme {
                 .bg(if self.light {
                     self.rgb(250, 250, 250)
                 } else {
-                    self.rgb(30, 30, 30)
+                    self.rgb(8, 9, 11)
                 })
                 .fg(if self.light {
-                    self.rgb(26, 26, 26)
+                    self.rgb(23, 24, 27)
                 } else {
-                    self.rgb(237, 237, 237)
+                    self.rgb(231, 233, 237)
                 })
         }
     }
@@ -315,9 +347,9 @@ impl Theme {
             self.canvas()
         } else {
             self.canvas().bg(if self.light {
-                self.rgb(242, 242, 242)
+                self.rgb(255, 255, 255)
             } else {
-                self.rgb(38, 38, 38)
+                self.rgb(21, 22, 25)
             })
         }
     }
@@ -328,14 +360,11 @@ impl Theme {
             let (r, g, b) = PRESETS[self.preset].1;
             Style::default().fg(bright(r, g, b)).add(Attributes::BOLD)
         } else {
-            let (mut r, mut g, mut b) = PRESETS[self.preset].1;
-            if self.chain() && self.light {
-                return Style::default().fg(if PRESETS[self.preset].0 == "Silver" {
-                    self.rgb(84, 84, 84)
-                } else {
-                    self.rgb(115, 88, 25)
-                });
-            }
+            let (mut r, mut g, mut b) = if self.light {
+                [(115, 88, 25), (80, 88, 100)][self.preset]
+            } else {
+                PRESETS[self.preset].1
+            };
             let surface = self.panel().bg.unwrap();
             let background = luminance(surface.r, surface.g, surface.b);
             for _ in 0..20 {
@@ -360,9 +389,9 @@ impl Theme {
             Style::default()
         } else {
             Style::default().fg(if self.light {
-                self.rgb(98, 98, 98)
+                self.rgb(96, 101, 110)
             } else {
-                self.rgb(174, 174, 174)
+                self.rgb(157, 163, 173)
             })
         }
     }
@@ -374,17 +403,16 @@ impl Theme {
                 Attributes::BOLD
             })
         } else {
-            let (r, g, b) = PRESETS[self.preset].1;
+            let fill = self.accent().fg.unwrap();
             self.canvas()
                 .bg(if active {
-                    self.rgb(r, g, b)
+                    fill
                 } else if self.light {
                     self.rgb(215, 215, 215)
                 } else {
                     self.rgb(68, 68, 68)
                 })
                 .fg(if active {
-                    let fill = self.rgb(r, g, b);
                     if luminance(fill.r, fill.g, fill.b) > 0.179 {
                         self.rgb(0, 0, 0)
                     } else {
@@ -507,12 +535,13 @@ mod tests {
     use super::*;
     #[test]
     fn chain_default_has_readable_neutral_surfaces_and_terminal_fallbacks() {
-        assert_eq!(PRESETS[Theme::new().preset].0, "Chain");
+        assert_eq!(PRESETS[Theme::new().preset].0, "18K");
         // Check the emitted (including quantized) colours, not just source RGB.
         let luminance_of = |c: Color| luminance(c.r, c.g, c.b);
         for light in [false, true] {
             for depth in [Depth::True, Depth::Ansi256] {
                 let theme = Theme {
+                    system: false,
                     preset: 0,
                     light,
                     depth,
@@ -539,6 +568,7 @@ mod tests {
             }
         }
         let basic = Theme {
+            system: false,
             preset: 0,
             light: false,
             depth: Depth::Ansi16,
@@ -548,9 +578,10 @@ mod tests {
     }
     #[test]
     fn presets_keep_text_readable_in_both_appearances_and_without_color() {
-        for (preset, (_, (r, g, b))) in PRESETS.iter().copied().enumerate() {
+        for preset in 0..PRESETS.len() {
             for light in [false, true] {
                 let theme = Theme {
+                    system: false,
                     preset,
                     light,
                     depth: Depth::True,
@@ -565,7 +596,7 @@ mod tests {
                 );
                 let ink = theme.selected(true).fg.unwrap();
                 let text = luminance(ink.r, ink.g, ink.b);
-                assert!(contrast(luminance(r, g, b), text) >= 4.5);
+                assert!(contrast(luminance(ar, ag, ab), text) >= 4.5);
                 let monochrome = Theme {
                     depth: Depth::None,
                     ..theme
@@ -652,6 +683,7 @@ mod tests {
             for light in [false, true] {
                 for depth in [Depth::None, Depth::Ansi16, Depth::Ansi256, Depth::True] {
                     let theme = Theme {
+                        system: false,
                         preset,
                         light,
                         depth,

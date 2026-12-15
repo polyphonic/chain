@@ -110,12 +110,10 @@ impl App {
                 ],
             },
         ];
-        let mut sections = vec!["All items".into(), "Favorites".into(), "Trash".into()];
-        sections.extend(
-            entries
-                .iter()
-                .map(|entry| category_title(entry.category).to_string()),
-        );
+        let sections = crate::browser::SECTIONS
+            .iter()
+            .map(|s| s.title().to_owned())
+            .collect();
         Self {
             focus: crate::browser::Focus::Items,
             sections,
@@ -168,8 +166,7 @@ impl App {
             .filter(|(i, entry)| match self.section {
                 0 => true,
                 1 => self.favorites.contains(i),
-                2 => false,
-                n => self.sections[n] == category_title(entry.category),
+                n => crate::browser::SECTIONS[n] == crate::browser::collection(entry.category),
             })
             .filter(|(_, entry)| {
                 crate::browser::score(&query, &entry.title).is_some()
@@ -345,7 +342,7 @@ impl App {
                         self.section = match c {
                             '1' => 0,
                             '2' | 'f' => 1,
-                            _ => 2,
+                            _ => self.sections.len() - 1,
                         };
                         self.filter();
                         self.focus = Focus::Items;

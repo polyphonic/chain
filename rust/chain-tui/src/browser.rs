@@ -1,4 +1,4 @@
-//! Metadata-only navigation, matching the established Swift terminal categories.
+//! Library collections are distinct from record types and editing shortcuts.
 use chain_engine::{policy::Category, wire::Summary};
 use std::collections::HashSet;
 use unicode_normalization::{char::is_combining_mark, UnicodeNormalization};
@@ -14,23 +14,90 @@ pub enum Section {
     Notes,
     Api,
     Wifi,
+    Secrets,
+    Files,
+    Environment,
     Codes,
+    Passkeys,
+    Licenses,
     Deleted,
 }
-pub const SECTIONS: [Section; 12] = [
+pub const SECTIONS: [Section; 13] = [
     Section::Search,
     Section::Favorites,
-    Section::Deleted,
     Section::Logins,
-    Section::Mfa,
     Section::Cards,
-    Section::Recovery,
+    Section::Api,
+    Section::Secrets,
+    Section::Files,
     Section::Otp,
     Section::Notes,
-    Section::Api,
-    Section::Wifi,
-    Section::Codes,
+    Section::Environment,
+    Section::Passkeys,
+    Section::Licenses,
+    Section::Deleted,
 ];
+pub fn shortcut(c: char) -> Option<Section> {
+    use Section::*;
+    Some(match c {
+        '1' => Search,
+        'f' => Favorites,
+        '2' => Logins,
+        '3' => Mfa,
+        '4' => Cards,
+        '5' => Recovery,
+        '6' => Otp,
+        '7' => Notes,
+        '8' => Api,
+        '9' => Wifi,
+        'C' => Codes,
+        'T' => Deleted,
+        _ => return None,
+    })
+}
+
+pub fn collection(category: Category) -> Section {
+    use Category::*;
+    match category {
+        Password => Section::Logins,
+        CreditCard | WalletRecovery | DebitCard | LoyaltyCard | DriversLicense
+        | IdentityDocument | Passport | BankAccount => Section::Cards,
+        ApiKey | ServerConnection | DatabaseConnection => Section::Api,
+        EnvironmentKey | VaultPassword => Section::Secrets,
+        Totp | RecoveryCode => Section::Otp,
+        Wifi | SecureNote => Section::Notes,
+        Passkey => Section::Passkeys,
+        SoftwareLicense => Section::Licenses,
+        Deleted => Section::Deleted,
+    }
+}
+pub fn item_collection(item: &chain_engine::record::Item) -> Section {
+    use chain_engine::{policy::FieldType, record::validate};
+    if item.summary.category == Category::SecureNote
+        && item.field_type("attachment") == FieldType::Attachment
+    {
+        if let Some((name, _)) = item
+            .field("attachment")
+            .and_then(|v| validate::attachment(v).ok())
+        {
+            return if name == ".env" || name.starts_with(".env.") {
+                Section::Environment
+            } else {
+                Section::Files
+            };
+        }
+    }
+    if item.summary.category == Category::ApiKey
+        && item
+            .metadata
+            .get("chain.app")
+            .and_then(|v| v.as_object()?.get("kind")?.as_str())
+            == Some("secret")
+    {
+        return Section::Secrets;
+    }
+    collection(item.summary.category)
+}
 impl Section {
     pub fn title(self) -> &'static str {
         match self {
@@ -40,65 +107,59 @@ impl Section {
             Self::Mfa => "With MFA",
             Self::Cards => "Wallet",
             Self::Recovery => "Recovery",
-            Self::Otp => "OTP",
+            Self::Otp => "Codes",
             Self::Notes => "Notes",
+            Self::Files => "Files",
+            Self::Environment => ".env Files",
+            Self::Secrets => "Secrets",
+            Self::Passkeys => "Passkeys",
+            Self::Licenses => "Licenses",
             Self::Api => "Developer",
             Self::Wifi => "Wi-Fi",
-            Self::Codes => "Codes",
+            Self::Codes => "Recovery codes",
             Self::Deleted => "Trash",
         }
     }
-    pub fn shortcut(self) -> char {
-        match self {
-            Self::Codes => 'C',
-            Self::Deleted => 'T',
-            Self::Favorites => 'f',
-            Self::Search => '1',
-            _ => char::from(b'2' + self.index() as u8 - 3),
-        }
-    }
     pub fn index(self) -> usize {
-        SECTIONS.iter().position(|s| *s == self).unwrap()
+        let visible = match self {
+            Self::Wifi => Self::Notes,
+            Self::Mfa => Self::Logins,
+            Self::Recovery => Self::Cards,
+            Self::Codes => Self::Otp,
+            other => other,
+        };
+        SECTIONS.iter().position(|s| *s == visible).unwrap()
     }
     pub fn category(self) -> Category {
         match self {
             Self::Cards => Category::CreditCard,
             Self::Recovery => Category::WalletRecovery,
             Self::Otp => Category::Totp,
-            Self::Notes => Category::SecureNote,
+            Self::Notes | Self::Files | Self::Environment => Category::SecureNote,
+            Self::Secrets => Category::EnvironmentKey,
             Self::Api => Category::ApiKey,
             Self::Wifi => Category::Wifi,
             Self::Codes => Category::RecoveryCode,
             Self::Deleted => Category::Deleted,
+            Self::Passkeys => Category::Passkey,
+            Self::Licenses => Category::SoftwareLicense,
             _ => Category::Password,
         }
     }
     pub fn matches(self, row: &Summary, linked: &HashSet<String>) -> bool {
+        use chain_engine::wire::Collection;
         match self {
             Self::Search | Self::Favorites => row.category != Category::Deleted,
-            Self::Cards => matches!(
-                row.category,
-                Category::CreditCard
-                    | Category::WalletRecovery
-                    | Category::DebitCard
-                    | Category::LoyaltyCard
-                    | Category::DriversLicense
-                    | Category::IdentityDocument
-                    | Category::Passport
-                    | Category::BankAccount
-            ),
             Self::Mfa => {
                 row.category == Category::Password && linked.contains(&row.id.to_ascii_lowercase())
             }
-            Self::Api => matches!(
-                row.category,
-                Category::ApiKey
-                    | Category::EnvironmentKey
-                    | Category::VaultPassword
-                    | Category::ServerConnection
-                    | Category::DatabaseConnection
-            ),
-            _ => row.category == self.category(),
+            Self::Recovery | Self::Codes | Self::Wifi => row.category == self.category(),
+            _ => match (row.category, row.library.and_then(|i| i.collection)) {
+                (Category::SecureNote, Some(Collection::Environment)) => self == Self::Environment,
+                (Category::SecureNote, Some(Collection::File)) => self == Self::Files,
+                (Category::ApiKey, Some(Collection::Secret)) => self == Self::Secrets,
+                _ => collection(row.category) == self,
+            },
         }
     }
 }
@@ -177,7 +238,7 @@ pub fn category_title(category: Category) -> &'static str {
         Category::VaultPassword => "File vaults",
         Category::Wifi => "Wi-Fi",
         Category::RecoveryCode => "Recovery codes",
-        Category::Deleted => "Recently Deleted",
+        Category::Deleted => "Trash",
         Category::Passkey => "Passkeys",
         Category::DebitCard => "Debit cards",
         Category::LoyaltyCard => "Loyalty cards",
