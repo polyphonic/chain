@@ -38,10 +38,15 @@ Run `chain vault list` to find the UUID of a Chain vault in Apple Keychain. Pass
 ```sh
 chain --vault UUID list
 chain --vault UUID inspect ID
+chain --vault UUID clip ID --field password
 chain --vault UUID get ID --field password --reveal
 ```
 
 Replace `UUID` with the vault ID and `ID` with an item ID from the list. `inspect` shows field names without values. Use `password` for a login or the field shown for your API key, usually `value`. `get` is short for `item get`. After authentication, it prints the secret to stdout as `{"value":"synthetic-example"}`.
+
+`clip` returns only `{"copied":true}`. The Mac clipboard clears after 30 seconds or when the verification code expires, whichever comes first. A later copy stays intact. Use `--totp` instead of `--field password` for an authenticator. Other apps can read the clipboard before it clears.
+
+`chain generate --reveal` prints a generated password as JSON. Use `--kind pin` or `--kind passphrase` for other formats. The standalone Rust executable supports the same three choices.
 
 With iCloud Keychain enabled, Apple syncs ordinary Chain credentials automatically between approved devices on the same Apple Account. Device-only items, permissions and access history stay on the Mac. Chain vaults are separate from the Apple Passwords library.
 

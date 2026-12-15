@@ -187,6 +187,11 @@ fn item_actions(row: &Reviewed) -> Vec<(String, String, Edit)> {
                 &format!("{size} bytes · save to a new file"),
                 Edit::Export(name.clone()),
             );
+            add(
+                format!("Remove {}", crate::ui::display_safe(name)),
+                "Keep the previous version in entry history",
+                Edit::Change(records::Change::RemoveAttachment(name.clone())),
+            );
         }
         add(
             "Move to trash".into(),
@@ -391,6 +396,15 @@ fn browse(
         }
         Edit::Change(change) => {
             let row = row.unwrap();
+            if let records::Change::RemoveAttachment(name) = &change {
+                let label = format!(
+                    "Remove {}? Type REMOVE to confirm: ",
+                    crate::ui::display_safe(name)
+                );
+                if prompt(&label)? != "REMOVE" {
+                    return Ok(Command::Lock);
+                }
+            }
             change.save(store, vault, session, row.id, &row.revision)?;
         }
         Edit::Reveal(field) => {

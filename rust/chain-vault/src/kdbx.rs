@@ -465,6 +465,9 @@ impl Session {
             .collect())
     }
 
+    pub fn remove_attachment(&mut self, id: Uuid, expected: &str, name: &str) -> io::Result<()> {
+        self.edit_attachment(id, expected, name, None)
+    }
     pub fn attach(&mut self, id: Uuid, expected: &str, source: &Path) -> io::Result<()> {
         let name = source
             .file_name()
@@ -476,6 +479,15 @@ impl Session {
                     && !s.contains(['/', '\\'])
             })
             .ok_or_else(|| invalid("Choose a file with a portable name"))?;
+        self.edit_attachment(id, expected, name, Some(source))
+    }
+    fn edit_attachment(
+        &mut self,
+        id: Uuid,
+        expected: &str,
+        name: &str,
+        source: Option<&Path>,
+    ) -> io::Result<()> {
         let previous = self.record(id)?;
         record::require_user_record(&previous).map_err(edit_error)?;
         let next = record::edit::prepare(
@@ -486,19 +498,32 @@ impl Session {
             Times::now().and_utc().timestamp() as f64,
         )
         .map_err(edit_error)?;
-        let bytes = files::read(source, 16 * 1024 * 1024)?;
-        let hash = files::digest(&bytes);
         let mut candidate = self.portable.clone();
         candidate.change(id, &previous, &next)?;
-        candidate.attach(id, name, bytes)?;
+        let hash = if let Some(source) = source {
+            let bytes = files::read(source, 16 * 1024 * 1024)?;
+            let hash = files::digest(&bytes);
+            candidate.attach(id, name, bytes)?;
+            Some(hash)
+        } else {
+            if records::Image::new(&previous)?.binaries.contains_key(name) {
+                return Err(invalid(
+                    "This file belongs to an attachment field. Edit the record instead.",
+                ));
+            }
+            candidate.detach(id, name)?;
+            None
+        };
         let model = candidate.model()?;
         let entry = model
             .entry(EntryId::from_uuid(id))
             .ok_or_else(|| invalid("Entry missing"))?;
-        if !entry
-            .attachment_by_name(name)
-            .is_some_and(|a| a.data.is_protected() && files::digest(a.data.get()) == hash)
-        {
+        let verified = match (hash, entry.attachment_by_name(name)) {
+            (Some(hash), Some(a)) => a.data.is_protected() && files::digest(a.data.get()) == hash,
+            (None, None) => true,
+            _ => false,
+        };
+        if !verified {
             return Err(invalid("Attachment verification failed"));
         }
         self.install_document(candidate, std::iter::once(&next))

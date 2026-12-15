@@ -421,6 +421,17 @@ impl Access {
         Ok(value)
     }
 
+    pub fn merge_copy(
+        &self,
+        session: &Session,
+        base: &Session,
+        other: &Session,
+        destination: &std::path::Path,
+    ) -> io::Result<String> {
+        self.owner_read(session, "backup", None, || {
+            session.merge_copy(base, other, destination)
+        })
+    }
     pub fn backup(&self, session: &Session, destination: &std::path::Path) -> io::Result<()> {
         self.owner_read(session, "backup", None, || {
             session.restore_copy(destination)

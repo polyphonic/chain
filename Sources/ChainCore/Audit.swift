@@ -287,7 +287,14 @@ public final class AccessController {
     public func copyableValue(_ id: UUID, field: String, expectedRevision: String? = nil, caller: Caller) throws -> PresentedField {
         try withHumanRecord(id, expectedRevision: expectedRevision, caller: caller) { item in
             try FolderCatalog.requireUserRecord(item)
-            guard item.summary.category != .recoveryCode else { throw ChainError.unsupported }
+            if item.summary.category == .recoveryCode {
+                // Only the reviewed owner flow can copy an already consumed code.
+                // One-shot get/clip cannot use this path to skip consumption.
+                guard expectedRevision != nil, field == "value", item.fields["state"] == "used" else {
+                    throw ChainError.unsupported
+                }
+                try RecoveryCode.validate(item)
+            }
             return try Codec.decode(PresentedField.self, RustRecord.request(RustRecord.Operation.presentation.rawValue, .object([
                 "item": try .encoded(item), "field": .string(field), "time": .number(now().timeIntervalSince1970)
             ])))

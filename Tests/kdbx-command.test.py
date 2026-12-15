@@ -212,6 +212,11 @@ class KeePassCommands(unittest.TestCase):
         self.command("attachment-import", row["id"], other, "--expected-revision", latest["revision"], raw=factors)
         xc("attachment-export", other.name, self.root / "xc-readback")
         self.assertEqual((self.root / "xc-readback").read_bytes(), other.read_bytes())
+        current = self.command("show", row["id"], raw=factors)
+        self.command("attachment-rm", row["id"], other.name, "--expected-revision", current["revision"], "--yes", raw=factors)
+        xc("attachment-export", "binary", self.root / "xc-retained")
+        self.assertEqual((self.root / "xc-retained").read_bytes(), source.read_bytes())
+        self.assertEqual([a["name"] for a in self.command("show", row["id"], raw=factors)["attachments"]], ["binary"])
 
     def test_capacity_diagnostic_does_not_consume_history(self):
         self.command("create")
@@ -286,6 +291,7 @@ class KeePassCommands(unittest.TestCase):
         self.command("attachment", *read, reject=True)
         self.command("get", *read, "--reveal", reject=True)
         self.command("attachment", item, "--field", "value", "--reveal", reject=True)
+        self.command("attachment-rm", item, file["name"], "--expected-revision", self.command("show", item)["revision"], "--yes", reject=True)
         self.assertEqual(self.command("attachment", *read, "--reveal"), file)
         self.assertEqual(len(self.command("list")), 1)
 
@@ -394,6 +400,110 @@ class KeePassCommands(unittest.TestCase):
         source.write_bytes(b"preserve")
         self.command(*export, row["revision"], "--reveal", reject=True)
         self.assertEqual(source.read_bytes(), b"preserve")
+        remove = ("attachment-rm", item, source.name, "--expected-revision")
+        self.command(*remove, old, "--yes", reject=True)
+        self.command(*remove, row["revision"], reject=True)
+        self.command(*remove, row["revision"], "--yes")
+        self.assertEqual(self.command("show", item)["attachments"], [])
+        self.assertEqual(self.command("get", item, "--field", "password", "--reveal")["value"], LOGIN)
+
+    def test_change_factors_and_preserve_previous_copy(self):
+        self.command("create")
+        token = self.command("db-info")["revision"]
+        keyfile = self.root / "synthetic.key"
+        keyfile.write_bytes(bytes(range(32)))
+        new = {"masterPassword": "synthetic-new-password", "keyFile": str(keyfile)}
+        change = json.dumps({"masterPassword": MASTER, "newFactors": new})
+        args = ("db-edit", "--expected-revision", token)
+        self.command(*args, raw=change, reject=True)
+        self.command(*args, "--yes", reject=True)
+        self.command(*args, "--yes", raw=change)
+        self.command("list", reject=True)
+        self.command("list", password=new["masterPassword"], reject=True)
+        self.assertEqual(self.command("list", raw=json.dumps(new)), [])
+        self.assertEqual(self.command("list", path=next(self.root.glob("Synthetic.*.backup.kdbx"))), [])
+        revert = json.dumps(dict(new, newFactors={"masterPassword": MASTER}))
+        self.command(*args, "--yes", raw=revert, reject=True)
+        self.command("db-edit", "--expected-revision", self.command("db-info", raw=json.dumps(new))["revision"], "--yes", raw=revert)
+        self.assertEqual(self.command("list"), [])
+
+    def test_csv_review_is_bound_to_both_images(self):
+        self.command("create")
+        csv = self.root / "synthetic.csv"
+        data = "title,password\nSynthetic," + LOGIN + "\n"
+        csv.write_text(data)
+        args = ("import", csv, "--format", "generic-csv")
+        preview = self.command(*args)
+        self.assertTrue(preview["canApply"])
+        self.assertEqual(preview["rows"], [{"row": 2, "status": "insert"}])
+        self.command(*args, "--apply", reject=True)
+        apply = (*args, "--apply", "--expected-revision", preview["revision"])
+        csv.write_text(data.replace("Synthetic", "Other"))
+        self.command(*apply, reject=True)
+        self.assertEqual(self.command("list"), [])
+        csv.write_text(data)
+        self.assertEqual(self.command(*apply)["imported"], 1)
+        self.command(*apply, reject=True)
+        self.assertFalse(self.command(*args)["canApply"])
+        item, = self.command("list")
+        self.assertEqual(self.command("get", item["id"], "--field", "password", "--reveal")["value"], LOGIN)
+
+    def test_merge_uses_independent_factors_and_refuses_stale_or_conflicting_edits(self):
+        self.command("create")
+        base, other, out = [self.root / (n + ".kdbx") for n in ("base", "other", "merged")]
+        for target in (base, other):
+            self.command("backup", target)
+        new = {"masterPassword": "synthetic-other-master"}
+        self.command("db-edit", "--expected-revision", self.command("db-info", path=other)["revision"], "--yes",
+                     path=other, raw=json.dumps({"masterPassword": MASTER, "newFactors": new}))
+        for vault, title, password in [(self.file, "A", MASTER), (other, "B", new["masterPassword"])]:
+            self.command("add", record={"version": 1, "label": title, "category": "password", "fields": {"password": LOGIN}},
+                         path=vault, password=password)
+        request = json.dumps({"masterPassword": MASTER, "otherFactors": new, "baseFactors": {"masterPassword": MASTER}})
+        args = ("merge", other, "--base", base, "--output", out)
+        self.command(*args, reject=True)
+        preview = self.command(*args, raw=request)
+        self.assertFalse(out.exists())
+        self.assertEqual(len(preview["otherOnly"]), 1)
+        apply = ("--apply", "--expected-revision", preview["revision"])
+        self.command(*args[:-1], self.root / "different.kdbx", *apply, raw=request, reject=True)
+        original = [v.read_bytes() for v in (self.file, base, other)]
+        self.command(*args, *apply, raw=request)
+        self.assertEqual({r["label"] for r in self.command("list", path=out)}, {"A", "B"})
+        self.command(*args, *apply, raw=request, reject=True)
+        self.assertEqual(original, [v.read_bytes() for v in (self.file, base, other)])
+        self.command("add", record={"version": 1, "label": "C", "category": "password", "fields": {"password": LOGIN}})
+        out.unlink()
+        self.command(*args, *apply, raw=request, reject=True)
+        self.assertFalse(out.exists())
+
+    def test_merge_rejects_two_edits_to_the_same_entry(self):
+        self.command("create")
+        item = self.command("add", record={"version": 1, "label": "Shared", "category": "password",
+                                          "fields": {"password": LOGIN}})["id"]
+        base, other, out = [self.root / (name + ".kdbx") for name in ("base", "other", "merged")]
+        for destination in (base, other):
+            self.command("backup", destination)
+        for target, suffix in [(self.file, "left"), (other, "right")]:
+            token = self.command("show", item, path=target)["revision"]
+            self.command("edit", item, "--field", "password", "--expected-revision", token, path=target,
+                         raw=json.dumps({"masterPassword": MASTER, "value": LOGIN + suffix}))
+        factors = {"masterPassword": MASTER}
+        self.command("merge", other, "--base", base, "--output", out, reject=True,
+                     raw=json.dumps(dict(factors, baseFactors=factors, otherFactors=factors)))
+        self.assertFalse(out.exists())
+
+    def test_generation_requires_explicit_disclosure(self):
+        def run(*args):
+            return subprocess.run([BINARY, "generate", *args], capture_output=True, text=True,
+                                  env=dict(os.environ, CHAIN_HOME=str(self.home)), timeout=10)
+        for args in [(), ("--kind", "pin", "--words", "6", "--reveal"), ("--length", "0", "--reveal")]:
+            result = run(*args)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertEqual(result.stdout, "")
+        self.assertEqual(len(json.loads(run("--reveal").stdout)["value"]), 24)
+        self.assertRegex(json.loads(run("--kind", "pin", "--reveal").stdout)["value"], r"^\d{6}$")
+        self.assertEqual(len(json.loads(run("--kind", "passphrase", "--reveal").stdout)["value"].split("-")), 6)
 
     def test_key_file_is_required_after_reopen_and_recovery(self):
         factor = self.root / "Synthetic.key"

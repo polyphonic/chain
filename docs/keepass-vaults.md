@@ -21,6 +21,8 @@ chain kdbx show "$file" "$id" --field username --reveal
 chain kdbx show "$file" "$authenticator" --totp --reveal
 ```
 
+On a Mac with the signed CLI, `chain kdbx clip "$file" "$id" --field password` copies a value without printing it. Use `--totp` for an authenticator item, or `--field otp` for a login with a typed OTP field. Chain copies the current code and never the seed. The clipboard clears after at most 30 seconds, sooner if the code expires. Copying another value first cancels that cleanup.
+
 `db-info FILE` counts groups (including the root), active items by category, Chain trash and entries Chain cannot interpret. `analyze FILE` checks supported logins locally for weak or reused passwords. It returns IDs and findings without titles, passwords or hashes. Both operations write access receipts. Use `status FILE` to check history capacity without using a receipt.
 
 Run these commands in a terminal for a hidden password prompt, or pass `--stdin-json` and pipe one UTF-8 object of at most 1 MiB from a trusted caller. `add` and `edit` require the pipe. Never put the password in a command argument. A synthetic add request looks like this:
@@ -84,6 +86,37 @@ chain kdbx attachment-export "$file" "$id" example.bin --output /absolute/path/c
 ```
 
 The export creates a private, unencrypted file and refuses to overwrite an existing path. To store a small file as its own item instead, use `import-file` (8 KiB maximum).
+
+To unlink a named binary, use `chain kdbx attachment-rm "$file" "$id" example.bin --expected-revision "$new_revision" --yes`. Earlier versions and backups can still contain the file. For a typed attachment field, edit the record instead.
+
+## Change the password or key file
+
+Use the database `revision` from `db-info`, rather than an entry revision:
+
+```sh
+chain kdbx db-info "$file"
+chain kdbx db-edit "$file" --expected-revision "$db_revision" --yes
+```
+
+Supply the current password and any key file, then the new ones. With `--stdin-json`, include a `newFactors` object alongside the current factors. Omitting `keyFile` from `newFactors` removes the key-file requirement. Keep the old factors for backups.
+
+## Preview imports and merges
+
+```sh
+chain kdbx import "$file" "$csv" --format generic-csv
+chain kdbx import "$file" "$csv" --format generic-csv --apply --expected-revision "$import_revision"
+```
+
+Use an absolute path to the CSV. Other formats are `apple-csv`, `chrome-csv` and `firefox-csv`. Check the row numbers and statuses. If `canApply` is true, use the preview's `revision` for the second command. Changing the CSV contents, format or database invalidates the preview.
+
+To combine independent changes, start with two copies and their last common backup:
+
+```sh
+chain kdbx merge "$file" "$other" --base "$backup" --output "$merged"
+chain kdbx merge "$file" "$other" --base "$backup" --output "$merged" --apply --expected-revision "$merge_revision"
+```
+
+Use the merge preview's `revision` with the same inputs and destination. For `--stdin-json`, add `baseFactors` and `otherFactors` objects, each with its own `masterPassword` and optional `keyFile`. Chain refuses conflicting edits and writes only to a new file. Open that file with the selected vault's factors.
 
 ## Backups and conflicts
 

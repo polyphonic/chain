@@ -647,7 +647,7 @@ fn tools(store: &mut Store, id: Uuid, quick: &mut Quick) -> io::Result<()> {
             unlock_password(id, quick)?
         };
         let key = with_key_file(&password)?;
-        let mut session = kdbx::Session::open(&path, key, writable_digest.as_deref())?;
+        let session = kdbx::Session::open(&path, key, writable_digest.as_deref())?;
         if action == "b" {
             drop(session);
             #[cfg(target_os = "linux")]
@@ -698,17 +698,21 @@ fn tools(store: &mut Store, id: Uuid, quick: &mut Quick) -> io::Result<()> {
             let format = chain_engine::record::csv::Format::parse(name)
                 .ok_or_else(|| io::Error::other("Choose a listed CSV format"))?;
             let source = prompt("Path to the exported CSV: ")?;
-            let preview = session.preview_csv(Path::new(&source), format)?;
+            let preview = store
+                .access(id, &session)?
+                .owner_metadata(&session, None, || {
+                    session.csv_review(Path::new(&source), format)
+                })?;
             let report = preview
-                .rows()
+                .rows
                 .iter()
                 .map(|(row, status)| format!("Row {row}  {status}"))
                 .collect::<Vec<_>>()
                 .join("\n");
             crate::workspace::dialog::message("Import preview", &report, false)?;
-            if preview.can_apply() && prompt("Type IMPORT to save these rows: ")? == "IMPORT" {
-                let count = preview.apply()?;
-                store.save_kdbx(id, &mut session, None)?;
+            if preview.can_apply && prompt("Type IMPORT to save these rows: ")? == "IMPORT" {
+                let count =
+                    store.import_csv(id, session, Path::new(&source), format, &preview.revision)?;
                 notice!("Imported {count} records locally.");
             }
             continue;
@@ -718,7 +722,7 @@ fn tools(store: &mut Store, id: Uuid, quick: &mut Quick) -> io::Result<()> {
             continue;
         }
         if action == "c" {
-            compare_version(&session, &path)?;
+            compare_version(&store.access(id, &session)?, &session, &path)?;
             continue;
         }
         if action == "j" {
@@ -824,7 +828,11 @@ fn tools(store: &mut Store, id: Uuid, quick: &mut Quick) -> io::Result<()> {
                 let added = create_record(store, id, session, &record)?;
                 notice!("Entry {added}");
             } else {
-                store.save_kdbx(id, &mut session, new_key)?;
+                store.change_factors(
+                    id,
+                    session,
+                    new_key.ok_or_else(|| io::Error::other("Missing new factors"))?,
+                )?;
             }
         }
         notice!(
@@ -858,7 +866,11 @@ fn export_attachment(
     Ok(())
 }
 
-fn compare_version(session: &kdbx::Session, path: &Path) -> io::Result<()> {
+fn compare_version(
+    access: &chain_vault::access::Access,
+    session: &kdbx::Session,
+    path: &Path,
+) -> io::Result<()> {
     let copies = kdbx::versions(path)?;
     let mut choices = copies
         .iter()
@@ -886,7 +898,7 @@ fn compare_version(session: &kdbx::Session, path: &Path) -> io::Result<()> {
     }
     notice!("Unlock the other copy with its own factors.");
     let copy = kdbx::Session::open(&other, factors(false)?, None)?;
-    let differences = session.compare(&copy)?;
+    let differences = access.owner_metadata(session, None, || session.compare(&copy))?;
     let mut report = Vec::new();
     for (label, ids) in [
         ("Only in the selected vault", &differences.selected_only),
@@ -916,7 +928,7 @@ fn compare_version(session: &kdbx::Session, path: &Path) -> io::Result<()> {
         let base = kdbx::Session::open(&ancestor,factors(false)?,None)?;
         notice!("Choose a new .kdbx file. The result uses the selected vault’s unlock factors.");
         let destination = absolute_destination(&choose_path(true)?)?;
-        session.merge_copy(&base,&copy,&destination)?;
+        access.merge_copy(session,&base,&copy,&destination)?;
         notice!("Merged file saved locally at {}. Choose Open to add it to your catalog.", chain_vault::display(&destination.to_string_lossy()));
     }
     Ok(())

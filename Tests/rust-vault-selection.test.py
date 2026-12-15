@@ -365,6 +365,38 @@ exec {fixture} --tui-fixture {flags} "$@"
             finally:
                 t.close()
 
+    @unittest.skipUnless(sys.platform == 'darwin' and os.environ.get('CHAIN_SIGNED_SELECTOR_FIXTURE'),
+                         'Requires a synthetic guardian with no system clipboard access')
+    def test_signed_clip_returns_only_a_receipt_and_converts_typed_otp(self):
+        # The signed fixture only accepts synthetic text and 6/8 digit codes.
+        # It rejects the seed and never writes to the general pasteboard.
+        terminal = Path(os.environ['CHAIN_SIGNED_SELECTOR_FIXTURE']) / 'Contents/MacOS/chain-terminal'
+        with tempfile.TemporaryDirectory(prefix='chain-clip-') as tmp:
+            root = Path(tmp).resolve()
+            def call(verb, *args, record=None, reject=False):
+                body = {'masterPassword': PASSWORD.decode()}
+                if record:
+                    body['record'] = record
+                result = subprocess.run([terminal, 'kdbx', verb, root / 'Test.kdbx', *args, '--stdin-json'],
+                                        input=json.dumps(body).encode(), env=dict(os.environ, CHAIN_HOME=str(root / 'catalog')),
+                                        capture_output=True, timeout=30)
+                for marker in (PASSWORD, SECRET, b'JBSWY3DPEHPK3PXP'):
+                    self.assertNotIn(marker, result.stdout + result.stderr)
+                if reject:
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertEqual(result.stdout, b'')
+                    return
+                self.assertEqual(result.returncode, 0, result.stderr)
+                return json.loads(result.stdout)
+            call('create')
+            item = call('add', record={'version': 2, 'label': 'Synthetic', 'category': 'password',
+                                       'fields': {'password': SECRET.decode(), 'otp': 'JBSWY3DPEHPK3PXP'},
+                                       'fieldTypes': {'otp': 'mfa'}})['id']
+            for field in ('password', 'otp'):
+                self.assertEqual(call('clip', item, '--field', field), {'copied': True})
+            call('clip', item, '--totp', reject=True)
+            call('clip', item, '--field', 'password', '--reveal', reject=True)
+
     @unittest.skipUnless(sys.platform == 'darwin', 'Mac document folder')
     def test_default_cloud_filename_and_alternate_location(self):
         with tempfile.TemporaryDirectory(prefix='chain-location-') as tmp:

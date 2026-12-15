@@ -11,6 +11,20 @@ pub enum Operation {
     Create,
     Status,
     Info,
+    ChangeFactors(String),
+    Import {
+        source: String,
+        format: crate::record::csv::Format,
+        review: Option<String>,
+    },
+    Merge {
+        base: String,
+        other: String,
+        output: String,
+        review: Option<String>,
+    },
+    Clip(String, Option<String>),
+    RemoveAttachment(String, String, String),
     Analyze,
     Audit,
     ImportFile(String, String),
@@ -41,6 +55,15 @@ pub enum Operation {
     Recover(String),
 }
 
+fn apply(args: &mut Args) -> Result<Option<String>> {
+    let token = args.option("--expected-revision")?;
+    check(args.flag("--apply") == token.is_some())?;
+    check(token.as_deref().map_or(true, |s| {
+        s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit())
+    }))?;
+    Ok(token)
+}
+
 fn review(args: &mut Args, group: Option<&str>) -> Result<String> {
     let token = args.require("--expected-revision")?;
     let (item, image) = token.split_once('@').ok_or(Code::InvalidInput)?;
@@ -65,6 +88,27 @@ impl Request {
         let operation = match verb.as_str() {
             "create" | "db-create" => Operation::Create,
             "db-info" => Operation::Info,
+            "db-edit" if args.flag("--yes") => {
+                let token = args.require("--expected-revision")?;
+                check(token.len() == 64 && token.bytes().all(|b| b.is_ascii_hexdigit()))?;
+                Operation::ChangeFactors(token)
+            }
+            "clip" => {
+                let (id, field) = super::clip(&mut args)?;
+                Operation::Clip(id, field)
+            }
+            "import" => Operation::Import {
+                source: args.positional()?,
+                format: crate::record::csv::Format::parse(&args.require("--format")?)
+                    .ok_or(Code::InvalidInput)?,
+                review: apply(&mut args)?,
+            },
+            "merge" => Operation::Merge {
+                other: args.positional()?,
+                base: args.require("--base")?,
+                output: args.require("--output")?,
+                review: apply(&mut args)?,
+            },
             "analyze" => Operation::Analyze,
             "status" => Operation::Status,
             "audit" => Operation::Audit,
@@ -130,7 +174,7 @@ impl Request {
                 }
             }
             "edit" | "delete" | "rm" | "restore" | "purge" | "mv" | "attachment-import"
-            | "attachment-export" => {
+            | "attachment-export" | "attachment-rm" => {
                 let id = item_id(&args.positional()?)?;
                 let token = review(&mut args, None)?;
                 match verb.as_str() {
@@ -146,6 +190,9 @@ impl Request {
                     }
                     "delete" | "rm" if args.flag("--yes") => Operation::Delete(id, token),
                     "attachment-import" => Operation::Attach(id, token, args.positional()?),
+                    "attachment-rm" if args.flag("--yes") => {
+                        Operation::RemoveAttachment(id, token, args.positional()?)
+                    }
                     "attachment-export" if args.flag("--reveal") => Operation::ExportAttachment(
                         id,
                         token,

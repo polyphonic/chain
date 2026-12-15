@@ -305,6 +305,13 @@ fn groups_and_large_native_attachment_survive_moves_and_reopen() {
     session
         .change_group(GroupChange::RemoveEmpty { id: folder })
         .unwrap();
+    session
+        .remove_attachment(
+            entry,
+            &session.password_revision(entry).unwrap(),
+            "sample.bin",
+        )
+        .unwrap();
     session.save().unwrap();
     let model = keepass::Database::open(
         &mut fs::File::open(db).unwrap(),
@@ -312,14 +319,18 @@ fn groups_and_large_native_attachment_survive_moves_and_reopen() {
     )
     .unwrap();
     assert!(model.deleted_objects.contains_key(&folder));
+    let current = model.entry(keepass::db::EntryId::from_uuid(entry)).unwrap();
+    assert_eq!(current.parent().id().uuid(), root);
+    assert!(current.attachment_by_name("sample.bin").is_none());
+    let versions = current.history.as_ref().unwrap().get_entries().len();
+    let previous = current.historical(versions - 1).unwrap();
     assert_eq!(
-        model
-            .entry(keepass::db::EntryId::from_uuid(entry))
+        previous
+            .attachment_by_name("sample.bin")
             .unwrap()
-            .parent()
-            .id()
-            .uuid(),
-        root
+            .data
+            .get(),
+        &bytes
     );
 }
 

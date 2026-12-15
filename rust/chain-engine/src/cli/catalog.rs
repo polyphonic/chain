@@ -127,12 +127,20 @@ macro_rules! projects {
 
 type Section = (&'static str, &'static [Command]);
 
+const GENERATE: Command = cmd("generate", "--reveal [--kind password|pin|passphrase] [--length N] [--no-symbols] [--no-digits] [--words N] [--separator TEXT]", "Generate a password, PIN or passphrase")
+    .note("Use --length for a password or PIN. Use --words and --separator for a passphrase. The result goes to stdout.")
+    .example("chain generate --kind passphrase --words 6 --reveal");
+const CLIP: &str = "Copies to the local Mac clipboard for up to 30 seconds or until the code expires. Never prints the value. Requires the signed Mac app for KeePass.";
 const FACTORS: &str = "Use the hidden terminal prompts or pipe one JSON object with masterPassword and an optional keyFile path using --stdin-json. Never pass a password as an argument. A successful save confirms only the local file.";
 const KDBX_RECORD: &str = "Pipe one JSON object with masterPassword, an optional keyFile path and record (version 1, label, category, fields).";
 #[rustfmt::skip]
 const KDBX: Section = ("KeePass files", &[
     cmd("kdbx create", "FILE [--stdin-json]", "Create a new encrypted .kdbx file").shortcut("kdbx db-create").note(FACTORS),
     cmd("kdbx db-info", "FILE [--stdin-json]", "Count groups, items by category, trash and unsupported entries").note(FACTORS),
+    cmd("kdbx db-edit","FILE --expected-revision TOKEN --yes [--stdin-json]","Replace the master password and optional key file").note("Use the revision from db-info. Supply current factors and a newFactors object with masterPassword and optional keyFile. Omitting the new key file removes it. Backups keep the old factors."),
+    cmd("kdbx import","FILE SOURCE --format FORMAT [--apply --expected-revision TOKEN] [--stdin-json]","Preview a CSV or import the reviewed rows").note("Use apple-csv, chrome-csv, firefox-csv or generic-csv. Preview first, then use its revision to apply the same input."),
+    cmd("kdbx merge","FILE OTHER --base ANCESTOR --output NEW_FILE [--apply --expected-revision TOKEN] [--stdin-json]","Preview or save independent edits from two copies").note("Supply current factors plus baseFactors and otherFactors objects. Apply with the preview revision. The new file uses FILE’s factors."),
+    cmd("kdbx clip","FILE ID (--field FIELD | --totp) [--stdin-json]","Copy one field or code on Mac").note(CLIP),
     cmd("kdbx analyze", "FILE [--stdin-json]", "Check for weak and reused passwords locally").note("Returns login IDs and findings. No passwords or hashes leave the device."),
     cmd("kdbx status", "FILE [--stdin-json]", "Check cloud upload and local history capacity").note(FACTORS),
     cmd("kdbx audit", "FILE [--stdin-json]", "Show recent access receipts on this device").note(FACTORS),
@@ -149,6 +157,7 @@ const KDBX: Section = ("KeePass files", &[
     cmd("kdbx get", "FILE ID --field FIELD --reveal [--stdin-json]", "Write one field to stdout as JSON").note(FACTORS),
     cmd("kdbx attachment", "FILE ID --field FIELD --reveal [--stdin-json]", "Read a small attachment as JSON with a name and base64 data").note(FACTORS),
     cmd("kdbx attachment-import", "FILE ID SOURCE --expected-revision TOKEN [--stdin-json]", "Attach a file up to 16 MiB to an existing entry").note("Use the absolute source path. The filename must be new on this entry."),
+    cmd("kdbx attachment-rm","FILE ID NAME --expected-revision TOKEN --yes [--stdin-json]","Remove a native attachment from the current entry").note("Keeps entry history. Typed file fields must be updated through the record editor."),
     cmd("kdbx attachment-export", "FILE ID NAME --output PATH --expected-revision TOKEN --reveal [--stdin-json]", "Save a native attachment to a new private file").note("Use inspect to find the attachment name and revision. The output is unencrypted."),
     cmd("kdbx add", "FILE --stdin-json [--allow-duplicate]", "Save an item from JSON").note(KDBX_RECORD),
     cmd("kdbx edit", "FILE ID [--field FIELD] --expected-revision TOKEN --stdin-json", "Change one field or replace a reviewed item")
@@ -194,9 +203,8 @@ const MAC: &[Section] = &[
             .example("chain login add --label Example --url https://example.com"),
         cmd("login list", "", "List saved logins").readable(),
         cmd("login verify", "ID", "Check a login without revealing it"),
-        cmd("generate", "--reveal [--kind password|pin|passphrase] [--length N] [--no-symbols] [--no-digits] [--words N] [--separator TEXT]", "Generate a password, PIN or passphrase")
-            .note("Use --length for a password or PIN. Use --words and --separator for a passphrase. The result goes to stdout.")
-            .example("chain generate --kind passphrase --words 6 --reveal"),
+        GENERATE,
+        cmd("clip", "ID (--field FIELD | --totp)", "Copy one field or code on Mac").note(CLIP),
         cmd("security check", "[--breaches]", "Review password health").shortcut("analyze")
             .note("Checks run locally. With --breaches, Chain sends five-character password hash prefixes to api.pwnedpasswords.com."),
     ]),
@@ -307,6 +315,7 @@ const MAC: &[Section] = &[
 const PORTABLE: &[Section] = &[KDBX, (
     "Commands",
     &[
+        GENERATE,
         TUI,
         MENU,
         cmd(

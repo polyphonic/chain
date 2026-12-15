@@ -274,6 +274,7 @@ dependencies = [
  "chain-engine",
  "libc",
  "serde_json",
+ "zeroize",
 ]
 
 [[package]]

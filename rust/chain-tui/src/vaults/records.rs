@@ -183,6 +183,7 @@ pub(super) enum Change {
     Title(String),
     Tags(Vec<String>),
     Attachment(std::path::PathBuf),
+    RemoveAttachment(String),
     Purge,
     Lifecycle(Action, &'static str),
 }
@@ -261,6 +262,11 @@ impl Change {
             Self::Attachment(source) => {
                 store.update_record(vault, session, id, "attachment.add", |db| {
                     db.attach(id, revision, &source)
+                })
+            }
+            Self::RemoveAttachment(name) => {
+                store.update_record(vault, session, id, "attachment.remove", |db| {
+                    db.remove_attachment(id, revision, &name)
                 })
             }
             Self::Tags(tags) => store.update_record(vault, session, id, "record.tags", |db| {

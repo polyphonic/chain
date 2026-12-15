@@ -58,6 +58,25 @@ struct Arguments {
     static func uuid(_ value: String) throws -> UUID {
         guard let id = UUID(uuidString: value) else { throw ChainError.invalidInput }; return id
     }
+    private static func copyOnce(_ value: String, expiresAt: Date?) throws {
+        guard let host = Bundle.main.executableURL?.resolvingSymlinksInPath() else { throw ChainError.dependencyMissing }
+        let now = Date()
+        let expires = min(expiresAt ?? now.addingTimeInterval(30), now.addingTimeInterval(30))
+        guard expires > now else { throw ChainError.expired }
+        let request = try Codec.encode(JSONValue.object([
+            "value": .string(value), "expiresAt": .number(expires.timeIntervalSince1970), "standalone": .bool(true)
+        ])) + Data([10])
+        let child = Process(), input = Pipe(), reply = Pipe()
+        child.executableURL = host; child.arguments = ["clipboard-lease", "--stdio"]
+        child.standardInput = input; child.standardOutput = reply; child.standardError = FileHandle.nullDevice
+        child.environment = ProcessInfo.processInfo.environment.filter { ["HOME", "USER", "LOGNAME", "TMPDIR", "PATH", "LANG", "LC_ALL"].contains($0.key) }
+        try child.run()
+        defer { try? input.fileHandleForWriting.close(); try? reply.fileHandleForReading.close() }
+        try input.fileHandleForWriting.write(contentsOf: request)
+        let receipt = Data("{\"copied\":true}\n".utf8)
+        guard try reply.fileHandleForReading.read(upToCount: receipt.count) == receipt else { throw ChainError.processFailed }
+        try output(["copied": true])
+    }
     @MainActor static func audit(vaultID: UUID = VaultDefaults.defaultID) throws -> RustAuditStore {
         do { return try openAudit(vaultID: vaultID) } catch ChainError.auditFailure { throw AuditUnavailable() }
     }
@@ -610,6 +629,18 @@ struct Arguments {
                 let client = PwnedPasswordsClient()
                 try output(controller.passwordHealth(caller: .human, breachLookup: client.lookup))
             } else { try output(controller.passwordHealth(caller: .human)) }
+        case "clip":
+            let id = try uuid(args.positional()), field = try args.option("--field")
+            guard (field != nil) != args.flag("--totp") else { throw ChainError.invalidInput }
+            try args.finish(); try await authenticate(controller)
+            if let field {
+                let result = try controller.copyableValue(id, field: field, caller: .human)
+                guard let value = result.value else { throw ChainError.unsupported }
+                try copyOnce(value, expiresAt: result.expiresAt)
+            } else {
+                let result = try controller.totp(id, caller: .human)
+                try copyOnce(result.code, expiresAt: result.expiresAt)
+            }
         case "generate":
             guard args.flag("--reveal") else { throw ChainError.invalidInput }
             let kind = try args.option("--kind") ?? "password"

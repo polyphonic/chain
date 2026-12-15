@@ -18,6 +18,14 @@ final class FieldTypeTests: XCTestCase {
             XCTAssertEqual($0 as? ChainError, .unsupported)
         }
         XCTAssertEqual(try store.read(recovery.summary.id).fields["state"], "available")
+        let id = recovery.summary.id
+        let before = try RecordRevision.token(recovery.summary)
+        XCTAssertThrowsError(try access.copyableValue(id, field: "value", expectedRevision: before, caller: .human))
+        _ = try access.consumeRecoveryCode(id, expectedRevision: before, caller: .human)
+        let after = try RecordRevision.token(store.read(id).summary)
+        XCTAssertThrowsError(try access.copyableValue(id, field: "value", expectedRevision: before, caller: .human))
+        XCTAssertThrowsError(try access.copyableValue(id, field: "value", caller: .human))
+        XCTAssertEqual(try access.copyableValue(id, field: "value", expectedRevision: after, caller: .human).value, "synthetic-code")
     }
 
     func testClipboardSelectsOneFieldAndGeneratesOTPWithoutReturningItsSeed() throws {

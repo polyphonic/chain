@@ -527,9 +527,55 @@ impl Store {
     pub fn update_record<T>(
         &mut self,
         vault: Uuid,
+        session: crate::kdbx::Session,
+        record: Uuid,
+        operation: &'static str,
+        change: impl FnOnce(&mut crate::kdbx::Session) -> io::Result<T>,
+    ) -> io::Result<T> {
+        self.audited_edit(vault, session, record, operation, None, change)
+    }
+
+    pub fn change_factors(
+        &mut self,
+        vault: Uuid,
+        session: crate::kdbx::Session,
+        new_key: crate::kdbx::DatabaseKey,
+    ) -> io::Result<()> {
+        let root = session.root_id();
+        self.audited_edit(
+            vault,
+            session,
+            root,
+            "database.factors",
+            Some(new_key),
+            |_| Ok(()),
+        )
+    }
+    pub fn import_csv(
+        &mut self,
+        vault: Uuid,
+        session: crate::kdbx::Session,
+        source: &Path,
+        format: chain_engine::record::csv::Format,
+        expected: &str,
+    ) -> io::Result<usize> {
+        let root = session.root_id();
+        self.update_record(vault, session, root, "database.import", |session| {
+            let plan = session.preview_csv(source, format)?;
+            if plan.revision() != expected {
+                return Err(invalid("CSV or vault changed. Preview the import again."));
+            }
+            plan.apply()
+        })
+    }
+
+    fn audited_edit<T>(
+        &mut self,
+        vault: Uuid,
         mut session: crate::kdbx::Session,
         record: Uuid,
         operation: &'static str,
+        new_key: Option<crate::kdbx::DatabaseKey>,
         change: impl FnOnce(&mut crate::kdbx::Session) -> io::Result<T>,
     ) -> io::Result<T> {
         let audit = self.path.with_file_name("edit-audit");
@@ -558,7 +604,7 @@ impl Store {
                 return Err(error);
             }
         };
-        self.save_kdbx(vault, &mut session, None)?;
+        self.save_kdbx(vault, &mut session, new_key)?;
         receipt("saved").map_err(|_| {
             io::Error::other(
                 "Vault saved locally but audit completion failed. Inspect before another edit.",

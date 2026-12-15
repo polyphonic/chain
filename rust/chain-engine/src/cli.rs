@@ -140,6 +140,44 @@ fn show(args: &mut Args) -> Result<Show> {
     args.finish()?;
     Ok(result)
 }
+
+fn clip(args: &mut Args) -> Result<(String, Option<String>)> {
+    let id = item_id(&args.positional()?)?;
+    let field = args.option("--field")?;
+    check(field.is_some() != args.flag("--totp") && field.as_deref().map_or(true, field_name))?;
+    args.finish()?;
+    Ok((id, field))
+}
+
+pub fn generate_credential(values: &[String]) -> Result<String> {
+    let mut args = Args {
+        values: values.to_vec(),
+    };
+    check(args.flag("--reveal"))?;
+    let kind = args.option("--kind")?;
+    let length = args.option("--length")?;
+    let words = args.option("--words")?;
+    let separator = args.option("--separator")?;
+    let symbols = !args.flag("--no-symbols");
+    let digits = !args.flag("--no-digits");
+    args.finish()?;
+    let size = |value: Option<&str>, default: &str| {
+        swift_int(value.unwrap_or(default)).ok_or(Code::InvalidInput)
+    };
+    match kind.as_deref().unwrap_or("password") {
+        "password" if words.is_none() && separator.is_none() => {
+            crate::generate::password(size(length.as_deref(), "24")?, symbols, digits)
+        }
+        "pin" if words.is_none() && separator.is_none() && symbols && digits => {
+            crate::generate::pin(size(length.as_deref(), "6")?)
+        }
+        "passphrase" if length.is_none() && symbols && digits => crate::generate::passphrase(
+            size(words.as_deref(), "6")?,
+            separator.as_deref().unwrap_or("-"),
+        ),
+        _ => Err(Code::InvalidInput),
+    }
+}
 /// A record revision token: a UUID or `legacy-` and 64 hex digits.
 fn revision(value: &str) -> Result<()> {
     let legacy = value
@@ -620,6 +658,9 @@ fn command(name: &str, args: &mut Args, after_scan: &mut bool) -> Result<Stage> 
             check(args.positional()? == "check")?;
             args.flag("--breaches");
             args.finish()?;
+        }
+        "clip" => {
+            clip(args)?;
         }
         "generate" => {
             // Kind/length validation happens inside the audited operation.
