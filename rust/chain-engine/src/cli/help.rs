@@ -26,7 +26,12 @@ impl Edition {
             && args.iter().any(|v| matches!(v.as_str(), "-h" | "--help"))
         {
             if let Some(file) = super::kdbx::file_args(args) {
-                let mut topic = vec!["help".into(), "db".into(), file[0].clone()];
+                let mut topic = vec!["help".into(), "db".into()];
+                if args.len() >= 4 && super::kdbx::operation(&args[2], &args[3]).is_some() {
+                    topic.extend_from_slice(&args[2..4]);
+                } else {
+                    topic.push(file[0].clone());
+                }
                 if args.iter().any(|arg| arg == "--json") {
                     topic.push("--json".into());
                 }
@@ -38,6 +43,7 @@ impl Edition {
         let short = args.last().is_some_and(|v| v == "-h")
             && match args {
                 [name, _] => self.find(name).is_some() || self.is_group(name),
+                [name, ..] if matches!(name.as_str(), "db" | "kdbx") => true,
                 [name, action, _] if name.len() + action.len() <= 64 => {
                     self.find(&format!("{name} {action}")).is_some()
                 }
@@ -47,9 +53,9 @@ impl Edition {
             || args.iter().any(|v| v == "--help")
             || short;
         let group = interactive
-            && args.len() == 1
-            && self.find(&args[0]).is_none()
-            && self.is_group(&args[0]);
+            && (1..=2).contains(&args.len())
+            && self.find(&args.join(" ")).is_none()
+            && self.is_group(&args.join(" "));
         if !explicit && !menu && !group {
             return Ok(None);
         }
@@ -67,7 +73,7 @@ impl Edition {
         if !take("--help") && !take("-h") && !group {
             words.remove(0); // help or menu
         }
-        if words.len() > 2
+        if words.len() > 3
             || words
                 .iter()
                 .any(|s| s.is_empty() || s.len() > 64 || s.contains(' '))
@@ -79,8 +85,21 @@ impl Edition {
         let topic = match words.as_slice() {
             ["kdbx" | "db", "db-info"] => "db info".into(),
             ["kdbx" | "db", "db-edit"] => "db change-key".into(),
-            ["kdbx" | "db", "groups"] => "db folders".into(),
-            ["kdbx" | "db", "group-rename"] => "db folder-rename".into(),
+            ["kdbx" | "db", "groups"] => "db folder list".into(),
+            ["kdbx" | "db", "group-rename"] => "db folder rename".into(),
+            ["kdbx" | "db", "attachment"] => "db attachment".into(),
+            ["kdbx" | "db", op] => self
+                .commands()
+                .find_map(|(_, cmd)| {
+                    let (noun, action) = cmd.name.strip_prefix("db ")?.split_once(' ')?;
+                    (super::kdbx::operation(noun, action)? == *op).then(|| cmd.name.to_owned())
+                })
+                .unwrap_or_else(|| format!("db {op}")),
+            ["kdbx" | "db", noun @ ("favorite" | "folder" | "attachment"), "remove"] => {
+                format!("db {noun} rm")
+            }
+            [noun @ ("favorite" | "folder"), "remove"] => format!("{noun} rm"),
+            ["delete"] => "item delete".into(),
             ["kdbx", rest @ ..] => std::iter::once("db")
                 .chain(rest.iter().copied())
                 .collect::<Vec<_>>()
@@ -188,8 +207,23 @@ impl Edition {
                 if self.is_group(topic) {
                     out.section(&format!("{topic} commands"));
                     let actions = || self.commands().filter(|(_, c)| member(c, topic));
-                    out.align(actions());
+                    out.align(actions().filter(|(_, c)| !c.name[topic.len() + 1..].contains(' ')));
+                    let mut previous = "";
                     for (_, cmd) in actions() {
+                        if let Some((group, _)) = cmd.name[topic.len() + 1..].split_once(' ') {
+                            if previous != group {
+                                previous = group;
+                                let prefix = format!("{topic} {group}");
+                                let verbs = actions()
+                                    .filter_map(|(_, c)| {
+                                        c.name.strip_prefix(&prefix)?.strip_prefix(' ')
+                                    })
+                                    .collect::<Vec<_>>()
+                                    .join(", ");
+                                out.row(&format!("chain {prefix}"), &verbs);
+                            }
+                            continue;
+                        }
                         out.row(&format!("chain {}", cmd.name), cmd.summary);
                     }
                     let first = actions().next().unwrap().1;
@@ -289,8 +323,8 @@ impl Edition {
 
 fn member(c: &Command, group: &str) -> bool {
     c.name
-        .split_once(' ')
-        .is_some_and(|(name, _)| name == group)
+        .strip_prefix(group)
+        .is_some_and(|s| s.starts_with(' '))
 }
 
 struct Guide {

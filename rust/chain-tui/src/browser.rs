@@ -163,6 +163,9 @@ impl Section {
             }
             Self::Recovery | Self::Codes | Self::Wifi => row.category == self.category(),
             _ => match (row.category, row.library.and_then(|i| i.collection)) {
+                (Category::RecoveryCode, Some(Collection::RecoveryFile)) => {
+                    matches!(self, Self::Files | Self::Otp)
+                }
                 (
                     Category::SecureNote,
                     Some(Collection::Environment | Collection::File | Collection::BinaryFile),

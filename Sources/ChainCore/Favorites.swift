@@ -36,6 +36,8 @@ struct LibraryRow: Encodable {
             else { collection = name == ".env" || name.hasPrefix(".env.") ? "environment" : "file" }
         } else if item.category == .apiKey && record.metadata["chain.app"]?.object?["kind"]?.string == "secret" {
             collection = "secret"
+        } else if item.category == .recoveryCode, record.fields["sourceFile"] != nil {
+            collection = "recoveryFile"
         } else if record.hasInlineCode {
             collection = "loginWithCode"
         } else { collection = nil }

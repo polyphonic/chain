@@ -22,10 +22,13 @@ Use `chain menu` to search commands from your shell. Type a few words, move with
 ```sh
 chain --help              # Everyday commands
 chain help --all          # Full index for this build
+chain help db attachment  # File attachment commands
 chain tui --demo          # Try the library with sample data
 ```
 
-Use `chain --vault UUID` for Apple Keychain or `chain --vault /absolute/path/to/file.kdbx` for a file. Both accept `ls`, `search`, `show`, `clip`, `add`, `edit`, `rm`, `analyze` and `folder list`. The interactive default applies only to bare `chain`. A file command asks for the master password and any required key file.
+Run `chain vault list` on Mac to see Keychain vaults and known KeePass files. Use `chain --vault UUID` for Apple Keychain or `chain --vault /absolute/path/to/file.kdbx` for a file. Both accept `ls`, `search`, `show`, `clip`, `add`, `edit`, `rm` and `analyze`. A file command asks for the master password and any required key file.
+
+The [command index](docs/commands.md) groups related actions. For example, `favorite add` marks an item, `favorite rm` unmarks it and `trash restore` brings a deleted item back. Run `chain help favorite add` for Keychain syntax or `chain help db favorite add` for file syntax.
 
 Folders organize entries. Categories show matching entries across folders. For example, an API key in the Work folder also appears in Secrets. Environment files appear in Files. A file vault stores folders as native groups. Keychain uses a flat folder index.
 
@@ -35,7 +38,7 @@ Commands marked `[--json]` show a readable summary in an interactive terminal an
 
 ## Read one field on Mac
 
-Run `chain vault list` to find the UUID of a Chain vault in Apple Keychain. Pass it on each command. The startup preference affects only bare `chain`. Apple commands without `--vault` still use the original default Keychain vault.
+Pass the UUID from the Apple Keychain section on each command. The startup preference affects only bare `chain`. Apple commands without `--vault` still use the original default Keychain vault.
 
 ```sh
 chain --vault UUID list

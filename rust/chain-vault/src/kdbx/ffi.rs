@@ -165,6 +165,12 @@ unsafe extern "C" fn chain_document_list(
                     // Older clients use this value to enable password editing.
                     "revision": revision.as_ref().filter(|_| category == Some(Category::Password)),
                     "recordRevision": revision, "category": category.map(record::category_name),
+                    "recoveryUsed": item.as_ref().filter(|r| revision.is_some()
+                        && r.summary.category == Category::RecoveryCode && r.storage_policy() != StoragePolicy::LocalOnly)
+                        .map(|r| r.field("state") == Some("used")),
+                    "recoveryFile": item.as_ref().filter(|r| revision.is_some()
+                        && r.summary.category == Category::RecoveryCode && r.storage_policy() != StoragePolicy::LocalOnly)
+                        .map(|r| r.field("sourceFile").is_some()),
                     "tags": item.as_ref().filter(|r| revision.is_some()
                         && r.summary.category != Category::Deleted
                         && r.storage_policy() != StoragePolicy::LocalOnly).map(|r| &r.tags),
@@ -192,6 +198,8 @@ unsafe extern "C" fn chain_document_wallet_read(
         let item = session.record(unsafe { identifier(id)? })?;
         record::require_user_record(&item).map_err(edit_error)?;
         let readable = wallet_category(item.summary.category)
+            || (item.summary.category == Category::RecoveryCode
+                && item.field("state") == Some("used"))
             || matches!(
                 item.summary.category,
                 Category::CreditCard
@@ -480,6 +488,7 @@ unsafe extern "C" fn chain_document_transition(
             "favorite.remove" => Action::Favorite(false),
             "trash.move" => Action::Trash,
             "trash.restore" => Action::Restore,
+            "recovery.consume" => Action::ConsumeRecoveryCode,
             _ => return Err(invalid("Unsupported record operation")),
         };
         session.transition(id, unsafe { text(revision)? }, action)

@@ -18,6 +18,7 @@ enum RustTerminal {
         else if demo { args = ["--demo"] }
         else if let vault { args = ["--live", "--helper", host.path, "--vault", vault.uuidString] }
         else { args = [startup ? "--startup" : "--vaults", "--helper", host.path] }
+        if !demo { _ = try? Vaults.registeredFiles() }
         try execute(args)
     }
 

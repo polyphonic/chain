@@ -24,14 +24,17 @@ const DEFAULT_VAULT: &str = "00000000-0000-0000-0000-000000000002";
 /// (lowercase id, revision, updated) of a metadata match; never values.
 type MatchKey = (String, Option<String>, String);
 
-const LIBRARY_HINT: &str = "← Library   ↑↓ Select   → Item details   Enter Open";
+const LIBRARY_HINT: &str =
+    "← Library   ↑↓ Select   → Item details   Enter Open   Y Activity   A Agents";
+// All eight clickable actions, including Lock, fit the 78-column toolbar.
 const ACTION_BAR: &[crate::workspace::session::Shortcut] = &[
-    ("Ctrl-F Find", KeyCode::Char('/')),
+    ("/ Find", KeyCode::Char('/')),
     ("N New", KeyCode::Char('n')),
     ("E Edit", KeyCode::Char('e')),
     ("C Copy", KeyCode::Char('c')),
-    ("* Favorite", KeyCode::Char('*')),
+    ("* Fav", KeyCode::Char('*')),
     ("F2 Actions", KeyCode::F(2)),
+    ("V Vaults", KeyCode::Char('V')),
     ("Ctrl-L Lock", KeyCode::Char('l')),
 ];
 
@@ -170,6 +173,7 @@ impl crate::workspace::session::Model for App {
 
 pub struct App {
     library_requested: bool,
+    pub(super) manager_requested: bool,
     config: Config,
     client: Option<Client>,
     active: bool,
@@ -245,6 +249,7 @@ impl App {
     pub fn new(config: Config) -> Self {
         Self {
             library_requested: false,
+            manager_requested: false,
             config,
             client: None,
             active: false,
@@ -387,6 +392,9 @@ impl App {
     ) -> &'static str {
         if self.section == Section::Otp && row.category == Category::Password {
             return "Authenticator";
+        }
+        if self.section == Section::Files && row.category == Category::RecoveryCode {
+            return "Text";
         }
         browser::filter_label(
             row.category,
@@ -1126,6 +1134,15 @@ impl App {
                         "Wi-Fi QR exported to a new private PNG. It contains the network password.";
                 }
             }
+            OwnerEvent::Activity(token, rows) => {
+                if self.pending == Some(token) {
+                    self.pending = None;
+                }
+                if self.unlocked && token == self.serial && self.usable() {
+                    self.panel = Some(panel::Panel::new(panel::Kind::Activity(rows)));
+                    self.status = "Recent activity on this Mac.";
+                }
+            }
             OwnerEvent::Health(token, report) => {
                 if self.pending == Some(token) {
                     self.pending = None;
@@ -1557,6 +1574,16 @@ impl App {
             if !self.searching && key.code == KeyCode::Char('q') {
                 return true;
             }
+            // Reviews own their typed input, including the V in REVOKE.
+            if key.code == KeyCode::Char('V')
+                && !self.searching
+                && self.pending.is_none()
+                && (self.browsing() || (!self.unlocked && !self.active))
+            {
+                self.lock("Switching vaults.");
+                self.manager_requested = true;
+                return true;
+            }
             if !self.searching && key.code == KeyCode::Char('l') {
                 self.lock("Locked. Enter to unlock.");
                 return false;
@@ -1960,6 +1987,10 @@ impl App {
                             None => self.status = "This entry has no attachments.",
                         }
                     }
+                }
+                KeyCode::Char('Y') if self.pending.is_none() => {
+                    self.hide();
+                    self.submit(Action::Activity(self.serial));
                 }
                 KeyCode::Char('v') if self.pending.is_none() => {
                     self.hide();
@@ -2498,8 +2529,18 @@ impl App {
             "Local weak and reused checks; no network request.",
         ));
         actions.push((
+            'Y',
+            "Access activity",
+            "Review recent access in this vault.",
+        ));
+        actions.push((
+            'V',
+            "Vault Manager and Settings",
+            "Lock and choose a Keychain or KeePass vault.",
+        ));
+        actions.push((
             'v',
-            "Vaults",
+            "Keychain vaults",
             "Switch, create, rename or delete an empty vault.",
         ));
         actions.push(('R', "Refresh", "Reload entry titles from the helper."));

@@ -67,6 +67,42 @@ class KeePassCommands(unittest.TestCase):
         self.assertEqual(scoped("favorite", "list"), [])
         self.assertEqual(self.command("list")[0]["id"], entry)
 
+    def test_composite_file_commands_use_the_same_reviews_and_aliases(self):
+        self.command("create")
+        entry = self.command("add", record={"version": 1, "label": "Fixture", "category": "password",
+                                             "fields": {"password": LOGIN}})["id"]
+        def composite(noun, action, *args, scoped=False, reject=False):
+            prefix = ["--vault", self.file, noun, action] if scoped else ["db", noun, action, self.file]
+            result = subprocess.run([BINARY, *prefix, *args, "--stdin-json"], capture_output=True, text=True,
+                env=dict(os.environ, CHAIN_HOME=str(self.home)), input=json.dumps({"masterPassword": MASTER}), timeout=30)
+            for secret in (LOGIN, MASTER):
+                self.assertNotIn(secret, result.stdout + result.stderr)
+            if reject:
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(result.stdout, "")
+                return
+            self.assertEqual(result.returncode, 0, result.stderr)
+            return json.loads(result.stdout)
+        self.assertEqual(composite("folder", "list"), self.command("folders"))
+        def review():
+            return ["--expected-revision", self.command("show", entry)["revision"]]
+        composite("favorite", "add", entry, *review())
+        composite("favorite", "delete", entry, *review(), scoped=True)
+        self.assertEqual(composite("favorite", "list"), [])
+        source = self.root / "demo.txt"
+        source.write_text("synthetic")
+        stale = review()
+        composite("attachment", "add", entry, source, *stale)
+        composite("attachment", "rm", entry, source.name, *stale, "--yes", reject=True)
+        composite("attachment", "delete", entry, source.name, *review(), "--yes", scoped=True)
+        self.assertEqual(self.command("show", entry)["attachments"], [])
+        self.command("rm", entry, *review(), "--yes")
+        trash = composite("trash", "list")
+        self.assertEqual([row["id"] for row in trash], [entry])
+        self.assertEqual(composite("trash", "list", scoped=True), trash)
+        composite("trash", "restore", entry, "--expected-revision", trash[0]["revision"])
+        self.assertEqual(composite("trash", "list"), [])
+
     def test_lifecycle(self):
         self.command("create")
         self.command("create", reject=True)

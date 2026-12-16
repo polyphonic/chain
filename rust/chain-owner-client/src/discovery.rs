@@ -10,8 +10,42 @@ use std::{
     time::{Duration, Instant},
 };
 
-pub fn list_vaults(helper: &Path) -> Result<Vec<(String, String)>, Failure> {
-    named_rows(&query(helper, "list")?, 64, 128)
+pub struct Inventory {
+    pub keychain: Vec<(String, String)>,
+    pub files: Vec<(String, String)>,
+}
+
+pub fn list_vaults(helper: &Path) -> Result<Inventory, Failure> {
+    let mut result = query(helper, "list")?;
+    let mut files = vec![];
+    for row in result.as_array().ok_or(Failure::Protocol)? {
+        if row["backend"] == "keepass" && row["nativeOnly"] == true {
+            let name = row["name"]
+                .as_str()
+                .filter(|n| !n.is_empty() && n.len() <= 256);
+            let path = row["path"]
+                .as_str()
+                .filter(|p| p.starts_with('/') && !p.chars().any(char::is_control));
+            if let (Some(name), Some(path)) = (name, path) {
+                files.push((name.to_owned(), path.to_owned()));
+            }
+        }
+    }
+    if files.len() > 256 {
+        return Err(Failure::Protocol);
+    }
+    // Legacy helpers only list Apple descriptors. File registration IDs
+    // must never become Apple selectors, even if the names match.
+    result
+        .as_array_mut()
+        .ok_or(Failure::Protocol)?
+        .retain(|row| {
+            row.get("backend").map_or(true, |kind| kind == "keychain") && row.get("path").is_none()
+        });
+    Ok(Inventory {
+        keychain: named_rows(&result, 64, 128)?,
+        files,
+    })
 }
 
 pub fn document_folder(helper: &Path) -> Result<std::path::PathBuf, Failure> {
@@ -29,7 +63,7 @@ pub fn document_folder(helper: &Path) -> Result<std::path::PathBuf, Failure> {
 }
 
 fn query(helper: &Path, operation: &str) -> Result<serde_json::Value, Failure> {
-    const LIMIT: usize = 128 * 1024;
+    const LIMIT: usize = 1024 * 1024 + 128 * 1024;
     let deadline = Instant::now() + Duration::from_secs(5);
     let mut child = owner_command(helper)
         .args(["vault", operation])

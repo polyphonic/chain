@@ -113,7 +113,10 @@ fn run() -> io::Result<()> {
         }
     }
     if args.first().is_some_and(|a| a == "--kdbx") && args.len() == 2 {
-        return file_workspace(|| vaults::explicit(std::path::Path::new(&args[1])));
+        if !file_workspace(|| vaults::explicit(std::path::Path::new(&args[1])))? {
+            return Ok(());
+        }
+        args = vec!["--vaults".into()];
     }
     // File managers launch the selected application with a single document path.
     if let [file] = &args[..] {
@@ -122,13 +125,16 @@ fn run() -> io::Result<()> {
             .extension()
             .is_some_and(|ext| ext.eq_ignore_ascii_case("kdbx"))
         {
-            return file_workspace(|| vaults::explicit(path));
+            if !file_workspace(|| vaults::explicit(path))? {
+                return Ok(());
+            }
+            args = vec!["--vaults".into()];
         }
     }
     if args.is_empty() {
         args.push(if startup { "--startup" } else { "--vaults" }.into());
     }
-    let manager = args[0] == "--vaults" || args[0] == "--startup";
+    let mut manager = args[0] == "--vaults" || args[0] == "--startup";
     if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
         return Err(io::Error::new(
             io::ErrorKind::Unsupported,
@@ -265,6 +271,13 @@ fn run() -> io::Result<()> {
                         app.borrow_mut().lock("Vault locked. Enter to unlock.");
                         workspace::lifecycle::after_lock(error)
                     })?;
+                    if app.borrow().manager_requested {
+                        if !manager {
+                            args = vec!["--vaults".into()];
+                            manager = true;
+                        }
+                        continue 'launch;
+                    }
                     if quit {
                         return Ok(());
                     }
@@ -307,6 +320,17 @@ fn run() -> io::Result<()> {
                     }
                 };
                 if quit {
+                    #[cfg(unix)]
+                    if owner
+                        .as_ref()
+                        .is_some_and(|app| app.borrow().manager_requested)
+                    {
+                        if !manager {
+                            args = vec!["--vaults".into()];
+                            manager = true;
+                        }
+                        continue 'launch;
+                    }
                     break;
                 }
             }

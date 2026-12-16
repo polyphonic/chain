@@ -67,6 +67,7 @@ pub fn run(args: &[OsString]) -> io::Result<Option<Vec<OsString>>> {
     };
     let directory = catalog::default_directory()?;
     let mut store = Store::open(&directory)?;
+    let mut native_files = Vec::<(String, String)>::new();
     let mut startup = (args[0] == "--startup")
         .then_some(store.catalog.startup)
         .flatten();
@@ -78,7 +79,7 @@ pub fn run(args: &[OsString]) -> io::Result<Option<Vec<OsString>>> {
             .iter()
             .any(|e| Some(e.id) == startup && matches!(e.location, Location::Kdbx { .. }));
         if !file {
-            match discover_apple(&mut store, path, false) {
+            match discover_apple(&mut store, path, false, &mut native_files) {
                 Ok(found) if startup.is_some_and(|id| !found.contains(&id)) => {
                     startup = None;
                     notice!(
@@ -95,6 +96,8 @@ pub fn run(args: &[OsString]) -> io::Result<Option<Vec<OsString>>> {
         }
     }
     loop {
+        #[cfg(target_os = "macos")]
+        let previous_files = file_addresses(&store);
         let result = (|| -> io::Result<Option<Vec<OsString>>> {
             let automatic = startup.take();
             let action = match automatic
@@ -103,7 +106,7 @@ pub fn run(args: &[OsString]) -> io::Result<Option<Vec<OsString>>> {
                 Some(i) => (i + 1).to_string(),
                 None => {
                     let Some(action) = home::preferences(
-                        home::choose(&store, helper.is_some())?,
+                        home::choose(&store, helper.is_some(), &native_files)?,
                         helper.is_some(),
                     )?
                     else {
@@ -113,6 +116,26 @@ pub fn run(args: &[OsString]) -> io::Result<Option<Vec<OsString>>> {
                 }
             };
             match action.as_str() {
+                name if name.starts_with("native:") => {
+                    let index = name[7..]
+                        .parse::<usize>()
+                        .map_err(|_| io::Error::other("Choose a vault"))?;
+                    let (title, path) = native_files
+                        .get(index)
+                        .ok_or_else(|| io::Error::other("Choose a vault"))?;
+                    let path = Path::new(path).canonicalize()?;
+                    let fingerprint = kdbx::check_format(&path)?;
+                    let id = store.catalog.add(
+                        title.clone(),
+                        Location::Kdbx {
+                            path,
+                            writable_digest: Some(fingerprint),
+                        },
+                    )?;
+                    store.save()?;
+                    native_files.remove(index);
+                    manage(&mut store, id, false)?;
+                }
                 "q" => return Ok(Some(vec![])),
                 "appearance" => home::appearance()?,
                 "default" => {
@@ -269,7 +292,12 @@ pub fn run(args: &[OsString]) -> io::Result<Option<Vec<OsString>>> {
                 }
                 #[cfg(target_os = "macos")]
                 "d" if helper.is_some() => {
-                    discover_apple(&mut store, helper.as_ref().unwrap(), true)?;
+                    discover_apple(
+                        &mut store,
+                        helper.as_ref().unwrap(),
+                        true,
+                        &mut native_files,
+                    )?;
                 }
                 "a" if cfg!(target_os = "macos") && helper.is_some() => {
                     let name = prompt("Vault name: ")?;
@@ -358,6 +386,10 @@ pub fn run(args: &[OsString]) -> io::Result<Option<Vec<OsString>>> {
             }
             Ok(None)
         })();
+        #[cfg(target_os = "macos")]
+        if previous_files != file_addresses(&store) {
+            refresh_shared_files();
+        }
         match result {
             Ok(Some(args)) if args.is_empty() => return Ok(None),
             Ok(Some(args)) => return Ok(Some(args)),
@@ -377,7 +409,38 @@ pub fn run(args: &[OsString]) -> io::Result<Option<Vec<OsString>>> {
 }
 
 #[cfg(target_os = "macos")]
-fn discover_apple(store: &mut Store, helper: &Path, restore_hidden: bool) -> io::Result<Vec<Uuid>> {
+fn file_addresses(store: &Store) -> Vec<(Uuid, std::path::PathBuf)> {
+    store
+        .catalog
+        .entries
+        .iter()
+        .filter_map(|e| match &e.location {
+            Location::Kdbx { path, .. } => Some((e.id, path.clone())),
+            _ => None,
+        })
+        .collect()
+}
+
+#[cfg(target_os = "macos")]
+fn refresh_shared_files() {
+    if std::env::var_os("CHAIN_HOME").is_some() {
+        return;
+    }
+    if let Some(helper) = std::env::current_exe()
+        .ok()
+        .and_then(|exe| catalog::bundled_apple_helper(&exe).ok().flatten())
+    {
+        let _ = chain_owner_client::list_vaults(&helper);
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn discover_apple(
+    store: &mut Store,
+    helper: &Path,
+    restore_hidden: bool,
+    native_files: &mut Vec<(String, String)>,
+) -> io::Result<Vec<Uuid>> {
     let verified = Location::apple(Uuid::nil(), helper)?;
     let descriptors = chain_owner_client::list_vaults(helper).map_err(|error| {
         io::Error::other(format!(
@@ -390,7 +453,7 @@ fn discover_apple(store: &mut Store, helper: &Path, restore_hidden: bool) -> io:
     let mut candidate = store.catalog.clone();
     let mut found = vec![];
     let selected = candidate.selected;
-    for (uuid, name) in descriptors {
+    for (uuid, name) in descriptors.keychain {
         let mut location = verified.clone();
         if let Location::AppleKeychain { vault, .. } = &mut location {
             *vault = parse_id(&uuid)?;
@@ -420,10 +483,11 @@ fn discover_apple(store: &mut Store, helper: &Path, restore_hidden: bool) -> io:
         store.catalog = candidate;
         store.save()?;
     }
+    *native_files = descriptors.files;
     Ok(found)
 }
 
-pub fn explicit(path: &Path) -> io::Result<()> {
+pub fn explicit(path: &Path) -> io::Result<bool> {
     if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
         return Err(io::Error::new(
             io::ErrorKind::Unsupported,
@@ -456,10 +520,12 @@ pub fn explicit(path: &Path) -> io::Result<()> {
     };
     store.catalog.selected = Some(id);
     store.save()?;
+    #[cfg(target_os = "macos")]
+    refresh_shared_files();
     manage(&mut store, id, false)
 }
 
-fn manage(store: &mut Store, id: Uuid, automatic: bool) -> io::Result<()> {
+fn manage(store: &mut Store, id: Uuid, automatic: bool) -> io::Result<bool> {
     if let Some(Location::Kdbx { path, .. }) = store
         .catalog
         .entries
@@ -542,6 +608,25 @@ fn create_record(
         return Err(crate::workspace::lifecycle::relock());
     }
     store.create_record(id, session, record, duplicate)
+}
+
+fn activity(access: &chain_vault::access::Access, session: &kdbx::Session) -> io::Result<()> {
+    let rows = access.recent_activity(session)?;
+    let report = rows
+        .into_iter()
+        .map(|row| {
+            format!(
+                "{}  {}  {}  {}  {}",
+                chain_engine::record::date::encode(row.time),
+                chain_vault::display(&row.actor),
+                row.operation,
+                row.outcome,
+                row.item_id.as_deref().unwrap_or("")
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    crate::workspace::dialog::message("Recent access activity", &report, false)
 }
 
 fn tools(store: &mut Store, id: Uuid, quick: &mut Quick) -> io::Result<()> {
@@ -770,22 +855,7 @@ fn tools(store: &mut Store, id: Uuid, quick: &mut Quick) -> io::Result<()> {
             continue;
         }
         if action == "audit" {
-            let rows = store.access(id, &session)?.recent_activity(&session)?;
-            let report = rows
-                .into_iter()
-                .map(|row| {
-                    format!(
-                        "{}  {}  {}  {}  {}",
-                        chain_engine::record::date::encode(row.time),
-                        chain_vault::display(&row.actor),
-                        row.operation,
-                        row.outcome,
-                        row.item_id.as_deref().unwrap_or("")
-                    )
-                })
-                .collect::<Vec<_>>()
-                .join("\n");
-            crate::workspace::dialog::message("Recent access activity", &report, false)?;
+            activity(&store.access(id, &session)?, &session)?;
             continue;
         }
         if action == "i" {

@@ -228,6 +228,8 @@ fn open(
     )?;
     store.catalog.selected = selected;
     store.save()?;
+    #[cfg(target_os = "macos")]
+    super::refresh_shared_files();
     Ok((id, session))
 }
 
@@ -300,11 +302,15 @@ fn execute(request: Request) -> io::Result<Value> {
     match &request.operation {
         Create => {
             let vault = store.create_kdbx(name(&file)?, file, key)?;
+            #[cfg(target_os = "macos")]
+            super::refresh_shared_files();
             return Ok(json!({"vault":vault.to_string()}));
         }
         Recover(dest) => {
             let target = path(dest)?;
             let vault = store.restore_kdbx(name(&target)?, &file, target, key)?;
+            #[cfg(target_os = "macos")]
+            super::refresh_shared_files();
             return Ok(json!({"vault":vault.to_string()}));
         }
         _ => {}

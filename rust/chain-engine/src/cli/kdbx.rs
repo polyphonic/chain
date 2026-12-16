@@ -1,58 +1,54 @@
 //! One-shot owner commands. The host supplies the master factors, never argv.
 use super::{check, field_name, item_id, revision, show, uuid, Args, Code, Folder, Result, Show};
 
+// One mapping for both `db NOUN ACTION FILE` and `--vault FILE NOUN ACTION`.
+// Keep the old one-word operations as the private parser's vocabulary.
+pub(super) fn operation(noun: &str, action: &str) -> Option<&'static str> {
+    Some(match (noun, action) {
+        ("favorite", "list") => "favorites",
+        ("favorite", "get") => "favorite-get",
+        ("favorite", "add") => "favorite-add",
+        ("favorite", "rm" | "delete" | "remove") => "favorite-remove",
+        ("folder", "list") => "folders",
+        ("folder", "create") => "mkdir",
+        ("folder", "rename") => "folder-rename",
+        ("folder", "assign") => "mv",
+        ("folder", "rm" | "delete" | "remove") => "rmdir",
+        ("attachment", "import") => "import-file",
+        ("attachment", "read") => "attachment",
+        ("attachment", "add") => "attachment-import",
+        ("attachment", "rm" | "delete" | "remove") => "attachment-rm",
+        ("attachment", "export") => "attachment-export",
+        ("trash", "list") => "trash-list",
+        ("trash", "restore") => "restore",
+        ("trash", "purge") => "purge",
+        _ => return None,
+    })
+}
+
 /// File scopes are explicit. Never fall back to the default Keychain vault
 /// when an operation isn't available for the selected file.
 pub fn file_args(argv: &[String]) -> Option<Vec<String>> {
     match argv {
+        [prefix, noun, action, tail @ ..]
+            if matches!(prefix.as_str(), "db" | "kdbx") && operation(noun, action).is_some() =>
+        {
+            let mut values = vec![operation(noun, action)?.into()];
+            values.extend_from_slice(tail);
+            Some(values)
+        }
         [prefix, rest @ ..] if matches!(prefix.as_str(), "db" | "kdbx") => Some(rest.to_vec()),
         [flag, file, command, rest @ ..]
             if flag == "--vault" && std::path::Path::new(file).is_absolute() =>
         {
             let (verb, tail) = match (command.as_str(), rest) {
-                ("favorite", [action, args @ ..]) => (
-                    match action.as_str() {
-                        "list" => "favorites",
-                        "get" => "favorite-get",
-                        "add" => "favorite-add",
-                        "remove" => "favorite-remove",
-                        _ => return None,
-                    },
-                    args,
-                ),
-                ("folder", [action, args @ ..]) => (
-                    match action.as_str() {
-                        "list" => "folders",
-                        "create" => "mkdir",
-                        "rename" => "folder-rename",
-                        "assign" => "mv",
-                        "delete" => "rmdir",
-                        _ => return None,
-                    },
-                    args,
-                ),
-                ("trash", [action, args @ ..])
-                    if matches!(action.as_str(), "restore" | "purge") =>
-                {
-                    (action.as_str(), args)
+                (noun, [action, args @ ..]) if operation(noun, action).is_some() => {
+                    (operation(noun, action)?, args)
                 }
-                ("trash", [action, args @ ..]) if action == "list" => {
-                    let mut values = vec!["ls".into(), file.clone(), "--trash".into()];
-                    values.extend_from_slice(args);
-                    return Some(values);
-                }
-                ("attachment", [action, args @ ..]) => (
-                    match action.as_str() {
-                        "import" => "import-file",
-                        "read" => "attachment",
-                        _ => return None,
-                    },
-                    args,
-                ),
                 (
                     "ls" | "list" | "show" | "inspect" | "get" | "search" | "clip" | "add" | "edit"
-                    | "rm" | "analyze" | "status" | "audit" | "backup" | "import" | "mkdir" | "mv"
-                    | "rmdir",
+                    | "rm" | "delete" | "analyze" | "status" | "audit" | "backup" | "import"
+                    | "mkdir" | "mv" | "rmdir",
                     _,
                 ) => (command.as_str(), rest),
                 _ => return None,
@@ -187,7 +183,7 @@ impl Request {
                 check(!source.is_empty() && !source.contains('\0'))?;
                 Operation::ImportFile(source, label)
             }
-            "list" | "ls" | "search" => {
+            "list" | "ls" | "search" | "trash-list" => {
                 args.flag("--json");
                 let group = args.option("--group")?;
                 let folder = args.option("--folder")?;
@@ -207,7 +203,7 @@ impl Request {
                 if let Some(query) = &search {
                     crate::record::search::validate(query).map_err(|_| Code::InvalidInput)?;
                 }
-                let trash = args.flag("--trash");
+                let trash = verb == "trash-list" || args.flag("--trash");
                 let codes = verb != "search" && args.flag("--codes");
                 check(!codes || (!trash && category.is_none()))?;
                 check(!trash || (group.is_none() && search.is_none() && category.is_none()))?;

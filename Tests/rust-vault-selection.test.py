@@ -248,6 +248,50 @@ class VaultSelection(unittest.TestCase):
                 finally:
                     t.close()
 
+    @unittest.skipUnless(sys.platform == 'darwin', 'Mac discovery')
+    def test_native_file_requires_selection_and_never_becomes_an_apple_vault(self):
+        with tempfile.TemporaryDirectory(prefix='chain-mixed-') as tmp:
+            root = Path(tmp).resolve()
+            home, file = root / 'catalog', root / 'Native.kdbx'
+            subprocess.run([BINARY, 'db', 'create', file, '--stdin-json'], check=True,
+                           input=json.dumps({'masterPassword': PASSWORD.decode()}).encode(),
+                           env=dict(os.environ, CHAIN_HOME=str(root / 'fixture')), capture_output=True)
+            original = file.read_bytes()
+            apple = '00000000-0000-4000-8000-000000000123'
+            native = '00000000-0000-4000-8000-000000000456'
+            rows = [{'id': apple, 'name': 'Synthetic Apple', 'backend': 'keychain'},
+                    {'id': native, 'name': 'Synthetic file', 'backend': 'keepass',
+                     'path': str(file), 'nativeOnly': True}]
+            helper = root / 'helper'
+            helper.write_text('#!/bin/sh\n[ "$*" = "vault list" ] || exit 3\n'
+                              'exec /bin/cat "${0%/*}/descriptors.json"\n')
+            helper.chmod(0o700)
+            (root / 'descriptors.json').write_text(json.dumps(rows))
+            catalog = home / 'vault-catalog.json'
+            t = Terminal(home, '--vaults', '--helper', helper)
+            try:
+                t.expect('Synthetic file')
+                before = json.loads(catalog.read_text())
+                self.assertEqual([e['location']['vault'] for e in before['entries']], [apple])
+                self.assertIsNone(before['selected'])
+                t.menu('Synthetic file')
+                t.expect('Enter Unlock')
+                after = json.loads(catalog.read_text())
+                self.assertEqual(len(after['entries']), 2)
+                added = after['entries'][1]
+                self.assertNotEqual(added['id'], native)
+                self.assertEqual(added['location']['backend'], 'kdbx')
+                self.assertEqual(added['location']['path'], str(file))
+                self.assertEqual(after['selected'], added['id'])
+                self.assertNotIn('startup', after)
+                os.write(t.master, b'q')
+                t.expect('My vaults')
+                os.write(t.master, b'q')
+                self.assertEqual(t.wait_exit(), 0)
+                self.assertEqual(file.read_bytes(), original)
+            finally:
+                t.close()
+
     @unittest.skipUnless(sys.platform=='darwin','Mac discovery')
     def test_forgotten_apple_vault_requires_deliberate_refresh(self):
         with tempfile.TemporaryDirectory(prefix='chain-forget-') as tmp:
@@ -330,6 +374,8 @@ exec {fixture} --tui-fixture {flags} "$@"
             try:
                 t.expect('Select   Enter Open')
                 os.write(t.master,b',')
+                t.expect('General')
+                os.write(t.master,b'\x1b[B\r')
                 t.expect('Enter Save')
                 os.write(t.master,b'\t\x1b[D\x1b[D\r')
                 t.expect('Select   Enter Open')

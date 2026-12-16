@@ -162,6 +162,16 @@ class OwnerWorkspaceTests(Harness):
         super().setUp()
 
     @terminal_test
+    def test_access_activity_from_the_unlocked_library(self):
+        self.send(b"\r")
+        self.until("Synthetic Login")
+        self.send(b"Y")
+        self.until("ACCESS ACTIVITY")
+        self.assertNotIn("synthetic-live-secret", self.text())
+        self.send(b"\x1b")
+        self.finish()
+
+    @terminal_test
     def test_folders_and_review_precede_bottom_aligned_trash(self):
         self.send(b"\r")
         self.until("Synthetic Login")
@@ -360,6 +370,37 @@ class KeePassWorkspaceTests(Harness):
         self.send(b"\x1b[B\r")
         self.until("Any key hides")
         self.assertIn("▀", self.text())
+
+    @terminal_test
+    def test_activity_and_agent_access_from_file_library(self):
+        self.unlock()
+        self.send(b"Y")
+        self.until("Recent access activity")
+        self.assertNotIn(self.secret, self.output)
+        self.send(b"\r")
+        self.unlock()
+        self.send(b"A")
+        self.until("Agent permissions")
+        self.assertNotIn(self.master_password, self.output)
+        self.send(b"\x1b")
+        self.until("Unlock vault")
+        self.finish()
+
+    @terminal_test
+    def test_settings_and_vault_manager_from_file_library(self):
+        self.unlock()
+        self.send(b",")
+        self.until("Appearance")
+        self.until("General")
+        self.send(b"\x1b")
+        self.until("Unlock vault")
+        self.unlock()
+        self.send(b"V")
+        self.until("My vaults")
+        self.send(b",")
+        self.until("Appearance")
+        self.assertNotIn(self.master_password, self.output)
+        self.finish()
 
     @terminal_test
     def test_secrets_contains_wifi_and_codes_only_reveals_inline_code(self):

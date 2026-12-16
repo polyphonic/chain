@@ -369,6 +369,7 @@ pub fn wifi_qr(payload: &str) -> io::Result<()> {
 }
 
 pub struct Row {
+    pub recovery_file: bool,
     pub inline_code: bool,
     pub filter_label: &'static str,
     pub title: String,
@@ -384,7 +385,12 @@ pub struct Row {
 
 impl Row {
     fn filter_in(&self, section: usize) -> &'static str {
-        if self.inline_code && crate::browser::SECTIONS[section] == crate::browser::Section::Otp {
+        if self.recovery_file && crate::browser::SECTIONS[section] == crate::browser::Section::Files
+        {
+            "Text"
+        } else if self.inline_code
+            && crate::browser::SECTIONS[section] == crate::browser::Section::Otp
+        {
             "Authenticator"
         } else {
             self.filter_label
@@ -401,6 +407,10 @@ pub enum Command {
     Edit,
     Favorite,
     Tools,
+    Manager,
+    Settings,
+    Activity,
+    Agents,
     Lock,
     Quit,
 }
@@ -469,6 +479,11 @@ impl Library {
                 let section = match self.section {
                     0 => !row.deleted,
                     1 => row.favorite && !row.deleted,
+                    n if crate::browser::SECTIONS[n] == crate::browser::Section::Files
+                        && row.recovery_file =>
+                    {
+                        true
+                    }
                     n if n + 1 == self.sections.len() => row.deleted,
                     n if crate::browser::SECTIONS[n] == crate::browser::Section::Otp
                         && row.inline_code =>
@@ -541,8 +556,10 @@ impl Library {
     }
 }
 
-const BROWSE_GUIDE: &str = " ← → Panes   ↑↓ Select   Enter Open   r Reveal   ] Filter   Esc Back";
-const DETAIL_GUIDE: &str = " ← Items   ↑↓ Scroll   Enter Actions   r Reveal   Esc Back";
+const BROWSE_GUIDE: &str =
+    " ←→ Panes  ↑↓ Select  Enter Open  r Reveal  ] Filter  Y Activity  A Agents";
+const DETAIL_GUIDE: &str =
+    " ← Items  ↑↓ Scroll  Enter Actions  r Reveal  Esc Back  Y Activity  A Agents";
 
 pub fn library(
     title: &str,
@@ -713,9 +730,10 @@ pub fn library(
         move |width, height: u16| {
             let Some(model) = model.upgrade() else { return };
             let current = model.borrow().section;
+            let show_actions = width >= 76;
             rail.options(rail_rows(
                 &sections,
-                height.saturating_sub(if width >= 66 { 6 } else { 5 }),
+                height.saturating_sub(if show_actions { 6 } else { 5 }),
             ));
             rail.select(rail_index(current, rail.option_count(), sections.len()));
             let usable = width >= 50 && height >= 12;
@@ -727,7 +745,7 @@ pub fn library(
                 .width(if sidebar { width } else { 20 });
             items.visible(!sidebar);
             detail.visible(!sidebar);
-            actions.visible(width >= 66);
+            actions.visible(show_actions);
         }
     };
     let (width, height) = app.size();
@@ -855,6 +873,8 @@ pub fn library(
         ("E Edit", Command::Edit),
         ("* Fav", Command::Favorite),
         ("F2 Tools", Command::Tools),
+        ("V Vaults", Command::Manager),
+        (", Settings", Command::Settings),
         ("Ctrl-L Lock", Command::Lock),
     ] {
         let choose = choose.clone();
@@ -1057,6 +1077,14 @@ pub fn library(
             choose(cx, Command::Folders);
         } else if !editing && key.matches("h") {
             choose(cx, Command::Review);
+        } else if !editing && (key.matches("shift+v") || key.matches("v")) {
+            choose(cx, Command::Manager);
+        } else if !editing && key.matches(",") {
+            choose(cx, Command::Settings);
+        } else if !editing && key.matches("shift+y") {
+            choose(cx, Command::Activity);
+        } else if !editing && key.matches("shift+a") {
+            choose(cx, Command::Agents);
         } else if key.matches("f2") || key.matches("ctrl+p") {
             choose(cx, Command::Tools);
         } else if key.matches("ctrl+n") || (!editing && key.matches("n")) {

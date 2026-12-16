@@ -74,21 +74,21 @@ chain --vault "$file" folder assign "$id" --folder "$work" --expected-revision "
 chain --vault "$file" ls --folder "$work"
 ```
 
-Use the ID returned by `folder create` for `work`. `ls --folder` lists direct entries only. `folder delete` requires `--yes` and refuses the root and folders that still contain items or subfolders.
+Use the ID returned by `folder create` for `work`. `ls --folder` lists direct entries only. `folder rm` requires `--yes` and refuses the root and folders that still contain items or subfolders.
 
 ## Attach a file to an existing entry
 
-Use `attachment-import` for a native binary attachment up to 16 MiB. Chain takes the name from the source file and refuses a duplicate name. Use absolute paths. Inspect the entry again after saving to get the new revision, attachment names and byte counts.
+Use `attachment add` for a native binary attachment up to 16 MiB. Chain takes the name from the source file and refuses a duplicate name. Use absolute paths. Inspect the entry again after saving to get the new revision, attachment names and byte counts.
 
 ```sh
-chain db attachment-import "$file" "$id" /absolute/path/example.bin --expected-revision "$revision"
+chain db attachment add "$file" "$id" /absolute/path/example.bin --expected-revision "$revision"
 chain --vault "$file" show "$id"
-chain db attachment-export "$file" "$id" example.bin --output /absolute/path/copy.bin --expected-revision "$new_revision" --reveal
+chain db attachment export "$file" "$id" example.bin --output /absolute/path/copy.bin --expected-revision "$new_revision" --reveal
 ```
 
 The export creates a private, unencrypted file and refuses to overwrite an existing path. To store a small file as its own item instead, use `chain --vault "$file" attachment import PATH --label TITLE` (8 KiB maximum). `chain --vault "$file" attachment read "$id" --field attachment --reveal` prints its name and base64 data.
 
-To unlink a named binary, use `chain db attachment-rm "$file" "$id" example.bin --expected-revision "$new_revision" --yes`. Earlier versions and backups can still contain the file. For a typed attachment field, edit the record instead.
+To unlink a named binary, use `chain db attachment rm "$file" "$id" example.bin --expected-revision "$new_revision" --yes`. Earlier versions and backups can still contain the file. For a typed attachment field, edit the record instead.
 
 ## Change the password or key file
 

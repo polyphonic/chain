@@ -467,6 +467,7 @@ class RustOwnerTerminalTests(harness.TerminalHarness):
     def test_panels_and_prompts_work_in_an_80_by_24_terminal(self):
         self.resize(80, 24); self.unlock(); self.assertNotIn('loc\n', self.text())
         self.assertIn('Ctrl-L Lock', self.text()); self.assertIn('F1 Help', self.text())
+        self.assertIn('V Vaults', self.text()); self.assertIn('q Quit', self.text())
         self.send(b'F'); self.until('Synthetic Work'); self.assertNotIn('Resize to review', self.text()); self.send(b'\x1b')
         self.send(b'h'); self.until('logins checked'); self.send(b'\x1b')
         self.send(b'\x1bOQ'); self.until('Filter titles'); self.send(b'\x1b')

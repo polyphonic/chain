@@ -203,11 +203,26 @@ pub(super) fn preferences(action: String, apple: bool) -> io::Result<Option<Stri
     Ok(workspace::menu(title, &rows, 0)?.map(|i| choices[i].0.to_string()))
 }
 
-pub(super) fn choose(store: &Store, helper: bool) -> io::Result<String> {
+pub(super) fn choose(
+    store: &Store,
+    helper: bool,
+    files: &[(String, String)],
+) -> io::Result<String> {
     let app = workspace::terminal()?;
     let palette = app.theme();
-    let rows = Rc::new(tiles(store, helper && cfg!(target_os = "macos")));
-    let start = usize::from(store.catalog.entries.is_empty());
+    let mut rows = tiles(store, helper && cfg!(target_os = "macos"));
+    for (i, (name, path)) in files.iter().enumerate() {
+        rows.push(Tile {
+            tab: 0,
+            command: format!("native:{i}"),
+            title: display_safe(name),
+            subtitle: "KeePass · From Chain on Mac".into(),
+            note: display_safe(path),
+            id: None,
+        });
+    }
+    let rows = Rc::new(rows);
+    let start = usize::from(store.catalog.entries.is_empty() && files.is_empty());
     let selected = store.catalog.selected;
     let default = store.catalog.startup;
     let tabs = TabSelect::new(&app)
@@ -298,7 +313,7 @@ pub(super) fn choose(store: &Store, helper: bool) -> io::Result<String> {
                     "D Set default   R Remove from list"
                 }
             } else {
-                "← → Tabs   / Search   , Appearance"
+                "← → Tabs   / Search   , Settings"
             });
         }
     };
@@ -376,7 +391,6 @@ pub(super) fn choose(store: &Store, helper: bool) -> io::Result<String> {
     });
     list.focus();
     app.on_key_capture({
-        let result = result.clone();
         move |cx, key| {
             if key.matches("ctrl+c") || key.matches("ctrl+l") {
                 cx.quit();
@@ -415,8 +429,10 @@ pub(super) fn choose(store: &Store, helper: bool) -> io::Result<String> {
             } else if key.matches("r") {
                 activate(cx, list.selected(), "remove");
             } else if key.matches(",") {
-                *result.borrow_mut() = "appearance".into();
-                cx.quit();
+                tabs.select(2);
+                input.set_value("");
+                refresh(2, "");
+                list.focus();
             } else if key.matches("q") {
                 cx.quit();
             } else {

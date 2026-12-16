@@ -112,10 +112,11 @@ macro_rules! projects {
                 "Move an item into or out of a folder",
             ),
             cmd(
-                concat!($noun, " delete"),
+                concat!($noun, " rm"),
                 "ID --expected-revision TOKEN --yes",
                 "Delete a folder and keep its items",
-            ),
+            )
+            .shortcut(concat!($noun, " delete")),
             cmd(
                 concat!($noun, " repair"),
                 "--expected-revision TOKEN --preserve-as UUID --yes",
@@ -144,31 +145,32 @@ const KDBX: Section = ("Database files", &[
     cmd("db analyze", "FILE [--stdin-json]", "Check for weak and reused passwords locally").note("Returns login IDs and findings. No passwords or hashes leave the device."),
     cmd("db status", "FILE [--stdin-json]", "Check cloud upload and local history capacity").note(FACTORS),
     cmd("db audit", "FILE [--stdin-json]", "Show recent access receipts on this device").note(FACTORS),
-    cmd("db import-file", "FILE SOURCE --label NAME [--stdin-json]", "Store a file up to 8 KiB as a new item").note(FACTORS),
     cmd("db list", "FILE [--trash | [--folder ID] [--category CATEGORY | --codes] [--search TEXT]] [--stdin-json]", "List entries without values").shortcut("db ls").note(FACTORS),
-    cmd("db favorites", "FILE [--stdin-json]", "List favorites").note("Or use chain --vault PATH favorite list."),
-    cmd("db favorite-get", "FILE ID [--stdin-json]", "Check if an entry is a favorite"),
-    cmd("db favorite-add", "FILE ID --expected-revision TOKEN [--stdin-json]", "Mark a reviewed entry as a favorite"),
-    cmd("db favorite-remove", "FILE ID --expected-revision TOKEN [--stdin-json]", "Remove an entry from favorites"),
-    cmd("db folders", "FILE [--stdin-json]", "List folder paths, IDs and revisions").note("Use IDs to distinguish folders with the same name. Any save invalidates these revisions."),
-    cmd("db mkdir", "FILE PARENT_ID --name NAME --expected-revision TOKEN [--stdin-json]", "Create a folder under the reviewed parent").note("Use the parent's revision from db folders."),
-    cmd("db folder-rename", "FILE FOLDER_ID --name NAME --expected-revision TOKEN [--stdin-json]", "Rename a reviewed folder"),
-    cmd("db mv", "FILE ID FOLDER_ID --expected-revision TOKEN --yes [--stdin-json]", "Move an item to a folder").note("Use the item's revision from show and the destination ID from db folders."),
-    cmd("db rmdir", "FILE FOLDER_ID --expected-revision TOKEN --yes [--stdin-json]", "Remove an empty folder other than the root"),
+    cmd("db favorite list", "FILE [--stdin-json]", "List favorites").note("Or use chain --vault PATH favorite list."),
+    cmd("db favorite get", "FILE ID [--stdin-json]", "Check if an entry is a favorite"),
+    cmd("db favorite add", "FILE ID --expected-revision TOKEN [--stdin-json]", "Mark a reviewed entry as a favorite"),
+    cmd("db favorite rm", "FILE ID --expected-revision TOKEN [--stdin-json]", "Remove an entry from favorites").shortcut("db favorite delete"),
+    cmd("db folder list", "FILE [--stdin-json]", "List folder paths, IDs and revisions").note("Use IDs to distinguish folders with the same name. Any save invalidates these revisions."),
+    cmd("db folder create", "FILE PARENT_ID --name NAME --expected-revision TOKEN [--stdin-json]", "Create a folder under the reviewed parent").note("Use the parent's revision from db folder list."),
+    cmd("db folder rename", "FILE FOLDER_ID --name NAME --expected-revision TOKEN [--stdin-json]", "Rename a reviewed folder"),
+    cmd("db folder assign", "FILE ID FOLDER_ID --expected-revision TOKEN --yes [--stdin-json]", "Move an item to a folder").note("Use the item's revision from show and the destination ID from db folder list."),
+    cmd("db folder rm", "FILE FOLDER_ID --expected-revision TOKEN --yes [--stdin-json]", "Remove an empty folder other than the root").shortcut("db folder delete"),
     cmd("db search", "FILE TEXT [--category CATEGORY] [--folder ID] [--stdin-json]", "Search titles, tags, usernames and domains").note(FACTORS),
     cmd("db inspect", "FILE ID [--stdin-json]", "Show fields, native attachment names and the current revision").note(FACTORS),
     cmd("db show", "FILE ID [(--field FIELD | --totp) --reveal] [--stdin-json]", "Inspect an entry or reveal one value").note(SHOW),
     cmd("db get", "FILE ID --field FIELD --reveal [--stdin-json]", "Write one field to stdout as JSON").note(FACTORS),
-    cmd("db attachment", "FILE ID --field FIELD --reveal [--stdin-json]", "Read a small attachment as JSON with a name and base64 data").note(FACTORS),
-    cmd("db attachment-import", "FILE ID SOURCE --expected-revision TOKEN [--stdin-json]", "Attach a file up to 16 MiB to an existing entry").note("Use the absolute source path. The filename must be new on this entry."),
-    cmd("db attachment-rm","FILE ID NAME --expected-revision TOKEN --yes [--stdin-json]","Remove a native attachment from the current entry").note("Keeps entry history. Typed file fields must be updated through the record editor."),
-    cmd("db attachment-export", "FILE ID NAME --output PATH --expected-revision TOKEN --reveal [--stdin-json]", "Save a native attachment to a new private file").note("Use inspect to find the attachment name and revision. The output is unencrypted."),
+    cmd("db attachment import", "FILE SOURCE --label NAME [--stdin-json]", "Store a file up to 8 KiB as a new item").note(FACTORS),
+    cmd("db attachment read", "FILE ID --field FIELD --reveal [--stdin-json]", "Read a small attachment as JSON with a name and base64 data").note(FACTORS),
+    cmd("db attachment add", "FILE ID SOURCE --expected-revision TOKEN [--stdin-json]", "Attach a file up to 16 MiB to an existing entry").note("Use the absolute source path. The filename must be new on this entry."),
+    cmd("db attachment rm","FILE ID NAME --expected-revision TOKEN --yes [--stdin-json]","Remove a native attachment from the current entry").shortcut("db attachment delete").note("Keeps entry history. Typed file fields must be updated through the record editor."),
+    cmd("db attachment export", "FILE ID NAME --output PATH --expected-revision TOKEN --reveal [--stdin-json]", "Save a native attachment to a new private file").note("Use inspect to find the attachment name and revision. The output is unencrypted."),
     cmd("db add", "FILE --stdin-json [--allow-duplicate]", "Save an item from JSON").note(KDBX_RECORD),
     cmd("db edit", "FILE ID [--field FIELD] --expected-revision TOKEN --stdin-json", "Change one field or replace a reviewed item")
         .note("Use the revision from show. Pipe masterPassword and any keyFile with either a string value for --field or a complete record for replacement. Choose an existing field name."),
-    cmd("db delete", "FILE ID --expected-revision TOKEN --yes [--stdin-json]", "Move an entry to the trash").shortcut("db rm").note(FACTORS),
-    cmd("db restore", "FILE ID --expected-revision TOKEN [--stdin-json]", "Restore a trashed item").note(FACTORS),
-    cmd("db purge", "FILE ID --expected-revision TOKEN --yes [--stdin-json]", "Permanently delete a trashed item").note(FACTORS),
+    cmd("db rm", "FILE ID --expected-revision TOKEN --yes [--stdin-json]", "Move an entry to the trash").shortcut("db delete").note(FACTORS),
+    cmd("db trash list", "FILE [--stdin-json]", "List trashed items and revisions").note(FACTORS),
+    cmd("db trash restore", "FILE ID --expected-revision TOKEN [--stdin-json]", "Restore a trashed item").note(FACTORS),
+    cmd("db trash purge", "FILE ID --expected-revision TOKEN --yes [--stdin-json]", "Permanently delete a trashed item").note(FACTORS),
     cmd("db backup", "FILE NEW_FILE [--stdin-json]", "Verify and copy an encrypted vault").note(FACTORS),
     cmd("db recover", "BACKUP NEW_FILE [--stdin-json]", "Restore and register a new vault").note(FACTORS),
 ]);
@@ -213,8 +215,8 @@ const MAC: &[Section] = &[
             .note("Checks run locally. With --breaches, Chain sends five-character password hash prefixes to api.pwnedpasswords.com."),
     ]),
     ("Vaults", &[
-        cmd("vault list", "", "List Chain vaults in Apple Keychain").readable()
-            .note("Pass --vault UUID on each command. Otherwise the CLI uses the default vault, even if you opened another vault in the library.")
+        cmd("vault list", "", "List Apple Keychain vaults and registered KeePass files").readable()
+            .note("Use --vault UUID for Apple Keychain or --vault /absolute/path/file.kdbx for a file. Without a selector, commands use the default Keychain vault.")
             .example("chain --vault UUID list"),
         cmd("vault status", "", "Show the vault, item count and grants").shortcut("status").readable()
             .example("chain --vault UUID status"),
@@ -231,7 +233,7 @@ const MAC: &[Section] = &[
         cmd("favorite list", "", "List favorites"),
         cmd("favorite get", "ITEM_ID", "Check whether an item is a favorite"),
         cmd("favorite add", "ITEM_ID --expected-revision TOKEN", "Mark an item as a favorite"),
-        cmd("favorite remove", "ITEM_ID --expected-revision TOKEN", "Remove a favorite"),
+        cmd("favorite rm", "ITEM_ID --expected-revision TOKEN", "Remove a favorite").shortcut("favorite delete"),
         cmd("trash list", "[--summaries]", "List recently deleted items"),
         cmd("trash inspect", "ID [--expected-revision TOKEN]", "Inspect a deleted item"),
         cmd("trash restore", "ID --yes [--expected-revision TOKEN]", "Restore a deleted item"),
@@ -354,8 +356,8 @@ impl Edition {
     pub fn is_group(self, topic: &str) -> bool {
         self.commands().any(|(_, c)| {
             c.name
-                .split_once(' ')
-                .is_some_and(|(group, _)| group == topic)
+                .strip_prefix(topic)
+                .is_some_and(|s| s.starts_with(' '))
         })
     }
 }

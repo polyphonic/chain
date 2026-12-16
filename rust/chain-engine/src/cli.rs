@@ -337,7 +337,7 @@ fn command(name: &str, args: &mut Args, after_scan: &mut bool) -> Result<Stage> 
         "favorite" => {
             let action = args.positional()?;
             if action != "list" {
-                check(["get", "add", "remove"].contains(&action.as_str()))?;
+                check(["get", "add", "rm", "delete", "remove"].contains(&action.as_str()))?;
                 item_id(&args.positional()?)?;
                 if action != "get" {
                     revision(&args.require("--expected-revision")?)?;
@@ -360,7 +360,7 @@ fn command(name: &str, args: &mut Args, after_scan: &mut bool) -> Result<Stage> 
                     folder(args.require("--name")?).validate()?;
                     revision(&args.require("--expected-revision")?)?;
                 }
-                "delete" => {
+                "delete" | "rm" | "remove" => {
                     item_id(&args.positional()?)?;
                     check(args.flag("--yes"))?;
                     revision(&args.require("--expected-revision")?)?;
@@ -873,7 +873,9 @@ fn plan_for(argv: &[String], interactive: bool) -> Plan {
             .values
             .iter()
             .any(|s| matches!(s.as_str(), "-h" | "--help"))
-            || interactive && args.values.len() == 1;
+            || interactive
+                && (args.values.len() == 1
+                    || args.values.len() == 2 && Edition::Mac.is_group(&args.values.join(" ")));
         if !discovery {
             if json_errors || kdbx::Request::parse(&file).is_err() {
                 return reject(Stage::Early, Code::InvalidInput);
@@ -933,6 +935,8 @@ fn plan_for(argv: &[String], interactive: bool) -> Plan {
     let entry = Edition::Mac.find(&name);
     let shortcut = if name == "edit" && args.values.iter().any(|s| s == "--field") {
         Some("secret update")
+    } else if name == "delete" {
+        Some("item delete")
     } else {
         entry.filter(|c| c.shortcut == Some(&name)).map(|c| c.name)
     };

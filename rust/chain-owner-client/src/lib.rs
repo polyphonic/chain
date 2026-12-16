@@ -269,6 +269,7 @@ pub enum Action {
     Search(u64, String),
     /// Local password check: no network lookup, no values in the result.
     Health(u64),
+    Activity(u64),
     /// Preview every grant one client label holds in this vault on this device.
     RevocationPlan(u64, String),
     /// Revoke exactly the reviewed plan; shared grants only when reviewed.
@@ -638,6 +639,7 @@ pub enum Event {
     /// Metadata matches for exactly this query.
     Searched(u64, String, Vec<Summary>),
     Health(u64, Health),
+    Activity(u64, Vec<String>),
     RevocationPlan(u64, RevocationPlan),
     AgentRevoked(u64, RevocationReceipt),
     /// Terminal rows of a Wi-Fi QR symbol (block characters only).
@@ -1365,6 +1367,7 @@ fn serve(
                     | Action::RenameVault(t, _)
                     | Action::Search(t, _)
                     | Action::Health(t)
+                    | Action::Activity(t)
                     | Action::RevocationPlan(t, _)
                     | Action::RevokeAgent(t, _)
                     | Action::WifiQr(t, _, _)
@@ -1793,6 +1796,36 @@ fn serve(
                                 }
                                 None => Event::WifiQr(token, summary, lines),
                             }
+                        }
+                        Action::Activity(token) => {
+                            if !methods.contains(&json!("audit.list")) {
+                                return Err(Failure::Unsupported);
+                            }
+                            let response =
+                                pipe.request("audit.list", json!({"limit": 100}), cancel)?;
+                            let rows = response
+                                .as_array()
+                                .filter(|r| r.len() <= 100)
+                                .ok_or(Failure::Protocol)?;
+                            let lines = rows
+                                .iter()
+                                .map(|row| {
+                                    let text = |key| {
+                                        row.get(key)
+                                            .and_then(Value::as_str)
+                                            .filter(|s| s.len() <= 256)
+                                            .ok_or(Failure::Protocol)
+                                    };
+                                    Ok(format!(
+                                        "{}  {}  {}  {}",
+                                        text("time")?,
+                                        text("actor")?,
+                                        text("operation")?,
+                                        text("outcome")?
+                                    ))
+                                })
+                                .collect::<Result<Vec<_>, Failure>>()?;
+                            Event::Activity(token, lines)
                         }
                         Action::Health(token) => {
                             if !methods.contains(&json!("security.check")) {

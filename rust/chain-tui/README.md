@@ -21,7 +21,16 @@ Use Left and Right to move between the library, results and item details. Up and
 
 Ctrl-F or `/` starts a search. Down moves to results. In a Keychain vault, Enter also searches usernames, domains and tags. Use Ctrl-N to create an item, Ctrl-E to edit and Ctrl-D or `*` to toggle a favorite. In a form, Up and Down change fields and Ctrl-S starts a review. Ctrl-L locks.
 
-Both vault types use OpenTUI, including in monochrome and 16-color terminals. The selection arrow works without color. Press `,` in the manager to choose gold **18K** or silver **999** and **System**, **Light** or **Dark**. Below Licenses, Down moves through Manage folders and Password health to Trash. Press Shift-T to go straight to Trash.
+Both vault types use OpenTUI, including in monochrome and 16-color terminals. The selection arrow works without color. Below Licenses, Down moves through Manage folders and Password health to Trash. Press Shift-T to go straight to Trash.
+
+| To                  | From the library                                                                                                |
+| ------------------- | --------------------------------------------------------------------------------------------------------------- |
+| Switch vaults       | Shift-V locks the current vault and opens Vault Manager.                                                        |
+| Change settings     | Press `,` in Vault Manager. General sets the idle lock. Appearance offers 18K or 999 and System, Light or Dark. |
+| View recent access  | Shift-Y shows activity for this vault on this device.                                                           |
+| Review agent access | Shift-A opens the selected Keychain item's grants or the file vault's permission menu.                          |
+
+In the library, `,` opens Appearance directly for Keychain and Settings for a file. File tools return to the unlock screen after a review. Use F2 for more actions.
 
 Press `r` on an entry to reveal it. Press `r` again to hide it, or wait up to ten seconds. In a file vault this shortcut shows the primary field or current code. Select a different field from Actions. Recovery codes still require explicit use.
 

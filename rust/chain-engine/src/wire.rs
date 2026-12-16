@@ -128,6 +128,7 @@ pub enum Collection {
     BinaryFile,
     Environment,
     LoginWithCode,
+    RecoveryFile,
 }
 #[derive(Clone, Copy, Deserialize)]
 pub struct LibraryInfo {

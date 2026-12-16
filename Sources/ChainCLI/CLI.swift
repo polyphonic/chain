@@ -265,7 +265,7 @@ struct Arguments {
         if command == "vault", args.values == ["list"], AppleAuditLocation.hostHasKeychainEntitlement {
             let descriptors = try keychainStore().vaults()
             if descriptors.isEmpty {
-                try console.write(descriptors, human: human, format: console.vaults)
+                try console.write(Vaults.registeredFiles(), human: human, format: console.vaults)
                 return
             }
         }
@@ -467,7 +467,8 @@ struct Arguments {
                 try output(ownedVault.initialize(name: name, caller: .human))
             case "list":
                 try args.finish()
-                try console.write(controller.perform(.human, .vaultStatus) { try keychainStore().vaults() }, human: human, format: console.vaults)
+                let apple = try controller.perform(.human, .vaultStatus) { try keychainStore().vaults() }
+                try console.write(apple.map(ListedVault.init) + Vaults.registeredFiles(), human: human, format: console.vaults)
             case "create":
                 let name = try args.require("--name"); try args.finish()
                 try await authenticate(controller)

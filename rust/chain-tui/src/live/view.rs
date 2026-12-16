@@ -565,7 +565,7 @@ impl App {
                 "U use code  e edit  F2 actions  l lock  ? help"
             }
         } else {
-            "Ctrl-F Find   N New   E Edit   C Copy   * Favorite   F2 Actions   Ctrl-L Lock"
+            "/ Find   N New   E Edit   C Copy   * Fav   F2 Actions   V Vaults   Ctrl-L Lock"
         };
         let status = if self.appearance.is_some() {
             "Enter saves for future sessions"
@@ -587,7 +587,7 @@ impl App {
                 Line::styled(status, theme.accent()),
                 Line::from(hints),
                 Line::styled(
-                    "Apple Keychain vault   ] Filter   r Reveal/hide   F1 Help   , Appearance   q Quit",
+                    "Apple Keychain vault  ] Filter  r Reveal/hide  F1 Help  , Appearance  q Quit",
                     theme.muted(),
                 ),
             ])
@@ -722,7 +722,7 @@ impl App {
 }
 
 /// Keyboard help, in reading order. Keep in step with the key handlers.
-const HELP: [&str; 21] = [
+const HELP: [&str; 22] = [
     "Ctrl-P or F2 actions for the selection · F1 or ? help",
     "1…9 categories · f favorites · C codes · T trash",
     "← → panes · ↑↓ select · Enter open · Ctrl-F find · Esc back",
@@ -736,8 +736,9 @@ const HELP: [&str; 21] = [
     "d delete · T Trash · u restore",
     "Ctrl-S reviews a save · Esc goes back or reviews discard",
     "Ctrl-D or * favorite · F folder · # tags · X export attachment",
-    "A agent access (n grant, c revoke a client) · Q QR",
-    "v vaults (n new, r rename, D delete an empty vault)",
+    "A agent access (n grant, c revoke a client)",
+    "V Vault Manager and Settings · v Keychain vaults",
+    "Y recent access activity for this vault",
     "h local password check (no network)",
     "On Wi-Fi: Q shows its QR · X exports a PNG",
     ", appearance (saved)",

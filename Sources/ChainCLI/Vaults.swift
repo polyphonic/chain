@@ -1,8 +1,50 @@
 import Foundation
 import Darwin
 import ChainCore
+import ChainApple
+
+struct ListedVault: Encodable {
+    let id: UUID
+    let name: String
+    let backend: String
+    let path: String?
+    var nativeOnly: Bool?
+    let createdAt: Date?
+    let schemaVersion: Int?
+
+    init(_ vault: VaultDescriptor) {
+        id = vault.id; name = vault.name; backend = "keychain"; path = nil
+        createdAt = vault.createdAt; schemaVersion = vault.schemaVersion
+    }
+    init(_ file: TerminalVaultIndex.File) {
+        id = file.id; name = file.name; backend = "keepass"; path = file.path
+        createdAt = nil; schemaVersion = nil
+    }
+}
 
 enum Vaults {
+    @discardableResult static func registeredFiles() throws -> [ListedVault] {
+        let env = ProcessInfo.processInfo.environment
+        guard let home = env["HOME"], home.hasPrefix("/") else { throw ChainError.invalidInput }
+        let base = env["CHAIN_HOME"] ?? (home + "/Library/Application Support/Chain")
+        guard base.hasPrefix("/") else { throw ChainError.invalidInput }
+        let index = try TerminalVaultIndex.read(at: URL(filePath: base))
+        var rows = index.files.map(ListedVault.init)
+        // An override (including a test catalog) must never populate the shared app group.
+        if env["CHAIN_HOME"] == nil, home == FileManager.default.homeDirectoryForCurrentUser.path,
+           AppleAuditLocation.hostHasKeychainEntitlement,
+           let group = Bundle.main.object(forInfoDictionaryKey: "ChainAuditAppGroup") as? String {
+            try? index.share(in: group)
+            var paths = Set(index.files.map(\.path))
+            for file in (try? TerminalVaultIndex.nativeFiles(in: group)) ?? [] where paths.insert(file.path).inserted {
+                var row = ListedVault(file)
+                row.nativeOnly = true
+                rows.append(row)
+            }
+        }
+        return rows
+    }
+
     static func documentContainer() throws -> URL {
         let manager = FileManager.default
         guard let containers = Bundle.main.object(forInfoDictionaryKey: "NSUbiquitousContainers") as? [String: Any],

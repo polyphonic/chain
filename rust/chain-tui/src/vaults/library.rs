@@ -74,6 +74,7 @@ fn snapshot(session: &kdbx::Session) -> (Vec<Row>, Vec<Option<Reviewed>>) {
     for (id, title) in session.entries() {
         let Ok(item) = session.record(id) else {
             rows.push(Row {
+                recovery_file: false,
                 inline_code: false,
                 filter_label: "Other",
                 search: zeroize::Zeroizing::new(vec![title.clone()]),
@@ -147,6 +148,7 @@ fn snapshot(session: &kdbx::Session) -> (Vec<Row>, Vec<Option<Reviewed>>) {
             details.push_str(&crate::ui::display_safe(&item.tags.join(" · ")));
         }
         rows.push(Row {
+            recovery_file: category == Category::RecoveryCode && item.field("sourceFile").is_some(),
             inline_code: category == Category::Password && kdbx::code_field(&item).is_some(),
             filter_label: crate::browser::filter_label(category, hint, false),
             title,
@@ -265,7 +267,7 @@ fn item_actions(row: &Reviewed) -> Vec<(String, String, Edit)> {
     actions
 }
 
-pub(super) fn run(store: &mut Store, vault: Uuid, mut automatic: bool) -> io::Result<()> {
+pub(super) fn run(store: &mut Store, vault: Uuid, mut automatic: bool) -> io::Result<bool> {
     let mut quick = None;
     let mut offer_quick = cfg!(target_os = "macos");
     let title = store
@@ -287,7 +289,7 @@ pub(super) fn run(store: &mut Store, vault: Uuid, mut automatic: bool) -> io::Re
         } else {
             workspace::dialog::entrance(&message)?
         } {
-            Entrance::Back => return Ok(()),
+            Entrance::Back => return Ok(false),
             Entrance::Tools => {
                 offer_quick = false;
                 super::tools(store, vault, &mut quick)?;
@@ -296,11 +298,31 @@ pub(super) fn run(store: &mut Store, vault: Uuid, mut automatic: bool) -> io::Re
             Entrance::Unlock => {}
         }
         match browse(store, vault, &title, &mut quick, &mut offer_quick, direct) {
-            Ok(Command::Quit) => return Ok(()),
+            Ok(Command::Quit) => return Ok(false),
+            Ok(Command::Manager) => return Ok(true),
+            Ok(Command::Settings) => {
+                let rows = [
+                    ("General".into(), "Lock after inactivity".into()),
+                    (
+                        "Appearance".into(),
+                        "18K or 999 · System, Light or Dark".into(),
+                    ),
+                    ("Vaults".into(), "Return to Vault Manager".into()),
+                ];
+                match workspace::menu("Settings", &rows, 0)? {
+                    Some(0) => {
+                        super::home::preferences("general".into(), false)?;
+                    }
+                    Some(1) => super::home::appearance()?,
+                    Some(2) => return Ok(true),
+                    _ => {}
+                }
+                message = "Locked. Unlock to browse again.".into();
+            }
             Ok(Command::Tools) => super::tools(store, vault, &mut quick)?,
             Ok(_) => message = "Locked. Unlock to browse again.".into(),
             Err(e) if workspace::lifecycle::interrupted(&e) => return Err(e),
-            Err(e) if e.kind() == io::ErrorKind::UnexpectedEof => return Ok(()),
+            Err(e) if e.kind() == io::ErrorKind::UnexpectedEof => return Ok(false),
             Err(e) if direct => return Err(e),
             Err(e) => {
                 // A failed save may have reached disk. Do not retry it.
@@ -401,7 +423,19 @@ fn browse(
             records::health(&store.access(vault, &session)?, session, path, false)?;
             return Ok(Command::Lock);
         }
-        Command::Tools | Command::Lock | Command::Quit => return Ok(choice.command),
+        Command::Activity | Command::Agents => {
+            let session = open.take().unwrap();
+            let access = store.access(vault, &session)?;
+            if choice.command == Command::Activity {
+                super::activity(&access, &session)?;
+            } else {
+                super::permissions::manage(&access, &session)?;
+            }
+            return Ok(Command::Lock);
+        }
+        Command::Tools | Command::Lock | Command::Quit | Command::Manager | Command::Settings => {
+            return Ok(choice.command)
+        }
         _ => {
             let row =
                 row.ok_or_else(|| io::Error::other("This entry cannot be edited in Chain"))?;

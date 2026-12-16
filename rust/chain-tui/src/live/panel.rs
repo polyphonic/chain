@@ -29,6 +29,7 @@ pub enum Kind {
     Files,
     FileReview(chain_owner_client::FileReview),
     Vaults(Vec<(String, String)>),
+    Activity(Vec<String>),
     Projects(chain_owner_client::ProjectCatalog),
     Folders {
         summary: Summary,
@@ -71,7 +72,7 @@ impl Panel {
             Kind::FileReview(review) => review.lines.len(),
             Kind::Folders { folders, .. } => folders.len() + 1,
             Kind::Grants { grants, .. } => grants.len(),
-            Kind::Health { .. } => 0,
+            Kind::Health { .. } | Kind::Activity(_) => 0,
             Kind::Menu(actions) => actions.len(),
             Kind::New(kinds) => kinds.len(),
         }
@@ -89,6 +90,7 @@ impl Panel {
                 " AGENT ACCESS · n grant · Enter reviews revoke · c revoke a client · Esc closes "
             }
             Kind::Health { .. } => " LOCAL PASSWORD CHECK · ↑↓ scroll · Esc closes ",
+            Kind::Activity(_) => " ACCESS ACTIVITY · ↑↓ scroll · Esc closes ",
             Kind::Menu(_) => " ACTIONS · ↑↓ choose · Enter runs · Esc closes ",
             Kind::New(_) => " New item · ↑↓ choose · Enter create · Esc back ",
         }
@@ -123,6 +125,14 @@ impl Panel {
                         mark(i),
                         display_safe(folder["name"].as_str().unwrap_or_default())
                     ));
+                }
+            }
+            Kind::Activity(rows) => {
+                if rows.is_empty() {
+                    lines.push("No activity in this vault yet.".into());
+                }
+                for row in rows {
+                    lines.extend(wrap(&display_safe(row), width));
                 }
             }
             Kind::Vaults(rows) => {
@@ -260,6 +270,7 @@ impl Panel {
         if matches!(
             self.kind,
             Kind::Health { .. }
+                | Kind::Activity(_)
                 | Kind::Menu(_)
                 | Kind::New(_)
                 | Kind::Projects(_)
@@ -364,7 +375,9 @@ impl App {
             KeyCode::Char('c') if matches!(panel.kind, Kind::Grants { .. }) => {
                 return Outcome::Prompt(Box::new(super::prompt::Purpose::RevokeClient))
             }
-            KeyCode::Down | KeyCode::Char('j') if matches!(panel.kind, Kind::Health { .. }) => {
+            KeyCode::Down | KeyCode::Char('j')
+                if matches!(panel.kind, Kind::Health { .. } | Kind::Activity(_)) =>
+            {
                 let total = panel.lines(&vault, area.width.saturating_sub(4)).len();
                 let page = usize::from(area.height.saturating_sub(2));
                 panel.selection = (panel.selection + 1).min(total.saturating_sub(page))
@@ -424,7 +437,7 @@ impl App {
                         panel.revoking = Some(String::new());
                     }
                 }
-                Kind::Health { .. } | Kind::Projects(_) => {}
+                Kind::Health { .. } | Kind::Activity(_) | Kind::Projects(_) => {}
                 Kind::Menu(actions) => {
                     if let Some((key, _, _)) = actions.get(panel.selection) {
                         return Outcome::Run(*key);
@@ -463,7 +476,7 @@ impl App {
         } else if panel.fits(&self.config.vault, area) {
             // Only the read-only check scrolls; `selection` is its line offset.
             let skip = match &panel.kind {
-                Kind::Health { .. } => panel.selection,
+                Kind::Health { .. } | Kind::Activity(_) => panel.selection,
                 Kind::Projects(_) => {
                     (panel.selection + 1).saturating_sub(usize::from(area.height.saturating_sub(2)))
                 }
