@@ -125,7 +125,9 @@ pub struct Summary {
 pub enum Collection {
     Secret,
     File,
+    BinaryFile,
     Environment,
+    LoginWithCode,
 }
 #[derive(Clone, Copy, Deserialize)]
 pub struct LibraryInfo {

@@ -30,14 +30,24 @@ struct LibraryRow: Encodable {
         favorite = try FavoriteMetadata.isFavorite(record)
         if item.category == .secureNote, record.fieldType("attachment") == .attachment,
            let raw = record.fields["attachment"], let file = try? CredentialAttachment(value: raw) {
-            collection = file.name == ".env" || file.name.hasPrefix(".env.") ? "environment" : "file"
+            let name = file.name.lowercased()
+            if String(data: file.data, encoding: .utf8) == nil { collection = "binaryFile" }
+            else if name.hasSuffix(".md") || name.hasSuffix(".markdown"), !name.hasPrefix(".env.") { collection = nil }
+            else { collection = name == ".env" || name.hasPrefix(".env.") ? "environment" : "file" }
         } else if item.category == .apiKey && record.metadata["chain.app"]?.object?["kind"]?.string == "secret" {
             collection = "secret"
+        } else if record.hasInlineCode {
+            collection = "loginWithCode"
         } else { collection = nil }
     }
 }
 
 public extension AccessController {
+    func codeItems(caller: Caller) throws -> [ItemSummary] {
+        try mapLibrary(caller, limit: 10_000) { item in
+            item.summary.category == .totp || item.hasInlineCode ? item.summary : nil
+        }
+    }
     internal func libraryRows() throws -> [LibraryRow] {
         try mapLibrary(.human, limit: 10_000, transform: LibraryRow.init)
     }

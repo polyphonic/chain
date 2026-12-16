@@ -38,6 +38,17 @@ pub struct Session {
     key: DatabaseKey,
 }
 
+/// List and copy must agree. A custom field named `otp` alone isn't a code.
+pub fn code_field(item: &Item) -> Option<&'static str> {
+    let name = match item.summary.category {
+        Category::Totp => "value",
+        Category::Password => "otp",
+        _ => return None,
+    };
+    (item.field(name).is_some() && item.field_type(name) == chain_engine::policy::FieldType::Mfa)
+        .then_some(name)
+}
+
 /// Read a user-selected inline attachment under the same bound as the shared record type.
 pub fn read_attachment(path: &Path) -> io::Result<String> {
     use base64::{engine::general_purpose::STANDARD, Engine};

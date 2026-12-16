@@ -537,17 +537,19 @@ impl Access {
             if item.summary.category == Category::RecoveryCode {
                 return Err(invalid("Use Consume recovery code"));
             }
-            if field.is_none() && item.summary.category != Category::Totp {
-                return Err(invalid("Choose an authenticator record"));
-            }
-            let field = record::presentation::copyable(&item, field.unwrap_or("value"), now()?)
-                .map_err(|error| match error {
-                    record::Code::NotFound => {
-                        invalid("No such field. Inspect the record for its field names.")
-                    }
-                    record::Code::Unsupported => invalid("Choose a text field"),
-                    _ => invalid("The field could not be revealed"),
-                })?;
+            let name = field
+                .or_else(|| crate::kdbx::code_field(&item))
+                .ok_or_else(|| invalid("Choose an authenticator record"))?;
+            let field =
+                record::presentation::copyable(&item, name, now()?).map_err(
+                    |error| match error {
+                        record::Code::NotFound => {
+                            invalid("No such field. Inspect the record for its field names.")
+                        }
+                        record::Code::Unsupported => invalid("Choose a text field"),
+                        _ => invalid("The field could not be revealed"),
+                    },
+                )?;
             Ok(OwnerField {
                 value: zeroize::Zeroizing::new(
                     field

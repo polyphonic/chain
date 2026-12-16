@@ -62,7 +62,7 @@ pub fn run(args: &[OsString]) -> io::Result<Option<Vec<OsString>>> {
     } else {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
-            "Usage: --vaults [--helper /absolute/signed/chain] or --kdbx /path/file.kdbx",
+            "Usage: chain tui or chain /path/file.kdbx",
         ));
     };
     let directory = catalog::default_directory()?;
@@ -101,11 +101,42 @@ pub fn run(args: &[OsString]) -> io::Result<Option<Vec<OsString>>> {
                 .and_then(|id| store.catalog.entries.iter().position(|e| e.id == id))
             {
                 Some(i) => (i + 1).to_string(),
-                None => home::choose(&store, helper.is_some())?,
+                None => {
+                    let Some(action) = home::preferences(
+                        home::choose(&store, helper.is_some())?,
+                        helper.is_some(),
+                    )?
+                    else {
+                        return Ok(None);
+                    };
+                    action
+                }
             };
             match action.as_str() {
                 "q" => return Ok(Some(vec![])),
                 "appearance" => home::appearance()?,
+                "default" => {
+                    let mut rows = vec![("Vault manager".into(), "Choose on each launch".into())];
+                    rows.extend(
+                        store
+                            .catalog
+                            .entries
+                            .iter()
+                            .map(|e| (e.label(), e.location_label())),
+                    );
+                    let current = store
+                        .catalog
+                        .entries
+                        .iter()
+                        .position(|e| Some(e.id) == store.catalog.startup)
+                        .map_or(0, |i| i + 1);
+                    if let Some(i) = crate::workspace::menu("Opening vault", &rows, current)? {
+                        store.catalog.startup = i
+                            .checked_sub(1)
+                            .map(|index| store.catalog.entries[index].id);
+                        store.save()?;
+                    }
+                }
                 _ if action.starts_with("default:") || action.starts_with("remove:") => {
                     let (verb, raw) = action.split_once(':').unwrap();
                     let id = parse_id(raw)?;
@@ -471,7 +502,7 @@ fn clipboard_expiry(expires_at: Option<f64>) -> io::Result<(f64, std::time::Dura
         .as_secs_f64();
     let expiry = expires_at.unwrap_or(now + 30.).min(now + 30.);
     if expiry <= now {
-        return Err(io::Error::other("Verification code expired"));
+        return Err(io::Error::other("Code expired"));
     }
     Ok((expiry, std::time::Duration::from_secs_f64(expiry - now)))
 }
@@ -547,7 +578,7 @@ fn tools(store: &mut Store, id: Uuid, quick: &mut Quick) -> io::Result<()> {
             ("e", "Edit field"),
             ("n", "Rename item"),
             ("/", "Search metadata"),
-            ("m", "Manage projects (KeePass groups)"),
+            ("m", "Manage folders"),
             ("#", "Edit tags"),
             ("favorites", "List favorites"),
             ("B", "Add attachment"),
@@ -560,7 +591,7 @@ fn tools(store: &mut Store, id: Uuid, quick: &mut Quick) -> io::Result<()> {
             ("D", "Purge trashed item"),
             ("x", "Consume recovery code"),
             ("k", "Link authenticator"),
-            ("g", "Show verification code"),
+            ("g", "Show code"),
             ("c", "Compare backup or conflict copy"),
             ("backup", "Save encrypted backup"),
             ("S", "Check cloud upload"),
@@ -904,7 +935,7 @@ fn compare_version(
         ("Only in the selected vault", &differences.selected_only),
         ("Only in the other copy", &differences.other_only),
         (
-            "Changed entry, history, attachment or group location",
+            "Changed entry, history, attachment or folder location",
             &differences.changed,
         ),
     ] {
@@ -912,7 +943,7 @@ fn compare_version(
         report.extend(ids.iter().map(|id| format!("  {id}")));
     }
     if differences.structure_changed {
-        report.push("Group, deletion or other document metadata differs.".into());
+        report.push("Folder, deletion or other document metadata differs.".into());
     }
     if differences.binary_pool_changed {
         report.push("The database binary pool differs.".into());

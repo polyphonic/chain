@@ -416,7 +416,7 @@ fn show_until(value: &str, expires: Option<f64>) -> io::Result<()> {
         .as_secs_f64();
     let remaining = (expires.unwrap_or(now + 20.) - now).clamp(0., 20.);
     if remaining == 0. {
-        return Err(io::Error::other("Verification code expired"));
+        return Err(io::Error::other("Code expired"));
     }
     crate::workspace::dialog::timed_message(
         "Revealed field",

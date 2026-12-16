@@ -64,6 +64,33 @@ fn tiles(store: &Store, apple: bool) -> Vec<Tile> {
         "Register an existing .kdbx",
         "Choose a vault on this device or in a synced folder. Chain remembers its location.",
     );
+    #[cfg(unix)]
+    add(2, "general", "General", "Security  ·  Clipboard", "Choose when an idle library locks. Copied secrets clear after 30 seconds or sooner when a code expires.");
+    add(
+        2,
+        "appearance",
+        "Appearance",
+        "18K  ·  999",
+        "Choose a metal and follow the system, light or dark appearance.",
+    );
+    add(
+        2,
+        "vaults",
+        "Vaults",
+        "Startup  ·  Locations",
+        "Manage the opening vault, refresh the list or locate a moved file.",
+    );
+    if apple {
+        add(2,"autofill","AutoFill","macOS settings","Open AutoFill & Passwords in System Settings. The Chain provider requires the full app.");
+    }
+    add(2,"import","Import","Transfer  ·  Recovery","Copy between vaults or restore a backup. To import a CSV, open the destination vault and press F2.");
+    add(
+        2,
+        "agents",
+        "Agents",
+        "Permissions and sharing",
+        "Open the intended vault first. Use F2 to review access or open a sharing window.",
+    );
     if !apple {
         add(
             1,
@@ -74,49 +101,106 @@ fn tiles(store: &Store, apple: bool) -> Vec<Tile> {
         );
     } else {
         add(
-            2,
+            1,
             "c",
             "Create a KeePass vault by path",
             "Advanced  ·  Local or synced folder",
             "Enter a destination or press Enter to open the file picker.",
         );
-        add(
-            2,
-            "d",
-            "Refresh Apple vaults",
-            "Include removed registrations",
-            "Show all available Chain vaults in Apple Keychain again.",
-        );
     }
+    // Keep vault maintenance discoverable through the global search.
     add(
-        2,
-        "appearance",
-        "Appearance",
-        "18K  ·  999",
-        "Choose a metal and follow the system, light or dark appearance.",
-    );
-    add(
-        2,
+        3,
         "l",
         "Locate a moved file",
-        "Reconnect a registered vault",
-        "Choose the original file in its new folder.",
+        "Vaults",
+        "Reconnect a registered vault.",
     );
     add(
-        2,
+        3,
         "r",
         "Restore an encrypted copy",
-        "Create a separate vault",
-        "The backup and any existing files stay intact.",
+        "Import",
+        "Create a separate vault.",
     );
     add(
-        2,
+        3,
         "x",
         "Copy between vaults",
-        "Review both vaults",
-        "Choose the source, destination and items to copy.",
+        "Import",
+        "Choose the source and destination.",
     );
+    if apple {
+        add(
+            3,
+            "d",
+            "Refresh Apple vaults",
+            "Vaults",
+            "Include removed registrations.",
+        );
+    }
     rows
+}
+
+pub(super) fn preferences(action: String, apple: bool) -> io::Result<Option<String>> {
+    let (title, choices) = match action.as_str() {
+        #[cfg(unix)]
+        "general" => {
+            let times = [60, 120, 300];
+            let current = crate::theme::idle_timeout().as_secs();
+            let rows = times.map(|n| {
+                (
+                    format!("{} min", n / 60),
+                    if current == n {
+                        "Current".into()
+                    } else {
+                        String::new()
+                    },
+                )
+            });
+            if let Some(i) = workspace::menu(
+                "General · Lock after inactivity",
+                &rows,
+                times.iter().position(|&n| n == current).unwrap_or(2),
+            )? {
+                if !crate::theme::set_idle_timeout(times[i]) {
+                    return Err(io::Error::other("Could not save the lock time"));
+                }
+            }
+            return Ok(None);
+        }
+        "vaults" => {
+            let mut actions = vec![("default", "Opening vault"), ("l", "Locate a moved file")];
+            if apple {
+                actions.push(("d", "Refresh Apple vaults"));
+            }
+            ("Vaults", actions)
+        }
+        "import" => (
+            "Import",
+            vec![
+                ("x", "Copy between vaults"),
+                ("r", "Restore an encrypted copy"),
+            ],
+        ),
+        #[cfg(target_os = "macos")]
+        "autofill" => {
+            std::process::Command::new("/usr/bin/open")
+                .arg("x-apple.systempreferences:com.apple.Passwords-Settings.extension")
+                .status()?;
+            return Ok(None);
+        }
+        "agents" => {
+            workspace::dialog::message("Agents", "Open a vault, then press F2 for access and sharing. Each grant applies to specific fields in that vault. Locking closes the session.", false)?;
+            return Ok(None);
+        }
+        _ => return Ok(Some(action)),
+    };
+    let rows = choices
+        .iter()
+        .map(|(_, label)| (label.to_string(), String::new()))
+        .collect::<Vec<_>>();
+    Ok(workspace::menu(title, &rows, 0)?.map(|i| choices[i].0.to_string()))
 }
 
 pub(super) fn choose(store: &Store, helper: bool) -> io::Result<String> {

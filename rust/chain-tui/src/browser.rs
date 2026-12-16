@@ -16,10 +16,11 @@ pub enum Section {
     Wifi,
     Secrets,
     Files,
-    Environment,
     Codes,
     Passkeys,
     Licenses,
+    Folders,
+    Review,
     Deleted,
 }
 pub const SECTIONS: [Section; 13] = [
@@ -27,14 +28,14 @@ pub const SECTIONS: [Section; 13] = [
     Section::Favorites,
     Section::Logins,
     Section::Cards,
-    Section::Api,
     Section::Secrets,
     Section::Files,
     Section::Otp,
     Section::Notes,
-    Section::Environment,
     Section::Passkeys,
     Section::Licenses,
+    Section::Folders,
+    Section::Review,
     Section::Deleted,
 ];
 pub fn shortcut(c: char) -> Option<Section> {
@@ -62,41 +63,41 @@ pub fn collection(category: Category) -> Section {
         Password => Section::Logins,
         CreditCard | WalletRecovery | DebitCard | LoyaltyCard | DriversLicense
         | IdentityDocument | Passport | BankAccount => Section::Cards,
-        ApiKey | ServerConnection | DatabaseConnection => Section::Api,
-        EnvironmentKey | VaultPassword => Section::Secrets,
+        ApiKey | ServerConnection | DatabaseConnection | EnvironmentKey | VaultPassword | Wifi => {
+            Section::Secrets
+        }
         Totp | RecoveryCode => Section::Otp,
-        Wifi | SecureNote => Section::Notes,
+        SecureNote => Section::Notes,
         Passkey => Section::Passkeys,
         SoftwareLicense => Section::Licenses,
         Deleted => Section::Deleted,
     }
 }
-pub fn item_collection(item: &chain_engine::record::Item) -> Section {
-    use chain_engine::{policy::FieldType, record::validate};
-    if item.summary.category == Category::SecureNote
-        && item.field_type("attachment") == FieldType::Attachment
-    {
-        if let Some((name, _)) = item
-            .field("attachment")
-            .and_then(|v| validate::attachment(v).ok())
-        {
-            return if name == ".env" || name.starts_with(".env.") {
-                Section::Environment
+pub fn filter_label(
+    category: Category,
+    collection: Option<chain_engine::wire::Collection>,
+    has_code: bool,
+) -> &'static str {
+    use chain_engine::wire::Collection;
+    match (category, collection) {
+        (Category::Password, _) => {
+            if has_code || matches!(collection, Some(Collection::LoginWithCode)) {
+                "With Code"
             } else {
-                Section::Files
-            };
+                "Without Code"
+            }
         }
+        (Category::SecureNote, Some(Collection::File | Collection::Environment)) => "Text",
+        (Category::SecureNote, Some(Collection::BinaryFile)) => "Binary",
+        (Category::SecureNote, None) => "Notes",
+        (Category::ApiKey, Some(Collection::Secret)) => "Secrets",
+        (Category::ApiKey, _) => "API Keys",
+        (Category::VaultPassword | Category::EnvironmentKey, _) => "Secrets",
+        (Category::Totp, _) => "Authenticator",
+        (Category::RecoveryCode, _) => "Recovery",
+        (Category::ServerConnection | Category::DatabaseConnection, _) => "Connections",
+        _ => category_title(category),
     }
-    if item.summary.category == Category::ApiKey
-        && item
-            .metadata
-            .get("chain.app")
-            .and_then(|v| v.as_object()?.get("kind")?.as_str())
-            == Some("secret")
-    {
-        return Section::Secrets;
-    }
-    collection(item.summary.category)
 }
 impl Section {
     pub fn title(self) -> &'static str {
@@ -110,11 +111,12 @@ impl Section {
             Self::Otp => "Codes",
             Self::Notes => "Notes",
             Self::Files => "Files",
-            Self::Environment => ".env Files",
             Self::Secrets => "Secrets",
             Self::Passkeys => "Passkeys",
             Self::Licenses => "Licenses",
-            Self::Api => "Developer",
+            Self::Folders => "Manage folders",
+            Self::Review => "Password health",
+            Self::Api => "API Keys",
             Self::Wifi => "Wi-Fi",
             Self::Codes => "Recovery codes",
             Self::Deleted => "Trash",
@@ -122,7 +124,7 @@ impl Section {
     }
     pub fn index(self) -> usize {
         let visible = match self {
-            Self::Wifi => Self::Notes,
+            Self::Api | Self::Wifi => Self::Secrets,
             Self::Mfa => Self::Logins,
             Self::Recovery => Self::Cards,
             Self::Codes => Self::Otp,
@@ -135,12 +137,12 @@ impl Section {
             Self::Cards => Category::CreditCard,
             Self::Recovery => Category::WalletRecovery,
             Self::Otp => Category::Totp,
-            Self::Notes | Self::Files | Self::Environment => Category::SecureNote,
+            Self::Notes | Self::Files => Category::SecureNote,
             Self::Secrets => Category::EnvironmentKey,
             Self::Api => Category::ApiKey,
             Self::Wifi => Category::Wifi,
             Self::Codes => Category::RecoveryCode,
-            Self::Deleted => Category::Deleted,
+            Self::Folders | Self::Review | Self::Deleted => Category::Deleted,
             Self::Passkeys => Category::Passkey,
             Self::Licenses => Category::SoftwareLicense,
             _ => Category::Password,
@@ -150,14 +152,26 @@ impl Section {
         use chain_engine::wire::Collection;
         match self {
             Self::Search | Self::Favorites => row.category != Category::Deleted,
+            Self::Folders | Self::Review => false,
             Self::Mfa => {
-                row.category == Category::Password && linked.contains(&row.id.to_ascii_lowercase())
+                row.category == Category::Password
+                    && (linked.contains(&row.id.to_ascii_lowercase())
+                        || matches!(
+                            row.library.and_then(|i| i.collection),
+                            Some(Collection::LoginWithCode)
+                        ))
             }
             Self::Recovery | Self::Codes | Self::Wifi => row.category == self.category(),
             _ => match (row.category, row.library.and_then(|i| i.collection)) {
-                (Category::SecureNote, Some(Collection::Environment)) => self == Self::Environment,
-                (Category::SecureNote, Some(Collection::File)) => self == Self::Files,
+                (
+                    Category::SecureNote,
+                    Some(Collection::Environment | Collection::File | Collection::BinaryFile),
+                ) => self == Self::Files,
+                (Category::Password, Some(Collection::LoginWithCode)) => {
+                    matches!(self, Self::Logins | Self::Otp)
+                }
                 (Category::ApiKey, Some(Collection::Secret)) => self == Self::Secrets,
+                (Category::ApiKey, _) if self == Self::Api => true,
                 _ => collection(row.category) == self,
             },
         }
@@ -233,7 +247,7 @@ pub fn category_title(category: Category) -> &'static str {
         Category::SecureNote => "Secure Notes",
         Category::CreditCard => "Cards",
         Category::WalletRecovery => "Recovery phrases",
-        Category::Totp => "One-time passwords",
+        Category::Totp => "Codes",
         Category::EnvironmentKey => "Environment keys",
         Category::VaultPassword => "File vaults",
         Category::Wifi => "Wi-Fi",
@@ -250,6 +264,20 @@ pub fn category_title(category: Category) -> &'static str {
         Category::DatabaseConnection => "Database connections",
         Category::SoftwareLicense => "Licenses",
     }
+}
+
+pub fn next_filter<'a>(
+    kinds: impl Iterator<Item = &'a str>,
+    current: Option<&str>,
+) -> Option<String> {
+    let kinds: std::collections::BTreeSet<_> = kinds.collect();
+    if kinds.len() < 2 {
+        return None;
+    }
+    kinds
+        .into_iter()
+        .find(|kind| current.is_none_or(|active| *kind > active))
+        .map(String::from)
 }
 pub fn field_label(key: &str) -> String {
     crate::ui::display_safe(&raw_field_label(key))

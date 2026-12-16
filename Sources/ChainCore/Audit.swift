@@ -753,7 +753,13 @@ public final class AccessController {
     }
     public func totp(_ id: UUID, expectedRevision: String? = nil, caller: Caller) throws -> TOTPReceipt {
         try withHumanRecord(id, expectedRevision: expectedRevision, caller: caller) { item in
-            let credential = try TOTPCredential(item: item), time = now()
+            let credential: TOTPCredential
+            if item.hasInlineCode, let value = item.fields["otp"] {
+                credential = try value.hasPrefix("otpauth://") ? TOTPCredential(uri: value) : TOTPCredential(secret: value)
+            } else {
+                credential = try TOTPCredential(item: item)
+            }
+            let time = now()
             return TOTPReceipt(code: try credential.code(time: time), algorithm: credential.algorithm,
                                period: credential.period, digits: credential.digits,
                                expiresAt: Date(timeIntervalSince1970: (floor(time.timeIntervalSince1970 / Double(credential.period)) + 1) * Double(credential.period)))

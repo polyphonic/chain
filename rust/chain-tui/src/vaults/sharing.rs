@@ -279,7 +279,7 @@ pub(super) fn window(
         ))?)
     };
     let listener = options.create_sync()?;
-    let command = format!("Sharing with {} for up to five minutes. Any key or focus loss locks the window.\nMCP command: chain mcp --kdbx-vault {vault} --agent {}",display(agent),display(agent));
+    let command = format!("Sharing with {} for up to five minutes. Any key or focus loss locks the window.\nMCP command: chain mcp --db {vault} --agent {}",display(agent),display(agent));
     let stop = super::TerminalInterrupt::new()?;
     let screen = crate::terminal::Session::new(crate::theme::Theme::load().depth)?;
     crossterm::execute!(

@@ -37,6 +37,36 @@ class KeePassCommands(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         return json.loads(result.stdout)
 
+    def test_shared_file_scope_and_reviewed_favorites(self):
+        self.command("create")
+        entry = self.command("add", record={"version": 1, "label": "Mail", "category": "password",
+                                             "fields": {"password": LOGIN, "username": "sample"}})["id"]
+        def scoped(*args, reject=False):
+            result = subprocess.run([BINARY, "--vault", self.file, *args, "--stdin-json"],
+                                    input=json.dumps({"masterPassword": MASTER}), capture_output=True, text=True,
+                                    env=dict(os.environ, CHAIN_HOME=str(self.home)), timeout=30)
+            for value in (MASTER, LOGIN):
+                self.assertNotIn(value, result.stdout + result.stderr)
+            if reject:
+                self.assertNotEqual(result.returncode, 0)
+                self.assertFalse(result.stdout)
+                return
+            self.assertEqual(result.returncode, 0, result.stderr)
+            return json.loads(result.stdout)
+        self.assertEqual(scoped("ls", "--category", "totp", "--json"), [])
+        self.assertEqual(scoped("search", "Mai", "--category", "password")[0]["id"], entry)
+        root = next(row for row in scoped("folder", "list") if row["root"])
+        self.assertEqual(scoped("ls", "--folder", root["id"])[0]["id"], entry)
+        first = scoped("favorite", "get", entry)
+        self.assertFalse(first["favorite"])
+        scoped("favorite", "add", entry, "--expected-revision", first["revision"])
+        scoped("favorite", "remove", entry, "--expected-revision", first["revision"], reject=True)
+        favorite, = scoped("favorite", "list")
+        self.assertEqual(favorite["item"]["id"], entry)
+        scoped("favorite", "remove", entry, "--expected-revision", favorite["revision"])
+        self.assertEqual(scoped("favorite", "list"), [])
+        self.assertEqual(self.command("list")[0]["id"], entry)
+
     def test_lifecycle(self):
         self.command("create")
         self.command("create", reject=True)
@@ -276,6 +306,10 @@ class KeePassCommands(unittest.TestCase):
         self.assertEqual(self.command("get", item, "--field", "username", "--reveal")["value"], "owner")
         self.assertEqual(self.command("get", item, "--field", "password", "--reveal")["value"], replacement)
         self.assertRegex(self.command("show", item, "--field", "otp", "--reveal")["value"], r"^\d{6}$")
+        self.assertRegex(self.command("show", item, "--totp", "--reveal")["value"], r"^\d{6}$")
+        codes = self.command("ls", "--codes")
+        self.assertEqual([row["id"] for row in codes], [item])
+        self.assertNotIn(seed, json.dumps(codes))
         self.assertNotIn(seed, json.dumps(self.command("audit")))
 
     def test_environment_file_is_a_separate_attachment(self):
@@ -304,6 +338,9 @@ class KeePassCommands(unittest.TestCase):
         otp = self.command("add", record={"version": 1, "label": "Synthetic OTP", "category": "totp",
                                           "fields": {"value": seed, "account": "example:owner"}})["id"]
         self.assertEqual(self.command("ls"), self.command("list"))
+        self.assertEqual([row["id"] for row in self.command("list", "--codes")], [otp])
+        self.command("list", "--codes", "--category", "password", reject=True)
+        self.command("list", "--codes", "--trash", reject=True)
         row = self.command("show", ids[0])
         self.assertEqual(row, self.command("inspect", ids[0]))
         self.command("show", ids[0], "--field", "password", reject=True)
@@ -347,10 +384,10 @@ class KeePassCommands(unittest.TestCase):
         self.command(*create, reject=True)
 
         def groups():
-            return {row["id"]: row for row in self.command("groups")}
+            return {row["id"]: row for row in self.command("folders")}
 
         rows = groups()
-        rename = ("group-rename", group, "--name", "Work", "--expected-revision")
+        rename = ("folder-rename", group, "--name", "Work", "--expected-revision")
         self.command(*rename, rows[root["id"]]["revision"], reject=True)
         self.command(*rename, rows[group]["revision"])
         self.assertTrue(groups()[group]["path"].endswith(" / Work"))

@@ -15,7 +15,7 @@ use std::{
 use zeroize::{Zeroize, Zeroizing};
 
 fn invalid() -> io::Error {
-    io::Error::other("Invalid KeePass request. See chain help kdbx.")
+    io::Error::other("Invalid database request. See chain help db.")
 }
 
 struct Input {
@@ -316,7 +316,7 @@ fn execute(request: Request) -> io::Result<Value> {
         ChangeFactors(expected) => {
             let Factors::Change(new_key) = extra else { return Err(invalid()) };
             if expected != session.fingerprint() {
-                return Err(io::Error::other("Vault changed. Review db-info again."));
+                return Err(io::Error::other("Vault changed. Review db info again."));
             }
             store.change_factors(vault, session, new_key)?;
             Ok(json!({"changed":true}))
@@ -440,12 +440,32 @@ fn execute(request: Request) -> io::Result<Value> {
             let id = store.create_record(vault, session, &record, false)?;
             Ok(json!({"id":id.to_string()}))
         }
-        List { trash, search, group } => store.access(vault, &session)?.owner_metadata(&session, None, || {
+        Favorites(target) => {
+            let target = target.as_deref().map(uuid).transpose()?;
+            store.access(vault, &session)?.owner_metadata(&session, target, || {
+                let mut favorites = Vec::new();
+                for (id, label) in session.entries() {
+                    if target.is_some_and(|t| t != id) { continue; }
+                    let item = session.record(id)?;
+                    if item.summary.category == Category::Deleted { continue; }
+                    let favorite = record::is_favorite(&item).map_err(|_| invalid())?;
+                    if favorite || target.is_some() {
+                        let receipt = json!({"item":{"id":id, "label":label, "category":record::category_name(item.summary.category)},
+                            "revision":format!("{}@{}",item.summary.revision_token(),session.fingerprint()),"favorite":favorite});
+                        if target.is_some() { return Ok(receipt); }
+                        favorites.push(receipt);
+                    }
+                }
+                if target.is_some() { return Err(invalid()); }
+                Ok(Value::Array(favorites))
+            })
+        }
+        List { trash, search, group, category, codes } => store.access(vault, &session)?.owner_metadata(&session, None, || {
             let mut rows = Vec::new();
             let image = session.fingerprint();
             let group = group.as_deref().map(uuid).transpose()?;
             if group.is_some_and(|id| !session.groups().iter().any(|g| g.id == id)) {
-                return Err(io::Error::other("Choose a listed group"));
+                return Err(io::Error::other("Choose a listed folder"));
             }
             for (id, label) in session.entries() {
                 let parent = session.entry_group(id);
@@ -454,13 +474,15 @@ fn execute(request: Request) -> io::Result<Value> {
                 }
                 match session.record(id) {
                     Ok(item) if (item.summary.category == Category::Deleted) == trash => {
+                        if category.is_some_and(|c| c != item.summary.category) { continue; }
+                        if codes && kdbx::code_field(&item).is_none() { continue; }
                         if search.as_ref().is_some_and(|q| !record::search::matches(&item, q).unwrap_or(false)) {
                             continue;
                         }
                         rows.push(json!({"id":id.to_string(), "label":label, "category":record::category_name(item.summary.category),
                                           "groupID":parent, "revision":format!("{}@{image}",item.summary.revision_token())}));
                     }
-                    Err(_) if !trash && search.is_none() => rows.push(json!({"id":id.to_string(),"label":label,"unsupported":true})),
+                    Err(_) if !trash && !codes && search.is_none() && category.is_none() => rows.push(json!({"id":id.to_string(),"label":label,"unsupported":true})),
                     _ => {}
                 }
             }
@@ -538,10 +560,11 @@ fn execute(request: Request) -> io::Result<Value> {
             store.update_record(vault, session, id, "trash.purge", |db| db.purge(id, &revision))?;
             Ok(json!({"purged":true}))
         }
-        op @ (Delete(..) | Restore(..)) => {
+        op @ (Delete(..) | Restore(..) | SetFavorite(..)) => {
             let (id, revision, action, event) = match op {
                 Delete(id, rev) => (uuid(&id)?, rev, Action::Trash, "trash.move"),
                 Restore(id, rev) => (uuid(&id)?, rev, Action::Restore, "trash.restore"),
+                SetFavorite(id, rev, value) => (uuid(&id)?, rev, Action::Favorite(value), "favorite.set"),
                 _ => unreachable!(),
             };
             let revision = reviewed(&revision, &session)?;

@@ -22,6 +22,17 @@ impl Edition {
     /// Only match complete command paths. Never interpolate arbitrary arguments
     /// into help, or mistake "help" in a search query for a request for help.
     pub fn help(self, args: &[String], interactive: bool) -> Result<Option<Page>> {
+        if args.first().is_some_and(|arg| arg == "--vault")
+            && args.iter().any(|v| matches!(v.as_str(), "-h" | "--help"))
+        {
+            if let Some(file) = super::kdbx::file_args(args) {
+                let mut topic = vec!["help".into(), "db".into(), file[0].clone()];
+                if args.iter().any(|arg| arg == "--json") {
+                    topic.push("--json".into());
+                }
+                return self.help(&topic, false);
+            }
+        }
         let first = args.first().map(String::as_str);
         let menu = first == Some("menu");
         let short = args.last().is_some_and(|v| v == "-h")
@@ -65,7 +76,21 @@ impl Edition {
         {
             return Err(Code::InvalidInput);
         }
-        let topic = words.join(" ");
+        let topic = match words.as_slice() {
+            ["kdbx" | "db", "db-info"] => "db info".into(),
+            ["kdbx" | "db", "db-edit"] => "db change-key".into(),
+            ["kdbx" | "db", "groups"] => "db folders".into(),
+            ["kdbx" | "db", "group-rename"] => "db folder-rename".into(),
+            ["kdbx", rest @ ..] => std::iter::once("db")
+                .chain(rest.iter().copied())
+                .collect::<Vec<_>>()
+                .join(" "),
+            ["project", rest @ ..] => std::iter::once("folder")
+                .chain(rest.iter().copied())
+                .collect::<Vec<_>>()
+                .join(" "),
+            _ => words.join(" "),
+        };
         if !topic.is_empty() && self.find(&topic).is_none() && !self.is_group(&topic) {
             return Err(Code::InvalidInput);
         }
@@ -192,13 +217,20 @@ impl Edition {
         let options = &[
             ("-h, --help", "Show help for a command"),
             ("-V, --version", "Print the installed version"),
-            ("--vault UUID", "Select an Apple Keychain vault"),
+            (
+                "--vault UUID|PATH",
+                "Select a Keychain vault or an absolute database path",
+            ),
             ("--json-errors", "Write structured errors to stderr"),
         ];
         if self == Self::Mac {
             options
         } else {
-            &options[..2]
+            &[
+                ("-h, --help", "Show help for a command"),
+                ("-V, --version", "Print the installed version"),
+                ("--vault PATH", "Select an absolute database path"),
+            ]
         }
     }
 
@@ -328,7 +360,7 @@ impl Guide {
             return;
         }
         let _ = write!(self.text, "    {on}{name}{off}");
-        if self.width < self.column + 20 {
+        if self.width < self.column + 20 || name.len() + 5 >= self.column {
             self.text.push('\n');
             self.line(6, description);
         } else {
@@ -350,35 +382,34 @@ impl Guide {
                 self.text,
                 "  ⣠⣾⣿⣿⠟⣡⣶⣄
   ⣿⡿⠟⠁⠈⠻⡿⢋   {bold}Chain{off} {version}
-  ⣡⣾⣦⡀⢀⣴⣾⣿   Passwords and project secrets
+  ⣡⣾⣦⡀⢀⣴⣾⣿   Passwords and secrets
   ⠙⠿⢋⣴⣿⣿⡿⠋"
             );
         } else {
             self.line(2, &format!("Chain {version}"));
         }
         self.section("Commands");
-        self.row("chain", "Open your vaults");
+        self.row("chain", "Open your default vault or choose one");
+        self.row("chain tui", "Open the vault manager");
         self.row("chain menu", "Find a command by task");
         if edition == Edition::Mac {
-            self.row("chain setup", "Set up a Chain vault in Keychain");
             self.row("chain vault list", "Find vault IDs for --vault");
-            self.row("chain status", "Check the selected vault");
-            self.row("chain list", "List items without values");
+            self.row("chain ls", "List entries without values");
             self.row("chain search TEXT", "Find an item");
-            self.row("chain inspect ID", "Show field names and tags");
+            self.row("chain show ID", "Inspect an entry or reveal one field");
+            self.row("chain add, edit, rm", "Create, edit or trash an entry");
+            self.row("chain help folder", "Organize entries in folders");
         } else {
-            self.row("chain --kdbx PATH", "Open a KeePass file");
+            self.row("chain PATH.kdbx", "Open a KeePass vault");
         }
+        self.row("chain db info FILE", "Inspect a database file");
+        self.row(
+            "chain --vault PATH ls",
+            "List entries using an absolute file path",
+        );
         self.section("Examples");
         self.row("chain tui --demo", "Explore a sample vault");
-        if edition == Edition::Mac {
-            self.row("chain get --help", "See how to reveal one field");
-            self.row("chain help mcp", "Connect an agent to one vault");
-        } else {
-            self.row("chain help mcp", "Connect an agent to KeePass");
-        }
         self.row("chain help --all", "Browse all commands and options");
-        self.row("chain help --json", "Read the command catalog as JSON");
         let options = edition
             .options()
             .iter()

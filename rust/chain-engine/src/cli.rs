@@ -490,8 +490,10 @@ fn command(name: &str, args: &mut Args, after_scan: &mut bool) -> Result<Stage> 
         }
         "secret" => match args.positional()?.as_str() {
             "list" => {
+                let codes = args.flag("--codes");
                 let query = args.option("--search")?;
                 let category = args.option("--category")?;
+                check(!codes || category.is_none())?;
                 check(category.is_none_or_valid() && query.as_ref().map_or(0, |q| q.len()) <= 256)?;
                 args.finish()?;
             }
@@ -726,7 +728,10 @@ fn command(name: &str, args: &mut Args, after_scan: &mut bool) -> Result<Stage> 
         "mcp" => {
             let agent = args.require("--agent")?;
             args.flag("--no-prompt");
-            if let Some(id) = args.option("--kdbx-vault")? {
+            let database = args.option("--db")?;
+            let legacy = args.option("--kdbx-vault")?;
+            check(database.is_none() || legacy.is_none())?;
+            if let Some(id) = database.or(legacy) {
                 uuid(&id)?;
                 check(valid_agent(agent.as_bytes()))?;
             }
@@ -863,6 +868,32 @@ fn plan_for(argv: &[String], interactive: bool) -> Plan {
     {
         return reject(Stage::Global, Code::InvalidInput);
     }
+    if let Some(file) = kdbx::file_args(&args.values) {
+        let discovery = args
+            .values
+            .iter()
+            .any(|s| matches!(s.as_str(), "-h" | "--help"))
+            || interactive && args.values.len() == 1;
+        if !discovery {
+            if json_errors || kdbx::Request::parse(&file).is_err() {
+                return reject(Stage::Early, Code::InvalidInput);
+            }
+            return Plan::Command {
+                stage: Stage::Early,
+                path: "db".into(),
+                json_errors,
+                vault: None,
+                shortcut: None,
+                readable: false,
+            };
+        }
+        if args.values[0] == "--vault" {
+            return match Edition::Mac.help(&args.values, interactive) {
+                Ok(Some(page)) => Plan::Help(page),
+                _ => reject(Stage::Global, Code::InvalidInput),
+            };
+        }
+    }
     let vault = match args
         .option("--vault")
         .and_then(|v| v.map(|v| uuid(&v)).transpose())
@@ -883,19 +914,6 @@ fn plan_for(argv: &[String], interactive: bool) -> Plan {
             Err(code) => return reject(Stage::Global, code),
         }
     };
-    if name == "kdbx" {
-        if vault.is_some() || json_errors || kdbx::Request::parse(&args.values).is_err() {
-            return reject(Stage::Early, Code::InvalidInput);
-        }
-        return Plan::Command {
-            stage: Stage::Early,
-            path: name,
-            json_errors,
-            vault,
-            shortcut: None,
-            readable: false,
-        };
-    }
     if name == "show" {
         let (path, route) = match show(&mut args) {
             Ok(Show::Inspect(_)) => ("record", "record inspect"),
@@ -913,7 +931,11 @@ fn plan_for(argv: &[String], interactive: bool) -> Plan {
         };
     }
     let entry = Edition::Mac.find(&name);
-    let shortcut = entry.filter(|c| c.shortcut == Some(&name)).map(|c| c.name);
+    let shortcut = if name == "edit" && args.values.iter().any(|s| s == "--field") {
+        Some("secret update")
+    } else {
+        entry.filter(|c| c.shortcut == Some(&name)).map(|c| c.name)
+    };
     if let Some((noun, verb)) = shortcut.and_then(|path| path.split_once(' ')) {
         name = noun.to_owned();
         args.values.insert(0, verb.to_owned());
@@ -1447,6 +1469,47 @@ mod tests {
             Edition::Mac.hint(&["item".into(), "unknown".into()]),
             "chain help item"
         );
+    }
+
+    #[test]
+    fn file_scope_cannot_fall_through_to_keychain() {
+        for line in [
+            "--vault /tmp/Test.kdbx ls --stdin-json",
+            "--vault /tmp/Test.kdbx folder list",
+            "--vault /tmp/Test.kdbx trash list",
+            "db info /tmp/Test.kdbx",
+            "kdbx db-info /tmp/Test.kdbx",
+        ] {
+            assert!(
+                matches!(p(line), Plan::Command { path, vault: None, .. } if path == "db"),
+                "{line}"
+            );
+        }
+        for line in [
+            "--vault /tmp/Test.kdbx mcp --agent test",
+            "--vault /tmp/Test.kdbx setup",
+            "--vault /tmp/Test.kdbx ls --vault 00000000-0000-0000-0000-000000000002",
+            "--vault relative.kdbx ls",
+            "db info /tmp/Test.kdbx --vault 00000000-0000-0000-0000-000000000002",
+        ] {
+            assert!(rejected(&p(line)).is_some(), "{line}");
+        }
+        for (line, route) in [
+            ("add --stdin-json", "item create"),
+            (
+                "edit 00000000-0000-0000-0000-000000000042 --field password --stdin",
+                "secret update",
+            ),
+            (
+                "rm 00000000-0000-0000-0000-000000000042 --yes",
+                "item delete",
+            ),
+        ] {
+            assert!(
+                matches!(p(line), Plan::Command { shortcut: Some(actual), .. } if actual == route),
+                "{line}"
+            );
+        }
     }
 
     #[test]

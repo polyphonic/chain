@@ -55,8 +55,18 @@ fn run() -> io::Result<()> {
     if commands::discover(&args)? {
         return Ok(());
     }
-    if args.first().is_some_and(|word| word == "kdbx") {
-        return vaults::command::run(&args[1..]);
+    if let Some(file) = args
+        .iter()
+        .map(|arg| arg.to_str().map(String::from))
+        .collect::<Option<Vec<_>>>()
+        .and_then(|argv| chain_engine::cli::kdbx::file_args(&argv))
+    {
+        return vaults::command::run(
+            &file
+                .into_iter()
+                .map(std::ffi::OsString::from)
+                .collect::<Vec<_>>(),
+        );
     }
     if args.first().is_some_and(|word| word == "generate") {
         return vaults::command::generate(&args[1..]);
@@ -85,11 +95,14 @@ fn run() -> io::Result<()> {
         args.pop();
     }
     if let [command, vault_flag, vault, agent_flag, agent] = args.as_slice() {
-        if command == "mcp" && vault_flag == "--kdbx-vault" && agent_flag == "--agent" {
+        if command == "mcp"
+            && (vault_flag == "--db" || vault_flag == "--kdbx-vault")
+            && agent_flag == "--agent"
+        {
             let vault = vault
                 .to_str()
                 .and_then(|v| uuid::Uuid::parse_str(v).ok())
-                .ok_or_else(|| io::Error::other("Invalid KDBX catalog UUID"))?;
+                .ok_or_else(|| io::Error::other("Invalid file vault UUID"))?;
             return vaults::sharing::serve_stdio(
                 vault,
                 agent

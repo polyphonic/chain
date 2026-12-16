@@ -216,8 +216,11 @@ impl<M: Model + 'static> Workspace<M> {
         }
         self.rail
             .options(super::rail_rows(&nav.sections, nav.rail.height));
-        self.rail
-            .select(super::rail_index(nav.section, self.rail.option_count()));
+        self.rail.select(super::rail_index(
+            nav.section,
+            self.rail.option_count(),
+            nav.sections.len(),
+        ));
         self.items.options(nav.rows).select(nav.selected);
         place(&self.input, nav.search);
         self.input
@@ -383,7 +386,10 @@ pub fn run<M: Model + 'static>(model: Rc<RefCell<M>>) -> io::Result<bool> {
             if let Some(ui) = weak.upgrade().filter(|ui| ui.widget_ready(cx)) {
                 let index = if pane == Focus::Categories {
                     let model = ui.model.borrow();
-                    super::rail_section(index, model.navigation().map_or(0, |nav| nav.section))
+                    let Some(nav) = model.navigation() else {
+                        return;
+                    };
+                    super::rail_section(index, nav.section, nav.sections.len())
                 } else {
                     index
                 };
@@ -395,7 +401,7 @@ pub fn run<M: Model + 'static>(model: Rc<RefCell<M>>) -> io::Result<bool> {
         list.on_select(move |cx, index, _| {
             if let Some(ui) = weak.upgrade().filter(|ui| ui.widget_ready(cx)) {
                 let index = if pane == Focus::Categories {
-                    index.min(crate::browser::SECTIONS.len() - 1)
+                    ui.model.borrow().navigation().map_or(0, |nav| nav.section)
                 } else {
                     index
                 };

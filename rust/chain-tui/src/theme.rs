@@ -216,6 +216,25 @@ fn write_preference(path: &std::path::Path, body: &str) -> bool {
         });
     written.is_ok() && std::fs::rename(&temporary, path).is_ok()
 }
+pub fn idle_timeout() -> std::time::Duration {
+    #[cfg(unix)]
+    if let Some(seconds) = preference_file("terminal-idle.json")
+        .and_then(|p| std::fs::read_to_string(p).ok())
+        .and_then(|s| s.parse::<u64>().ok())
+        .filter(|n| matches!(n, 60 | 120 | 300))
+    {
+        return std::time::Duration::from_secs(seconds);
+    }
+    std::time::Duration::from_secs(300)
+}
+
+#[cfg(unix)]
+pub fn set_idle_timeout(seconds: u64) -> bool {
+    matches!(seconds, 60 | 120 | 300)
+        && preference_file("terminal-idle.json")
+            .is_some_and(|p| write_preference(&p, &seconds.to_string()))
+}
+
 /// The last vault opened in the terminal: its UUID only, no name.
 #[cfg(unix)]
 pub fn saved_vault() -> Option<String> {

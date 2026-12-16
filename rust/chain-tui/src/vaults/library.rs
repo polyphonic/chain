@@ -67,11 +67,15 @@ fn unlock(
 }
 
 fn snapshot(session: &kdbx::Session) -> (Vec<Row>, Vec<Option<Reviewed>>) {
+    use chain_engine::wire::Collection;
+    let mut linked = std::collections::HashSet::new();
     let mut rows = vec![];
     let mut reviewed = vec![];
     for (id, title) in session.entries() {
         let Ok(item) = session.record(id) else {
             rows.push(Row {
+                inline_code: false,
+                filter_label: "Other",
                 search: zeroize::Zeroizing::new(vec![title.clone()]),
                 title,
                 kind: "KeePass entry".into(),
@@ -84,6 +88,47 @@ fn snapshot(session: &kdbx::Session) -> (Vec<Row>, Vec<Option<Reviewed>>) {
             continue;
         };
         let category = item.summary.category;
+        if category == Category::Totp {
+            if let Some(login) = &item.summary.linked_login_id {
+                linked.insert(login.to_ascii_lowercase());
+            }
+        } else if kdbx::code_field(&item).is_some() {
+            linked.insert(id.to_string());
+        }
+        let mut collection = crate::browser::collection(category);
+        let hint = if category == Category::SecureNote
+            && item.field_type("attachment") == FieldType::Attachment
+        {
+            item.field("attachment")
+                .and_then(|value| record::validate::attachment(value).ok())
+                .and_then(|(name, bytes)| {
+                    let name = name.to_lowercase();
+                    let text = std::str::from_utf8(&bytes).is_ok();
+                    if text
+                        && !name.starts_with(".env.")
+                        && (name.ends_with(".md") || name.ends_with(".markdown"))
+                    {
+                        return None;
+                    }
+                    collection = crate::browser::Section::Files;
+                    Some(if text {
+                        Collection::File
+                    } else {
+                        Collection::BinaryFile
+                    })
+                })
+        } else if item
+            .metadata
+            .get("chain.app")
+            .and_then(|app| app.as_object())
+            .and_then(|app| app.get("kind"))
+            .and_then(|kind| kind.as_str())
+            == Some("secret")
+        {
+            Some(Collection::Secret)
+        } else {
+            None
+        };
         let favorite = record::is_favorite(&item).unwrap_or(false);
         let fields: Vec<_> = item
             .fields
@@ -92,16 +137,22 @@ fn snapshot(session: &kdbx::Session) -> (Vec<Row>, Vec<Option<Reviewed>>) {
             .filter(|(name, _)| item.field_type(name) != FieldType::Attachment)
             .map(|(name, _)| name.clone())
             .collect();
-        let details = fields
+        let mut details = fields
             .iter()
             .map(|name| format!("{}   ••••", crate::ui::display_safe(name)))
             .collect::<Vec<_>>()
             .join("\n");
+        if !item.tags.is_empty() && category != Category::Deleted {
+            details.push_str("\nTags  ");
+            details.push_str(&crate::ui::display_safe(&item.tags.join(" · ")));
+        }
         rows.push(Row {
+            inline_code: category == Category::Password && kdbx::code_field(&item).is_some(),
+            filter_label: crate::browser::filter_label(category, hint, false),
             title,
             search: zeroize::Zeroizing::new(record::search::candidates(&item)),
             kind: crate::browser::category_title(category).into(),
-            collection: crate::browser::item_collection(&item).title().into(),
+            collection: collection.title().into(),
             favorite,
             deleted: category == Category::Deleted,
             details,
@@ -114,6 +165,18 @@ fn snapshot(session: &kdbx::Session) -> (Vec<Row>, Vec<Option<Reviewed>>) {
             fields,
             attachments: session.attachments(id).unwrap_or_default(),
         }));
+    }
+    for (row, entry) in rows.iter_mut().zip(&reviewed) {
+        if let Some(login) = entry
+            .as_ref()
+            .filter(|entry| entry.category == Category::Password)
+        {
+            row.filter_label = crate::browser::filter_label(
+                login.category,
+                None,
+                linked.contains(&login.id.to_string()),
+            );
+        }
     }
     (rows, reviewed)
 }
@@ -151,13 +214,13 @@ fn item_actions(row: &Reviewed) -> Vec<(String, String, Edit)> {
         }
         if row.category == Category::Totp {
             add(
-                "Show verification code".into(),
+                "Show code".into(),
                 "Hide after 20 seconds",
                 Edit::Reveal(None),
             );
             #[cfg(target_os = "macos")]
             add(
-                "Copy verification code".into(),
+                "Copy code".into(),
                 "Clears on expiry or lock",
                 Edit::Copy(None),
             );
@@ -264,28 +327,79 @@ fn browse(
     let (rows, reviewed) = store
         .access(vault, &session)?
         .owner_metadata(&session, None, || Ok(snapshot(&session)))?;
-    let mut open = Some(session);
+    let access = store.access(vault, &session)?;
+    let session = std::rc::Rc::new(session);
     let titles: Vec<_> = rows.iter().map(|r| r.title.clone()).collect();
     // Both labels and operations come from the same immutable snapshot. The
-    // widget tree receives only labels, never the database or field values.
+    // widget tree receives labels only until a deliberate, audited reveal.
     let reviewed = std::rc::Rc::new(reviewed);
-    let choice = workspace::library(title, rows, {
-        let reviewed = reviewed.clone();
-        move |index| {
-            reviewed[index]
-                .as_ref()
-                .map(item_actions)
-                .unwrap_or_default()
-                .into_iter()
-                .map(|(name, note, _)| (name, note))
-                .collect()
-        }
-    })?;
+    let choice = workspace::library(
+        title,
+        rows,
+        {
+            let reviewed = reviewed.clone();
+            move |index| {
+                reviewed[index]
+                    .as_ref()
+                    .map(item_actions)
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(|(name, note, _)| (name, note))
+                    .collect()
+            }
+        },
+        {
+            let reviewed = reviewed.clone();
+            let session = session.clone();
+            move |index, codes| {
+                let row = reviewed[index].as_ref()?;
+                let field = if codes || row.category == Category::Totp {
+                    None
+                } else {
+                    let primary = [
+                        "password",
+                        "value",
+                        "privateKey",
+                        "number",
+                        "pin",
+                        "licenseKey",
+                    ]
+                    .into_iter()
+                    .find(|name| row.fields.iter().any(|key| key == name))?;
+                    Some(primary)
+                };
+                access
+                    .owner_field(&session, row.id, &row.revision, field)
+                    .ok()
+            }
+        },
+    )?;
+    let session = std::rc::Rc::try_unwrap(session)
+        .map_err(|_| io::Error::other("Close the library before editing"))?;
+    let mut open = Some(session);
     let row = choice.row.and_then(|i| reviewed[i].as_ref());
     let edit = match choice.command {
         Command::New => {
             drop(open.take());
             Some(Edit::New)
+        }
+        Command::Folders => {
+            super::groups::manage(store, vault, open.take().unwrap())?;
+            return Ok(Command::Lock);
+        }
+        Command::Review => {
+            let session = open.take().unwrap();
+            let entry = store
+                .catalog
+                .entries
+                .iter()
+                .find(|e| e.id == vault)
+                .unwrap();
+            let Location::Kdbx { path, .. } = &entry.location else {
+                unreachable!()
+            };
+            records::health(&store.access(vault, &session)?, session, path, false)?;
+            return Ok(Command::Lock);
         }
         Command::Tools | Command::Lock | Command::Quit => return Ok(choice.command),
         _ => {

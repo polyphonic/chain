@@ -64,8 +64,8 @@ impl Command {
     }
 }
 
-const TUI: Command = cmd("tui", "[--demo | --kdbx PATH]", "Open the vault library")
-    .note("Run chain tui to manage vaults. Press D on a vault to set or clear the default for bare chain. Use --demo for sample data or --kdbx to open a KeePass file.")
+const TUI: Command = cmd("tui", "[--demo]", "Open the vault manager")
+    .note("Press d on a vault to set or clear the default for bare chain. Use --demo for sample data. To open a file directly, run chain /path/to/vault.kdbx.")
     .example("chain tui --demo");
 const MENU: Command = cmd("menu", "[--all] [--json]", "Find a command by typing a few words")
     .note("Use Up and Down to choose a result. Enter prints its help without running it. Esc closes the menu. Pipes and --all show the index. Use --json for the catalog.");
@@ -77,11 +77,11 @@ const ENGINE: Command = cmd(
 const HELP: Command = cmd("help", "[COMMAND [ACTION] | --all] [--json]", "Read usage and examples")
     .note("Use --all for the full index or --json for the command catalog. Put --help after any command for details.")
     .example("chain help --json");
-const KDBX_MCP: &str = "chain mcp --kdbx-vault UUID --agent NAME --no-prompt";
+const KDBX_MCP: &str = "chain mcp --db UUID --agent NAME --no-prompt";
 const GRANT: &str = "(--agent NAME | --any-agent) --items IDS --fields FIELDS (--ttl SECONDS [--long-lived] | --until-revoked) [--approve-on-use]";
 const ADD: &str = "--stdin-json [--id UUID] [--allow-duplicate]";
 const REPLACE: &str = "ID --stdin-json [--expected-revision TOKEN] [--allow-category-change] [--allow-storage-policy-change]";
-const LIST: &str = "[--search TEXT] [--category CATEGORY]";
+const LIST: &str = "[--search TEXT] [--category CATEGORY | --codes]";
 const INPUT: &str = "Send one JSON object on stdin with version 1, label, category and a fields object. Run chain capabilities --json for categories. Keep secret values out of arguments.";
 const ACCESS: &str = "Separate item IDs and field names with commas. A grant covers every listed field on every listed item. Use --long-lived for more than a day and --approve-on-use for approval on each read. The MCP host receives any values it reads.";
 const ENV: &str = "Preview only. Applying a migration or running a command requires a device-only key and is disabled.";
@@ -96,30 +96,30 @@ macro_rules! projects {
                 "",
                 "Show names, IDs and the catalog revision",
             ),
-            cmd(concat!($noun, " create"), "--name NAME", "Create a project"),
+            cmd(concat!($noun, " create"), "--name NAME", "Create a folder"),
             cmd(
                 concat!($noun, " rename"),
                 "ID --name NAME --expected-revision TOKEN",
-                "Rename a project",
+                "Rename a folder",
             ),
             cmd(
                 concat!($noun, " assign"),
                 concat!(
                     "ITEM_ID (--",
                     $noun,
-                    " PROJECT_ID | --clear) --expected-revision TOKEN"
+                    " FOLDER_ID | --clear) --expected-revision TOKEN"
                 ),
-                "Move an item into or out of a project",
+                "Move an item into or out of a folder",
             ),
             cmd(
                 concat!($noun, " delete"),
                 "ID --expected-revision TOKEN --yes",
-                "Delete a project and keep its items",
+                "Delete a folder and keep its items",
             ),
             cmd(
                 concat!($noun, " repair"),
                 "--expected-revision TOKEN --preserve-as UUID --yes",
-                "Repair the project catalog",
+                "Repair the folder catalog",
             ),
         ]
     };
@@ -134,39 +134,43 @@ const CLIP: &str = "Copies to the local Mac clipboard for up to 30 seconds or un
 const FACTORS: &str = "Use the hidden terminal prompts or pipe one JSON object with masterPassword and an optional keyFile path using --stdin-json. Never pass a password as an argument. A successful save confirms only the local file.";
 const KDBX_RECORD: &str = "Pipe one JSON object with masterPassword, an optional keyFile path and record (version 1, label, category, fields).";
 #[rustfmt::skip]
-const KDBX: Section = ("KeePass files", &[
-    cmd("kdbx create", "FILE [--stdin-json]", "Create a new encrypted .kdbx file").shortcut("kdbx db-create").note(FACTORS),
-    cmd("kdbx db-info", "FILE [--stdin-json]", "Count groups, items by category, trash and unsupported entries").note(FACTORS),
-    cmd("kdbx db-edit","FILE --expected-revision TOKEN --yes [--stdin-json]","Replace the master password and optional key file").note("Use the revision from db-info. Supply current factors and a newFactors object with masterPassword and optional keyFile. Omitting the new key file removes it. Backups keep the old factors."),
-    cmd("kdbx import","FILE SOURCE --format FORMAT [--apply --expected-revision TOKEN] [--stdin-json]","Preview a CSV or import the reviewed rows").note("Use apple-csv, chrome-csv, firefox-csv or generic-csv. Preview first, then use its revision to apply the same input."),
-    cmd("kdbx merge","FILE OTHER --base ANCESTOR --output NEW_FILE [--apply --expected-revision TOKEN] [--stdin-json]","Preview or save independent edits from two copies").note("Supply current factors plus baseFactors and otherFactors objects. Apply with the preview revision. The new file uses FILE’s factors."),
-    cmd("kdbx clip","FILE ID (--field FIELD | --totp) [--stdin-json]","Copy one field or code on Mac").note(CLIP),
-    cmd("kdbx analyze", "FILE [--stdin-json]", "Check for weak and reused passwords locally").note("Returns login IDs and findings. No passwords or hashes leave the device."),
-    cmd("kdbx status", "FILE [--stdin-json]", "Check cloud upload and local history capacity").note(FACTORS),
-    cmd("kdbx audit", "FILE [--stdin-json]", "Show recent access receipts on this device").note(FACTORS),
-    cmd("kdbx import-file", "FILE SOURCE --label NAME [--stdin-json]", "Store a file up to 8 KiB as a new item").note(FACTORS),
-    cmd("kdbx list", "FILE [--trash | --group ID] [--stdin-json]", "List entries without values").shortcut("kdbx ls").note(FACTORS),
-    cmd("kdbx groups", "FILE [--stdin-json]", "List native group paths, IDs and revisions").note("Use IDs to distinguish groups with the same name. Any save invalidates these revisions."),
-    cmd("kdbx mkdir", "FILE PARENT_ID --name NAME --expected-revision TOKEN [--stdin-json]", "Create a group under the reviewed parent").note("Use the parent's revision from groups."),
-    cmd("kdbx group-rename", "FILE GROUP_ID --name NAME --expected-revision TOKEN [--stdin-json]", "Rename a reviewed group"),
-    cmd("kdbx mv", "FILE ID GROUP_ID --expected-revision TOKEN --yes [--stdin-json]", "Move an item to a group").note("Use the item's revision from show and the destination ID from groups."),
-    cmd("kdbx rmdir", "FILE GROUP_ID --expected-revision TOKEN --yes [--stdin-json]", "Remove an empty group other than the root"),
-    cmd("kdbx search", "FILE TEXT [--stdin-json]", "Search titles, tags, usernames and domains").note(FACTORS),
-    cmd("kdbx inspect", "FILE ID [--stdin-json]", "Show fields, native attachment names and the current revision").note(FACTORS),
-    cmd("kdbx show", "FILE ID [(--field FIELD | --totp) --reveal] [--stdin-json]", "Inspect an entry or reveal one value").note(SHOW),
-    cmd("kdbx get", "FILE ID --field FIELD --reveal [--stdin-json]", "Write one field to stdout as JSON").note(FACTORS),
-    cmd("kdbx attachment", "FILE ID --field FIELD --reveal [--stdin-json]", "Read a small attachment as JSON with a name and base64 data").note(FACTORS),
-    cmd("kdbx attachment-import", "FILE ID SOURCE --expected-revision TOKEN [--stdin-json]", "Attach a file up to 16 MiB to an existing entry").note("Use the absolute source path. The filename must be new on this entry."),
-    cmd("kdbx attachment-rm","FILE ID NAME --expected-revision TOKEN --yes [--stdin-json]","Remove a native attachment from the current entry").note("Keeps entry history. Typed file fields must be updated through the record editor."),
-    cmd("kdbx attachment-export", "FILE ID NAME --output PATH --expected-revision TOKEN --reveal [--stdin-json]", "Save a native attachment to a new private file").note("Use inspect to find the attachment name and revision. The output is unencrypted."),
-    cmd("kdbx add", "FILE --stdin-json [--allow-duplicate]", "Save an item from JSON").note(KDBX_RECORD),
-    cmd("kdbx edit", "FILE ID [--field FIELD] --expected-revision TOKEN --stdin-json", "Change one field or replace a reviewed item")
+const KDBX: Section = ("Database files", &[
+    cmd("db create", "FILE [--stdin-json]", "Create a new encrypted .kdbx file").shortcut("db db-create").note(FACTORS),
+    cmd("db info", "FILE [--stdin-json]", "Count folders, items by category, trash and unsupported entries").note(FACTORS),
+    cmd("db change-key","FILE --expected-revision TOKEN --yes [--stdin-json]","Replace the master password and optional key file").note("Use the revision from db info. Supply current factors and a newFactors object with masterPassword and optional keyFile. Omitting the new key file removes it. Backups keep the old factors."),
+    cmd("db import","FILE SOURCE --format FORMAT [--apply --expected-revision TOKEN] [--stdin-json]","Preview a CSV or import the reviewed rows").note("Use apple-csv, chrome-csv, firefox-csv or generic-csv. Preview first, then use its revision to apply the same input."),
+    cmd("db merge","FILE OTHER --base ANCESTOR --output NEW_FILE [--apply --expected-revision TOKEN] [--stdin-json]","Preview or save independent edits from two copies").note("Supply current factors plus baseFactors and otherFactors objects. Apply with the preview revision. The new file uses FILE’s factors."),
+    cmd("db clip","FILE ID (--field FIELD | --totp) [--stdin-json]","Copy one field or code on Mac").note(CLIP),
+    cmd("db analyze", "FILE [--stdin-json]", "Check for weak and reused passwords locally").note("Returns login IDs and findings. No passwords or hashes leave the device."),
+    cmd("db status", "FILE [--stdin-json]", "Check cloud upload and local history capacity").note(FACTORS),
+    cmd("db audit", "FILE [--stdin-json]", "Show recent access receipts on this device").note(FACTORS),
+    cmd("db import-file", "FILE SOURCE --label NAME [--stdin-json]", "Store a file up to 8 KiB as a new item").note(FACTORS),
+    cmd("db list", "FILE [--trash | [--folder ID] [--category CATEGORY | --codes] [--search TEXT]] [--stdin-json]", "List entries without values").shortcut("db ls").note(FACTORS),
+    cmd("db favorites", "FILE [--stdin-json]", "List favorites").note("Or use chain --vault PATH favorite list."),
+    cmd("db favorite-get", "FILE ID [--stdin-json]", "Check if an entry is a favorite"),
+    cmd("db favorite-add", "FILE ID --expected-revision TOKEN [--stdin-json]", "Mark a reviewed entry as a favorite"),
+    cmd("db favorite-remove", "FILE ID --expected-revision TOKEN [--stdin-json]", "Remove an entry from favorites"),
+    cmd("db folders", "FILE [--stdin-json]", "List folder paths, IDs and revisions").note("Use IDs to distinguish folders with the same name. Any save invalidates these revisions."),
+    cmd("db mkdir", "FILE PARENT_ID --name NAME --expected-revision TOKEN [--stdin-json]", "Create a folder under the reviewed parent").note("Use the parent's revision from db folders."),
+    cmd("db folder-rename", "FILE FOLDER_ID --name NAME --expected-revision TOKEN [--stdin-json]", "Rename a reviewed folder"),
+    cmd("db mv", "FILE ID FOLDER_ID --expected-revision TOKEN --yes [--stdin-json]", "Move an item to a folder").note("Use the item's revision from show and the destination ID from db folders."),
+    cmd("db rmdir", "FILE FOLDER_ID --expected-revision TOKEN --yes [--stdin-json]", "Remove an empty folder other than the root"),
+    cmd("db search", "FILE TEXT [--category CATEGORY] [--folder ID] [--stdin-json]", "Search titles, tags, usernames and domains").note(FACTORS),
+    cmd("db inspect", "FILE ID [--stdin-json]", "Show fields, native attachment names and the current revision").note(FACTORS),
+    cmd("db show", "FILE ID [(--field FIELD | --totp) --reveal] [--stdin-json]", "Inspect an entry or reveal one value").note(SHOW),
+    cmd("db get", "FILE ID --field FIELD --reveal [--stdin-json]", "Write one field to stdout as JSON").note(FACTORS),
+    cmd("db attachment", "FILE ID --field FIELD --reveal [--stdin-json]", "Read a small attachment as JSON with a name and base64 data").note(FACTORS),
+    cmd("db attachment-import", "FILE ID SOURCE --expected-revision TOKEN [--stdin-json]", "Attach a file up to 16 MiB to an existing entry").note("Use the absolute source path. The filename must be new on this entry."),
+    cmd("db attachment-rm","FILE ID NAME --expected-revision TOKEN --yes [--stdin-json]","Remove a native attachment from the current entry").note("Keeps entry history. Typed file fields must be updated through the record editor."),
+    cmd("db attachment-export", "FILE ID NAME --output PATH --expected-revision TOKEN --reveal [--stdin-json]", "Save a native attachment to a new private file").note("Use inspect to find the attachment name and revision. The output is unencrypted."),
+    cmd("db add", "FILE --stdin-json [--allow-duplicate]", "Save an item from JSON").note(KDBX_RECORD),
+    cmd("db edit", "FILE ID [--field FIELD] --expected-revision TOKEN --stdin-json", "Change one field or replace a reviewed item")
         .note("Use the revision from show. Pipe masterPassword and any keyFile with either a string value for --field or a complete record for replacement. Choose an existing field name."),
-    cmd("kdbx delete", "FILE ID --expected-revision TOKEN --yes [--stdin-json]", "Move an item to the trash").shortcut("kdbx rm").note(FACTORS),
-    cmd("kdbx restore", "FILE ID --expected-revision TOKEN [--stdin-json]", "Restore a trashed item").note(FACTORS),
-    cmd("kdbx purge", "FILE ID --expected-revision TOKEN --yes [--stdin-json]", "Permanently delete a trashed item").note(FACTORS),
-    cmd("kdbx backup", "FILE NEW_FILE [--stdin-json]", "Verify and copy an encrypted vault").note(FACTORS),
-    cmd("kdbx recover", "BACKUP NEW_FILE [--stdin-json]", "Restore and register a new vault").note(FACTORS),
+    cmd("db delete", "FILE ID --expected-revision TOKEN --yes [--stdin-json]", "Move an entry to the trash").shortcut("db rm").note(FACTORS),
+    cmd("db restore", "FILE ID --expected-revision TOKEN [--stdin-json]", "Restore a trashed item").note(FACTORS),
+    cmd("db purge", "FILE ID --expected-revision TOKEN --yes [--stdin-json]", "Permanently delete a trashed item").note(FACTORS),
+    cmd("db backup", "FILE NEW_FILE [--stdin-json]", "Verify and copy an encrypted vault").note(FACTORS),
+    cmd("db recover", "BACKUP NEW_FILE [--stdin-json]", "Restore and register a new vault").note(FACTORS),
 ]);
 
 #[rustfmt::skip]
@@ -194,9 +198,9 @@ const MAC: &[Section] = &[
         cmd("item get", "ID --field FIELD --reveal", "Reveal one field after authentication").shortcut("get")
             .note("Use chain inspect ID in the same vault to find the field name. Logins use password and API keys usually use value. The secret goes to stdout as JSON in the value field.")
             .example("chain --vault UUID get ID --field password --reveal"),
-        cmd("item create", ADD, "Add an item from JSON").note(INPUT),
-        cmd("item edit", REPLACE, "Replace an item from JSON").note(INPUT),
-        cmd("item delete", "ID --yes [--permanent]", "Move an item to the trash")
+        cmd("item create", ADD, "Add an entry from JSON").shortcut("add").note(INPUT),
+        cmd("item edit", REPLACE, "Edit an entry").shortcut("edit").note("For one field use chain edit ID --field FIELD --stdin --expected-revision TOKEN. For a file vault use --stdin-json with masterPassword and value."),
+        cmd("item delete", "ID --yes [--permanent]", "Move an entry to the trash").shortcut("rm")
             .note("Use chain trash restore to undo a move. --permanent skips the trash and cannot be undone."),
         cmd("login add", "--label NAME [--url URL] [--stdin-json]", "Save a login")
             .note("The prompts hide both fields. For a script, pipe a JSON object with username and password using --stdin-json.")
@@ -222,7 +226,7 @@ const MAC: &[Section] = &[
         cmd("vault migrate-legacy", "[--apply]", "Preview copying legacy Chain records")
             .note("Use --apply to copy the records. The originals stay in place."),
     ]),
-    ("Projects", projects!("project")),
+    ("Folders", projects!("folder")),
     ("Favorites and trash", &[
         cmd("favorite list", "", "List favorites"),
         cmd("favorite get", "ITEM_ID", "Check whether an item is a favorite"),
@@ -238,7 +242,7 @@ const MAC: &[Section] = &[
             .note("Use a private PNG file with --qr-file or send the setup URI on stdin."),
         cmd("totp link", "ID --login ID", "Link an authenticator to a login"),
         cmd("totp unlink", "ID", "Unlink an authenticator"),
-        cmd("secret totp", "ID", "Generate a current verification code"),
+        cmd("secret totp", "ID", "Generate a current code"),
         cmd("recovery-code add", "--label NAME [--service NAME] [--account NAME] --stdin", "Save a recovery code from stdin"),
         cmd("recovery-code list", "", "List recovery codes without values").readable(),
         cmd("recovery-code use", "ID --yes --reveal [--expected-revision TOKEN]", "Reveal a code and mark it used"),
@@ -257,8 +261,8 @@ const MAC: &[Section] = &[
         cmd("grant revoke", "ID", "Revoke one grant"),
         cmd("grant revoke-agent", "--agent NAME [--expected-revision TOKEN --yes [--include-any-agent]]", "Preview or revoke an agent's grants")
             .note("Preview first. Use the returned revision with --yes to revoke. Removing shared grants affects every agent."),
-        cmd("mcp", "[--kdbx-vault UUID] --agent NAME [--no-prompt]", "Start an MCP server over stdio")
-            .note("Start one server per vault. For Keychain, get the UUID from chain vault list. For KeePass, use --kdbx-vault UUID with an open sharing window. Both the Mac and the vault must allow agent access. The agent can find granted fields with chain_list, read one with chain_read and check receipts with chain_audit. --no-prompt denies reads that need approval.")
+        cmd("mcp", "[--db UUID] --agent NAME [--no-prompt]", "Start an MCP server over stdio")
+            .note("Start one server per vault. For Keychain, get the UUID from chain vault list. For a KeePass vault, use --db UUID with an open sharing window. Both the Mac and the vault must allow agent access. The agent can find granted fields with chain_list, read one with chain_read and check receipts with chain_audit. --no-prompt denies reads that need approval.")
             .example("chain --vault UUID mcp --agent build"),
         cmd("audit", "[--actor human|agent:NAME] [--item ID] [--outcome OUTCOME] [--since ISO_DATE] [--until ISO_DATE] [--limit N]", "Show recent activity")
             .example("chain audit --outcome denied --limit 10"),
@@ -283,7 +287,8 @@ const MAC: &[Section] = &[
         cmd("secret add", "--label NAME --category CATEGORY --stdin [--field FIELD]", "Add a field value from stdin"),
         cmd("secret update", "ID --field FIELD --stdin [--label NAME] [--expected-revision TOKEN]", "Update a field from stdin")
             .note("Pass the item's revision from show to refuse the edit if another writer changed the record."),
-        cmd("secret list", LIST, "List item metadata").shortcut("ls").readable(),
+        cmd("secret list", LIST, "List item metadata").shortcut("ls").readable()
+            .note("Use --codes to unlock and list authenticator entries and logins with codes. Use clip ID --totp to copy a current code."),
         cmd("secret get", "ID --field FIELD --reveal", "Reveal a single field"),
         cmd("secret delete", "ID --yes [--permanent]", "Trash an item or delete it permanently"),
         cmd("record add", ADD, "Add a complete record").note(INPUT),
@@ -309,7 +314,6 @@ const MAC: &[Section] = &[
         cmd("serve", "--stdio [--exit-on-lock] [--mac-password]", "Start a locked owner session over JSON-RPC")
             .note("For Chain's owner interface. Use chain mcp for agents."),
     ]),
-    ("Project aliases", projects!("folder")),
 ];
 
 const PORTABLE: &[Section] = &[KDBX, (
@@ -320,8 +324,8 @@ const PORTABLE: &[Section] = &[KDBX, (
         MENU,
         cmd(
             "mcp",
-            "--kdbx-vault UUID --agent NAME [--no-prompt]",
-            "Start a KeePass MCP server over stdio",
+            "--db UUID --agent NAME [--no-prompt]",
+            "Start an MCP server for a file vault over stdio",
         )
         .note("Open a sharing window first. Start one server per vault. The agent can find granted fields with chain_list, read one with chain_read and check receipts with chain_audit. --no-prompt denies reads that need approval.")
         .example(KDBX_MCP),

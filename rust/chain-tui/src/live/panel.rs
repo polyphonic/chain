@@ -82,7 +82,7 @@ impl Panel {
                 " VAULTS · Enter switches · n new · r rename · D delete · Esc closes "
             }
             Kind::Folders { .. } => " FOLDER · Enter assigns · Esc closes ",
-            Kind::Projects(_) => " PROJECTS · n new · r rename · D delete · Esc closes ",
+            Kind::Projects(_) => " FOLDERS · n new · r rename · D delete · Esc closes ",
             Kind::Files => " IMPORT AND RECOVERY · Enter chooses · Esc closes ",
             Kind::FileReview(_) => " FILE PREVIEW · ↑↓ scroll · Enter reviews · Esc closes ",
             Kind::Grants { .. } => {
@@ -115,7 +115,7 @@ impl Panel {
             }
             Kind::Projects(catalog) => {
                 if catalog.folders.is_empty() {
-                    lines.push("Press n to create the first project.".into());
+                    lines.push("Press n to create the first folder.".into());
                 }
                 for (i, folder) in catalog.folders.iter().enumerate() {
                     lines.push(format!(

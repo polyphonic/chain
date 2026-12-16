@@ -3,34 +3,6 @@ use super::*;
 use opentui::style::Attributes;
 
 impl App {
-    fn review_lines(&self) -> Vec<String> {
-        let width = usize::from(self.size.width.saturating_sub(8).min(62));
-        let label = self
-            .selected()
-            .map(|r| display_safe(&r.label))
-            .unwrap_or_default();
-        let mut lines = Vec::new();
-        let mut line = String::new();
-        let mut cells = 0;
-        for g in label.graphemes(true) {
-            let n = unicode_width::UnicodeWidthStr::width(g);
-            if cells + n > width && !line.is_empty() {
-                lines.push(line);
-                line = String::new();
-                cells = 0;
-            }
-            line.push_str(g);
-            cells += n;
-        }
-        if !line.is_empty() {
-            lines.push(line);
-        }
-        lines
-    }
-    pub(super) fn review_fits(&self) -> bool {
-        self.usable()
-            && self.review_lines().len() + 7 <= usize::from(self.size.height.saturating_sub(2))
-    }
     pub fn draw(&mut self, frame: &mut Frame) {
         self.size = frame.area();
         self.field_hits.clear();
@@ -113,7 +85,6 @@ impl App {
                 || self.panel.is_some()
                 || self.copy_menu.is_some()
                 || self.change_review.is_some()
-                || self.confirmation
                 || !self.lines.is_empty()
                 || !self.codes.is_empty()
                 || self.wifi_qr.is_some()
@@ -182,7 +153,11 @@ impl App {
             );
             frame.paint(
                 panel(
-                    format!(" {} · {} ", self.section.title(), self.visible.len()),
+                    format!(
+                        " {} · {} ",
+                        self.kind_filter.as_deref().unwrap_or(self.section.title()),
+                        self.visible.len()
+                    ),
                     self.focus == Focus::Items && !self.searching,
                 ),
                 columns[1],
@@ -220,7 +195,11 @@ impl App {
                 frame.choices(
                     Choices::new(entries)
                         .block(panel(
-                            format!(" {} · {} ", self.section.title(), self.visible.len()),
+                            format!(
+                                " {} · {} ",
+                                self.kind_filter.as_deref().unwrap_or(self.section.title()),
+                                self.visible.len()
+                            ),
                             self.focus == Focus::Items,
                         ))
                         .highlight_style(theme.selected(self.focus == Focus::Items))
@@ -339,7 +318,7 @@ impl App {
                 }
             } else if let Some(row) = self.selected().filter(|r| r.category == Category::Deleted) {
                 content.push(Line::styled(display_safe(&row.label), theme.accent()));
-                content.push(Line::from("Recently Deleted"));
+                content.push(Line::from("Trash"));
                 if let Some(receipt) = self.deleted.as_ref().filter(|r| {
                     r.item.id == row.id
                         && r.item.revision == row.revision
@@ -370,13 +349,13 @@ impl App {
                 content.push(Line::from(browser::category_title(row.category)));
                 content.push(Line::styled(
                     if row.category == Category::RecoveryCode {
-                        if self.recovery_is_used(&row) {
-                            "Already used · r review · c copy"
+                        if self.used_revision(&row).is_some() {
+                            "Already used · r reveal · c copy"
                         } else {
-                            "U use recovery code · r review · c copy"
+                            "U use recovery code"
                         }
                     } else {
-                        "Fields hidden · c copy · r review"
+                        "Fields hidden · c copy · r reveal"
                     },
                     theme.muted(),
                 ));
@@ -411,6 +390,8 @@ impl App {
                         let end = content.len();
                         let scroll = usize::from(self.scroll);
                         if field.kind != FieldType::Attachment
+                            && (row.category != Category::RecoveryCode
+                                || (field.key == "value" && self.used_revision(&row).is_some()))
                             && end > scroll
                             && start < scroll + usize::from(inner.height)
                         {
@@ -555,7 +536,7 @@ impl App {
             }
         } else if self.panel.is_some() || self.copy_menu.is_some() {
             "↑↓ Select   Enter Choose   Esc Back   Ctrl-L Lock"
-        } else if self.prompt.is_some() || self.confirmation || self.change_review.is_some() {
+        } else if self.prompt.is_some() || self.change_review.is_some() {
             "Esc Cancel   Ctrl-L Lock"
         } else if self.draft.is_some() {
             "↑↓ Field   Ctrl-S Review   Esc Back   Ctrl-L Lock"
@@ -575,7 +556,14 @@ impl App {
             .selected()
             .is_some_and(|r| r.category == Category::RecoveryCode)
         {
-            "U use code  c copy  r review  e edit  F2 actions  l lock  ? help"
+            if self
+                .selected()
+                .is_some_and(|row| self.used_revision(row).is_some())
+            {
+                "c copy  r reveal/hide  e edit  F2 actions  l lock  ? help"
+            } else {
+                "U use code  e edit  F2 actions  l lock  ? help"
+            }
         } else {
             "Ctrl-F Find   N New   E Edit   C Copy   * Favorite   F2 Actions   Ctrl-L Lock"
         };
@@ -599,47 +587,13 @@ impl App {
                 Line::styled(status, theme.accent()),
                 Line::from(hints),
                 Line::styled(
-                    "Apple Keychain vault   F1 Help   , Appearance   Q Quit",
+                    "Apple Keychain vault   ] Filter   r Reveal/hide   F1 Help   , Appearance   q Quit",
                     theme.muted(),
                 ),
             ])
             .style(theme.canvas()),
             rows[3],
         );
-        if self.confirmation {
-            if self.review_fits() {
-                let label = self.review_lines();
-                let height = label.len() as u16 + 7;
-                let width = self.size.width.saturating_sub(4).min(66);
-                let popup = Rect::new(
-                    self.size.x + (self.size.width - width) / 2,
-                    self.size.y + (self.size.height - height) / 2,
-                    width,
-                    height,
-                );
-                let mut lines = vec![Line::from("Reveal this entry?"), Line::from("")];
-                lines.extend(label.into_iter().map(Line::from));
-                lines.extend([
-                    Line::from(""),
-                    Line::from("Hidden fields are visible for up to 10 seconds."),
-                    Line::from("y reveal   n cancel   Esc close"),
-                ]);
-                frame.paint(Erase, popup);
-                frame.paint(
-                    TextRows::new(lines)
-                        .style(theme.panel())
-                        .block(panel(" CONFIRM REVEAL ".into(), true)),
-                    popup,
-                );
-            } else {
-                frame.paint(
-                    TextRows::new("Resize to review the complete confirmation. Esc cancels.")
-                        .style(theme.accent())
-                        .wrapped(),
-                    rows[2],
-                );
-            }
-        }
         if let Some(review) = &self.change_review {
             if review.fits(self.size) {
                 let lines = review.lines(self.size.width.saturating_sub(8).min(62));
@@ -779,7 +733,7 @@ const HELP: [&str; 21] = [
     "On a login: m adds an authenticator URI · M from a QR image",
     "U review and use a recovery code",
     "r reveal · g or R refresh",
-    "d delete · T Recently Deleted · u restore",
+    "d delete · T Trash · u restore",
     "Ctrl-S reviews a save · Esc goes back or reviews discard",
     "Ctrl-D or * favorite · F folder · # tags · X export attachment",
     "A agent access (n grant, c revoke a client) · Q QR",

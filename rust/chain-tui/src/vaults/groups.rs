@@ -21,22 +21,22 @@ pub(super) fn manage(store: &mut Store, vault: Uuid, session: Session) -> io::Re
         Ok(groups[index].id)
     };
     let rows = [
-        "Create project",
-        "Rename project",
-        "Move item to project",
-        "Delete empty project",
+        "Create folder",
+        "Rename folder",
+        "Move item to folder",
+        "Delete empty folder",
     ]
     .map(|s| (s.into(), String::new()));
-    let change = match crate::workspace::menu("Projects", &rows, 0)? {
+    let change = match crate::workspace::menu("Folders", &rows, 0)? {
         Some(0) => {
-            let parent = select("Parent group")?;
-            let name = prompt("New group name: ")?;
+            let parent = select("Parent folder")?;
+            let name = prompt("New folder name: ")?;
             let id = Uuid::new_v4();
             GroupChange::Create { parent, id, name }
         }
         Some(1) => {
-            let id = select("Rename project")?;
-            let name = prompt("New group name: ")?;
+            let id = select("Rename folder")?;
+            let name = prompt("New folder name: ")?;
             GroupChange::Rename { id, name }
         }
         Some(2) => {
@@ -47,7 +47,7 @@ pub(super) fn manage(store: &mut Store, vault: Uuid, session: Session) -> io::Re
                 return Ok(());
             };
             let item = session.record(entry)?;
-            let to = select("Destination project")?;
+            let to = select("Destination folder")?;
             if prompt(&format!(
                 "Move {} to {}? [y/N] ",
                 display(&item.summary.label),
@@ -67,8 +67,8 @@ pub(super) fn manage(store: &mut Store, vault: Uuid, session: Session) -> io::Re
             }
         }
         Some(3) => {
-            let id = select("Delete empty project")?;
-            if prompt(&format!("Type DELETE to remove group {id}: "))? != "DELETE" {
+            let id = select("Delete empty folder")?;
+            if prompt(&format!("Type DELETE to remove folder {id}: "))? != "DELETE" {
                 return Ok(());
             }
             GroupChange::RemoveEmpty { id }

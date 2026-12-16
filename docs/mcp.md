@@ -2,7 +2,7 @@
 
 Each server process uses one vault and one agent name. Configure a separate named connection in the host for each vault. The agent cannot list vaults or switch between them through a tool call.
 
-For a Chain vault in Apple Keychain, find the UUID with `chain vault list`. Set the trusted launcher to run `chain --vault UUID mcp --agent NAME`. For a registered KeePass file, open the sharing window in the terminal and use the exact `chain mcp --kdbx-vault UUID --agent NAME` command it displays.
+For a Chain vault in Apple Keychain, find the UUID with `chain vault list`. Set the trusted launcher to run `chain --vault UUID mcp --agent NAME`. For a registered KeePass vault, open the sharing window in the terminal and use the exact `chain mcp --db UUID --agent NAME` command it displays. This UUID identifies the local registration. Older configurations using `--kdbx-vault` still work.
 
 On Mac, the device and selected vault must both permit agent access. The owner grants access to specific items and fields. Grants can expire or require approval on each read. `--no-prompt` denies reads that require approval.
 

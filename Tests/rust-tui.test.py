@@ -127,16 +127,18 @@ class RustTerminalTests(TerminalHarness):
 
     def test_mask_reveal_lock_and_restore(self):
         self.assertNotIn('synthetic-test-only', self.text())
-        self.send(b'r'); self.until('y reveal')
-        self.send(b'y'); self.until('synthetic-test-only')
+        self.send(b'r'); self.until('synthetic-test-only')
+        self.send(b'r'); self.until('Fields hidden')
+        self.assertNotIn('synthetic-test-only', self.text())
+        self.send(b'r'); self.until('synthetic-test-only')
         self.send(b'l'); self.until('Demo locked')
         self.assertNotIn('synthetic-user', self.text())
         self.send(b'\r'); self.until('Demo unlocked')
         self.assertNotIn('synthetic-test-only', self.text())
         self.finish()
 
-    def test_pending_confirmation_cannot_accept_hidden_queued_input(self):
-        self.send(b'r'); self.until('y reveal')
+    def test_resize_hides_a_revealed_entry(self):
+        self.send(b'r'); self.until('synthetic-test-only')
         os.kill(self.process.pid, signal.SIGSTOP)
         os.waitpid(self.process.pid, os.WUNTRACED)
         try:
@@ -150,10 +152,9 @@ class RustTerminalTests(TerminalHarness):
         self.finish()
 
     def test_bracketed_paste_cannot_reveal(self):
-        self.send(b'r'); self.until('y reveal')
-        self.send(b'\x1b[200~y\n\x1b[201~')
+        self.send(b'\x1b[200~r\n\x1b[201~')
         self.assertNotIn('synthetic-test-only', self.text())
-        self.send(b'n'); self.finish()
+        self.finish()
 
     def test_unicode_search_and_in_memory_edit(self):
         self.send(b'/'); self.send('旅行'.encode()); self.send(b'\r')
@@ -183,7 +184,7 @@ class RustTerminalTests(TerminalHarness):
         os.kill(self.process.pid, signal.SIGHUP); self.finish(key=None)
 
     def test_suspend_restores_terminal_then_resume_relocks_and_redraws(self):
-        self.send(b'r'); self.until('y reveal'); self.send(b'y'); self.until('synthetic-test-only')
+        self.send(b'r'); self.until('synthetic-test-only')
         os.kill(self.process.pid, signal.SIGTSTP); self.drain(0.8)
         self.assertIsNone(self.process.poll())
         stopped = termios.tcgetattr(self.master)

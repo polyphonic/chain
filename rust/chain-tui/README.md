@@ -7,7 +7,7 @@ export OPENTUI_LIB_DIR="$(sh scripts/opentui-native.sh)"
 cargo run --locked --manifest-path rust/Cargo.toml -p chain-terminal -- --demo
 ```
 
-The demo uses in-memory records. Run `chain tui` to open the manager or `chain --kdbx PATH` to open a KeePass file. The provisioned Mac bundle also supports Chain-owned Apple Keychain records.
+The demo uses in-memory records. Run `chain tui` to open the manager or `chain /path/to/vault.kdbx` to open a KeePass vault. The provisioned Mac bundle also supports Chain-owned Apple Keychain records.
 
 Tab moves between **My vaults**, **Add vault** and **Settings**. Press `/` to search across tabs. On a registered vault, `d` sets or clears the default for bare `chain`. Press `r` to remove the registration. The vault and its backups stay in place. **Refresh Apple vaults** brings hidden Keychain registrations back. To register a KeePass file again, choose **Open a KeePass file**.
 
@@ -23,6 +23,8 @@ Ctrl-F or `/` starts a search. Down moves to results. In a Keychain vault, Enter
 
 Both vault types use OpenTUI, including in monochrome and 16-color terminals. The selection arrow works without color. Press `,` in the manager to choose gold **18K** or silver **999** and **System**, **Light** or **Dark**. Trash sits at the foot of the library. Down from Licenses reaches it in one step.
 
-F2 or Ctrl-P opens the actions menu in Keychain and the vault tools in KeePass. In Keychain, choose **Manage projects** to edit the project list, or **Import and recovery** to preview a CSV, create an encrypted backup or restore an archive. Press `,` for appearance or F1 for all shortcuts.
+Press `r` on an entry to reveal it. Press `r` again to hide it, or wait up to ten seconds. In a file vault this shortcut shows the primary field or current code. Select a different field from Actions. Recovery codes still require explicit use.
 
-KeePass edits use the revision you reviewed. The vault locks after the action. Open a Wi-Fi record and choose **Show Wi-Fi QR** to display its network credentials for up to 20 seconds. The vault tools also handle attachments, KeePass groups and encrypted backup copies.
+Press `]` to cycle through the entry types in the current results. Shift-J opens Folders and `h` checks password health. F2 or Ctrl-P opens the actions menu. In the manager, Settings → General lets you shorten the five-minute idle lock. Settings → Vaults lets you change the opening vault.
+
+Edits to a file vault use the revision you reviewed. The vault locks after the action. Open a Wi-Fi record and choose **Show Wi-Fi QR** to display its network credentials for up to 20 seconds. The vault tools also handle attachments, folders and encrypted backup copies.

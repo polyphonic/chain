@@ -394,7 +394,14 @@ exec {fixture} --tui-fixture {flags} "$@"
                                        'fieldTypes': {'otp': 'mfa'}})['id']
             for field in ('password', 'otp'):
                 self.assertEqual(call('clip', item, '--field', field), {'copied': True})
-            call('clip', item, '--totp', reject=True)
+            self.assertEqual(call('clip', item, '--totp'), {'copied': True})
+            standalone = call('add', record={'version': 1, 'label': 'Fixture code', 'category': 'totp',
+                                             'fields': {'value': 'JBSWY3DPEHPK3PXP'}})['id']
+            self.assertEqual(call('clip', standalone, '--totp'), {'copied': True})
+            plain = call('add', record={'version': 1, 'label': 'No code', 'category': 'password',
+                                        'fields': {'password': SECRET.decode()}})['id']
+            self.assertEqual({row['id'] for row in call('ls', '--codes', '--json')}, {item, standalone})
+            call('clip', plain, '--totp', reject=True)
             call('clip', item, '--field', 'password', '--reveal', reject=True)
 
     @unittest.skipUnless(sys.platform == 'darwin', 'Mac document folder')
@@ -599,6 +606,33 @@ exec {fixture} --tui-fixture {flags} "$@"
                 self.assertEqual(result.returncode, 0)
                 self.assertEqual(json.loads(result.stdout)['value'], value)
 
+    def test_file_mcp_aliases_select_one_database(self):
+        vault = '00000000-0000-0000-0000-000000000042'
+        frames = [
+            dict(jsonrpc='2.0', id=1, method='initialize', params=dict(protocolVersion='2025-11-25',
+                 capabilities={}, clientInfo=dict(name='synthetic', version='1'))),
+            dict(jsonrpc='2.0', method='notifications/initialized', params={}),
+            dict(jsonrpc='2.0', id=2, method='tools/list', params={}),
+        ]
+        data = ''.join(json.dumps(frame) + '\n' for frame in frames).encode()
+        with tempfile.TemporaryDirectory(prefix='chain-file-mcp-') as tmp:
+            def run(*flags):
+                return subprocess.run([BINARY, 'mcp', *flags, '--agent', 'fixture-agent', '--no-prompt'],
+                                      input=data, capture_output=True, timeout=8,
+                                      env=dict(os.environ, CHAIN_HOME=tmp))
+            for option in ('--db', '--kdbx-vault'):
+                result = run(option, vault)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                init, tools = map(json.loads, result.stdout.splitlines())
+                self.assertEqual(init['result']['protocolVersion'], '2025-11-25')
+                self.assertEqual({tool['name'] for tool in tools['result']['tools']},
+                                 {'chain_list', 'chain_read', 'chain_audit'})
+            for flags in [('--db', vault, '--kdbx-vault', vault), ('--kdbx-vault', vault, '--db', vault),
+                          ('--db', vault, '--db', vault), ('--db', 'invalid')]:
+                result = run(*flags)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(result.stdout, b'')
+
     def test_device_grant_and_sharing_policy(self):
         with tempfile.TemporaryDirectory(prefix='chain-grants-') as tmp:
             root = Path(tmp)
@@ -651,7 +685,7 @@ exec {fixture} --tui-fixture {flags} "$@"
                     self.assertEqual(owner.wait_exit(), 0)
                     return
                 owner.expect('MCP command: ')
-                agent = subprocess.Popen([str(BINARY),'mcp','--kdbx-vault',vault,'--agent','fixture-agent'],
+                agent = subprocess.Popen([str(BINARY),'mcp','--db',vault,'--agent','fixture-agent'],
                                          stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL)
                 frame('initialize', dict(protocolVersion='2025-11-25',capabilities={},clientInfo=dict(name='synthetic',version='1')), 1)
                 frame('notifications/initialized', {})

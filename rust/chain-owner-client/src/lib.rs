@@ -1060,6 +1060,23 @@ fn list_rows(
     Ok(rows)
 }
 /// Revision-checked replacement that verifies every preserved property.
+// A write returns an ordinary record, without the library.list presentation
+// hint. Recalculate the login's membership from the verified saved fields.
+fn saved_summary(record: wire::Record) -> Summary {
+    use chain_engine::policy::{Category, FieldType};
+    let inline = record.summary.category == Category::Password
+        && record.fields.contains_key("otp")
+        && record.field_type("otp") == FieldType::Mfa;
+    let mut summary = record.summary;
+    if summary.category == Category::Password {
+        summary.library = Some(wire::LibraryInfo {
+            collection: inline.then_some(wire::Collection::LoginWithCode),
+            favorite: false,
+        });
+    }
+    summary
+}
+
 fn save(pipe: &mut Pipe, envelope: &Envelope, cancel: &AtomicBool) -> Result<Summary, Failure> {
     let original = &envelope.item;
     let value=pipe.request("record.replace", json!({"id":original.summary.id,"record":original.replacement(),"expectedRevision":envelope.revision}), cancel)?;
@@ -1085,7 +1102,7 @@ fn save(pipe: &mut Pipe, envelope: &Envelope, cancel: &AtomicBool) -> Result<Sum
     {
         return Err(Failure::Protocol);
     }
-    Ok(updated)
+    Ok(saved_summary(saved.item))
 }
 
 /// A bounded QR symbol: equal-width block-character rows plus a PNG.
@@ -1427,7 +1444,7 @@ fn serve(
                             {
                                 return Err(Failure::Protocol);
                             }
-                            Event::Saved(token, summary)
+                            Event::Saved(token, saved_summary(saved.item))
                         }
                         Action::ParseOtp(token, uri) => {
                             if !methods.contains(&json!("totp.parse")) {
@@ -1924,7 +1941,14 @@ fn serve(
                             }
                             let result =
                                 pipe.request("record.get", json!({"id":summary.id}), cancel)?;
-                            Event::Record(token, Envelope::parse(result, &summary)?)
+                            let envelope = Envelope::parse(result, &summary)?;
+                            if summary.category == chain_engine::policy::Category::RecoveryCode
+                                && envelope.item.fields.get("state").map(String::as_str)
+                                    != Some("used")
+                            {
+                                return Err(Failure::Unsupported);
+                            }
+                            Event::Record(token, envelope)
                         }
                         Action::Present(token, summary) => {
                             if !methods.contains(&json!("record.present")) {

@@ -1,6 +1,70 @@
 //! One-shot owner commands. The host supplies the master factors, never argv.
 use super::{check, field_name, item_id, revision, show, uuid, Args, Code, Folder, Result, Show};
 
+/// File scopes are explicit. Never fall back to the default Keychain vault
+/// when an operation isn't available for the selected file.
+pub fn file_args(argv: &[String]) -> Option<Vec<String>> {
+    match argv {
+        [prefix, rest @ ..] if matches!(prefix.as_str(), "db" | "kdbx") => Some(rest.to_vec()),
+        [flag, file, command, rest @ ..]
+            if flag == "--vault" && std::path::Path::new(file).is_absolute() =>
+        {
+            let (verb, tail) = match (command.as_str(), rest) {
+                ("favorite", [action, args @ ..]) => (
+                    match action.as_str() {
+                        "list" => "favorites",
+                        "get" => "favorite-get",
+                        "add" => "favorite-add",
+                        "remove" => "favorite-remove",
+                        _ => return None,
+                    },
+                    args,
+                ),
+                ("folder", [action, args @ ..]) => (
+                    match action.as_str() {
+                        "list" => "folders",
+                        "create" => "mkdir",
+                        "rename" => "folder-rename",
+                        "assign" => "mv",
+                        "delete" => "rmdir",
+                        _ => return None,
+                    },
+                    args,
+                ),
+                ("trash", [action, args @ ..])
+                    if matches!(action.as_str(), "restore" | "purge") =>
+                {
+                    (action.as_str(), args)
+                }
+                ("trash", [action, args @ ..]) if action == "list" => {
+                    let mut values = vec!["ls".into(), file.clone(), "--trash".into()];
+                    values.extend_from_slice(args);
+                    return Some(values);
+                }
+                ("attachment", [action, args @ ..]) => (
+                    match action.as_str() {
+                        "import" => "import-file",
+                        "read" => "attachment",
+                        _ => return None,
+                    },
+                    args,
+                ),
+                (
+                    "ls" | "list" | "show" | "inspect" | "get" | "search" | "clip" | "add" | "edit"
+                    | "rm" | "analyze" | "status" | "audit" | "backup" | "import" | "mkdir" | "mv"
+                    | "rmdir",
+                    _,
+                ) => (command.as_str(), rest),
+                _ => return None,
+            };
+            let mut values = vec![verb.into(), file.clone()];
+            values.extend_from_slice(tail);
+            Some(values)
+        }
+        _ => None,
+    }
+}
+
 pub struct Request {
     pub file: String,
     pub stdin: bool,
@@ -30,9 +94,13 @@ pub enum Operation {
     ImportFile(String, String),
     List {
         trash: bool,
+        codes: bool,
         search: Option<String>,
         group: Option<String>,
+        category: Option<crate::policy::Category>,
     },
+    Favorites(Option<String>),
+    SetFavorite(String, String, bool),
     Groups,
     CreateGroup(String, String, String),
     RenameGroup(String, String, String),
@@ -87,8 +155,8 @@ impl Request {
         let stdin = args.flag("--stdin-json");
         let operation = match verb.as_str() {
             "create" | "db-create" => Operation::Create,
-            "db-info" => Operation::Info,
-            "db-edit" if args.flag("--yes") => {
+            "info" | "db-info" => Operation::Info,
+            "change-key" | "db-edit" if args.flag("--yes") => {
                 let token = args.require("--expected-revision")?;
                 check(token.len() == 64 && token.bytes().all(|b| b.is_ascii_hexdigit()))?;
                 Operation::ChangeFactors(token)
@@ -119,18 +187,47 @@ impl Request {
                 check(!source.is_empty() && !source.contains('\0'))?;
                 Operation::ImportFile(source, label)
             }
-            "list" | "ls" => {
-                let group = args.option("--group")?.as_deref().map(uuid).transpose()?;
+            "list" | "ls" | "search" => {
+                args.flag("--json");
+                let group = args.option("--group")?;
+                let folder = args.option("--folder")?;
+                check(group.is_none() || folder.is_none())?;
+                let group = group.or(folder).as_deref().map(uuid).transpose()?;
+                let category = args
+                    .option("--category")?
+                    .as_deref()
+                    .map(crate::record::parse_category)
+                    .transpose()
+                    .map_err(|_| Code::InvalidInput)?;
+                let search = if verb == "search" {
+                    Some(args.positional()?)
+                } else {
+                    args.option("--search")?
+                };
+                if let Some(query) = &search {
+                    crate::record::search::validate(query).map_err(|_| Code::InvalidInput)?;
+                }
                 let trash = args.flag("--trash");
-                check(!trash || group.is_none())?;
+                let codes = verb != "search" && args.flag("--codes");
+                check(!codes || (!trash && category.is_none()))?;
+                check(!trash || (group.is_none() && search.is_none() && category.is_none()))?;
                 Operation::List {
                     trash,
-                    search: None,
+                    codes,
+                    search,
                     group,
+                    category,
                 }
             }
-            "groups" => Operation::Groups,
-            "mkdir" | "group-rename" | "rmdir" => {
+            "favorites" => Operation::Favorites(None),
+            "favorite-get" => Operation::Favorites(Some(item_id(&args.positional()?)?)),
+            "favorite-add" | "favorite-remove" => Operation::SetFavorite(
+                item_id(&args.positional()?)?,
+                review(&mut args, None)?,
+                verb == "favorite-add",
+            ),
+            "folders" | "groups" => Operation::Groups,
+            "mkdir" | "folder-rename" | "group-rename" | "rmdir" => {
                 let group = uuid(&args.positional()?)?;
                 let token = review(&mut args, Some(&group))?;
                 if verb == "rmdir" {
@@ -144,15 +241,6 @@ impl Request {
                     } else {
                         Operation::RenameGroup(group, token, name)
                     }
-                }
-            }
-            "search" => {
-                let query = args.positional()?;
-                crate::record::search::validate(&query).map_err(|_| Code::InvalidInput)?;
-                Operation::List {
-                    trash: false,
-                    search: Some(query),
-                    group: None,
                 }
             }
             "inspect" => Operation::Inspect(item_id(&args.positional()?)?),
@@ -186,7 +274,11 @@ impl Request {
                         None => Operation::Edit(id, token),
                     },
                     "mv" if args.flag("--yes") => {
-                        Operation::Move(id, token, uuid(&args.positional()?)?)
+                        let destination = match args.option("--folder")? {
+                            Some(folder) => folder,
+                            None => args.positional()?,
+                        };
+                        Operation::Move(id, token, uuid(&destination)?)
                     }
                     "delete" | "rm" if args.flag("--yes") => Operation::Delete(id, token),
                     "attachment-import" => Operation::Attach(id, token, args.positional()?),
@@ -204,7 +296,10 @@ impl Request {
                     _ => return Err(Code::InvalidInput),
                 }
             }
-            "backup" => Operation::Backup(args.positional()?),
+            "backup" => Operation::Backup(match args.option("--output")? {
+                Some(file) => file,
+                None => args.positional()?,
+            }),
             "recover" => Operation::Recover(args.positional()?),
             _ => return Err(Code::InvalidInput),
         };

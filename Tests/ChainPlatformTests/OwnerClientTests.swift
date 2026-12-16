@@ -36,6 +36,29 @@ import ChainCore
         do { try await connection.revokeGrant(reviewed); XCTFail("Stale policy accepted") }
         catch let error as OwnerOperationFailure { XCTAssertEqual(error.problem.code, "conflict") }
     }
+    func testRecoveryCopyRequiresConsumedValueAndCurrentRevisionAcrossHelperBoundary() async throws {
+        let client = try client(); defer { client.disconnect() }
+        try await client.unlock()
+        let id = UUID()
+        let code = try await client.create(CredentialRecord(label: "Synthetic code", category: .recoveryCode,
+            fields: ["value": "synthetic-once"]), id: id)
+        func copy(_ revision: String, field: String = "value") async throws -> JSONValue {
+            try await client.request("field.copy", params: ["id": .string(id.uuidString),
+                "expectedRevision": .string(revision), "field": .string(field)])
+        }
+        do { _ = try await copy(code.revision); XCTFail("Unused code returned") }
+        catch let error as OwnerClientFailure { XCTAssertEqual(error.problem.code, "unsupported") }
+        _ = try await client.consumeRecoveryCode(id, expectedRevision: code.revision)
+        let used = try await client.request("record.inspect", params: ["id": .string(id.uuidString)])
+        let revision = try XCTUnwrap(used.object?["revision"]?.string)
+        do { _ = try await copy(code.revision); XCTFail("Stale copy succeeded") }
+        catch let error as OwnerClientFailure { XCTAssertEqual(error.problem.code, "conflict") }
+        do { _ = try await copy(revision, field: "state"); XCTFail("Wrong field returned") }
+        catch let error as OwnerClientFailure { XCTAssertEqual(error.problem.code, "unsupported") }
+        let copied = try await copy(revision)
+        XCTAssertEqual(copied.object?["value"]?.string, "synthetic-once")
+    }
+
     func testLibraryClassifiesFilesAndSecretsWithoutSendingPrivateFields() async throws {
         let client = try client(); defer { client.disconnect() }
         try await client.unlock()

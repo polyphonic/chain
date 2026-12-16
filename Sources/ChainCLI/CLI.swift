@@ -159,6 +159,7 @@ struct Arguments {
         guard environment["CHAIN_NAMESPACE"] == nil, environment["CHAIN_ACCESS_GROUP"] == nil else {
             throw ChainError.invalidInput
         }
+        if plan.command == "db" { try RustTerminal.execute(values) }
         let jsonErrors = args.flag("--json-errors")
         let requestedVaultID = try args.option("--vault").map(uuid)
         console.selectedVault = requestedVaultID
@@ -184,7 +185,6 @@ struct Arguments {
             command = route.0; args.values.insert(route.1, at: 0)
         }
         try plan.require(at: "early")
-        if command == "kdbx" { try RustTerminal.execute(values) }
         if command == "capabilities" {
             _ = args.flag("--json"); try args.finish(); try output(BackendCapabilities()); return
         }
@@ -194,7 +194,7 @@ struct Arguments {
             try args.finish()
             try output(EngineDiagnostics.selfTest(requireRust: requireRust)); return
         }
-        if command == "mcp", let catalogID = try args.option("--kdbx-vault") {
+        if command == "mcp", let catalogID = try args.option("--db") ?? args.option("--kdbx-vault") {
             try plan.require(at: "command")
             guard requestedVaultID == nil else { throw ChainError.invalidInput }
             let agent = try args.require("--agent")
@@ -491,11 +491,15 @@ struct Arguments {
         case "secret":
             switch try args.command() {
             case "list":
+                let codes = args.flag("--codes")
                 let query = try args.option("--search"), rawCategory = try args.option("--category")
                 let category = rawCategory.flatMap(Category.init(rawValue:))
                 guard rawCategory == nil || category != nil, (query?.utf8.count ?? 0) <= 256 else { throw ChainError.invalidInput }
                 try args.finish()
-                try console.write(controller.list(.human).filter {
+                guard !codes || category == nil else { throw ChainError.invalidInput }
+                if codes { try await authenticate(controller) }
+                let summaries = try codes ? controller.codeItems(caller: .human) : controller.list(.human)
+                try console.write(summaries.filter {
                     (category == nil || $0.category == category) && (query == nil || $0.label.localizedCaseInsensitiveContains(query!))
                 }.sorted { $0.id.uuidString < $1.id.uuidString }, human: human, format: console.items)
             case "add":
@@ -814,6 +818,7 @@ struct Arguments {
 struct RustCLI: Decodable {
     struct UsageError: Error { let hint: String }
     let kind: String
+    let command: String?
     let text: String?
     let stage: String?
     let code: String?
