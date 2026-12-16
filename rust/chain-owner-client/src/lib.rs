@@ -1023,10 +1023,12 @@ fn status(value: &Value) -> Result<(Duration, Duration), Failure> {
         }
         Ok(Duration::from_secs_f64(n))
     };
-    Ok((
-        seconds("idleTimeoutSeconds", 300.)?,
-        seconds("maximumSessionSeconds", 3600.)?,
-    ))
+    let idle = seconds("idleTimeoutSeconds", 3600.)?;
+    let lifetime = seconds("maximumSessionSeconds", 3600.)?;
+    if !chain_engine::authz::session_limits_valid(idle.as_secs_f64(), lifetime.as_secs_f64()) {
+        return Err(Failure::Protocol);
+    }
+    Ok((idle, lifetime))
 }
 fn list_rows(
     pipe: &mut Pipe,
@@ -2489,14 +2491,18 @@ mod tests {
     }
     #[test]
     fn session_limits_cannot_extend_native_policy() {
-        assert!(status(
-            &json!({"locked":false,"idleTimeoutSeconds":300,"maximumSessionSeconds":3600})
-        )
-        .is_ok());
+        for idle in [60, 120, 300, 600, 900, 1800, 3600] {
+            assert!(status(
+                &json!({"locked":false,"idleTimeoutSeconds":idle,"maximumSessionSeconds":3600})
+            )
+            .is_ok());
+        }
         for value in [
             json!({"locked":true}),
             json!({"locked":false}),
             json!({"locked":false,"idleTimeoutSeconds":301,"maximumSessionSeconds":3600}),
+            json!({"locked":false,"idleTimeoutSeconds":1801,"maximumSessionSeconds":3600}),
+            json!({"locked":false,"idleTimeoutSeconds":3600,"maximumSessionSeconds":3601}),
             json!({"locked":false,"idleTimeoutSeconds":0,"maximumSessionSeconds":3600}),
         ] {
             assert!(status(&value).is_err());

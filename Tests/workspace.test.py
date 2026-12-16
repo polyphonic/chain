@@ -387,6 +387,30 @@ class KeePassWorkspaceTests(Harness):
         self.finish()
 
     @terminal_test
+    def test_idle_setting_persists_and_relocks_the_file_library(self):
+        self.unlock()
+        self.send(b",")
+        self.until("General")
+        self.send(b"\r")
+        self.until("Lock after inactivity")
+        for minutes in (1, 2, 5, 10, 15, 30):
+            self.assertIn(f"{minutes} min", self.text())
+        self.send(b"/30 min\r\r")
+        self.until("Unlock vault")
+        preference = Path(os.environ["CHAIN_HOME"]) / "terminal-idle.json"
+        self.assertEqual(preference.read_bytes(), b"1800")
+        self.assertEqual(preference.stat().st_mode & 0o777, 0o600)
+        self.unlock()
+        self.send(b",")
+        self.until("General")
+        self.send(b"\r")
+        self.until("Current")
+        self.send(b"\r")
+        self.until("Unlock vault")
+        self.assertEqual(preference.read_bytes(), b"1800")
+        self.finish()
+
+    @terminal_test
     def test_settings_and_vault_manager_from_file_library(self):
         self.unlock()
         self.send(b",")

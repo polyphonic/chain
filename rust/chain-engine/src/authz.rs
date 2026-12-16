@@ -522,7 +522,11 @@ pub fn session_expiry(
     }
 }
 pub fn session_limits_valid(idle: f64, lifetime: f64) -> bool {
-    idle > 0.0 && idle <= 300.0 && lifetime > 0.0 && lifetime <= 3600.0
+    // Shorter host deadlines are valid. Longer idle windows must be one of
+    // the explicit owner settings; even the development hour cannot renew.
+    ((idle > 0.0 && idle <= 300.0) || [600.0, 900.0, 1800.0, 3600.0].contains(&idle))
+        && lifetime > 0.0
+        && lifetime <= 3600.0
 }
 pub const LOCK_REASONS: [&str; 8] = [
     "client",

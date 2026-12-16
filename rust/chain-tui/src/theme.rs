@@ -216,21 +216,48 @@ fn write_preference(path: &std::path::Path, body: &str) -> bool {
         });
     written.is_ok() && std::fs::rename(&temporary, path).is_ok()
 }
+#[cfg(unix)]
+pub const IDLE_CHOICES: &[u64] = if cfg!(any(debug_assertions, feature = "development")) {
+    &[60, 120, 300, 600, 900, 1800, 3600]
+} else {
+    &[60, 120, 300, 600, 900, 1800]
+};
+
 pub fn idle_timeout() -> std::time::Duration {
     #[cfg(unix)]
-    if let Some(seconds) = preference_file("terminal-idle.json")
-        .and_then(|p| std::fs::read_to_string(p).ok())
-        .and_then(|s| s.parse::<u64>().ok())
-        .filter(|n| matches!(n, 60 | 120 | 300))
-    {
-        return std::time::Duration::from_secs(seconds);
+    if let Some(path) = preference_file("terminal-idle.json") {
+        use std::io::Read;
+        use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
+        let file = std::fs::OpenOptions::new()
+            .read(true)
+            .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+            .open(path);
+        match file {
+            Ok(file) => {
+                let mut raw = String::new();
+                if file.metadata().is_ok_and(|m| {
+                    m.is_file() && m.nlink() == 1 && m.mode() & 0o077 == 0
+                        // SAFETY: getuid takes no arguments.
+                        && m.uid() == unsafe { libc::getuid() }
+                }) && file.take(5).read_to_string(&mut raw).is_ok()
+                {
+                    if let Some(&seconds) = IDLE_CHOICES.iter().find(|n| n.to_string() == raw) {
+                        return std::time::Duration::from_secs(seconds);
+                    }
+                }
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound && IDLE_CHOICES.contains(&3600) => {
+                return std::time::Duration::from_secs(3600);
+            }
+            _ => {}
+        }
     }
     std::time::Duration::from_secs(300)
 }
 
 #[cfg(unix)]
 pub fn set_idle_timeout(seconds: u64) -> bool {
-    matches!(seconds, 60 | 120 | 300)
+    IDLE_CHOICES.contains(&seconds)
         && preference_file("terminal-idle.json")
             .is_some_and(|p| write_preference(&p, &seconds.to_string()))
 }

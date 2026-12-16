@@ -23,6 +23,25 @@ struct ListedVault: Encodable {
 }
 
 enum Vaults {
+    /// Only the terminal's exit-on-lock helper follows its private setting.
+    /// Regular stdio owners retain the five-minute default.
+    static func terminalIdleTimeout(environment: [String: String] = ProcessInfo.processInfo.environment) -> TimeInterval {
+        guard let home = environment["HOME"], home.hasPrefix("/") else { return 300 }
+        let base = environment["CHAIN_HOME"] ?? (home + "/Library/Application Support/Chain")
+        guard base.hasPrefix("/") else { return 300 }
+        let url = URL(filePath: base).appending(path: "terminal-idle.json")
+        #if DEBUG || CHAIN_DEVELOPMENT
+        var info = stat()
+        if lstat(url.path, &info) == -1 && errno == ENOENT { return 3600 }
+        #endif
+        guard let data = try? RegularInputFile.read(url, limit: 4, privateOnly: true) else { return 300 }
+        let raw = String(decoding: data, as: UTF8.self)
+        #if DEBUG || CHAIN_DEVELOPMENT
+        if raw == "3600" { return 3600 }
+        #endif
+        return [60, 120, 300, 600, 900, 1800].first { String($0) == raw }.map { TimeInterval($0) } ?? 300
+    }
+
     @discardableResult static func registeredFiles() throws -> [ListedVault] {
         let env = ProcessInfo.processInfo.environment
         guard let home = env["HOME"], home.hasPrefix("/") else { throw ChainError.invalidInput }

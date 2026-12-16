@@ -43,7 +43,7 @@ public struct BackendCapabilities: Encodable, Sendable {
     public let attachmentBytes = CredentialAttachment.maximumBytes
     public let fieldBytes = 16_384
     public let metadataBytes = RecordMetadata.maximumBytes
-    public let idleTimeoutSeconds = 300
+    public fileprivate(set) var idleTimeoutSeconds: TimeInterval = 300
     public let maximumSessionSeconds = 3600
     public let appMustForwardLockEvents = true
     public let signedIntegrationVerified = false
@@ -70,10 +70,10 @@ public struct OwnerQRSymbol: Sendable {
     public typealias FileOperation = @Sendable (String, [String: JSONValue], AccessController) throws -> JSONValue
     public static let maximumRequestBytes = 1_048_576
     private let backend: OwnerSessionBackend
-    private let capabilities: BackendCapabilities
+    private var capabilities: BackendCapabilities
     private let authenticate: @MainActor () async throws -> Void
     private let clock: () -> TimeInterval
-    private let idleTimeout: TimeInterval
+    private var idleTimeout: TimeInterval { capabilities.idleTimeoutSeconds }
     private let lifetime: TimeInterval
     private var unlockedAt: TimeInterval?
     private var lastActivity: TimeInterval = 0
@@ -96,7 +96,7 @@ public struct OwnerQRSymbol: Sendable {
         capabilities = BackendCapabilities(conditionalWrites: vault.supportsConditionalWrites, vaultCatalog: catalog != nil,
                                            qrImport: qrDecoder != nil, qrExport: qrEncoder != nil, ownerFiles: fileOperation != nil)
         backend = OwnerSessionBackend(vault: vault, catalog: catalog, qrDecoder: qrDecoder, qrEncoder: qrEncoder, fileOperation: fileOperation); self.clock = clock
-        self.idleTimeout = idleTimeout; lifetime = maximumLifetime; self.authenticate = authenticate
+        capabilities.idleTimeoutSeconds = idleTimeout; lifetime = maximumLifetime; self.authenticate = authenticate
     }
     nonisolated private static let origin = ContinuousClock.now
     nonisolated public static func continuousTime() -> TimeInterval {
@@ -113,6 +113,18 @@ public struct OwnerQRSymbol: Sendable {
         lockReason = SessionPolicy.lockReason(reason)
     }
     public func close() { closed = true; lock(reason: "disconnect") }
+    /// For an embedded owner changing its own settings, never an RPC method.
+    /// A longer setting cannot revive an expired session or reset its start.
+    public func setIdleTimeout(_ seconds: TimeInterval) throws {
+        guard try SessionPolicy.validLimits(idle: seconds, lifetime: lifetime) else { throw ChainError.invalidInput }
+        expireIfNeeded()
+        capabilities.idleTimeoutSeconds = seconds
+        expireIfNeeded()
+    }
+    public func activity() throws {
+        try requireUnlocked()
+        lastActivity = clock()
+    }
     public func expireIfNeeded() {
         guard let start = unlockedAt else { return }
         let now = clock()
@@ -194,7 +206,7 @@ public struct OwnerQRSymbol: Sendable {
             case "session.status": try keys(params, []); value = status()
             case "session.unlock": try keys(params, []); try await unlock(); value = status()
             case "session.lock": try keys(params, []); lock(); value = status()
-            case "session.activity": try keys(params, []); try requireUnlocked(); lastActivity = clock(); value = status()
+            case "session.activity": try keys(params, []); try activity(); value = status()
             default:
                 try Task.checkCancellation()
                 try requireUnlocked()

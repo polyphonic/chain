@@ -6,8 +6,9 @@ if (process.platform !== "darwin") {
   throw new Error("Build on macOS with Xcode command line tools.");
 }
 const universal = process.argv.includes("--universal");
+const development = process.argv.includes("--development");
 const jobs = process.env.CHAIN_BUILD_JOBS ?? "2";
-if (!/^[1-9][0-9]*$/.test(jobs)) {
+if (!/^[1-9][0-9]*$/u.test(jobs)) {
   throw new Error("CHAIN_BUILD_JOBS must be a positive integer.");
 }
 const architectures = universal
@@ -58,6 +59,7 @@ for (const arch of architectures) {
     target,
     "-p",
     "chain-terminal",
+    ...(development ? ["--features", "development"] : []),
   ]);
   terminals.push(`rust/target/${target}/release/chain`);
   const args = [
@@ -75,6 +77,7 @@ for (const arch of architectures) {
     arch,
     "--scratch-path",
     `.build/${arch}`,
+    ...(development ? ["-Xswiftc", "-DCHAIN_DEVELOPMENT"] : []),
   ];
   run("swift", [...args, "--product", "chain"]);
   run(process.execPath, [

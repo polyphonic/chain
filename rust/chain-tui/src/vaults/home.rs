@@ -146,18 +146,25 @@ pub(super) fn preferences(action: String, apple: bool) -> io::Result<Option<Stri
     let (title, choices) = match action.as_str() {
         #[cfg(unix)]
         "general" => {
-            let times = [60, 120, 300];
+            let times = crate::theme::IDLE_CHOICES;
             let current = crate::theme::idle_timeout().as_secs();
-            let rows = times.map(|n| {
-                (
-                    format!("{} min", n / 60),
-                    if current == n {
-                        "Current".into()
-                    } else {
-                        String::new()
-                    },
-                )
-            });
+            let rows: Vec<_> = times
+                .iter()
+                .map(|&n| {
+                    (
+                        if n == 3600 {
+                            "1 hour".into()
+                        } else {
+                            format!("{} min", n / 60)
+                        },
+                        if current == n {
+                            "Current".into()
+                        } else {
+                            String::new()
+                        },
+                    )
+                })
+                .collect();
             if let Some(i) = workspace::menu(
                 "General · Lock after inactivity",
                 &rows,

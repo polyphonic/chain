@@ -357,7 +357,8 @@ struct Arguments {
             try args.finish()
             let reference = OwnerSessionReference()
             let configuration = try storageConfiguration
-            let session = try OwnerSession(vault: ownedVault, catalog: { try configuration.store().vaults() }, qrDecoder: { path in
+            let idle = exitOnLock ? Vaults.terminalIdleTimeout() : 300
+            let session = try OwnerSession(vault: ownedVault, idleTimeout: idle, catalog: { try configuration.store().vaults() }, qrDecoder: { path in
                 // Same private-file rules as `chain totp import --qr-file`.
                 let image = try RegularInputFile.read(URL(fileURLWithPath: path), limit: TOTPQRCode.maximumBytes, privateOnly: true)
                 return try TOTPQRCode.decode(image).uri

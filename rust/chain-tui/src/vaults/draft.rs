@@ -60,6 +60,7 @@ pub(super) fn edit(mut draft: Draft) -> io::Result<Option<Interchange>> {
         event::EnableFocusChange
     )?;
     let mut activity = Instant::now();
+    let idle = crate::theme::idle_timeout();
     let mut tick = SystemTime::now();
     let began = Instant::now();
     loop {
@@ -67,7 +68,7 @@ pub(super) fn edit(mut draft: Draft) -> io::Result<Option<Interchange>> {
             return Err(lifecycle::exit());
         }
         if !tick.elapsed().is_ok_and(|d| d < Duration::from_secs(2))
-            || activity.elapsed() >= Duration::from_secs(300)
+            || activity.elapsed() >= idle
             || began.elapsed() >= Duration::from_secs(3600)
         {
             return Err(lifecycle::relock());

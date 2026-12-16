@@ -4,6 +4,30 @@ import XCTest
 @testable import ChainCore
 
 final class ConsoleTests: XCTestCase {
+    func testTerminalIdlePreferenceIsBoundedAndPrivate() throws {
+        let manager = FileManager.default
+        let root = manager.temporaryDirectory.appending(path: UUID().uuidString)
+        try manager.createDirectory(at: root, withIntermediateDirectories: false)
+        defer { try? manager.removeItem(at: root) }
+        let file = root.appending(path: "terminal-idle.json")
+        let environment = ["HOME": root.path, "CHAIN_HOME": root.path]
+        func timeout() -> TimeInterval { Vaults.terminalIdleTimeout(environment: environment) }
+        #if DEBUG || CHAIN_DEVELOPMENT
+        XCTAssertEqual(timeout(), 3600)
+        #else
+        XCTAssertEqual(timeout(), 300)
+        #endif
+        for seconds in [60, 120, 300, 600, 900, 1800, 0, 301, 1801, 7200] {
+            try Data(String(seconds).utf8).write(to: file)
+            try manager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+            let allowed = [60, 120, 300, 600, 900, 1800].contains(seconds)
+            XCTAssertEqual(timeout(), allowed ? Double(seconds) : 300)
+        }
+        try Data("1800".utf8).write(to: file)
+        try manager.setAttributes([.posixPermissions: 0o644], ofItemAtPath: file.path)
+        XCTAssertEqual(timeout(), 300)
+    }
+
     func testNativeFileDiscoveryPublishesOnlyFileAddressesWithoutResolvingBookmarks() throws {
         let root = URL(filePath: "/Synthetic/Group", directoryHint: .isDirectory)
         let local = UUID(), external = UUID()
