@@ -165,6 +165,9 @@ unsafe extern "C" fn chain_document_list(
                     // Older clients use this value to enable password editing.
                     "revision": revision.as_ref().filter(|_| category == Some(Category::Password)),
                     "recordRevision": revision, "category": category.map(record::category_name),
+                    "tags": item.as_ref().filter(|r| revision.is_some()
+                        && r.summary.category != Category::Deleted
+                        && r.storage_policy() != StoragePolicy::LocalOnly).map(|r| &r.tags),
                     "linkedLoginID": item.as_ref().and_then(|r| r.summary.linked_login_id.as_ref()),
                     "favorite": item.as_ref().and_then(|r| record::is_favorite(r).ok()).unwrap_or(false)
                 })
@@ -199,6 +202,8 @@ unsafe extern "C" fn chain_document_wallet_read(
                     | Category::DriversLicense
                     | Category::Passport
                     | Category::IdentityDocument
+                    | Category::SoftwareLicense
+                    | Category::Wifi
             );
         if !readable
             || item.summary.revision_token() != unsafe { text(revision)? }
