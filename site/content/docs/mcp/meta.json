@@ -1,0 +1,5 @@
+{
+  "title": "MCP server",
+  "root": true,
+  "pages": ["index", "grants", "tools", "protocol", "errors"]
+}

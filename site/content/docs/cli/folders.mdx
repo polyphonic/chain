@@ -1,0 +1,54 @@
+---
+title: Project aliases
+description: Use the folder spelling in older project scripts.
+---
+
+A folder and a project refer to the same group. With `folder assign`, use `--folder`; with `project assign`, use `--project`. Deleting a group keeps its items.
+
+## chain folder list
+
+Show names, IDs and the catalog revision.
+
+```text
+chain folder list
+```
+
+## chain folder create
+
+Create a project.
+
+```text
+chain folder create --name NAME
+```
+
+## chain folder rename
+
+Rename a project.
+
+```text
+chain folder rename ID --name NAME --expected-revision TOKEN
+```
+
+## chain folder assign
+
+Move an item into or out of a project.
+
+```text
+chain folder assign ITEM_ID (--folder PROJECT_ID | --clear) --expected-revision TOKEN
+```
+
+## chain folder delete
+
+Delete a project and keep its items.
+
+```text
+chain folder delete ID --expected-revision TOKEN --yes
+```
+
+## chain folder repair
+
+Repair the project catalog.
+
+```text
+chain folder repair --expected-revision TOKEN --preserve-as UUID --yes
+```

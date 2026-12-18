@@ -1,0 +1,44 @@
+---
+title: KeePass tools
+description: Open a KDBX 4.0 or 4.1 file, manage entries and share a field from the local terminal.
+---
+
+## Register a file
+
+From Vaults choose **Open a KeePass file** or **Create a KeePass vault**. The signed Mac launcher can also create one in the Chain folder in iCloud Drive, add an Apple Keychain vault or refresh the Apple vault list. Enter the database password and any required original key file at the private prompts.
+
+Choose **Locate a moved file** if the saved location changed. **Restore an encrypted copy** writes a new file. **Copy between vaults** asks you to review both ends of the transfer. Check the destination before removing the source.
+
+## Browse entries
+
+`1` shows all, `2` or `f` selects favorites and `3` or `T` opens trash. Use Enter twice from a result to choose an item action. In the action menu, `/` or Ctrl-F filters actions and Down or Enter returns to the list. On Wi-Fi items, **Show Wi-Fi QR** exposes the network credentials for up to 20 seconds.
+
+With the vault open, press F2 or Ctrl-P. Select the tool with arrows and Enter. The tools available depend on the file and device. After a reviewed change, unlock again to check the result. If another app changed the file, reopen it and review the new revision.
+
+## Vault tools
+
+| Menu choices | When to use them |
+| --- | --- |
+| Browse active records, Search metadata, Inspect field names | Locate the right entry without displaying its values. |
+| Add login, Add generated login, Add typed record | Create an entry using a supplied password, generated password or the selected record type. |
+| Import CSV, Import authenticator URI | Review imported data. Treat the source file or URI as sensitive. |
+| Reveal field, Edit field, Rename item | Inspect or change one part of an entry. |
+| Change entry password, Generate replacement | Update the stored credential. Update the service separately. |
+| Password health, Check known breaches | Check locally or opt into a network lookup for known breaches. |
+| Manage projects, Edit tags | Organize KeePass groups and labels. |
+| List favorites, Favorite, Remove favorite | Find, pin or unpin records. |
+| Add attachment, Export attachment | Attach a file up to 16 MiB or save a separate readable copy. |
+| Move to trash, List trash, Restore trashed item | Review and reverse a deletion. |
+| Purge trashed item | Permanently remove the selected entry. Check your backup first. |
+| Consume recovery code, Link authenticator, Show verification code | Use a single-use code, associate an authenticator or view a current code. |
+| Compare backup or conflict copy, Check cloud upload | Compare files or inspect provider status. Verify a second device separately. |
+| Agent permissions, Open agent sharing window, Recent access activity | Review grants, open temporary access and inspect receipts. |
+| Enable device quick unlock, Forget quick unlock | Manage local unlock convenience. Keep your master factors. |
+| Change master password or key file | Update the factors needed to reopen the database. Check a backup before changing them. |
+| Back | Leave tools and return to the library. |
+
+## Share one field
+
+In **Agent permissions**, choose **Grant one field**. Select the launcher, record and field. Choose 1 to 1440 minutes, then **Ask on each read** or **Automatic**. Check the summary and type `GRANT` to confirm. This permission stays on the device.
+
+Choose **Open agent sharing window** with that launcher name. Use the displayed [MCP command](/docs/mcp). The window lasts up to five minutes. A keypress or loss of focus locks the idle window. During an approval prompt, `y` requests device approval and other keys deny. Closing the window ends the session. To remove the permission, use **Revoke a grant** or **Revoke by agent** and review the affected entries.

@@ -1,0 +1,41 @@
+---
+title: Command line
+description: Find the right executable, select a vault and read one field from the signed Mac CLI.
+---
+
+## Find a command
+
+`chain` opens the [terminal library](/docs/tui). `chain menu` opens a command finder. Type a few words, use the arrow keys and press Enter for help. It never executes the selection. Esc closes it.
+
+```sh
+chain --help
+chain help --all
+chain help --json
+```
+
+The [portable CLI](/docs/cli/portable) manages KeePass through the terminal. The remaining reference sections describe the signed Mac build. Try `chain help item`, `chain item create --help` or `chain help item inspect --json` for one group or action. Check `chain capabilities --json` before relying on a backend feature.
+
+## Select a vault
+
+Run `chain doctor`, then `chain setup --name Work` for a new Chain vault. For an existing vault, skip setup. Replace `UUID` with the vault ID and `ID` with an item ID from the same vault:
+
+```sh
+chain vault list
+chain --vault UUID status
+chain --vault UUID list
+chain --vault UUID inspect ID
+```
+
+Omitting `--vault` selects the default, even if you opened a different vault in the terminal. Inspect shows field names. To read a password privately after authentication:
+
+```sh
+chain --vault UUID get ID --field password --reveal
+```
+
+This prints JSON containing the secret on stdout. Avoid shared terminals, logs and CI. For agents use the [MCP server](/docs/mcp).
+
+## Write scripts
+
+Brackets mark optional arguments, a vertical bar separates alternatives, and uppercase words represent values you supply. Leave those punctuation marks out of the command. `list`, `inspect`, `get` and `status` expand to `item list`, `item inspect`, `item get` and `vault status`.
+
+Commands marked `[--json]` print a summary in a terminal and JSON when piped. Request `--json` explicitly when parsing output. Use `--json-errors` for structured errors on stderr and `NO_COLOR=1` for plain help. A revision token identifies the state you reviewed. On conflict, fetch current metadata and review again before writing.

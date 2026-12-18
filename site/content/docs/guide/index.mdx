@@ -1,0 +1,40 @@
+---
+title: Installation
+description: Build a local terminal demo on macOS or Linux and check which commands your build supports.
+---
+
+## Build from source
+
+The developer preview requires [repository access](https://github.com/polyphonic/chain). Install Git, Make and [rustup](https://rustup.rs/). On Mac, install Xcode and its command-line tools. On Linux, install the C compiler and linker for your distribution.
+
+```sh
+git clone https://github.com/polyphonic/chain.git
+cd chain
+rustup toolchain install 1.89.0
+make preview
+```
+
+The build fetches the OpenTUI native library and compiles the locked Rust dependencies. When the sample library opens, press `q` to quit. Check the executable directly:
+
+```sh
+rust/target/release/chain help --all
+rust/target/release/chain engine self-test
+rust/target/release/chain tui --demo
+```
+
+Examples elsewhere use `chain` for the executable. Use its absolute path if you have more than one installation. `chain help --json` identifies the available commands. The [portable build](/docs/cli/portable) supports the KeePass terminal and its MCP server.
+
+## Use Apple Keychain
+
+The Mac owner CLI needs a signed bundle with the correct Keychain entitlement. A plain Cargo build cannot open those records. Maintainers with a matching provisioning profile can follow the [signing guide](https://github.com/polyphonic/chain/blob/main/docs/apple-signing.md). With the signed CLI, run `chain doctor` before `chain setup`. Your Apple Passwords library stays separate.
+
+## Package availability
+
+The public npm package `chain` is a legacy release without this CLI. The Homebrew tap is private. Wait for the [native release notes](/docs/guide/releases) before using the package commands on the homepage. The planned `next` tag is separate from `latest`. Check `npm view chain dist-tags bin` before installing. Use one package manager to avoid conflicting executables.
+
+## Troubleshooting
+
+- If Git reports "repository not found", check whether your account has access.
+- If Cargo cannot find the toolchain, run `rustup show` in the checkout. Use the pinned toolchain and run Make from the root.
+- If you see fewer commands than expected, run `type -a chain` and compare each executable's `help --all`. A portable build lacks the signed Mac owner commands.
+- If a Keychain request fails, inspect `chain doctor` locally. Keep signing profiles and diagnostics out of public issues.

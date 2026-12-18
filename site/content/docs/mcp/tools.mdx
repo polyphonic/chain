@@ -1,0 +1,40 @@
+---
+title: Tool reference
+description: Discover permitted fields, request one value and inspect the agent's receipts.
+---
+
+Send each example as the `params` object of a `tools/call` request. Parse successful text with `JSON.parse(result.content[0].text)` only after checking for a JSON-RPC error and `result.isError`. Keep the parsed value out of logs.
+
+## chain_list
+
+```json
+{"name":"chain_list","arguments":{"search":"fixture","limit":10,"includeFields":true}}
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `search` | Optional case-insensitive title filter, up to 256 characters. Avoid control characters. |
+| `category` | Optional category from the current `tools/list` schema. |
+| `limit` | Integer from 1 to 100. Include it for pagination or field discovery. |
+| `cursor` | UUID from `nextCursor`. Requires `limit`. Keep the other arguments unchanged. |
+| `includeFields` | Boolean. Requires `limit`. Adds permitted field names and policy metadata. |
+
+Paged results contain `items` ordered by ID and `nextCursor`. Stop when the cursor is null. Without a limit, expect an array of metadata and no field scopes. Prefer pagination for large vaults.
+
+With `includeFields: true`, select a returned item's `id` and one `fieldScopes[].name`. Check `approval` (`automatic` or `onUse`) and `expiresAt`. Discovery contains no values. A listed field can expire or be revoked before the read.
+
+## chain_read
+
+```json
+{"name":"chain_read","arguments":{"id":"00000000-0000-0000-0000-000000000042","field":"value"}}
+```
+
+Both arguments are required. Use the item UUID and exact field name (1 to 64 characters). Chain checks permission again and may ask the owner to approve. On success the decoded object contains `value`. The host now possesses the plaintext. Do not echo it into a response.
+
+## chain_audit
+
+```json
+{"name":"chain_audit","arguments":{}}
+```
+
+This returns recent receipts for the current agent. The query itself appends receipts. The owner can inspect broader activity with [chain audit](/docs/cli/grants#chain-audit). The [scoped-read profile](/docs/mcp/protocol#scoped-read) omits discovery and audit.

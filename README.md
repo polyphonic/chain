@@ -4,6 +4,8 @@ Chain opens Chain-owned Apple Keychain vaults on macOS and KeePass `.kdbx` files
 
 ## Try it locally
 
+[Developer documentation](site/content/docs/index.mdx) · [Release notes](site/content/docs/guide/releases.mdx) · [Website development](site/README.md)
+
 Install Rust 1.89 with rustup. On macOS, install Xcode and its command-line tools. `make preview` opens an in-memory demo. In the library, `/` searches, Enter opens a result, F2 opens the owner tools, and Ctrl-L locks. See [terminal controls](rust/chain-tui/README.md).
 
 ```sh

@@ -1,0 +1,148 @@
+---
+title: Items
+description: Find a login, inspect an API key or update an item.
+---
+
+Start with `chain --vault UUID list`. Copy the item ID, then inspect it in the same vault. A login's password and an API key's value use different field names. Before replacing a record, keep all fields you need and pass the revision you reviewed. See [record input](./records).
+
+## chain search
+
+Search titles, tags, usernames and domains.
+
+```text
+chain search TEXT [--category CATEGORY] [--json]
+```
+
+```sh
+chain search github --category password
+```
+
+## chain item list
+
+List items by title or category.
+
+```text
+chain item list [--search TEXT] [--category CATEGORY] [--json]
+```
+
+Shortcut: `chain list`.
+
+```sh
+chain list --category api-key
+```
+
+## chain item inspect
+
+Show field names and tags without values.
+
+```text
+chain item inspect ID [--json]
+```
+
+Shortcut: `chain inspect`.
+
+Use chain list to find the item ID. See chain get --help to read one field.
+
+```sh
+chain --vault UUID inspect ID
+```
+
+## chain item get
+
+Reveal one field after authentication.
+
+```text
+chain item get ID --field FIELD --reveal
+```
+
+Shortcut: `chain get`.
+
+Use chain inspect ID in the same vault to find the field name. Logins use password and API keys usually use value. The secret goes to stdout as JSON in the value field.
+
+```sh
+chain --vault UUID get ID --field password --reveal
+```
+
+## chain item create
+
+Add an item from JSON.
+
+```text
+chain item create --stdin-json [--id UUID] [--allow-duplicate]
+```
+
+Send one JSON object on stdin with version 1, label, category and a fields object. Run chain capabilities --json for categories. Keep secret values out of arguments.
+
+## chain item edit
+
+Replace an item from JSON.
+
+```text
+chain item edit ID --stdin-json [--expected-revision TOKEN] [--allow-category-change] [--allow-storage-policy-change]
+```
+
+Send one JSON object on stdin with version 1, label, category and a fields object. Run chain capabilities --json for categories. Keep secret values out of arguments.
+
+## chain item delete
+
+Move an item to the trash.
+
+```text
+chain item delete ID --yes [--permanent]
+```
+
+Use chain trash restore to undo a move. --permanent skips the trash and cannot be undone.
+
+## chain login add
+
+Save a login.
+
+```text
+chain login add --label NAME [--url URL] [--stdin-json]
+```
+
+The prompts hide both fields. For a script, pipe a JSON object with username and password using --stdin-json.
+
+```sh
+chain login add --label GitHub --url https://github.com
+```
+
+## chain login list
+
+List saved logins.
+
+```text
+chain login list [--json]
+```
+
+## chain login verify
+
+Check a login without revealing it.
+
+```text
+chain login verify ID
+```
+
+## chain generate
+
+Generate a password, PIN or passphrase.
+
+```text
+chain generate --reveal [--kind password|pin|passphrase] [--length N] [--no-symbols] [--no-digits] [--words N] [--separator TEXT]
+```
+
+Use --length for a password or PIN. Use --words and --separator for a passphrase. The result goes to stdout.
+
+```sh
+chain generate --kind passphrase --words 6 --reveal
+```
+
+## chain security check
+
+Review password health.
+
+```text
+chain security check [--breaches]
+```
+
+Checks run locally unless you request a Pwned Passwords lookup with --breaches.

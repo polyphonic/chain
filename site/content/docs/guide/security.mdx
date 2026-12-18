@@ -1,0 +1,24 @@
+---
+title: Security model
+description: Understand what the owner, the MCP host and the device can each see.
+---
+
+## Where do passwords live?
+
+The signed Mac owner stores Chain records in its entitled Apple Keychain groups. It cannot search arbitrary Keychain entries or read the Apple Passwords database. macOS authenticates sensitive owner operations. An app embedding the library must authenticate its user before calling owner APIs.
+
+KeePass files use the database's master factors. Keep a copy of the original key file separately if the database requires one. A device catalog stores the database location and a fingerprint. Moving the database does not transfer agent permissions.
+
+## What does an agent receive?
+
+Opening a vault grants no agent access. A trusted launcher chooses the vault and agent name for a local process. A launcher label alone does not prove who started it. Protect the launcher, its configuration and the account running it.
+
+With [a grant](/docs/mcp/grants), the host can discover permitted metadata and request a specific field. A successful read sends plaintext to the host. The host may log it or include it in a model prompt. Avoid real credentials when testing. Choose a short-lived provider token with the fewest privileges possible.
+
+The server has no tools for editing permissions, running a shell, reading recovery material or extracting OTP seeds. A compromised process running as you may still inspect memory or replace the launcher. Do not give the same client an unrestricted owner shell.
+
+## Audit and incident response
+
+Chain records the start and completion of sensitive operations. A failed receipt write blocks the read result. A failed write operation may already have changed a record. Reopen it and compare revisions before retrying.
+
+Receipts record operations and metadata. They cannot tell you how the recipient used a value. Keep secrets out of paths, titles, command arguments and labels. If a value leaked, revoke the grant, rotate the credential at its provider and review [activity](/docs/cli/grants). Keep any report private using the [security policy](https://github.com/polyphonic/chain/blob/main/SECURITY.md).

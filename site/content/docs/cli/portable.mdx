@@ -1,0 +1,66 @@
+---
+title: Portable CLI
+description: Check the smaller command set for the standalone terminal build.
+---
+
+Use the binary at `rust/target/release/chain` after `make preview`. Open a file with `chain --kdbx /absolute/path/Personal.kdbx`. Manage that file in [Vault tools](/docs/tui/keepass). The signed Mac owner commands require a different build.
+
+## chain tui
+
+Open the vault library.
+
+```text
+chain tui [--demo | --kdbx PATH]
+```
+
+Run chain on its own to choose a vault. Use --demo for sample data or --kdbx to open a KeePass file.
+
+```sh
+chain tui --demo
+```
+
+## chain menu
+
+Find a command by typing a few words.
+
+```text
+chain menu [--all] [--json]
+```
+
+Use Up and Down to choose a result. Enter prints its help without running it. Esc closes the menu. Pipes and --all show the index. Use --json for the catalog.
+
+## chain mcp
+
+Start a KeePass MCP server over stdio.
+
+```text
+chain mcp --kdbx-vault UUID --agent NAME [--no-prompt]
+```
+
+Open a sharing window first. Start one server per vault. The agent can find granted fields with chain_list, read one with chain_read and check receipts with chain_audit. --no-prompt denies reads that need approval.
+
+```sh
+chain mcp --kdbx-vault UUID --agent NAME --no-prompt
+```
+
+## chain engine self-test
+
+Test the engine with sample data.
+
+```text
+chain engine self-test [--require-rust]
+```
+
+## chain help
+
+Read usage and examples.
+
+```text
+chain help [COMMAND [ACTION] | --all] [--json]
+```
+
+Use --all for the full index or --json for the command catalog. Put --help after any command for details.
+
+```sh
+chain help --json
+```

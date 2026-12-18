@@ -1,0 +1,88 @@
+---
+title: Vaults
+description: Create, name and select Chain vaults in Apple Keychain.
+---
+
+Use `chain vault list` before a change. Put `--vault UUID` before the command to select a specific vault. Names help people identify vaults; scripts should use IDs. Empty a vault deliberately before deleting it. See [KeePass files](/docs/tui/keepass) for file vaults.
+
+## chain vault list
+
+List Chain vaults in Apple Keychain.
+
+```text
+chain vault list [--json]
+```
+
+Pass --vault UUID on each command. Otherwise the CLI uses the default vault, even if you opened another vault in the library.
+
+```sh
+chain --vault UUID list
+```
+
+## chain vault status
+
+Show the vault, item count and grants.
+
+```text
+chain vault status [--json]
+```
+
+Shortcut: `chain status`.
+
+```sh
+chain --vault UUID status
+```
+
+## chain vault init
+
+Initialize the selected vault.
+
+```text
+chain vault init [--name NAME]
+```
+
+## chain vault create
+
+Create another vault.
+
+```text
+chain vault create --name NAME
+```
+
+```sh
+chain vault create --name Work
+```
+
+## chain vault rename
+
+Rename the selected vault.
+
+```text
+chain vault rename --name NAME
+```
+
+## chain vault delete
+
+Delete the selected vault if empty.
+
+```text
+chain vault delete --yes
+```
+
+## chain vault drive-folder
+
+Locate the Chain folder in iCloud Drive.
+
+```text
+chain vault drive-folder
+```
+
+## chain vault migrate-legacy
+
+Preview copying legacy Chain records.
+
+```text
+chain vault migrate-legacy [--apply]
+```
+
+Use --apply to copy the records. The originals stay in place.

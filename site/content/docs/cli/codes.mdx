@@ -1,0 +1,90 @@
+---
+title: Codes and Wi-Fi
+description: Save authenticator profiles, recovery codes and network credentials.
+---
+
+Link an authenticator to a login to find the current code from that login. A setup URI contains the seed: use private input and keep QR files out of source control. Using a recovery code changes its state. An exported Wi-Fi QR can give anyone with the file network access.
+
+## chain totp import
+
+Add an authenticator from stdin or a QR image.
+
+```text
+chain totp import --label NAME (--stdin | --qr-file PATH) [--login ID]
+```
+
+Use a private PNG file with --qr-file or send the setup URI on stdin.
+
+## chain totp link
+
+Link an authenticator to a login.
+
+```text
+chain totp link ID --login ID
+```
+
+## chain totp unlink
+
+Unlink an authenticator.
+
+```text
+chain totp unlink ID
+```
+
+## chain secret totp
+
+Generate a current verification code.
+
+```text
+chain secret totp ID
+```
+
+## chain recovery-code add
+
+Save a recovery code from stdin.
+
+```text
+chain recovery-code add --label NAME [--service NAME] [--account NAME] --stdin
+```
+
+## chain recovery-code list
+
+List recovery codes without values.
+
+```text
+chain recovery-code list [--json]
+```
+
+## chain recovery-code use
+
+Reveal a code and mark it used.
+
+```text
+chain recovery-code use ID --yes --reveal [--expected-revision TOKEN]
+```
+
+## chain wifi add
+
+Save a network with its password from stdin.
+
+```text
+chain wifi add --label NAME --ssid SSID --authentication WPA|WEP|nopass [--hidden] --stdin
+```
+
+## chain wifi list
+
+List saved networks.
+
+```text
+chain wifi list [--json]
+```
+
+## chain wifi qr
+
+Save a Wi-Fi QR code to a new PNG.
+
+```text
+chain wifi qr ID --output PATH --reveal
+```
+
+The QR code contains the network credentials.

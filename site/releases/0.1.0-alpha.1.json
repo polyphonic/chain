@@ -1,0 +1,10 @@
+{
+  "version": "0.1.0-alpha.1",
+  "status": "preview",
+  "title": "Choose exactly what your build agent can read",
+  "paragraphs": [
+    "If a build needs one API key, you can give it access to that field for 15 minutes. Ask for approval on each read or let the job run until the grant expires. The host receives the value, and you can check the read in your local audit log.",
+    "Open a KeePass file in the terminal or use the signed Mac build for Chain vaults in Apple Keychain. Press / to find an item. When you return from its details, the same result stays selected.",
+    "Forgot the command for inspecting a record? Run chain menu and type inspect. You can read the help without opening a vault."
+  ]
+}

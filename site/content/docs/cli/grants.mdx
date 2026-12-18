@@ -1,0 +1,104 @@
+---
+title: Agents and audit
+description: Preview a field grant, start a local server and review receipts.
+---
+
+Follow the [grant walkthrough](/docs/mcp/grants) before adding access. Use an agent-specific grant and a short lifetime. Check the matching actor and item in the audit log after testing. Rotating a log preserves previous segments.
+
+## chain grant list
+
+Review existing grants.
+
+```text
+chain grant list [--agent NAME] [--json]
+```
+
+Filtering by agent also shows grants shared with all agents.
+
+```sh
+chain grant list --agent build
+```
+
+## chain grant preview
+
+Check access before granting it.
+
+```text
+chain grant preview (--agent NAME | --any-agent) --items IDS --fields FIELDS (--ttl SECONDS [--long-lived] | --until-revoked) [--approve-on-use]
+```
+
+Separate item IDs and field names with commas. A grant covers every listed field on every listed item. Use --long-lived for more than a day and --approve-on-use for approval on each read. The MCP host receives any values it reads.
+
+```sh
+chain grant preview --agent build --items ID --fields value --ttl 900
+```
+
+## chain grant add
+
+Grant access to specific fields.
+
+```text
+chain grant add (--agent NAME | --any-agent) --items IDS --fields FIELDS (--ttl SECONDS [--long-lived] | --until-revoked) [--approve-on-use]
+```
+
+Separate item IDs and field names with commas. A grant covers every listed field on every listed item. Use --long-lived for more than a day and --approve-on-use for approval on each read. The MCP host receives any values it reads.
+
+## chain grant revoke
+
+Revoke one grant.
+
+```text
+chain grant revoke ID
+```
+
+## chain grant revoke-agent
+
+Preview or revoke an agent's grants.
+
+```text
+chain grant revoke-agent --agent NAME [--expected-revision TOKEN --yes [--include-any-agent]]
+```
+
+Preview first. Use the returned revision with --yes to revoke. Removing shared grants affects every agent.
+
+## chain mcp
+
+Start an MCP server over stdio.
+
+```text
+chain mcp [--kdbx-vault UUID] --agent NAME [--no-prompt]
+```
+
+Start one server per vault. For Keychain, get the UUID from chain vault list. For KeePass, use --kdbx-vault UUID with an open sharing window. Both the Mac and the vault must allow agent access. The agent can find granted fields with chain_list, read one with chain_read and check receipts with chain_audit. --no-prompt denies reads that need approval.
+
+```sh
+chain --vault UUID mcp --agent build
+```
+
+## chain audit
+
+Show recent activity.
+
+```text
+chain audit [--actor human|agent:NAME] [--item ID] [--outcome OUTCOME] [--since ISO_DATE] [--until ISO_DATE] [--limit N]
+```
+
+```sh
+chain audit --outcome denied --limit 10
+```
+
+## chain audit verify
+
+Check receipts for gaps and unfinished operations.
+
+```text
+chain audit verify
+```
+
+## chain audit rotate
+
+Start a new log segment and keep the old one.
+
+```text
+chain audit rotate
+```

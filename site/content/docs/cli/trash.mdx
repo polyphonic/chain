@@ -1,0 +1,70 @@
+---
+title: Favorites and trash
+description: Pin items, inspect deleted entries and recover mistakes.
+---
+
+Read the current revision before changing a favorite. If you deleted the wrong item, list and inspect the trash, then restore the matching ID. Purge permanently removes the trashed entry. Verify your backup before proceeding.
+
+## chain favorite list
+
+List favorites.
+
+```text
+chain favorite list
+```
+
+## chain favorite get
+
+Check whether an item is a favorite.
+
+```text
+chain favorite get ITEM_ID
+```
+
+## chain favorite add
+
+Mark an item as a favorite.
+
+```text
+chain favorite add ITEM_ID --expected-revision TOKEN
+```
+
+## chain favorite remove
+
+Remove a favorite.
+
+```text
+chain favorite remove ITEM_ID --expected-revision TOKEN
+```
+
+## chain trash list
+
+List recently deleted items.
+
+```text
+chain trash list [--summaries]
+```
+
+## chain trash inspect
+
+Inspect a deleted item.
+
+```text
+chain trash inspect ID [--expected-revision TOKEN]
+```
+
+## chain trash restore
+
+Restore a deleted item.
+
+```text
+chain trash restore ID --yes [--expected-revision TOKEN]
+```
+
+## chain trash purge
+
+Permanently delete a trashed item.
+
+```text
+chain trash purge ID --yes [--expected-revision TOKEN]
+```

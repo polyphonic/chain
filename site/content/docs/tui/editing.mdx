@@ -1,0 +1,26 @@
+---
+title: Edit a Keychain record
+description: Review field changes in a local draft before you save them.
+---
+
+Press Ctrl-N and choose a record type, or select an item and press Ctrl-E. Keep the title free of secrets. Titles can appear in search and permission prompts.
+
+## Move between fields
+
+Use Up and Down to select a field. Enter starts editing. In a single-line field, Enter finishes the value. In a multiline field, Enter adds a line and Esc finishes editing. Ctrl-U clears a writable value. When you leave text entry, the editor interprets letters as commands again.
+
+| Key | In the field list |
+| --- | --- |
+| `a` | Add a named field. Enter confirms its name. |
+| `t` | Change a writable custom field's type. |
+| `x` | Remove the selected field where allowed. |
+| `g` | Generate a replacement for an eligible field. Review the generator settings before accepting. |
+| `r` | Review a temporary reveal of the draft value. |
+| `s`, Ctrl-S | Validate and review the draft. Ctrl-S also works during entry. |
+| Esc | Go back or review discarding unsaved changes. |
+
+## Confirm the change
+
+Read the entire review. Press `y` only when the item and fields match your intent. If validation fails, correct the highlighted field and review again. A new password in Chain does not change the password at a remote service.
+
+If the terminal locks or closes while saving, reopen the record before trying again. A write may have completed. For a KeePass file, use the [file editor](/docs/tui/keepass) and review the current file revision.

@@ -1,0 +1,32 @@
+---
+title: Terminal UI
+description: Open the library, search with the keyboard and move between vaults, results and item details.
+---
+
+## Start a session
+
+Run `chain` or `chain tui` in an interactive terminal. Choose an existing vault with the arrows and Enter. Open a specific document with `chain --kdbx /absolute/path/Personal.kdbx`. To practice with sample records, use `chain tui --demo`. Allow at least 50 columns and 12 rows. Enlarge the window if you cannot see a complete confirmation.
+
+## Navigate the library
+
+| Keys | Action |
+| --- | --- |
+| Left, Right | Move between the sidebar, results and details. |
+| Up, Down | Select a row or scroll the active pane. |
+| Enter | Focus the selected item. Press again in details for its actions. |
+| Esc | Back out of a pane, cancel a dialog or clear the search. |
+| `/`, Ctrl-F | Focus search. Down returns to results. |
+| F2, Ctrl-P | Open actions on Mac or vault tools for a KeePass file. |
+| `n`, Ctrl-N | Start a new item. |
+| `e`, Ctrl-E | Edit the selection. |
+| `*`, Ctrl-D | Toggle favorite. |
+| `l`, Ctrl-L | Lock the session. Use Ctrl-L when typing in a field. |
+| `q`, Ctrl-C | Quit. Finish or discard edits before leaving. |
+
+Single letters act as shortcuts when you are browsing. In a text field they type characters. Uppercase shortcuts require Shift. You can also click a row to select it and click again to open it. The selection arrow works without color.
+
+## Practice in the demo
+
+Use `1` for all items, `2` or `f` for favorites, and `3` or `T` for trash. `j` and `k` move down and up. `?` opens actions. `r` asks to reveal the selected sample for ten seconds. Press `y` to confirm or `n`, Enter or Esc to cancel. `e` edits a sample title. Press Enter to save the title in memory. Lock with Ctrl-L and press Enter to resume. Quitting discards the demo.
+
+For real vaults, see [Apple Keychain shortcuts](/docs/tui/keychain), [the record editor](/docs/tui/editing) and [KeePass tools](/docs/tui/keepass).

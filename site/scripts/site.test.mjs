@@ -1,0 +1,81 @@
+import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
+import { test } from "node:test";
+import { changes, validate } from "./draft.mjs";
+import { manifest, page } from "./releases.mjs";
+
+const root = "content/docs/";
+const files = readdirSync(root, { recursive: true }).filter((name) =>
+  name.endsWith(".mdx")
+);
+const indexPattern = /\/index$/u;
+const linkPattern = /\]\((?<target>[^)]+)\)/gu;
+const routes = new Map(
+  files.map((file) => [
+    `/docs/${file.slice(0, -4)}`.replace(indexPattern, ""),
+    readFileSync(root + file, "utf8"),
+  ])
+);
+
+test("every guide has metadata and resolves its internal links", () => {
+  for (const [path, text] of routes) {
+    assert.ok(
+      text.startsWith("---\ntitle: ") && text.includes("\ndescription: "),
+      path
+    );
+    for (const { groups } of text.matchAll(linkPattern)) {
+      const url = new URL(groups.target, `https://chainpass.dev${path}`);
+      if (url.hostname === "chainpass.dev") {
+        assert.ok(routes.has(url.pathname), `${path} links to ${url.pathname}`);
+      }
+    }
+  }
+});
+
+test("all four section roots and three server tools have references", () => {
+  for (const name of ["guide", "cli", "tui", "mcp"]) {
+    assert.ok(routes.has(`/docs/${name}`));
+  }
+  for (const tool of ["chain_read", "chain_list", "chain_audit"]) {
+    assert.ok(routes.get("/docs/mcp/tools").includes(`## ${tool}`));
+  }
+});
+
+test("release notes track the repository package and reviewed entries", () => {
+  assert.equal(routes.get("/docs/guide/releases"), page());
+  assert.ok(page().includes(`${manifest.name}@${manifest.version}`));
+});
+
+test("extract product context without filenames, trailers or unrelated edits", () => {
+  const rows = changes(
+    "\x1efeat(cli)!: inspect fields\x1fRead a single label.\nSigned-off-by: Person <user@example.com>\nsecret=fixture\x1fSources/ChainCLI/example.swift\n\x1efix(site): mobile layout\x1f\x1fsite/app/page.tsx"
+  );
+  assert.deepEqual(rows, [
+    {
+      kind: "feat",
+      breaking: true,
+      change: "inspect fields",
+      detail: "Read a single label.",
+      areas: ["Mac CLI"],
+    },
+  ]);
+});
+
+test("reject copied subjects, IDs, markup and model-controlled publication", () => {
+  const facts = [{ change: "inspect fields by name" }];
+  const sample = {
+    title: "Check a label before reading",
+    paragraphs: ["Pick a field to see its name before you reveal the value."],
+  };
+  assert.equal(validate(sample, facts).status, "preview");
+  for (const title of [
+    "Inspect fields by name.",
+    "feat(cli): type a field",
+    "Update 0a6cef52",
+    "Try <Widget/>",
+    "import example from 'bad'",
+  ]) {
+    assert.throws(() => validate({ ...sample, title }, facts));
+  }
+  assert.throws(() => validate({ ...sample, status: "released" }, facts));
+});

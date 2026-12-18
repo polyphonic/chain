@@ -1,5 +1,15 @@
 # Native npm release
 
+## Prepare release notes
+
+The [notes workflow](../.github/workflows/release-plan.yml) compares the current package with the previous native tag. Git-cliff proposes a version independently. Review the proposal before updating the manifest. The draft uses the actual package version. Rerun the workflow on the release revision after a version change.
+
+The `release-notes` GitHub environment supplies `AI_GATEWAY_API_KEY` to the drafting step only. The job sends filtered user-facing change subjects, short body excerpts and component names through Vercel AI Gateway. Keep secrets out of Git history. The output is an untrusted, private `review-cli-notes` artifact. Check its claims against the signed build, edit the wording with Humanizer and remove anything that did not ship.
+
+Save the reviewed JSON as `site/releases/<version>.json`. Keep `status` set to `preview` until the tagged package is available on GitHub and npm. Then set it to `released`, run `node scripts/releases.mjs` from `site` and commit the entry and [generated page](../site/content/docs/guide/releases.mdx) together. Use the same reviewed text on the GitHub release. The website links each released version to its tag and exact npm version. The draft job has no publishing permissions.
+
+## Verify the package
+
 Build both macOS architectures with `npm run build:universal`. Sign the host and terminal with Developer ID and the correct entitlements, notarize and staple the bundle, and verify a clean installation. The package includes both executables and the license notices. Validate locally before packaging:
 
 ```sh

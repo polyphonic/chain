@@ -1,0 +1,31 @@
+---
+title: Chain documentation
+description: Manage passwords and API keys in your terminal. Give an agent permission to read one field at a time.
+---
+
+Chain works with KeePass databases and its own records in Apple Keychain. Your vault stays on your device or in the storage location you chose. The website never opens it.
+
+## Try the library
+
+With [the source and build tools](/docs/guide) installed, run this in the repository root:
+
+```sh
+make preview
+```
+
+Press `/` and type a few letters. Move down to a result, press Enter to see its details, then press Enter again for actions. Lock with `Ctrl-L`. The demo keeps only sample data in memory.
+
+## Choose an interface
+
+| What do you want to do? | Start here |
+| --- | --- |
+| Find a command or inspect a field from a script | [Command line](/docs/cli) |
+| Browse, edit and organize passwords | [Terminal UI](/docs/tui) |
+| Open an existing KeePass database | [KeePass tools](/docs/tui/keepass) |
+| Connect an AI client over standard input and output | [MCP server](/docs/mcp) |
+| Check who can read a secret | [Grants and revocation](/docs/mcp/grants) |
+| Back up a vault or recover records | [Recovery](/docs/guide/recovery) |
+
+## Before you share a secret
+
+An MCP read sends the field value to the calling host. If the agent only needs proof that a credential exists, use [discovery](/docs/mcp/tools) and skip the read. If a host must never see a reusable secret, do not grant it that field. Read the [security model](/docs/guide/security) before connecting a client.

@@ -1,0 +1,21 @@
+{
+  "title": "CLI",
+  "root": true,
+  "pages": [
+    "index",
+    "portable",
+    "---Signed Mac CLI---",
+    "basics",
+    "items",
+    "records",
+    "vaults",
+    "projects",
+    "folders",
+    "trash",
+    "codes",
+    "grants",
+    "transfer",
+    "files",
+    "diagnostics"
+  ]
+}

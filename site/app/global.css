@@ -1,0 +1,435 @@
+/* biome-ignore-all lint/style/noDescendingSpecificity: Component descendants belong to separate sections of the homepage. */
+@import "tailwindcss";
+@import "fumadocs-ui/css/neutral.css";
+@import "fumadocs-ui/css/preset.css";
+
+@theme inline {
+  --font-sans: var(--geist), sans-serif;
+  --font-mono: var(--geist-mono), monospace;
+}
+
+:root {
+  --color-fd-background: #fafafa;
+  --color-fd-foreground: #17181b;
+  --color-fd-muted-foreground: #60656e;
+  --color-fd-card: #fff;
+  --color-fd-border: #dedfe2;
+  --color-fd-primary: #735819;
+  --color-fd-primary-foreground: #fff;
+  --color-fd-ring: var(--color-fd-primary);
+}
+:root.dark {
+  --color-fd-background: #08090b;
+  --color-fd-foreground: #e7e9ed;
+  --color-fd-muted-foreground: #9da3ad;
+  --color-fd-card: #151619;
+  --color-fd-secondary: #191a1e;
+  --color-fd-muted: #151619;
+  --color-fd-popover: #151619;
+  --color-fd-border: #292b30;
+  --color-fd-primary: #e5c45b;
+  --color-fd-primary-foreground: #17181b;
+}
+body {
+  font-family: var(--geist), sans-serif;
+}
+code,
+pre,
+kbd {
+  font-family: var(--geist-mono), monospace;
+  font-variant-ligatures: none;
+}
+button,
+summary {
+  cursor: pointer;
+}
+:focus-visible {
+  outline: 2px solid var(--color-fd-primary);
+  outline-offset: 3px;
+}
+.brand {
+  display: inline-flex;
+  gap: 9px;
+  align-items: center;
+  font-size: 22px;
+  font-weight: 500;
+  color: var(--color-fd-foreground);
+  letter-spacing: -0.05em;
+}
+.home {
+  --fd-layout-width: 1216px;
+  overflow: clip;
+}
+.home svg.lucide {
+  stroke-width: 1.5;
+}
+.home header > nav > div:first-child {
+  height: 68px;
+}
+.wrap {
+  width: min(1184px, 100% - 64px);
+  margin-inline: auto;
+}
+.hero {
+  position: relative;
+  display: grid;
+  grid-template-columns: 56% 44%;
+  align-items: center;
+  padding-block: clamp(64px, 6vw, 96px);
+}
+.intro {
+  position: relative;
+  z-index: 1;
+}
+.preview,
+.action,
+.actions,
+.command,
+.example > div,
+.paths a > div,
+.scope a,
+footer .wrap,
+footer a {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.preview {
+  gap: 8px;
+  width: fit-content;
+  font-size: 13px;
+  color: var(--color-fd-muted-foreground);
+}
+.preview i {
+  width: 6px;
+  height: 6px;
+  margin: 4px;
+  background: var(--color-fd-primary);
+  border-radius: 50%;
+  box-shadow: 0 0 0 4px
+    color-mix(in srgb, var(--color-fd-primary) 10%, transparent);
+}
+.hero h1 {
+  margin: 24px 0 20px;
+  font-size: clamp(40px, 4.86vw, 64px);
+  font-weight: 500;
+  line-height: 1.06;
+  letter-spacing: -0.061em;
+}
+.hero h1 span {
+  color: color-mix(
+    in srgb,
+    var(--color-fd-foreground) 36%,
+    var(--color-fd-muted-foreground)
+  );
+}
+.lead,
+.scope p,
+.paths p,
+.prompt,
+.install p,
+footer {
+  color: var(--color-fd-muted-foreground);
+}
+.lead {
+  max-width: 536px;
+  font-size: clamp(17px, 1.42vw, 19px);
+  line-height: 1.55;
+  letter-spacing: -0.014em;
+}
+.install {
+  max-width: 480px;
+  margin-top: 30px;
+}
+.install [role="tablist"] {
+  display: flex;
+  gap: 24px;
+}
+.install [role="tab"] {
+  padding: 10px 0;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--color-fd-muted-foreground);
+  border-bottom: 2px solid transparent;
+}
+.install [data-state="active"][role="tab"] {
+  color: var(--color-fd-foreground);
+  border-color: var(--color-fd-primary);
+}
+.command,
+.example {
+  font-size: 15px;
+  background: var(--color-fd-card);
+  border: 1px solid var(--color-fd-border);
+  border-radius: 12px;
+}
+.command {
+  min-height: 54px;
+  padding: 5px 5px 5px 18px;
+  margin-top: 8px;
+  border-radius: 8px;
+}
+.command > svg,
+.paths a > div > svg:first-child,
+.example span,
+.scope a {
+  color: var(--color-fd-primary);
+}
+.command code {
+  overflow-wrap: anywhere;
+}
+.copy {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  justify-content: center;
+  min-width: 42px;
+  min-height: 42px;
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--color-fd-muted-foreground);
+  border-radius: 6px;
+}
+.install p,
+.prompt {
+  margin-top: 10px;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.install p a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.actions {
+  gap: 12px;
+  margin-top: 26px;
+}
+.action {
+  justify-content: center;
+  height: 46px;
+  padding: 0 18px;
+  font-size: 14px;
+  font-weight: 500;
+  border: 1px solid var(--color-fd-border);
+  border-radius: 6px;
+  transition: background-color 120ms;
+}
+.copy:hover,
+.action:hover,
+.paths a:hover {
+  background: var(--color-fd-card);
+}
+.primary {
+  color: var(--color-fd-background);
+  background: var(--color-fd-foreground);
+  border-color: transparent;
+}
+.primary:hover {
+  background: color-mix(
+    in srgb,
+    var(--color-fd-foreground) 88%,
+    var(--color-fd-background)
+  );
+}
+.prompt {
+  max-width: 480px;
+  overflow-wrap: anywhere;
+}
+.prompt summary {
+  width: fit-content;
+  padding-block: 4px;
+}
+.prompt p {
+  padding: 12px 0;
+}
+.link-art {
+  position: relative;
+  justify-self: center;
+  width: 120%;
+  color: var(--color-fd-primary);
+  isolation: isolate;
+}
+.link-art svg {
+  width: 100%;
+  mask-image: radial-gradient(
+    ellipse closest-side,
+    black 60%,
+    transparent 110%
+  );
+}
+.link-art img {
+  position: absolute;
+  top: 50%;
+  left: 8%;
+  width: 84%;
+  filter: drop-shadow(0 6px 21px #ad771e25);
+  transform: translateY(-50%);
+}
+.paths,
+footer {
+  border-top: 1px solid var(--color-fd-border);
+}
+.paths {
+  border-bottom: 1px solid var(--color-fd-border);
+}
+.paths .wrap {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+}
+.paths a {
+  padding: 38px 32px;
+  transition: background-color 180ms;
+}
+.paths a + a {
+  border-left: 1px solid var(--color-fd-border);
+}
+.paths a > div > svg:last-child {
+  margin-left: auto;
+  color: var(--color-fd-muted-foreground);
+}
+.paths a:hover svg:last-child,
+.preview:hover,
+footer a:hover,
+.prompt summary:hover {
+  color: var(--color-fd-foreground);
+}
+.paths h2 {
+  font-size: 20px;
+  font-weight: 500;
+  letter-spacing: -0.035em;
+}
+.paths p,
+.scope p {
+  margin-top: 12px;
+  font-size: 16px;
+  line-height: 1.65;
+}
+.scope {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10%;
+  align-items: center;
+  padding: 96px 32px;
+}
+.scope h2 {
+  font-size: 32px;
+  font-weight: 500;
+  letter-spacing: -0.04em;
+}
+.scope a {
+  gap: 4px;
+  margin-top: 20px;
+  font-size: 15px;
+  font-weight: 500;
+}
+.example > div {
+  padding: 14px 24px;
+  font-size: 13px;
+  color: var(--color-fd-muted-foreground);
+  border-bottom: 1px solid var(--color-fd-border);
+}
+.example pre {
+  padding: 24px;
+  line-height: 1.85;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+footer .wrap {
+  flex-wrap: wrap;
+  gap: 24px;
+  padding: 32px 0;
+  font-size: 14px;
+}
+footer .brand {
+  margin-right: auto;
+}
+footer a {
+  gap: 4px;
+}
+@media (max-width: 1000px) {
+  .hero {
+    grid-template-columns: 59% 41%;
+    padding-block: 52px;
+  }
+  .lead,
+  .install {
+    width: 92%;
+  }
+  .paths a {
+    padding: 28px 20px;
+  }
+  .scope {
+    gap: 5%;
+    padding: 64px 0;
+  }
+}
+@media (max-width: 760px) {
+  .wrap {
+    width: min(100% - 40px, 540px);
+  }
+  .hero,
+  .scope,
+  .paths .wrap {
+    grid-template-columns: 100%;
+  }
+  .hero {
+    padding: 40px 0 0;
+  }
+  .hero h1 {
+    margin: 20px 0 16px;
+    font-size: clamp(26px, 8.32vw, 46px);
+  }
+  .lead,
+  .install {
+    width: 100%;
+  }
+  .install {
+    margin-top: 18px;
+  }
+  .install [role="tablist"] {
+    gap: 20px;
+  }
+  .actions {
+    gap: 8px;
+    margin-top: 20px;
+  }
+  .action {
+    flex: 1;
+    gap: 6px;
+    padding: 0 6px;
+    font-size: clamp(12px, 3.4vw, 14px);
+  }
+  .command {
+    padding-left: 12px;
+    font-size: 13px;
+  }
+  .link-art {
+    width: min(113%, 460px);
+  }
+  .paths a {
+    padding: 26px 0;
+  }
+  .paths a + a {
+    border-top: 1px solid var(--color-fd-border);
+    border-left: none;
+  }
+  .scope {
+    gap: 28px;
+    padding-block: 48px;
+  }
+  .example pre {
+    padding: 16px;
+    font-size: 13px;
+  }
+  footer .brand {
+    width: 100%;
+  }
+  footer .wrap {
+    gap: 16px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .home * {
+    transition: none;
+  }
+}

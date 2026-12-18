@@ -1,0 +1,58 @@
+---
+title: Backup and transfer
+description: Move records between systems or restore an encrypted archive.
+---
+
+Preview imports and restores before adding `--apply`. Keep plaintext exports and attachments in a private directory. A plaintext export is readable without a recovery password. See [backup and restore](/docs/guide/recovery) for exclusions and conflict handling.
+
+## chain backup
+
+Create an encrypted backup.
+
+```text
+chain backup --output PATH [--password-stdin]
+```
+
+Use a separate recovery password of at least 16 bytes. Chain prompts privately unless you use --password-stdin.
+
+## chain restore
+
+Preview restoring an encrypted backup.
+
+```text
+chain restore --file PATH [--apply] [--password-stdin]
+```
+
+Add --apply to restore records. Agent grants are never restored.
+
+## chain import
+
+Preview an import from CSV or JSON.
+
+```text
+chain import FORMAT (--file PATH | --stdin) [--apply]
+```
+
+Formats: apple-csv, chrome-csv, firefox-csv, generic-csv and chain-json. Add --apply to save.
+
+```sh
+chain import chrome-csv --file logins.csv
+```
+
+## chain export
+
+Export plaintext records to a new file.
+
+```text
+chain export --json --reveal --output PATH [--format snapshot-json|chain-json]
+```
+
+The file contains secrets. Choose chain-json to import the records again.
+
+## chain attachment export
+
+Save an attachment to a new file.
+
+```text
+chain attachment export ID --field FIELD --output PATH --reveal
+```

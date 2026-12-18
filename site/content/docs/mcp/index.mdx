@@ -1,0 +1,47 @@
+---
+title: Connect an MCP client
+description: Start a local Model Context Protocol server for one vault and one agent.
+---
+
+The host launches `chain mcp` as a child process and exchanges JSON-RPC over stdio. There is no remote vault endpoint on this website. Use a separate named connection for each vault. A tool call cannot select another vault.
+
+## Before connecting
+
+Use a trusted host and a test record. A successful `chain_read` sends the secret to that host, which may pass it to a model or save it in logs. Turn off transcript logging where possible. Use [a narrow, expiring grant](/docs/mcp/grants) and remove it after testing.
+
+Choose a launcher name of 1 to 64 ASCII characters. Start with a letter or digit. Subsequent characters can also include `.`, `_` and `-`. The name must match the grant exactly. Keep control of the launcher configuration: the name is a label, not verified identity.
+
+## Apple Keychain
+
+In the signed Mac build, check `chain doctor` and `chain vault list`. Both this Mac and the selected vault must allow agent access. Replace `UUID` with the vault ID. Set the executable to your verified absolute path.
+
+```sh
+chain --vault UUID mcp --agent build
+```
+
+For clients that read an `mcpServers` map, use this shape. Use the client's own settings for other formats.
+
+```json
+{
+  "mcpServers": {
+    "chain-build": {
+      "command": "/absolute/path/to/chain",
+      "args": ["--vault", "UUID", "mcp", "--agent", "build"]
+    }
+  }
+}
+```
+
+## KeePass
+
+Open the registered database and follow [Share one field](/docs/tui/keepass#share-one-field). The sharing window displays the command for that file. Use its registered UUID, never the file password or key file path.
+
+```sh
+chain mcp --kdbx-vault UUID --agent build
+```
+
+For the JSON configuration above, replace the entire argument list with `["mcp", "--kdbx-vault", "UUID", "--agent", "build"]`. Keep the sharing window active. It locks on focus loss or timeout. Add `--no-prompt` to either server command to deny requests that require owner approval.
+
+## Verify the connection
+
+Restart the client and inspect `tools/list`. The default server advertises [three tools](/docs/mcp/tools). Test discovery with a synthetic record before any read. When you finish, remove the grant and stop the client process. Never point an agent at `chain serve --stdio`, which belongs to the owner interface.

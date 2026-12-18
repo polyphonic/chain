@@ -1,0 +1,32 @@
+---
+title: Stdio protocol
+description: Initialize a client, negotiate the read-only profile and handle JSON-RPC frames.
+---
+
+## Handshake
+
+Send UTF-8 JSON-RPC 2.0, one object per line. Keep stdout for protocol frames and diagnostics on stderr. Use unique string IDs up to 256 bytes or exact integers within the JavaScript safe integer range. Request and response frames each have a 1 MiB limit. Avoid duplicate keys, fractional IDs and byte order marks.
+
+```json
+{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"local-test","version":"1"}}}
+```
+
+Wait for the response. Chain supports `2025-06-18` and `2025-11-25`. For another requested version, the server proposes `2025-11-25`. Disconnect if your client cannot use the returned version. Then send:
+
+```json
+{"jsonrpc":"2.0","method":"notifications/initialized"}
+{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}
+{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"chain_list","arguments":{"limit":5,"includeFields":true}}}
+```
+
+Notifications have no reply. Correlate responses by ID. Use `ping` for liveness. A successful ping says nothing about grants. Close stdin to end the process.
+
+## Scoped read
+
+When the client already knows the permitted item and field, replace the empty capabilities object in `initialize` with:
+
+```json
+{"experimental":{"io.polyphonic.chain/scoped-read":{"version":"1"}}}
+```
+
+Check for the same profile in the server capabilities. `tools/list` now returns only `chain_read`. Skip the discovery call above. The profile narrows available tools and confers no permission. An unsupported profile version fails initialization. See [client errors](/docs/mcp/errors) and the [interoperability fixtures](https://github.com/polyphonic/chain/tree/main/Tests/mcp-interop).

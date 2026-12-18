@@ -1,0 +1,88 @@
+---
+title: Environment and files
+description: Inspect environment files and open a registered Cryptomator vault.
+---
+
+The environment commands report a plan. They cannot apply a migration or run a child process with injected secrets. For Cryptomator, inspect the directory, register it with private input, then list mounters from your trusted local engine. Unlocking makes files available through the chosen provider.
+
+## chain init
+
+Preview environment files.
+
+```text
+chain init [PATH] [--recursive]
+```
+
+Preview only. This build disables dotenvx apply and run because they require local-only custody.
+
+## chain env init
+
+Preview environment files.
+
+```text
+chain env init [PATH] [--recursive]
+```
+
+Preview only. This build disables dotenvx apply and run because they require local-only custody.
+
+## chain env migrate
+
+Preview a dotenvx migration.
+
+```text
+chain env migrate [PATH [--recursive] | --file PATH]
+```
+
+Preview only. This build disables dotenvx apply and run because they require local-only custody.
+
+## chain env recover
+
+Inspect a retained migration stage.
+
+```text
+chain env recover --stage PATH
+```
+
+Preview only. This build disables dotenvx apply and run because they require local-only custody.
+
+## chain files inspect
+
+Check Cryptomator format markers.
+
+```text
+chain files inspect PATH
+```
+
+## chain files add
+
+Register a file vault using stdin.
+
+```text
+chain files add PATH --label NAME --stdin
+```
+
+## chain files list
+
+List registered file vaults.
+
+```text
+chain files list [--json]
+```
+
+## chain files mounters
+
+List providers from the Cryptomator CLI.
+
+```text
+chain files mounters --engine PATH
+```
+
+## chain files unlock
+
+Unlock a registered file vault.
+
+```text
+chain files unlock ID --engine PATH --mounter PROVIDER [--mount PATH]
+```
+
+Use absolute paths. Filesystem providers require an empty mount directory. Omit --mount for WebDAV FallbackMounter.
