@@ -33,7 +33,7 @@ targets += [
     .executableTarget(name: "ChainCLI", dependencies: ["ChainCore", "ChainApple", "ChainTransport"]),
     .executableTarget(name: "ChainTestFixture", dependencies: ["ChainCore", "ChainApple", "ChainTransport"], path: "Tests/Fixture"),
     .executableTarget(name: "ChainOwnerFixture", dependencies: ["ChainCore", "ChainApple", "ChainTransport"], path: "Tests/OwnerFixture"),
-    .executableTarget(name: "ChainMCPFixture", dependencies: ["ChainCore", "ChainTransport"], path: "Tests/MCPFixture"),
+    .executableTarget(name: "ChainMCPFixture", dependencies: ["ChainCore", "ChainApple", "ChainTransport"], path: "Tests/MCPFixture"),
     .executableTarget(name: "ChainArchiveFixture", dependencies: ["ChainCore", "ChainApple"], path: "Tests/ArchiveFixture"),
     .testTarget(name: "ChainPlatformTests", dependencies: ["ChainCore", "ChainApple", "ChainClient", "ChainCLI"]),
 ]
