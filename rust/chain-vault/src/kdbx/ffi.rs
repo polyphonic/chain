@@ -241,20 +241,7 @@ unsafe extern "C" fn chain_document_wallet_read(
         record::require_user_record(&item).map_err(edit_error)?;
         let readable = wallet_category(item.summary.category)
             || (item.summary.category == Category::RecoveryCode
-                && item.field("state") == Some("used"))
-            || matches!(
-                item.summary.category,
-                Category::CreditCard
-                    | Category::DebitCard
-                    | Category::WalletRecovery
-                    | Category::BankAccount
-                    | Category::LoyaltyCard
-                    | Category::DriversLicense
-                    | Category::Passport
-                    | Category::IdentityDocument
-                    | Category::SoftwareLicense
-                    | Category::Wifi
-            );
+                && item.field("state") == Some("used"));
         if !readable
             || item.summary.revision_token() != unsafe { text(revision)? }
             || item.storage_policy() == StoragePolicy::LocalOnly
@@ -276,6 +263,18 @@ fn wallet_category(category: Category) -> bool {
             | Category::SecureNote
             | Category::Totp
             | Category::Passkey
+            | Category::CreditCard
+            | Category::DebitCard
+            | Category::WalletRecovery
+            | Category::BankAccount
+            | Category::LoyaltyCard
+            | Category::DriversLicense
+            | Category::Passport
+            | Category::IdentityDocument
+            | Category::SoftwareLicense
+            | Category::Wifi
+            | Category::ServerConnection
+            | Category::DatabaseConnection
     )
 }
 
@@ -318,14 +317,39 @@ unsafe extern "C" fn chain_document_wallet_write(
         if revision.is_null() {
             session.insert_record(id, &draft)?;
         } else {
-            if session.record(id)?.storage_policy() == StoragePolicy::LocalOnly {
-                return Err(invalid("This record requires device-only custody"));
+            let original = session.record(id)?;
+            record::require_user_record(&original).map_err(edit_error)?;
+            if original.storage_policy() == StoragePolicy::LocalOnly
+                || original.summary.category != draft.category
+            {
+                return Err(invalid("Unavailable wallet replacement"));
             }
             session.edit(id, unsafe { text(revision)? }, Mutation::Replace(&draft))?;
         }
         Ok(())
     })
     .is_some()
+}
+
+#[test]
+fn full_owner_records_exclude_recovery_codes_and_system_categories() {
+    for category in [
+        Category::RecoveryCode,
+        Category::Deleted,
+        Category::EnvironmentKey,
+        Category::VaultPassword,
+    ] {
+        assert!(!wallet_category(category));
+    }
+    for category in [
+        Category::CreditCard,
+        Category::SoftwareLicense,
+        Category::Wifi,
+        Category::DatabaseConnection,
+        Category::ServerConnection,
+    ] {
+        assert!(wallet_category(category));
+    }
 }
 
 #[no_mangle]
