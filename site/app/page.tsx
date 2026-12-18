@@ -124,7 +124,7 @@ export default function Home() {
       </section>
       <footer>
         <div className="wrap">
-          <Logo />
+          <Logo placement="footer" />
           <Link href="/docs/guide/contributing">Contributing</Link>
           <a href="/llms.txt">llms.txt</a>
           <a href={`${repo}/blob/main/LICENSE`}>GPL-3.0-only</a>

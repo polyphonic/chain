@@ -1,22 +1,58 @@
 import { DocsLayout } from "fumadocs-ui/layouts/docs";
+import {
+  BookOpen,
+  Compass,
+  PanelsLeftBottom,
+  Terminal,
+  Waypoints,
+} from "lucide-react";
 import { navigation } from "@/lib/navigation";
 import { source } from "@/lib/source";
 
-const tabs = [
-  { title: "Overview", url: "/docs", urls: new Set(["/docs"]) },
-  { title: "Guides", url: "/docs/guide" },
-  { title: "CLI", url: "/docs/cli" },
-  { title: "TUI", url: "/docs/tui" },
-  { title: "MCP server", url: "/docs/mcp" },
-];
+const sections = [
+  {
+    title: "Overview",
+    description: "Try the demo",
+    url: "/docs",
+    urls: new Set(["/docs"]),
+    icon: Compass,
+  },
+  {
+    title: "Guides",
+    description: "Setup and recovery",
+    url: "/docs/guide",
+    icon: BookOpen,
+  },
+  {
+    title: "CLI",
+    description: "Command reference",
+    url: "/docs/cli",
+    icon: Terminal,
+  },
+  {
+    title: "TUI",
+    description: "Terminal shortcuts",
+    url: "/docs/tui",
+    icon: PanelsLeftBottom,
+  },
+  {
+    title: "MCP server",
+    description: "Agent access and tools",
+    url: "/docs/mcp",
+    icon: Waypoints,
+  },
+].map(({ icon: Icon, ...section }) => ({
+  ...section,
+  icon: <Icon aria-hidden className="section-icon" strokeWidth={1.6} />,
+}));
 
 export default function Layout({ children }: { children: React.ReactNode }) {
   return (
     <DocsLayout
       {...navigation}
       links={[{ text: "Releases", url: "/docs/guide/releases" }]}
-      tabMode="top"
-      tabs={tabs}
+      searchToggle={{ full: { className: "order-last" } }}
+      tabs={sections}
       tree={source.pageTree}
     >
       {children}
