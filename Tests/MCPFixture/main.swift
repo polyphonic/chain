@@ -1,5 +1,6 @@
 import Foundation
 import ChainCore
+import ChainApple
 import ChainTransport
 
 private final class SlowAudit: AuditSink {
@@ -73,7 +74,7 @@ private func main() throws {
         try MCPStdio.serve(MCPServer(accessResult: .failure(.auditFailure), agent: "proof-agent"))
         return
     }
-    guard ["automatic", "deny", "slow", "slow-audit", "approval", "approval-change", "large", "oversized", "expiring", "unknown-policy", "revoking", "changed-response"].contains(mode), CommandLine.arguments.count <= 2 else { throw ChainError.invalidInput }
+    guard ["automatic", "monitor", "deny", "slow", "slow-audit", "approval", "approval-change", "large", "oversized", "expiring", "unknown-policy", "revoking", "changed-response"].contains(mode), CommandLine.arguments.count <= 2 else { throw ChainError.invalidInput }
     let store = FixtureStore(slow: mode == "slow"), cancellation = MCPCancellation()
     let count = ["large", "expiring"].contains(mode) ? 1000 : mode == "oversized" ? 1001 : 1
     var ids: [UUID] = []
@@ -94,7 +95,16 @@ private func main() throws {
     store.revokeDuringRead = mode == "revoking"
     store.changeBeforeResponse = mode == "changed-response"
     var changed = false
-    let audit: any AuditSink = mode == "slow-audit" ? SlowAudit() : MemoryAudit()
+    let audit: any AuditSink
+    if mode == "monitor" {
+        guard let path = ProcessInfo.processInfo.environment["CHAIN_HOME"], path.hasPrefix("/"),
+              let vaultID = ProcessInfo.processInfo.environment["CHAIN_FIXTURE_VAULT"].flatMap(UUID.init(uuidString:)),
+              try FileManager.default.contentsOfDirectory(atPath: path).isEmpty else { throw ChainError.invalidInput }
+        audit = try AppleAuditLocation.openDevelopment(root: URL(fileURLWithPath: path), vaultID: vaultID,
+            configuration: KeychainConfiguration(accessGroup: KeychainConfiguration.sharedAccessGroup))
+    } else {
+        audit = mode == "slow-audit" ? SlowAudit() : MemoryAudit()
+    }
     let access = AccessController(store: store, audit: audit, approveAgentAccess: { request in
         try FileHandle.standardError.write(contentsOf: Data("fixture-approval-started\n".utf8))
         let deadline = ProcessInfo.processInfo.systemUptime + 0.4

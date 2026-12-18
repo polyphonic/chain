@@ -1,4 +1,8 @@
 import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
@@ -9,7 +13,7 @@ const command = resolve(
   process.env.CHAIN_MCP_FIXTURE_BINARY ?? ".build/debug/ChainMCPFixture"
 );
 const secretPattern = /synthetic-mcp-secret|synthetic-user/u;
-async function checkMode(mode) {
+async function checkMode(mode, env) {
   const client = new Client(
     { name: "chain-synthetic-sdk-proof", version: "1" },
     { capabilities: {} }
@@ -17,6 +21,7 @@ async function checkMode(mode) {
   const transport = new StdioClientTransport({
     command,
     args: [mode],
+    env,
     stderr: "pipe",
   });
   try {
@@ -38,7 +43,8 @@ async function checkMode(mode) {
       name: "chain_read",
       arguments: { id: "00000000-0000-0000-0000-000000000042", field: "value" },
     });
-    if (mode === "automatic") {
+    const allowed = mode === "automatic" || mode === "monitor";
+    if (allowed) {
       assert.equal(
         JSON.parse(result.content[0].text).value,
         "synthetic-mcp-secret"
@@ -72,7 +78,7 @@ async function checkMode(mode) {
     }
     assert.equal(
       reads.filter((row) => row.outcome === "succeeded").length,
-      mode === "automatic" ? 1 : 0
+      allowed ? 1 : 0
     );
     assert.ok(reads.some((row) => row.outcome === "denied"));
     const unavailable = [
@@ -88,11 +94,51 @@ async function checkMode(mode) {
         assert.rejects(client.callTool({ name, arguments: {} }))
       )
     );
+    return reads;
   } finally {
     await client.close();
   }
 }
-await Promise.all(["deny", "automatic", "revoking"].map(checkMode));
+await Promise.all(
+  ["deny", "automatic", "revoking"].map((mode) => checkMode(mode))
+);
+if (process.env.CHAIN_MONITOR_PROOF === "1") {
+  const cli = resolve("dist/chain");
+  const signature = spawnSync("/usr/bin/codesign", ["-dv", cli], {
+    encoding: "utf8",
+  });
+  assert.ok(
+    signature.status === 0 && signature.stderr.includes("Signature=adhoc")
+  );
+  const home = mkdtempSync(resolve(tmpdir(), "chain-monitor-proof-"));
+  const vault = randomUUID();
+  try {
+    const reads = await checkMode("monitor", {
+      CHAIN_HOME: home,
+      CHAIN_FIXTURE_VAULT: vault,
+    });
+    const monitor = (agent) =>
+      JSON.parse(
+        execFileSync(
+          cli,
+          ["agent", "monitor", "--vault", vault, "--agent", agent],
+          { encoding: "utf8", env: { ...process.env, CHAIN_HOME: home } }
+        )
+      );
+    const events = monitor("proof-agent");
+    assert.doesNotMatch(JSON.stringify(events), secretPattern);
+    assert.deepEqual(
+      events.filter((event) => event.operation === "read"),
+      reads
+    );
+    assert.deepEqual(monitor("another-agent"), []);
+    console.log(
+      "The CLI returned the same read receipts as MCP and excluded other agents."
+    );
+  } finally {
+    rmSync(home, { recursive: true });
+  }
+}
 console.log(
   "Independent MCP SDK: discovery, default denial, exact scope, revocation, correlated receipts and forbidden tools passed."
 );
