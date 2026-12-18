@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
-import { changes, validate } from "./draft.mjs";
+import { changes, previousTag, reference, validate } from "./draft.mjs";
 import { manifest, page } from "./releases.mjs";
 
 const root = "content/docs/";
@@ -46,6 +46,25 @@ test("release notes track the repository package and reviewed entries", () => {
   assert.ok(page().includes(`${manifest.name}@${manifest.version}`));
 });
 
+test("release range includes changes after the last tag even before a version bump", () => {
+  const tags = [
+    "v0.5.0-beta.2",
+    "v0.5.0",
+    "v0.5.0-beta.11",
+    "ios-v1.2.3",
+    "vnot-a-version",
+  ];
+  assert.equal(previousTag(tags, []), "v0.5.0");
+  assert.equal(previousTag(tags, ["v0.5.0"]), "v0.5.0-beta.11");
+  assert.equal(previousTag([], []), undefined);
+});
+
+test("only affected components provide product examples", () => {
+  const help = reference([{ areas: ["MCP"] }]);
+  assert.deepEqual(Object.keys(help), ["MCP"]);
+  assert.ok(help.MCP.includes("chain grant preview"));
+});
+
 test("extract product context without filenames, trailers or unrelated edits", () => {
   const rows = changes(
     "\x1efeat(cli)!: inspect fields\x1fRead a single label.\nSigned-off-by: Person <user@example.com>\nsecret=fixture\x1fSources/ChainCLI/example.swift\n\x1efix(site): mobile layout\x1f\x1fsite/app/page.tsx"
@@ -78,4 +97,7 @@ test("reject copied subjects, IDs, markup and model-controlled publication", () 
     assert.throws(() => validate({ ...sample, title }, facts));
   }
   assert.throws(() => validate({ ...sample, status: "released" }, facts));
+  assert.throws(() =>
+    validate(sample, [{ ...facts[0], detail: sample.paragraphs[0] }])
+  );
 });

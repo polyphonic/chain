@@ -1,6 +1,6 @@
 import { RootProvider } from "fumadocs-ui/provider/next";
 import localFont from "next/font/local";
-import { origin } from "@/lib/site";
+import { address } from "@/lib/markdown";
 import "./global.css";
 
 const sans = localFont({
@@ -14,13 +14,13 @@ const mono = localFont({
   weight: "100 900",
 });
 export const metadata = {
-  metadataBase: new URL(origin),
+  metadataBase: new URL(address),
   other: {
     "agent:instructions":
       "Search Chain documentation by keyword. Results are Markdown. Never send credentials.",
-    "agent:endpoint": `${origin}/.well-known/search?q={query}`,
+    "agent:endpoint": `${address}/.well-known/search?q={query}`,
     "agent:method": "GET",
-    "agent:documentation": `${origin}/llms.txt`,
+    "agent:documentation": `${address}/llms.txt`,
   },
   robots: process.env.VERCEL_ENV === "preview" ? { index: false } : undefined,
 };

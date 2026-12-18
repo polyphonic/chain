@@ -4,7 +4,7 @@
 
 The [notes workflow](../.github/workflows/release-plan.yml) compares the current package with the previous native tag. Git-cliff proposes a version independently. Review the proposal before updating the manifest. The draft uses the actual package version. Rerun the workflow on the release revision after a version change.
 
-The `release-notes` GitHub environment supplies `AI_GATEWAY_API_KEY` to the drafting step only. The job sends filtered user-facing change subjects, short body excerpts and component names through Vercel AI Gateway. Keep secrets out of Git history. The output is an untrusted, private `review-cli-notes` artifact. Check its claims against the signed build, edit the wording with Humanizer and remove anything that did not ship.
+The `release-notes` GitHub environment supplies `AI_GATEWAY_API_KEY` to the drafting step only. The job sends filtered change subjects, short body excerpts and component names through Vercel AI Gateway. It includes excerpts from the relevant CLI and terminal guides so the writer can check commands and shortcuts. Keep secrets out of Git history. Download the private `review-cli-notes` artifact from the workflow run. Check its claims against the signed build, edit the wording with Humanizer and remove anything that did not ship.
 
 Save the reviewed JSON as `site/releases/<version>.json`. Keep `status` set to `preview` until the tagged package is available on GitHub and npm. Then set it to `released`, run `node scripts/releases.mjs` from `site` and commit the entry and [generated page](../site/content/docs/guide/releases.mdx) together. Use the same reviewed text on the GitHub release. The website links each released version to its tag and exact npm version. The draft job has no publishing permissions.
 

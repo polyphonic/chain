@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import semver from "semver";
 import { z } from "zod";
 
 const forbidden =
@@ -17,7 +18,7 @@ export const notes = z
   })
   .strict();
 export const release = notes.extend({
-  version: z.string().regex(/^\d+\.\d+\.\d+(?:-[A-Za-z0-9.-]+)?$/u),
+  version: z.string().refine((value) => semver.valid(value) === value),
   status: z.enum(["preview", "released"]),
 });
 
@@ -25,7 +26,7 @@ export const manifest = JSON.parse(readFileSync("../package.json", "utf8"));
 export function page() {
   const files = readdirSync("releases")
     .filter((file) => file.endsWith(".json"))
-    .sort((a, b) => b.localeCompare(a, "en", { numeric: true }));
+    .sort((a, b) => semver.rcompare(a.slice(0, -5), b.slice(0, -5)));
   const entries = files.map((file) => {
     const entry = release.parse(
       JSON.parse(readFileSync(join("releases", file), "utf8"))
