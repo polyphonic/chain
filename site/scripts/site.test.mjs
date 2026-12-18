@@ -47,6 +47,33 @@ test("all four section roots and three server tools have references", () => {
   }
 });
 
+test("the reference covers both vault types and scoped client setup", () => {
+  const db = routes.get("/docs/cli/db");
+  const grants = routes.get("/docs/cli/grants");
+  assert.ok(db.includes("## chain db edit"));
+  assert.ok(db.includes("## chain db merge"));
+  assert.ok(grants.includes("## chain agent config"));
+  assert.ok(grants.includes("## chain agent monitor"));
+  assert.ok(routes.get("/docs/cli/portable").includes("chain mcp --db UUID"));
+  assert.ok(
+    !(routes.has("/docs/cli/files") || routes.has("/docs/cli/projects"))
+  );
+});
+
+test("installation and the agent skill use the same package commands", () => {
+  const setup = routes.get("/docs/guide");
+  const skill = readFileSync("skills/chain-setup/SKILL.md", "utf8");
+  for (const command of [
+    "npm install -g chain@next",
+    "pnpm add -g chain@next",
+    "brew install polyphonic/chain/tap",
+    "chain --version",
+    "chain tui --demo",
+  ]) {
+    assert.ok(setup.includes(command) && skill.includes(command), command);
+  }
+});
+
 test("release notes track the repository package and reviewed entries", () => {
   assert.equal(routes.get("/docs/guide/releases"), page());
   assert.ok(page().includes(`${manifest.name}@${manifest.version}`));

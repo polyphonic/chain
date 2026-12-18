@@ -1,75 +1,37 @@
 "use client";
 
 import * as Tabs from "@radix-ui/react-tabs";
-import { ArrowRight, Bot, Check, Copy, Terminal } from "lucide-react";
+import { ArrowRight, Terminal } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
+import { CopyAction } from "./copy-action";
 
 const methods = [
   {
-    name: "Source",
-    command: "make preview",
-    note: "Run from the repository with Rust 1.89.",
-  },
-  {
     name: "npm",
     command: "npm install -g chain@next",
-    note: "Planned. The public package still lacks the native CLI.",
+    note: "macOS 15+ · Node.js 22+ · Unpublished.",
   },
   {
     name: "pnpm",
     command: "pnpm add -g chain@next",
-    note: "Planned. The native package is not on npm yet.",
+    note: "macOS 15+ · Node.js 22+ · Unpublished.",
   },
   {
     name: "Homebrew",
     command: "brew install polyphonic/chain/tap",
-    note: "Planned. The Homebrew tap is still private.",
+    note: "macOS 15+ · The tap is still private.",
   },
 ];
 
-function CopyAction({
-  value,
-  label,
-  iconOnly = false,
-}: {
-  value: string;
-  label: string;
-  iconOnly?: boolean;
-}) {
-  const [status, setStatus] = useState("");
-  const DefaultIcon = iconOnly ? Copy : Bot;
-  const Icon = status === "Copied" ? Check : DefaultIcon;
-  const copy = useCallback(async () => {
-    try {
-      await navigator.clipboard.writeText(value);
-      setStatus("Copied");
-    } catch {
-      setStatus("Copy manually");
-    }
-    setTimeout(() => setStatus(""), 2500);
-  }, [value]);
-  return (
-    <button
-      aria-label={label}
-      className={iconOnly ? "copy" : "action"}
-      onClick={copy}
-      title={label}
-      type="button"
-    >
-      <Icon aria-hidden size={18} />
-      <span aria-live="polite" className={iconOnly && !status ? "sr-only" : ""}>
-        {status || label}
-      </span>
-    </button>
-  );
-}
-
 export function Install() {
   const [method, setMethod] = useState(methods[0].name);
-  const [host, setHost] = useState("https://chainpass.dev");
-  useEffect(() => setHost(window.location.origin), []);
-  const prompt = `Help me set up Chain, the terminal password manager from https://github.com/polyphonic/chain. Check the installation guide at ${host}/docs/guide.md and my platform first. I prefer ${method}. Verify the native CLI is available from Polyphonic before proposing any install; skip the legacy npm package. If packages are unavailable, use make preview from a verified checkout with Rust 1.89. Ask before changing anything or running commands. Use only the in-memory demo. Never request or read credentials, open a real vault, enable agent access or create grants. Show me how to verify the build and quit.`;
+  const selected = methods.find((item) => item.name === method) ?? methods[0];
+  const check =
+    method === "Homebrew"
+      ? "Check that Polyphonic has published the polyphonic/chain/tap formula."
+      : "Check for Node.js 22 or later and verify that chain@next on npm includes Polyphonic's native chain executable.";
+  const prompt = `Help me install the Chain password manager CLI on macOS 15 or later. I prefer ${selected.name}. Ask before running commands or making changes. ${check} If the package is unavailable, stop and tell me. Once verified, use ${selected.command} with my approval. Check the installation with chain --version and chain help --all. Show me how to try chain tui --demo and quit with q. Use sample data only. Never ask for credentials, open a real vault, enable agent access or create grants.`;
   return (
     <>
       <Tabs.Root className="install" onValueChange={setMethod} value={method}>
@@ -85,12 +47,7 @@ export function Install() {
             <div className="command">
               <Terminal aria-hidden size={18} />
               <code>{command}</code>
-              <CopyAction
-                iconOnly
-                key={name}
-                label="Copy command"
-                value={command}
-              />
+              <CopyAction kind="command" value={command} />
             </div>
             <p>
               {note} <Link href="/docs/guide">Setup guide</Link>
@@ -102,7 +59,7 @@ export function Install() {
         <Link className="action primary" href="/docs">
           Read the docs <ArrowRight size={17} />
         </Link>
-        <CopyAction label="Copy agent prompt" value={prompt} />
+        <CopyAction key={method} kind="prompt" value={prompt} />
       </div>
       <details className="prompt">
         <summary>View setup prompt</summary>

@@ -36,7 +36,7 @@ chain import FORMAT (--file PATH | --stdin) [--apply]
 Formats: apple-csv, chrome-csv, firefox-csv, generic-csv and chain-json. Add --apply to save.
 
 ```sh
-chain import chrome-csv --file logins.csv
+chain import generic-csv --file logins.csv
 ```
 
 ## chain export
@@ -55,4 +55,20 @@ Save an attachment to a new file.
 
 ```text
 chain attachment export ID --field FIELD --output PATH --reveal
+```
+
+## chain attachment import
+
+Store a file up to 8 KiB as a new item.
+
+```text
+chain attachment import SOURCE --label NAME [--local-only]
+```
+
+## chain attachment read
+
+Read a small attachment as JSON with a name and base64 data.
+
+```text
+chain attachment read ID --field FIELD --reveal
 ```

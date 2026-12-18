@@ -11,7 +11,7 @@ Stop other writers. Pick a new file in a private directory. The signed Mac CLI a
 chain --vault UUID backup --output /absolute/path/records.aea
 ```
 
-Chain authenticates the owner and verifies the Apple Encrypted Archive by reading it back. It includes record fields, tags, identifiers, timestamps and Cryptomator references and passwords. Back up attachment files, dotenvx native keys and file vaults separately. The archive excludes audit history and grants.
+Chain authenticates the owner and verifies the Apple Encrypted Archive by reading it back. A manual backup includes local-only records, inline attachments, fields, tags, IDs and timestamps. Back up other vaults and external files separately. The archive excludes audit history and grants.
 
 ## Preview a restore
 
@@ -25,4 +25,13 @@ Chain skips identical records and refuses to overwrite conflicting IDs. Resolve 
 
 ## KeePass
 
-Keep encrypted copies of the `.kdbx` document and back up master factors separately. Choose **Restore an encrypted copy** from Vaults and select a new destination. Unlock the copy and verify a sample record. A successful local write to cloud storage does not confirm delivery to another device. Use [Vault tools](/docs/tui/keepass) to compare copies before editing.
+Keep encrypted copies of the `.kdbx` document. Store its master password and any key file separately. Backups keep the factors they used when you made them.
+
+```sh
+chain db backup FILE BACKUP
+chain db recover BACKUP NEW_FILE
+```
+
+Use new `.kdbx` paths for both destinations. `recover` verifies and registers the restored file. You can also choose **Settings → Import → Restore an encrypted copy** in Vault Manager. Open the copy and check a sample entry.
+
+`chain db status FILE` reports local history capacity and the provider's upload status. Confirm the file arrived on the other device separately. Preserve conflicting copies before using [Vault tools](/docs/tui/keepass) to compare them.

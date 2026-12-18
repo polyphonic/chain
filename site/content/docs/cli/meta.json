@@ -4,18 +4,17 @@
   "pages": [
     "index",
     "portable",
+    "db",
     "---Signed Mac CLI---",
     "basics",
     "items",
     "records",
     "vaults",
-    "projects",
     "folders",
     "trash",
     "codes",
     "grants",
     "transfer",
-    "files",
     "diagnostics"
   ]
 }

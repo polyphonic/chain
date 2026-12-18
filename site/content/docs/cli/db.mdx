@@ -1,0 +1,336 @@
+---
+title: KeePass commands
+description: Work with KeePass files in the portable and signed Mac builds.
+---
+
+Use an absolute path for `FILE`. Each command unlocks the database separately. `chain db list FILE` and `chain --vault FILE ls` both list entries. Clipboard access requires the signed Mac build.
+
+Use the private prompts or pipe one JSON object with `masterPassword` and an optional `keyFile` path using `--stdin-json`. Never pass a password as an argument. The [KeePass guide](/docs/guide/keepass) covers revisions and how to edit a single field.
+
+## chain db create
+
+Create a new encrypted .kdbx file.
+
+```text
+chain db create FILE [--stdin-json]
+```
+
+## chain db info
+
+Count folders, items by category, trash and unsupported entries.
+
+```text
+chain db info FILE [--stdin-json]
+```
+
+## chain db change-key
+
+Replace the master password and optional key file.
+
+```text
+chain db change-key FILE --expected-revision TOKEN --yes [--stdin-json]
+```
+
+Use the revision from db info. Supply current factors and a newFactors object with masterPassword and optional keyFile. Omitting the new key file removes it. Backups keep the old factors.
+
+## chain db import
+
+Preview a CSV or import the reviewed rows.
+
+```text
+chain db import FILE SOURCE --format FORMAT [--apply --expected-revision TOKEN] [--stdin-json]
+```
+
+Use apple-csv, chrome-csv, firefox-csv or generic-csv. Preview first, then use its revision to apply the same input.
+
+## chain db merge
+
+Preview or save independent edits from two copies.
+
+```text
+chain db merge FILE OTHER --base ANCESTOR --output NEW_FILE [--apply --expected-revision TOKEN] [--stdin-json]
+```
+
+Supply current factors plus baseFactors and otherFactors objects. Apply with the preview revision. The new file uses FILE’s factors.
+
+## chain db clip
+
+Copy one field or code on Mac.
+
+```text
+chain db clip FILE ID (--field FIELD | --totp) [--stdin-json]
+```
+
+Copies to the local Mac clipboard for up to 30 seconds or until the code expires. Never prints the value. Requires the signed Mac app for KeePass.
+
+## chain db analyze
+
+Check for weak and reused passwords locally.
+
+```text
+chain db analyze FILE [--stdin-json]
+```
+
+Returns login IDs and findings. No passwords or hashes leave the device.
+
+## chain db status
+
+Check cloud upload and local history capacity.
+
+```text
+chain db status FILE [--stdin-json]
+```
+
+## chain db audit
+
+Show recent access receipts on this device.
+
+```text
+chain db audit FILE [--stdin-json]
+```
+
+## chain db list
+
+List entries without values.
+
+```text
+chain db list FILE [--trash | [--folder ID] [--category CATEGORY | --codes] [--search TEXT]] [--stdin-json]
+```
+
+Shortcut: `chain db ls`.
+
+## chain db favorite list
+
+List favorites.
+
+```text
+chain db favorite list FILE [--stdin-json]
+```
+
+Or use chain --vault PATH favorite list.
+
+## chain db favorite get
+
+Check if an entry is a favorite.
+
+```text
+chain db favorite get FILE ID [--stdin-json]
+```
+
+## chain db favorite add
+
+Mark a reviewed entry as a favorite.
+
+```text
+chain db favorite add FILE ID --expected-revision TOKEN [--stdin-json]
+```
+
+## chain db favorite rm
+
+Remove an entry from favorites.
+
+```text
+chain db favorite rm FILE ID --expected-revision TOKEN [--stdin-json]
+```
+
+Shortcut: `chain db favorite delete`.
+
+## chain db folder list
+
+List folder paths, IDs and revisions.
+
+```text
+chain db folder list FILE [--stdin-json]
+```
+
+Use IDs to distinguish folders with the same name. Any save invalidates these revisions.
+
+## chain db folder create
+
+Create a folder under the reviewed parent.
+
+```text
+chain db folder create FILE PARENT_ID --name NAME --expected-revision TOKEN [--stdin-json]
+```
+
+Use the parent's revision from db folder list.
+
+## chain db folder rename
+
+Rename a reviewed folder.
+
+```text
+chain db folder rename FILE FOLDER_ID --name NAME --expected-revision TOKEN [--stdin-json]
+```
+
+## chain db folder assign
+
+Move an item to a folder.
+
+```text
+chain db folder assign FILE ID FOLDER_ID --expected-revision TOKEN --yes [--stdin-json]
+```
+
+Use the item's revision from show and the destination ID from db folder list.
+
+## chain db folder rm
+
+Remove an empty folder other than the root.
+
+```text
+chain db folder rm FILE FOLDER_ID --expected-revision TOKEN --yes [--stdin-json]
+```
+
+Shortcut: `chain db folder delete`.
+
+## chain db search
+
+Search titles, tags, usernames and domains.
+
+```text
+chain db search FILE TEXT [--category CATEGORY] [--folder ID] [--stdin-json]
+```
+
+## chain db inspect
+
+Show fields, native attachment names and the current revision.
+
+```text
+chain db inspect FILE ID [--stdin-json]
+```
+
+## chain db show
+
+Inspect an entry or reveal one value.
+
+```text
+chain db show FILE ID [(--field FIELD | --totp) --reveal] [--stdin-json]
+```
+
+Without a selector, show returns metadata only. Use --field with a field name or --totp with an authenticator ID. Both require --reveal and write the selected value to stdout.
+
+## chain db get
+
+Write one field to stdout as JSON.
+
+```text
+chain db get FILE ID --field FIELD --reveal [--stdin-json]
+```
+
+## chain db attachment import
+
+Store a file up to 8 KiB as a new item.
+
+```text
+chain db attachment import FILE SOURCE --label NAME [--stdin-json]
+```
+
+## chain db attachment read
+
+Read a small attachment as JSON with a name and base64 data.
+
+```text
+chain db attachment read FILE ID --field FIELD --reveal [--stdin-json]
+```
+
+## chain db attachment add
+
+Attach a file up to 16 MiB to an existing entry.
+
+```text
+chain db attachment add FILE ID SOURCE --expected-revision TOKEN [--stdin-json]
+```
+
+Use the absolute source path. The filename must be new on this entry.
+
+## chain db attachment rm
+
+Remove a native attachment from the current entry.
+
+```text
+chain db attachment rm FILE ID NAME --expected-revision TOKEN --yes [--stdin-json]
+```
+
+Shortcut: `chain db attachment delete`.
+
+Keeps entry history. Typed file fields must be updated through the record editor.
+
+## chain db attachment export
+
+Save a native attachment to a new private file.
+
+```text
+chain db attachment export FILE ID NAME --output PATH --expected-revision TOKEN --reveal [--stdin-json]
+```
+
+Use inspect to find the attachment name and revision. The output is unencrypted.
+
+## chain db add
+
+Save an item from JSON.
+
+```text
+chain db add FILE --stdin-json [--allow-duplicate]
+```
+
+Pipe one JSON object with masterPassword, an optional keyFile path and record (version 1, label, category, fields).
+
+## chain db edit
+
+Change one field or replace a reviewed item.
+
+```text
+chain db edit FILE ID [--field FIELD] --expected-revision TOKEN --stdin-json
+```
+
+Use the revision from show. Pipe masterPassword and any keyFile with either a string value for --field or a complete record for replacement. Choose an existing field name.
+
+## chain db rm
+
+Move an entry to the trash.
+
+```text
+chain db rm FILE ID --expected-revision TOKEN --yes [--stdin-json]
+```
+
+Shortcut: `chain db delete`.
+
+## chain db trash list
+
+List trashed items and revisions.
+
+```text
+chain db trash list FILE [--stdin-json]
+```
+
+## chain db trash restore
+
+Restore a trashed item.
+
+```text
+chain db trash restore FILE ID --expected-revision TOKEN [--stdin-json]
+```
+
+## chain db trash purge
+
+Permanently delete a trashed item.
+
+```text
+chain db trash purge FILE ID --expected-revision TOKEN --yes [--stdin-json]
+```
+
+## chain db backup
+
+Verify and copy an encrypted vault.
+
+```text
+chain db backup FILE NEW_FILE [--stdin-json]
+```
+
+## chain db recover
+
+Restore and register a new vault.
+
+```text
+chain db recover BACKUP NEW_FILE [--stdin-json]
+```

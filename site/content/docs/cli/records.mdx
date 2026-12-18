@@ -3,7 +3,7 @@ title: Fields and records
 description: Choose between a single field change and a whole record replacement.
 ---
 
-Use `secret update` for one field. For a whole record, pipe JSON from a trusted process into `chain item create --stdin-json` or `chain record add --stdin-json`. This synthetic object shows the input shape:
+To change one Keychain field, pipe the new value into `chain --vault UUID edit ID --field password --stdin --expected-revision TOKEN`. Use the revision from `show ID`. For a whole record, pipe JSON from a trusted process into `chain item create --stdin-json` or `chain record add --stdin-json`. This synthetic object shows the input shape:
 
 ```json
 {"version":1,"label":"Sandbox","category":"api-key","fields":{"value":"synthetic-example"}}
@@ -24,16 +24,22 @@ chain secret add --label NAME --category CATEGORY --stdin [--field FIELD]
 Update a field from stdin.
 
 ```text
-chain secret update ID --field FIELD --stdin [--label NAME]
+chain secret update ID --field FIELD --stdin [--label NAME] [--expected-revision TOKEN]
 ```
+
+Pass the item's revision from show to refuse the edit if another writer changed the record.
 
 ## chain secret list
 
 List item metadata.
 
 ```text
-chain secret list [--search TEXT] [--category CATEGORY] [--json]
+chain secret list [--search TEXT] [--category CATEGORY | --codes] [--json]
 ```
+
+Shortcut: `chain ls`.
+
+Use --codes to unlock and list authenticator entries and logins with codes. Use clip ID --totp to copy a current code.
 
 ## chain secret get
 

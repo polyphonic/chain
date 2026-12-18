@@ -24,19 +24,19 @@ const paths = [
     slug: "cli",
     icon: Terminal,
     title: "Command line",
-    text: "Find a login, generate a passphrase or inspect an item before you reveal a field.",
+    text: "Find a login, check for reused passwords or copy a field without printing it.",
   },
   {
     slug: "tui",
     icon: PanelsLeftBottom,
     title: "Terminal UI",
-    text: "Browse your vault with the keyboard. Search, edit and lock it without leaving the terminal.",
+    text: "Choose a startup vault, edit records with the keyboard and switch vaults without leaving the terminal.",
   },
   {
     slug: "mcp",
     icon: Waypoints,
     title: "MCP server",
-    text: "Connect an AI agent to one vault. Choose which fields it can read and when access expires.",
+    text: "Connect an agent to one vault. Choose the fields it can read and review its activity.",
   },
 ];
 const schema = {
@@ -46,7 +46,7 @@ const schema = {
   url: origin,
   description,
   applicationCategory: "SecurityApplication",
-  operatingSystem: "macOS, Linux",
+  operatingSystem: "macOS 15 or later",
   license: `${repo}/blob/main/LICENSE`,
   publisher: { "@type": "Organization", name: "Polyphonic" },
   softwareHelp: `${origin}/docs`,
@@ -69,8 +69,8 @@ export default function Home() {
             <span>for humans and agents.</span>
           </h1>
           <p className="lead">
-            Manage KeePass files and Apple Keychain vaults from your terminal.
-            Give AI agents access to just the fields you choose.
+            Manage KeePass files and Chain vaults in Apple Keychain from your
+            terminal. Give agents access to just the fields you choose.
           </p>
           <Install />
         </div>

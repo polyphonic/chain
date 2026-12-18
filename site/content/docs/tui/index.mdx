@@ -5,7 +5,13 @@ description: Open the library, search with the keyboard and move between vaults,
 
 ## Start a session
 
-Run `chain` or `chain tui` in an interactive terminal. Choose an existing vault with the arrows and Enter. Open a specific document with `chain --kdbx /absolute/path/Personal.kdbx`. To practice with sample records, use `chain tui --demo`. Allow at least 50 columns and 12 rows. Enlarge the window if you cannot see a complete confirmation.
+Run `chain tui` to open Vault Manager. Tab moves between **My vaults**, **Add vault** and **Settings**. Press `/` to search across tabs. Select a vault with the arrow keys and press Enter. To open a file directly, run `chain /absolute/path/Personal.kdbx`.
+
+Press `d` on a registered vault to go straight to its unlock prompt next time you run `chain`. Press `d` again to clear the default. In the manager, `r` removes a registration and leaves the vault and backups in place. In an unlocked library, `r` reveals a value.
+
+## Lock and switch vaults
+
+Press Shift-V to lock the current vault and return to the manager. On Mac, choose **Settings → General → Lock after inactivity**. The default is five minutes. Both vault types use this setting. Development builds can default to one hour. An unlocked library session lasts at most one hour even while you're using it.
 
 ## Navigate the library
 
@@ -16,9 +22,12 @@ Run `chain` or `chain tui` in an interactive terminal. Choose an existing vault 
 | Enter | Focus the selected item. Press again in details for its actions. |
 | Esc | Back out of a pane, cancel a dialog or clear the search. |
 | `/`, Ctrl-F | Focus search. Down returns to results. |
-| F2, Ctrl-P | Open actions on Mac or vault tools for a KeePass file. |
-| `n`, Ctrl-N | Start a new item. |
-| `e`, Ctrl-E | Edit the selection. |
+| F2, Ctrl-P | Open actions or KeePass vault tools. |
+| Ctrl-N, Ctrl-E | Create or edit an item. |
+| `r` | Reveal for up to ten seconds. Press again to hide. Recovery codes require explicit use. |
+| `]` | Cycle through the entry types in the current results. |
+| Shift-J, `h`, Shift-T | Open folders, check password health or go to Trash. |
+| Shift-A, Shift-Y | Review agent permissions or recent activity on this device. |
 | `*`, Ctrl-D | Toggle favorite. |
 | `l`, Ctrl-L | Lock the session. Use Ctrl-L when typing in a field. |
 | `q`, Ctrl-C | Quit. Finish or discard edits before leaving. |
@@ -27,6 +36,6 @@ Single letters act as shortcuts when you are browsing. In a text field they type
 
 ## Practice in the demo
 
-Use `1` for all items, `2` or `f` for favorites, and `3` or `T` for trash. `j` and `k` move down and up. `?` opens actions. `r` asks to reveal the selected sample for ten seconds. Press `y` to confirm or `n`, Enter or Esc to cancel. `e` edits a sample title. Press Enter to save the title in memory. Lock with Ctrl-L and press Enter to resume. Quitting discards the demo.
+Run `chain tui --demo` for sample records. Use `1` for all items, `2` or `f` for favorites, and `3` or `T` for trash. `j` and `k` move down and up. Press `r` to show or hide the selected sample. Use `e` to edit its title and Enter to save it in memory. Lock with Ctrl-L and press Enter to resume. Quitting discards the demo.
 
 For real vaults, see [Apple Keychain shortcuts](/docs/tui/keychain), [the record editor](/docs/tui/editing) and [KeePass tools](/docs/tui/keepass).

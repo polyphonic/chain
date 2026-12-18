@@ -3,17 +3,17 @@ title: Getting started
 description: Find help, run the demo and check the signed Mac installation.
 ---
 
-Use `chain menu` if you know the task but can't remember its command. To browse records instead, run `chain` with no arguments. `chain demo` runs a sample access check; `chain tui --demo` opens the interactive library.
+Use `chain menu` to look up a command. Run `chain` to open your default vault or `chain tui` to choose one. `chain demo` runs a sample access check. `chain tui --demo` opens an interactive library with sample data.
 
 ## chain tui
 
-Open the vault library.
+Open the vault manager.
 
 ```text
-chain tui [--demo | --kdbx PATH]
+chain tui [--demo]
 ```
 
-Run chain on its own to choose a vault. Use --demo for sample data or --kdbx to open a KeePass file.
+Press d on a vault to set or clear the default for bare chain. Use --demo for sample data. To open a file directly, run chain /path/to/vault.kdbx.
 
 ```sh
 chain tui --demo

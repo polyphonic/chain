@@ -61,15 +61,61 @@ chain grant revoke-agent --agent NAME [--expected-revision TOKEN --yes [--includ
 
 Preview first. Use the returned revision with --yes to revoke. Removing shared grants affects every agent.
 
+## chain agent instructions
+
+Print safe instructions for a Chain MCP client.
+
+```text
+chain agent instructions
+```
+
+## chain agent config
+
+Print a scoped MCP configuration.
+
+```text
+chain agent config (--vault UUID | --db UUID) --agent NAME --client CLIENT [--no-prompt]
+```
+
+Clients: opencode, hermes, claude, cursor, vscode. Review the JSON before installing. Configuring a server grants no access.
+
+## chain agent reference
+
+Make a vault-scoped reference without reading a value.
+
+```text
+chain agent reference ID --field FIELD (--vault UUID | --db UUID)
+```
+
+## chain agent resolve
+
+Validate a reference and print chain_read arguments.
+
+```text
+chain agent resolve URI (--vault UUID | --db UUID)
+```
+
+Only accepts references for the specified vault. The agent still needs permission for this field.
+
+## chain agent monitor
+
+Show recent Keychain receipts for one agent.
+
+```text
+chain agent monitor --vault UUID --agent NAME [--limit N]
+```
+
+Returns one snapshot. For a KeePass file use chain db audit FILE.
+
 ## chain mcp
 
 Start an MCP server over stdio.
 
 ```text
-chain mcp [--kdbx-vault UUID] --agent NAME [--no-prompt]
+chain mcp [--db UUID] --agent NAME [--no-prompt]
 ```
 
-Start one server per vault. For Keychain, get the UUID from chain vault list. For KeePass, use --kdbx-vault UUID with an open sharing window. Both the Mac and the vault must allow agent access. The agent can find granted fields with chain_list, read one with chain_read and check receipts with chain_audit. --no-prompt denies reads that need approval.
+Start one server per vault. For Keychain, get the UUID from chain vault list. For a KeePass vault, use --db UUID with an open sharing window. Both the Mac and the vault must allow agent access. The agent can find granted fields with chain_list, read one with chain_read and check receipts with chain_audit. --no-prompt denies reads that need approval.
 
 ```sh
 chain --vault UUID mcp --agent build

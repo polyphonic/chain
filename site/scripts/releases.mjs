@@ -38,7 +38,7 @@ export function page() {
     const links =
       status === "released"
         ? `[GitHub release](https://github.com/polyphonic/chain/releases/tag/v${version}) · [npm package](https://www.npmjs.com/package/chain/v/${version})`
-        : "Developer preview. This version is available in source only.";
+        : "Developer preview. The native packages are pending publication.";
     return `## ${version}: ${title}\n\n${links}\n\n${paragraphs.join("\n\n")}`;
   });
   return `---
@@ -46,7 +46,7 @@ title: Release notes
 description: Changes to the Chain CLI, terminal library and local MCP server.
 ---
 
-The source package is \`${manifest.name}@${manifest.version}\`. Check the [installation guide](/docs/guide) before choosing a package manager. [View the repository](https://github.com/polyphonic/chain).
+Package: \`${manifest.name}@${manifest.version}\`. Check [installation and availability](/docs/guide) before choosing a package manager. [View the repository](https://github.com/polyphonic/chain).
 
 ${entries.join("\n\n")}
 

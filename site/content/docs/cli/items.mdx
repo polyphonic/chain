@@ -3,7 +3,7 @@ title: Items
 description: Find a login, inspect an API key or update an item.
 ---
 
-Start with `chain --vault UUID list`. Copy the item ID, then inspect it in the same vault. A login's password and an API key's value use different field names. Before replacing a record, keep all fields you need and pass the revision you reviewed. See [record input](./records).
+Run `chain --vault UUID ls`, then `chain --vault UUID show ID` to see the field names and revision. A login usually has a `password` field. An API key usually has `value`. To change a field, use the revision you just reviewed. See [record input](./records).
 
 ## chain search
 
@@ -14,7 +14,7 @@ chain search TEXT [--category CATEGORY] [--json]
 ```
 
 ```sh
-chain search github --category password
+chain search example --category password
 ```
 
 ## chain item list
@@ -22,7 +22,7 @@ chain search github --category password
 List items by title or category.
 
 ```text
-chain item list [--search TEXT] [--category CATEGORY] [--json]
+chain item list [--search TEXT] [--category CATEGORY | --codes] [--json]
 ```
 
 Shortcut: `chain list`.
@@ -47,6 +47,16 @@ Use chain list to find the item ID. See chain get --help to read one field.
 chain --vault UUID inspect ID
 ```
 
+## chain show
+
+Inspect an item or reveal one value.
+
+```text
+chain show ID [(--field FIELD | --totp) --reveal]
+```
+
+Without a selector, show returns metadata only. Use --field with a field name or --totp with an authenticator ID. Both require --reveal and write the selected value to stdout.
+
 ## chain item get
 
 Reveal one field after authentication.
@@ -65,31 +75,37 @@ chain --vault UUID get ID --field password --reveal
 
 ## chain item create
 
-Add an item from JSON.
+Add an entry from JSON.
 
 ```text
 chain item create --stdin-json [--id UUID] [--allow-duplicate]
 ```
 
+Shortcut: `chain add`.
+
 Send one JSON object on stdin with version 1, label, category and a fields object. Run chain capabilities --json for categories. Keep secret values out of arguments.
 
 ## chain item edit
 
-Replace an item from JSON.
+Edit an entry.
 
 ```text
 chain item edit ID --stdin-json [--expected-revision TOKEN] [--allow-category-change] [--allow-storage-policy-change]
 ```
 
-Send one JSON object on stdin with version 1, label, category and a fields object. Run chain capabilities --json for categories. Keep secret values out of arguments.
+Shortcut: `chain edit`.
+
+For one field use chain edit ID --field FIELD --stdin --expected-revision TOKEN. For a file vault use --stdin-json with masterPassword and value.
 
 ## chain item delete
 
-Move an item to the trash.
+Move an entry to the trash.
 
 ```text
 chain item delete ID --yes [--permanent]
 ```
+
+Shortcut: `chain rm`.
 
 Use chain trash restore to undo a move. --permanent skips the trash and cannot be undone.
 
@@ -104,7 +120,7 @@ chain login add --label NAME [--url URL] [--stdin-json]
 The prompts hide both fields. For a script, pipe a JSON object with username and password using --stdin-json.
 
 ```sh
-chain login add --label GitHub --url https://github.com
+chain login add --label Example --url https://example.com
 ```
 
 ## chain login list
@@ -137,6 +153,16 @@ Use --length for a password or PIN. Use --words and --separator for a passphrase
 chain generate --kind passphrase --words 6 --reveal
 ```
 
+## chain clip
+
+Copy one field or code on Mac.
+
+```text
+chain clip ID (--field FIELD | --totp)
+```
+
+Copies to the local Mac clipboard for up to 30 seconds or until the code expires. Never prints the value. Requires the signed Mac app for KeePass.
+
 ## chain security check
 
 Review password health.
@@ -145,4 +171,6 @@ Review password health.
 chain security check [--breaches]
 ```
 
-Checks run locally unless you request a Pwned Passwords lookup with --breaches.
+Shortcut: `chain analyze`.
+
+Checks run locally. With --breaches, Chain sends five-character password hash prefixes to api.pwnedpasswords.com.

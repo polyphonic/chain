@@ -1,11 +1,11 @@
 ---
 title: Command line
-description: Find the right executable, select a vault and read one field from the signed Mac CLI.
+description: Choose a Keychain vault or KeePass file, inspect a record and copy one field.
 ---
 
 ## Find a command
 
-`chain` opens the [terminal library](/docs/tui). `chain menu` opens a command finder. Type a few words, use the arrow keys and press Enter for help. It never executes the selection. Esc closes it.
+Run `chain` to open your default vault or `chain tui` to choose one in [Vault Manager](/docs/tui). Run `chain menu` to find a command. Type a few words, use the arrow keys and press Enter for help. It never executes the selection. Esc closes it.
 
 ```sh
 chain --help
@@ -13,26 +13,37 @@ chain help --all
 chain help --json
 ```
 
-The [portable CLI](/docs/cli/portable) manages KeePass through the terminal. The remaining reference sections describe the signed Mac build. Try `chain help item`, `chain item create --help` or `chain help item inspect --json` for one group or action. Check `chain capabilities --json` before relying on a backend feature.
+This reference covers the development build. Use `chain help --all` to check your installed version. Both editions include [KeePass commands](/docs/cli/db). The [portable CLI](/docs/cli/portable) also has a password generator and a local MCP server for file vaults. The signed Mac CLI adds Apple Keychain access, clipboard support and owner tools. Use `chain capabilities --json` on Mac to check backend support.
 
 ## Select a vault
 
-Run `chain doctor`, then `chain setup --name Work` for a new Chain vault. For an existing vault, skip setup. Replace `UUID` with the vault ID and `ID` with an item ID from the same vault:
+On Mac, `chain vault list` shows Chain vaults in Apple Keychain and registered KeePass files. To create your first Keychain vault, check `chain doctor` and run `chain setup --name Work`. For an existing vault, skip setup.
+
+Use a Keychain `UUID` or an absolute `.kdbx` path after `--vault`. Replace `ID` with an item ID from the same vault:
 
 ```sh
 chain vault list
-chain --vault UUID status
-chain --vault UUID list
-chain --vault UUID inspect ID
+chain --vault UUID ls
+chain --vault UUID show ID
+chain --vault /absolute/path/Personal.kdbx ls
+chain --vault /absolute/path/Personal.kdbx show ID
 ```
 
-Omitting `--vault` selects the default, even if you opened a different vault in the terminal. Inspect shows field names. To read a password privately after authentication:
+Your startup choice affects `chain` alone. Keychain commands without `--vault` still use the original default Keychain vault. Each [KeePass operation](/docs/guide/keepass) unlocks the file separately.
+
+## Copy a field on Mac
+
+`show ID` lists field names without their values. Pick the matching name for the item. Use `--totp` for a current verification code.
 
 ```sh
-chain --vault UUID get ID --field password --reveal
+chain --vault UUID clip ID --field password
+chain --vault UUID ls --codes
+chain --vault UUID clip ID --totp
 ```
 
-This prints JSON containing the secret on stdout. Avoid shared terminals, logs and CI. For agents use the [MCP server](/docs/mcp).
+The clipboard clears within 30 seconds or when the code expires, whichever comes first. A later copy stays intact. Other apps can read a value before it clears.
+
+`chain --vault UUID get ID --field password --reveal` prints JSON containing the secret on stdout. Avoid shared terminals, logs and CI. For agents use the [MCP server](/docs/mcp).
 
 ## Write scripts
 

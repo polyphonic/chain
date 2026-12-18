@@ -7,10 +7,10 @@ Chain works with KeePass databases and its own records in Apple Keychain. Your v
 
 ## Try the library
 
-With [the source and build tools](/docs/guide) installed, run this in the repository root:
+Check [installation and availability](/docs/guide) first. This preview covers the development version. Run `chain help --all` to see which commands your version supports. Once you have the CLI, open the sample library:
 
 ```sh
-make preview
+chain tui --demo
 ```
 
 Press `/` and type a few letters. Move down to a result, press Enter to see its details, then press Enter again for actions. Lock with `Ctrl-L`. The demo keeps only sample data in memory.
@@ -22,6 +22,7 @@ Press `/` and type a few letters. Move down to a result, press Enter to see its 
 | Find a command or inspect a field from a script | [Command line](/docs/cli) |
 | Browse, edit and organize passwords | [Terminal UI](/docs/tui) |
 | Open an existing KeePass database | [KeePass tools](/docs/tui/keepass) |
+| Change one field or compare two database copies | [KeePass on the command line](/docs/guide/keepass) |
 | Connect an AI client over standard input and output | [MCP server](/docs/mcp) |
 | Check who can read a secret | [Grants and revocation](/docs/mcp/grants) |
 | Back up a vault or recover records | [Recovery](/docs/guide/recovery) |

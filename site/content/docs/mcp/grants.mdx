@@ -36,10 +36,12 @@ Connect the [server](/docs/mcp). With no other matching grants, a read outside `
 ## Review and revoke
 
 ```sh
-chain --vault UUID audit --actor agent:build --limit 10
+chain agent monitor --vault UUID --agent build --limit 10
 chain --vault UUID grant list --agent build
 chain --vault UUID grant revoke GRANT_ID
 chain --vault UUID audit verify
 ```
+
+`monitor` shows a snapshot of this agent's Keychain activity. For KeePass use `chain db audit FILE`. Match the start and completion receipts by request ID. A successful read confirms delivery to the host. The receipt cannot tell you how the host used the value.
 
 Use the grant's ID, distinct from the item ID. To review bulk removal, run `chain --vault UUID grant revoke-agent --agent build`. After checking the plan, pass its revision with `--expected-revision TOKEN --yes`. Including shared grants with `--include-any-agent` affects other clients too. Review remaining access again. Rotate exposed secrets at their provider if necessary.

@@ -5,13 +5,15 @@ description: Open a KDBX 4.0 or 4.1 file, manage entries and share a field from 
 
 ## Register a file
 
-From Vaults choose **Open a KeePass file** or **Create a KeePass vault**. The signed Mac launcher can also create one in the Chain folder in iCloud Drive, add an Apple Keychain vault or refresh the Apple vault list. Enter the database password and any required original key file at the private prompts.
+Run `chain tui` and choose **Add vault → Open a KeePass file**. Use a KDBX 4.0 or 4.1 database. For an older format, save a version 4 copy in a compatible editor and keep the original. Enter the master password and any required key file at the private prompts. At the default vault's password prompt, F3 adds a key file.
 
-Choose **Locate a moved file** if the saved location changed. **Restore an encrypted copy** writes a new file. **Copy between vaults** asks you to review both ends of the transfer. Check the destination before removing the source.
+For a new file on the signed Mac CLI, choose **Create in iCloud Drive**. Confirm the filename in the Chain folder or choose another location. Tab completes paths. The portable terminal offers **Create a KeePass vault**. A new master password must contain at least 12 UTF-8 bytes.
+
+If the file moved, choose **Settings → Vaults → Locate a moved file**. Under **Settings → Import**, **Restore an encrypted copy** writes a new file and **Copy between vaults** lets you review both ends of a transfer. Check the destination before removing the original.
 
 ## Browse entries
 
-`1` shows all, `2` or `f` selects favorites and `3` or `T` opens trash. Use Enter twice from a result to choose an item action. In the action menu, `/` or Ctrl-F filters actions and Down or Enter returns to the list. On Wi-Fi items, **Show Wi-Fi QR** exposes the network credentials for up to 20 seconds.
+`1` shows all, `2` or `f` selects favorites and `3` or `T` opens trash. Press `r` to show or hide the primary field or current code. For another field, press Enter twice from a result to choose an item action. In the action menu, `/` or Ctrl-F filters actions. Down or Enter returns to the list. On Wi-Fi items, **Show Wi-Fi QR** exposes the network credentials for up to 20 seconds.
 
 With the vault open, press F2 or Ctrl-P. Select the tool with arrows and Enter. The tools available depend on the file and device. After a reviewed change, unlock again to check the result. If another app changed the file, reopen it and review the new revision.
 
@@ -25,15 +27,17 @@ With the vault open, press F2 or Ctrl-P. Select the tool with arrows and Enter. 
 | Reveal field, Edit field, Rename item | Inspect or change one part of an entry. |
 | Change entry password, Generate replacement | Update the stored credential. Update the service separately. |
 | Password health, Check known breaches | Check locally or opt into a network lookup for known breaches. |
-| Manage projects, Edit tags | Organize KeePass groups and labels. |
+| Manage folders, Edit tags | Organize KeePass groups and labels. |
 | List favorites, Favorite, Remove favorite | Find, pin or unpin records. |
-| Add attachment, Export attachment | Attach a file up to 16 MiB or save a separate readable copy. |
+| Import a small file | Save a file up to 8 KiB as its own item. |
+| Add attachment, Export attachment | Attach a file up to 16 MiB to an entry or save a separate readable copy. |
 | Move to trash, List trash, Restore trashed item | Review and reverse a deletion. |
 | Purge trashed item | Permanently remove the selected entry. Check your backup first. |
-| Consume recovery code, Link authenticator, Show verification code | Use a single-use code, associate an authenticator or view a current code. |
-| Compare backup or conflict copy, Check cloud upload | Compare files or inspect provider status. Verify a second device separately. |
+| Consume recovery code, Link authenticator, Show code | Use a single-use code, associate an authenticator or view a current code. |
+| Save encrypted backup, Compare backup or conflict copy, Check cloud upload | Save or compare copies and inspect provider status. Verify a second device separately. |
+| Check history capacity | See how much space remains for local receipts. |
 | Agent permissions, Open agent sharing window, Recent access activity | Review grants, open temporary access and inspect receipts. |
-| Enable device quick unlock, Forget quick unlock | Manage local unlock convenience. Keep your master factors. |
+| Enable device quick unlock, Forget quick unlock | Manage quick unlock. On Mac, session Touch ID still requires any key file. Keep your master password. |
 | Change master password or key file | Update the factors needed to reopen the database. Check a backup before changing them. |
 | Back | Leave tools and return to the library. |
 

@@ -197,7 +197,18 @@ footer {
   color: var(--color-fd-primary);
 }
 .command code {
+  min-width: 0;
   overflow-wrap: anywhere;
+}
+.command:has(textarea),
+.actions:has(textarea) {
+  flex-wrap: wrap;
+}
+.command:has(textarea) {
+  padding: 12px;
+}
+.command:has(textarea) code {
+  flex: 1;
 }
 .copy {
   display: flex;
@@ -218,6 +229,7 @@ footer {
   line-height: 1.6;
 }
 .install p a {
+  white-space: nowrap;
   text-decoration: underline;
   text-underline-offset: 3px;
 }
@@ -447,6 +459,16 @@ footer a {
   }
   footer .wrap {
     gap: 16px;
+  }
+}
+@media (max-width: 360px) {
+  .actions .primary {
+    flex: 0 0 44%;
+  }
+  .command {
+    gap: 6px;
+    padding-left: 10px;
+    font-size: 12px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

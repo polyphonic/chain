@@ -59,7 +59,7 @@ await writeFile(
         name: "chain-setup",
         type: "archive",
         description:
-          "Evaluate Chain with synthetic data and learn the local MCP permission model.",
+          "Check package availability, install the Chain CLI on macOS and try it with sample data.",
         url: "/.well-known/agent-skills/chain-setup.tar.gz",
         digest: `sha256:${digest}`,
       },

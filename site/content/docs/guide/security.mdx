@@ -9,6 +9,12 @@ The signed Mac owner stores Chain records in its entitled Apple Keychain groups.
 
 KeePass files use the database's master factors. Keep a copy of the original key file separately if the database requires one. A device catalog stores the database location and a fingerprint. Moving the database does not transfer agent permissions.
 
+With iCloud Keychain enabled, Apple can sync eligible Chain records between approved devices on the same Apple Account. Device-only records, grants and local history stay on the Mac. For a KeePass vault in iCloud Drive, the encrypted database file syncs separately.
+
+## Password health
+
+`chain --vault UUID analyze` checks for weak or reused passwords locally. Use an absolute KeePass path in place of `UUID` for a file. The optional Keychain command `chain --vault UUID security check --breaches` sends five-character hash prefixes to a breach lookup service. Leave off `--breaches` for a local check.
+
 ## What does an agent receive?
 
 Opening a vault grants no agent access. A trusted launcher chooses the vault and agent name for a local process. A launcher label alone does not prove who started it. Protect the launcher, its configuration and the account running it.
@@ -20,5 +26,7 @@ The server has no tools for editing permissions, running a shell, reading recove
 ## Audit and incident response
 
 Chain records the start and completion of sensitive operations. A failed receipt write blocks the read result. A failed write operation may already have changed a record. Reopen it and compare revisions before retrying.
+
+The signed Mac owner encrypts Keychain history on this device. The standalone KeePass terminal stores receipts as unencrypted JSON in a private directory. Use `chain db status FILE` to check remaining capacity before a long operation. A full history can block further reads.
 
 Receipts record operations and metadata. They cannot tell you how the recipient used a value. Keep secrets out of paths, titles, command arguments and labels. If a value leaked, revoke the grant, rotate the credential at its provider and review [activity](/docs/cli/grants). Keep any report private using the [security policy](https://github.com/polyphonic/chain/blob/main/SECURITY.md).

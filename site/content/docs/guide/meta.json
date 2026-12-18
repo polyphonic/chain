@@ -1,5 +1,12 @@
 {
   "title": "Guides",
   "root": true,
-  "pages": ["index", "security", "recovery", "releases", "contributing"]
+  "pages": [
+    "index",
+    "keepass",
+    "security",
+    "recovery",
+    "releases",
+    "contributing"
+  ]
 }

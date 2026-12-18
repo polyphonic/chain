@@ -1,19 +1,19 @@
 ---
 title: Vaults
-description: Create, name and select Chain vaults in Apple Keychain.
+description: Find a KeePass file or create and manage Chain vaults in Apple Keychain.
 ---
 
-Use `chain vault list` before a change. Put `--vault UUID` before the command to select a specific vault. Names help people identify vaults; scripts should use IDs. Empty a vault deliberately before deleting it. See [KeePass files](/docs/tui/keepass) for file vaults.
+Run `chain vault list` to find a Keychain UUID or a registered file path. The vault creation, rename and delete commands below apply to Keychain. For a new KeePass file, locate the Chain folder with `chain vault drive-folder` on Mac, then use [chain db create](./db#chain-db-create) with an absolute path.
 
 ## chain vault list
 
-List Chain vaults in Apple Keychain.
+List Apple Keychain vaults and registered KeePass files.
 
 ```text
 chain vault list [--json]
 ```
 
-Pass --vault UUID on each command. Otherwise the CLI uses the default vault, even if you opened another vault in the library.
+Use --vault UUID for Apple Keychain or --vault /absolute/path/file.kdbx for a file. Without a selector, commands use the default Keychain vault.
 
 ```sh
 chain --vault UUID list

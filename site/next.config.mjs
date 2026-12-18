@@ -5,6 +5,18 @@ export default createMDX()({
   turbopack: { root: path.resolve("..") },
   outputFileTracingRoot: path.resolve(".."),
   poweredByHeader: false,
+  redirects() {
+    return [
+      ["projects", "folders"],
+      ["files", "transfer"],
+    ].flatMap(([from, to]) =>
+      ["", ".md"].map((suffix) => ({
+        source: `/docs/cli/${from}${suffix}`,
+        destination: `/docs/cli/${to}${suffix}`,
+        permanent: false,
+      }))
+    );
+  },
   headers() {
     return Promise.resolve([
       {

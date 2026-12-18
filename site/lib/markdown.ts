@@ -10,7 +10,7 @@ export const overview = `# Chain
 
 > ${description}
 
-Chain is in developer preview. The public npm listing is a legacy package without the native CLI. With repository access, build the demo with Rust 1.89 and \`make preview\`. A signed Mac build is required for Chain-owned Keychain items. Chain cannot read Apple Passwords.
+Chain is in developer preview. The native macOS 15+ installers are pending publication. Check the setup guide before installing. The legacy npm package lacks the CLI. Once installed, check \`chain --version\` and use \`chain tui --demo\` for sample data. The reference covers the development build. Check \`chain help --all\` for commands in your version. Chain cannot read Apple Passwords.
 
 For agents, use the local stdio MCP server with a named launcher and an explicit, expiring grant. A successful read discloses plaintext to the host. Do not use this tool if a host must never receive the value. Never put credentials in a chat or search query.
 

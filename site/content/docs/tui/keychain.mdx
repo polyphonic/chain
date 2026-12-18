@@ -10,14 +10,14 @@ Press Enter to unlock or `p` to use the Mac login password. Type it in the macOS
 | Keys | Destination |
 | --- | --- |
 | `1`, `2`, `3` | All items, Logins, With MFA |
-| `4`, `5`, `6` | Wallet, Recovery, OTP |
-| `7`, `8`, `9` | Notes, Developer, Wi-Fi |
-| `f`, `C`, `T` | Favorites, Codes, Trash |
+| `4`, `5`, `6` | Wallet, Recovery, Codes |
+| `7`, `8`, `9` | Notes, API Keys, Wi-Fi |
+| `f`, `C`, `T` | Favorites, Recovery codes, Trash |
 | `j`, `k` | Down and up in the active pane |
 | Home, End, Page Up, Page Down | First or last result, previous or next page |
 | F3 | Return focus to items |
 | F1, `?` | Open keyboard help. Scroll with arrows or Page Up and Page Down. Esc closes it. |
-| `,` | Change appearance. Up and Down select Gold or Silver. Left and Right switch light and dark. Enter saves. |
+| `,` | Open Appearance. Choose 18K or 999 and System, Light or Dark. |
 
 Start a title search with `/`. Press Enter in the search field to include usernames, domains and tags. Press Down to move into results.
 
@@ -26,15 +26,15 @@ Start a title search with `/`. Press Enter in the search field to include userna
 | Key | Action |
 | --- | --- |
 | `c` | Copy a field. Clicking a field can also copy it. Clipboard managers may retain it. |
-| `r` | Review a reveal request. Confirm with `y`. Esc hides the value early. |
+| `r` | Reveal the selected value for up to ten seconds. Press again to hide it. |
 | `g`, `R` | Refresh the library. |
-| `F`, `#` | Assign a project or edit tags. Selecting Unfiled clears the project. |
-| `J` | Manage projects. Use `n` to create, `r` to rename, `D` to delete. Items survive project deletion. |
+| `F`, `#` | Assign a folder or edit tags. Selecting Unfiled clears the folder. |
+| `J` | Manage folders. Use `n` to create, `r` to rename, `D` to delete. Removing a folder keeps its items. |
 | `d`, `u` | Move to trash or restore a selected trashed entry. |
 | `X` | Export an attachment. On a Wi-Fi record this exports the QR as a PNG. |
 | `Q` | Show a QR when the item supports it. A Wi-Fi QR contains the password and stays visible for up to 20 seconds. |
 | `h` | Run a local password check. Change affected passwords at the provider before updating the vault. |
-| `I` | Open Import and recovery. Preview a CSV, back up records or review a restore. |
+| `I` | Open Import and recovery. Import a small file, preview a CSV, back up records or review a restore. |
 
 ## Codes and authentication
 
@@ -42,6 +42,6 @@ On a login, press `m` to add an authenticator URI or `M` to import a QR image. R
 
 ## Manage access
 
-`v` opens the vault list. Enter switches vaults and locks the current session. Use `n` for a new vault, `r` to rename and `D` to delete an empty vault.
+Shift-V returns to Vault Manager. Lowercase `v` opens the Keychain vault list. Enter switches vaults and locks the current session. Use `n` for a new vault, `r` to rename and `D` to delete an empty vault.
 
-`A` opens Agent access for the selection. Use `n` to grant fields to one client, or `c` to review revocation for a client. Check whether the grant covers multiple items before confirming. Removing a grant affects its entire scope. See [grants and revocation](/docs/mcp/grants).
+`A` opens Agent access for the selection. Use `n` to grant fields to one client, Enter to review one grant for removal or `c` to review revocation for a client. Check whether the grant covers multiple items before confirming. Removing a grant affects its entire scope. Press `Y` to review recent activity. See [grants and revocation](/docs/mcp/grants).

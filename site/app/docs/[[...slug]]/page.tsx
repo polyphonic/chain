@@ -3,11 +3,12 @@ import {
   DocsDescription,
   DocsPage,
   DocsTitle,
-  MarkdownCopyButton,
   ViewOptionsPopover,
 } from "fumadocs-ui/layouts/docs/page";
 import components from "fumadocs-ui/mdx";
 import { notFound } from "next/navigation";
+import { CopyAction } from "@/components/copy-action";
+import { renderPage } from "@/lib/markdown";
 import { branch, metadata, repo } from "@/lib/site";
 import { source } from "@/lib/source";
 
@@ -40,8 +41,13 @@ export default async function Page(props: Props) {
     <DocsPage toc={page.data.toc}>
       <DocsTitle>{page.data.title}</DocsTitle>
       <DocsDescription>{page.data.description}</DocsDescription>
-      <div className="flex items-center gap-2 border-b pb-5">
-        <MarkdownCopyButton markdownUrl={markdownUrl} />
+      <div className="flex flex-wrap items-center gap-2 border-b pb-5">
+        {/* A pending Markdown fetch can overwrite a later copy after navigation. */}
+        <CopyAction
+          key={page.url}
+          kind="markdown"
+          value={await renderPage(page)}
+        />
         <ViewOptionsPopover
           githubUrl={`${repo}/blob/${branch}/site/content/docs/${page.path}`}
           markdownUrl={markdownUrl}
