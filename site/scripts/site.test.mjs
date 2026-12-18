@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
-import { changes, previousTag, reference, validate } from "./draft.mjs";
+import {
+  changes,
+  generateDraft,
+  previousTag,
+  reference,
+  validate,
+} from "./draft.mjs";
 import { manifest, page } from "./releases.mjs";
 
 const root = "content/docs/";
@@ -100,4 +106,26 @@ test("reject copied subjects, IDs, markup and model-controlled publication", () 
   assert.throws(() =>
     validate(sample, [{ ...facts[0], detail: sample.paragraphs[0] }])
   );
+});
+
+test("retry rejected drafts once and validate cleaned command examples", async () => {
+  const facts = [{ change: "find a command", areas: ["command line"] }];
+  const bad = { title: "Find a command", paragraphs: ["Read the help."] };
+  const good = {
+    title: "Look up a task",
+    paragraphs: ["Run `chain menu` to browse commands."],
+  };
+  const outputs = [bad, good];
+  const result = await generateDraft(facts, () =>
+    Promise.resolve({ output: outputs.shift() })
+  );
+  assert.deepEqual(result.paragraphs, ["Run chain menu to browse commands."]);
+  let attempts = 0;
+  await assert.rejects(
+    generateDraft(facts, () => {
+      attempts += 1;
+      return Promise.resolve({ output: bad });
+    })
+  );
+  assert.equal(attempts, 2);
 });

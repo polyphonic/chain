@@ -1,7 +1,8 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { generateText, Output } from "ai";
+import { generateText, NoObjectGeneratedError, Output } from "ai";
 import semver from "semver";
+import { z } from "zod";
 import { manifest, notes, release } from "./releases.mjs";
 
 const git = (...args) =>
@@ -119,8 +120,24 @@ export function reference(facts) {
   );
 }
 
+// Keep wire format separate from the stricter MDX and editorial checks.
+const candidate = z
+  .object({
+    title: z.string(),
+    paragraphs: z.array(z.string()),
+  })
+  .strict();
+const inlineCode = /`(?<command>[^`\r\n]+)`/gu;
+function plain(text) {
+  return text.replace(inlineCode, "$<command>");
+}
+class CopiedTextError extends Error {}
 export function validate(output, facts) {
-  const parsed = notes.parse(output);
+  const raw = candidate.parse(output);
+  const parsed = notes.parse({
+    title: plain(raw.title),
+    paragraphs: raw.paragraphs.map(plain),
+  });
   const normalized = (text) =>
     text
       .toLowerCase()
@@ -132,7 +149,7 @@ export function validate(output, facts) {
       copy.includes(normalized(change)) ||
       (detail?.length >= 32 && copy.includes(normalized(detail)))
     ) {
-      throw new Error("Draft repeats a source subject");
+      throw new CopiedTextError("Draft repeats source text");
     }
   }
   return release.parse({
@@ -148,6 +165,38 @@ Infer tasks and outcomes from the change descriptions, their context and affecte
 Keep Chain-owned Apple Keychain vaults distinct from Apple Passwords. MCP grants permit reads and the host receives the plaintext. Preserve any breaking changes and supported recovery instructions.
 Apply this Humanizer edit before returning: lead with one task the reader can now do, in their own words. Use a short sentence-case title and one to five brief paragraphs. Explain what changed for the reader and what to do next when supported. Vary sentence length. Remove sales language, staged contrasts, jargon, forced lists of three, generic closers and dashes. Plain text only. Don't include a version, release date, links, Markdown or a greeting.`;
 
+export async function generateDraft(facts, generate = generateText) {
+  const request = {
+    model: "openai/gpt-5.4-mini",
+    system: `${editor}\nDo not use backticks, brackets, bullet points, or placeholders. Limit the title to 90 characters and each paragraph to 640 characters.`,
+    prompt: JSON.stringify({ changes: facts, reference: reference(facts) }),
+    output: Output.object({ schema: candidate }),
+    maxOutputTokens: 2500,
+    timeout: 90_000,
+    maxRetries: 1,
+  };
+  try {
+    const { output } = await generate(request);
+    return validate(output, facts);
+  } catch (error) {
+    if (
+      !(
+        NoObjectGeneratedError.isInstance(error) ||
+        error instanceof z.ZodError ||
+        error instanceof CopiedTextError
+      )
+    ) {
+      throw error;
+    }
+    // Regenerate once without echoing untrusted output into logs or prompts.
+    const { output } = await generate({
+      ...request,
+      system: `${request.system}\nRewrite from scratch. Use a short original title and two short paragraphs of plain prose. Avoid all special formatting and quotations. Paraphrase every source description.`,
+    });
+    return validate(output, facts);
+  }
+}
+
 async function draft() {
   const facts = context();
   if (!facts.length) {
@@ -157,16 +206,7 @@ async function draft() {
   if (!process.env.AI_GATEWAY_API_KEY) {
     throw new Error("Missing release-notes environment secret");
   }
-  const { output } = await generateText({
-    model: "openai/gpt-5.4-mini",
-    system: editor,
-    prompt: JSON.stringify({ changes: facts, reference: reference(facts) }),
-    output: Output.object({ schema: notes }),
-    maxOutputTokens: 2500,
-    timeout: 90_000,
-    maxRetries: 1,
-  });
-  const entry = validate(output, facts);
+  const entry = await generateDraft(facts);
   mkdirSync(".drafts", { recursive: true });
   writeFileSync(
     `.drafts/${entry.version}.json`,
@@ -178,6 +218,8 @@ if (import.meta.main) {
     const failure = {
       type: error.name,
       status: error.statusCode,
+      finish: error.finishReason,
+      cause: error.cause?.name,
     };
     console.error(
       "No draft saved. Check Gateway access, the release range and the prose validator. Request details are withheld.",
