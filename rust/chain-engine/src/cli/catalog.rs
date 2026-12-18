@@ -263,6 +263,14 @@ const MAC: &[Section] = &[
         cmd("grant revoke", "ID", "Revoke one grant"),
         cmd("grant revoke-agent", "--agent NAME [--expected-revision TOKEN --yes [--include-any-agent]]", "Preview or revoke an agent's grants")
             .note("Preview first. Use the returned revision with --yes to revoke. Removing shared grants affects every agent."),
+        cmd("agent instructions", "", "Print safe instructions for a Chain MCP client"),
+        cmd("agent config", "(--vault UUID | --db UUID) --agent NAME --client CLIENT [--no-prompt]", "Print a scoped MCP configuration")
+            .note("Clients: opencode, hermes, claude, cursor, vscode. Review the JSON before installing. Configuring a server grants no access."),
+        cmd("agent reference", "ID --field FIELD (--vault UUID | --db UUID)", "Make a vault-scoped reference without reading a value"),
+        cmd("agent resolve", "URI (--vault UUID | --db UUID)", "Validate a reference and print chain_read arguments")
+            .note("Only accepts references for the specified vault. The agent still needs permission for this field."),
+        cmd("agent monitor", "--vault UUID --agent NAME [--limit N]", "Show recent Keychain receipts for one agent")
+            .note("Returns one snapshot. For a KeePass file use chain db audit FILE."),
         cmd("mcp", "[--db UUID] --agent NAME [--no-prompt]", "Start an MCP server over stdio")
             .note("Start one server per vault. For Keychain, get the UUID from chain vault list. For a KeePass vault, use --db UUID with an open sharing window. Both the Mac and the vault must allow agent access. The agent can find granted fields with chain_list, read one with chain_read and check receipts with chain_audit. --no-prompt denies reads that need approval.")
             .example("chain --vault UUID mcp --agent build"),
