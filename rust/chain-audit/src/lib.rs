@@ -11,7 +11,6 @@ mod key_catalog;
 pub use key_catalog::open_document_history;
 pub mod owner;
 mod replication;
-pub use replication::DocumentSource;
 mod store;
 
 use chain_engine::authz::{AuditEvent, AUDIT_OPERATIONS};
@@ -90,14 +89,6 @@ impl Action {
 pub enum Approval {
     Automatic,
     OnUse,
-}
-impl Approval {
-    fn name(self) -> &'static str {
-        match self {
-            Self::Automatic => "automatic",
-            Self::OnUse => "onUse",
-        }
-    }
 }
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct Details {

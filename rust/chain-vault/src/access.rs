@@ -16,18 +16,11 @@ use uuid::Uuid;
 fn denied() -> io::Error {
     io::Error::new(io::ErrorKind::PermissionDenied, "Access denied")
 }
-fn require_agent_access(_vault: Uuid) -> io::Result<()> {
-    #[cfg(target_os = "macos")]
-    {
-        unsafe extern "C" {
-            fn chain_apple_agent_access_enabled(vault: *const u8) -> bool;
-        }
-        if !unsafe { chain_apple_agent_access_enabled(_vault.as_bytes().as_ptr()) } {
-            return Err(denied());
-        }
-    }
-    Ok(())
-}
+#[cfg(target_os = "macos")]
+mod mac_policy;
+#[cfg(target_os = "macos")]
+pub use mac_policy::MacAgentPolicy;
+
 fn now() -> io::Result<f64> {
     Ok(SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -201,7 +194,7 @@ impl Access {
     }
     #[cfg(target_vendor = "apple")]
     fn open_history(&self) -> io::Result<Option<crate::document_audit::History>> {
-        crate::document_audit::open(&self.catalog, self.vault, &self.directory.join("audit"))
+        crate::document_audit::open(&self.catalog, self.vault)
     }
     fn prepare(catalog: PathBuf, vault: Uuid, session: &Session) -> io::Result<Self> {
         let directory = catalog
@@ -815,6 +808,8 @@ impl Access {
 /// Material held during an explicitly opened sharing window. It contains only
 /// granted fields and their summaries. The database key and Session stay out of it.
 pub struct Share {
+    #[cfg(target_os = "macos")]
+    policy: MacAgentPolicy,
     access: Access,
     agent: String,
     fingerprint: String,
@@ -1050,8 +1045,14 @@ pub struct ReadApproval<'a> {
 }
 
 impl Access {
-    pub fn share(self, session: &Session, agent: &str) -> io::Result<Share> {
-        require_agent_access(self.vault)?;
+    pub fn share(
+        self,
+        session: &Session,
+        agent: &str,
+        #[cfg(target_os = "macos")] device_policy: MacAgentPolicy,
+    ) -> io::Result<Share> {
+        #[cfg(target_os = "macos")]
+        device_policy.require(self.vault)?;
         self.check(session)?;
         let time = now()?;
         let policy = self.read()?;
@@ -1099,6 +1100,8 @@ impl Access {
         }
         self.check(session)?;
         Ok(Share {
+            #[cfg(target_os = "macos")]
+            policy: device_policy,
             access: self,
             agent: agent.into(),
             fingerprint: session.fingerprint(),
@@ -1210,7 +1213,10 @@ impl Share {
         Ok(time)
     }
     fn current(&self) -> record::Result<Vec<Grant>> {
-        require_agent_access(self.access.vault).map_err(|_| record::Code::Denied)?;
+        #[cfg(target_os = "macos")]
+        self.policy
+            .require(self.access.vault)
+            .map_err(|_| record::Code::Denied)?;
         let time = self.time()?;
         let policy = self.access.read().map_err(|_| record::Code::Denied)?;
         Ok(authz::permitted(&policy, &self.agent, time)?
@@ -1232,6 +1238,12 @@ impl Share {
         if files::digest(&bytes) != self.fingerprint {
             return Err(record::Code::Conflict);
         }
+        // The file read can wait on a provider. Check the device policy again
+        // after it returns, immediately before handing the result to the host.
+        #[cfg(target_os = "macos")]
+        self.policy
+            .require(self.access.vault)
+            .map_err(|_| record::Code::Denied)?;
         Ok(())
     }
     pub fn validate(&self, pending: &Disclosure) -> record::Result<()> {

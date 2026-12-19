@@ -26,6 +26,25 @@ use uuid::Uuid;
 use zeroize::Zeroizing;
 
 const TICK: Duration = Duration::from_millis(12);
+
+#[cfg(target_os = "macos")]
+pub(super) fn agent_policy() -> io::Result<chain_vault::access::MacAgentPolicy> {
+    use std::process::{Command, Stdio};
+    let start = || {
+        let helper = chain_vault::catalog::bundled_apple_helper(&std::env::current_exe()?)?
+            .ok_or_else(denied)?;
+        let child = Command::new(helper)
+            .arg("--mac-keepass-policy")
+            .env_clear()
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()?;
+        chain_vault::access::MacAgentPolicy::new(child)
+    };
+    start().map_err(|_| io::Error::new(io::ErrorKind::PermissionDenied, "Access denied"))
+}
+
 fn denied() -> io::Error {
     io::Error::new(
         io::ErrorKind::PermissionDenied,

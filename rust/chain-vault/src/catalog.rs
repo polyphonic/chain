@@ -334,7 +334,7 @@ impl Store {
             Err(e) if e.kind() == io::ErrorKind::NotFound => None,
             Err(e) => return Err(e),
         };
-        let mut catalog: Catalog = original
+        let catalog: Catalog = original
             .as_ref()
             .map(|v| {
                 serde_json::from_slice(v).map_err(|_| {
@@ -345,23 +345,6 @@ impl Store {
             })
             .transpose()?
             .unwrap_or_default();
-        // Only migrate persisted registrations. A helper presented at runtime
-        // must still have a verified signature for the new CLI identity.
-        const OLD_CLI: &str =
-            "492532F47M/io.polyphonic.chain/492532F47M.io.polyphonic.chain/io.polyphonic.chain.v1";
-        const NEW_CLI: &str =
-            "492532F47M/io.polyphonic.chain.cli/492532F47M.io.polyphonic.chain/io.polyphonic.chain.v1";
-        for entry in &mut catalog.entries {
-            if let Location::AppleKeychain {
-                account: Some(account),
-                ..
-            } = &mut entry.location
-            {
-                if account == OLD_CLI {
-                    *account = NEW_CLI.to_owned();
-                }
-            }
-        }
         catalog.validate()?;
         Ok(Self {
             path,

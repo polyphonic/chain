@@ -25,7 +25,7 @@ use std::{
 use uuid::Uuid;
 pub use versions::{versions, Comparison};
 
-const REVISION_KEY: &str = "io.polyphonic.chain.revision";
+const REVISION_KEY: &str = "chain.app.revision";
 const MAX_FILE: u64 = 32 * 1024 * 1024;
 // Deliberately no Debug implementation: neither keys nor decrypted records log.
 pub struct Session {

@@ -117,10 +117,6 @@ pub(crate) fn private_dir(path: &Path) -> io::Result<()> {
         builder.mode(0o700);
     }
     builder.create(path)?;
-    check_private_dir(path)
-}
-
-pub(crate) fn check_private_dir(path: &Path) -> io::Result<()> {
     #[cfg(windows)]
     windows::private(path)?;
     let meta = fs::symlink_metadata(path)?;

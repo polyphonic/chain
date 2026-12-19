@@ -80,7 +80,7 @@ import SwiftUI
         let status = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         item = status
         status.behavior = [.removalAllowed]
-        status.autosaveName = "Chain Codes"
+        status.autosaveName = "Chain Bar"
         visibility = status.observe(\.isVisible, options: [.initial, .new]) { [weak self] status, change in
             guard let visible = change.newValue else { return }
             let identifier = ObjectIdentifier(status)
@@ -102,8 +102,8 @@ import SwiftUI
         }
         if let button = status.button {
             button.image = MenuBarIcon.mark
-            button.setAccessibilityLabel("Chain Codes")
-            button.toolTip = "Chain Codes"
+            button.setAccessibilityLabel("Chain Bar")
+            button.toolTip = "Chain Bar"
             button.target = self
             button.action = #selector(pressed(_:))
             button.sendAction(on: [.leftMouseUp, .rightMouseUp])
@@ -163,7 +163,7 @@ import SwiftUI
     func actions() -> NSMenu {
         let menu = NSMenu()
         menu.appearance = NSApp.effectiveAppearance
-        menu.addItem(withTitle: "Lock Chain Codes", action: #selector(secure), keyEquivalent: "").target = self
+        menu.addItem(withTitle: "Lock Chain Bar", action: #selector(secure), keyEquivalent: "").target = self
         func durations(_ title: String, choices: [Int], current: Int, action: Selector) {
             let submenu = NSMenu(title: title)
             for minutes in choices {
@@ -179,7 +179,7 @@ import SwiftUI
             durations("Show Codes For", choices: CodesIdle.revealChoices, current: CodesIdle.revealMinutes, action: #selector(setReveal(_:)))
         }
         menu.addItem(.separator())
-        let title = fullApp ? "Quit Chain" : "Quit Chain Codes"
+        let title = fullApp ? "Quit Chain" : "Quit Chain Bar"
         menu.addItem(withTitle: title, action: #selector(quit), keyEquivalent: "q").target = self
         return menu
     }
@@ -236,7 +236,7 @@ enum CodesIdle {
 struct CodesIdlePicker: View {
     @AppStorage(CodesIdle.key) private var saved = 1
     var body: some View {
-        Picker("Lock Codes after inactivity", selection: Binding(
+        Picker("Lock Chain Bar after inactivity", selection: Binding(
             get: { CodesIdle.minutes(saved) }, set: { saved = $0 }
         )) {
             ForEach(CodesIdle.choices, id: \.self) { minutes in
@@ -274,7 +274,7 @@ struct CodesHeader: View {
             Spacer(minLength: 0)
             if let lock {
                 Button("Lock", systemImage: "lock", action: lock)
-                    .buttonStyle(.borderless).help("Lock Chain Codes")
+                    .buttonStyle(.borderless).help("Lock Chain Bar")
             }
         }
     }

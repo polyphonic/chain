@@ -1450,18 +1450,6 @@
       "stderr": "chain: invalidInput\n"
     },
     {
-      "args": ["vault", "migrate-legacy", "--unexpected-flag"],
-      "status": 1,
-      "stdout": "",
-      "stderr": "chain: invalidInput\n"
-    },
-    {
-      "args": ["vault", "migrate-legacy", "unexpected-positional"],
-      "status": 1,
-      "stdout": "",
-      "stderr": "chain: invalidInput\n"
-    },
-    {
       "args": ["vault", "status", "--unexpected-flag"],
       "status": 1,
       "stdout": "",

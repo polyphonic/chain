@@ -6,7 +6,7 @@ import Observation
 import Security
 
 enum SignedChain {
-    static let fullApp = "io.polyphonic.chain"
+    static let fullApp = "chain.gui"
 
     enum Handoff: Equatable {
         case standalone, running, launch(URL)
@@ -40,8 +40,8 @@ enum SignedChain {
         let terminal = app.appending(path: "Contents/MacOS/chain-tui")
         guard binary.resolvingSymlinksInPath().path == binary.path,
               terminal.resolvingSymlinksInPath().path == terminal.path,
-              verify(app, identifier: "io.polyphonic.chain.cli", developerID: true),
-              verify(binary, identifier: "io.polyphonic.chain.cli", developerID: true),
+              verify(app, identifier: "chain.cli", developerID: true),
+              verify(binary, identifier: "chain.cli", developerID: true),
               verify(terminal, identifier: "chain.tui", developerID: true)
         else { throw CodesError.missingCLI }
         return binary
@@ -366,7 +366,7 @@ final class CodesSession {
                 guard epoch == token else { return }
                 lock(forget: discover)
                 if discover { vaults = [] }
-                status = error as? CodesError == .missingCLI ? "Chain Codes couldn’t verify its helper. Reinstall Chain Codes." : "Couldn’t complete the request. Unlock the vault to try again."
+                status = error as? CodesError == .missingCLI ? "Chain Bar couldn’t verify its helper. Reinstall Chain Bar." : "Couldn’t complete the request. Unlock the vault to try again."
             }
         }
     }
@@ -379,7 +379,7 @@ private actor SessionPassword {
         let context = LAContext()
         func deviceKey(_ wrapped: Data) throws -> SecureEnclave.P256.KeyAgreement.PrivateKey {
             try Task.checkCancellation()
-            context.localizedReason = "Unlock Chain Codes"
+            context.localizedReason = "Unlock Chain Bar"
             context.touchIDAuthenticationAllowableReuseDuration = 0
             return try .init(dataRepresentation: wrapped, authenticationContext: context)
         }
@@ -413,7 +413,7 @@ private actor SessionPassword {
             key = .active(active)
             recipient = active.publicKey
         }
-        info = Data("io.polyphonic.chain.codes:\(file.standardizedFileURL.path)".utf8)
+        info = Data("chain.bar:\(file.standardizedFileURL.path)".utf8)
         var sender = try HPKE.Sender(recipientKey: recipient, ciphersuite: Self.suite, info: info)
         encapsulatedKey = sender.encapsulatedKey
         encrypted = try sender.seal(Data(password.utf8))

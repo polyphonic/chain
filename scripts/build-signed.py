@@ -20,15 +20,15 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 TEAM = '492532F47M'
-DEFAULT_BUNDLE_ID = 'io.polyphonic.chain.cli'
+DEFAULT_BUNDLE_ID = 'chain.cli'
 # A standalone code signature, independent of the CLI's provisioned App ID.
 TUI_IDENTIFIER = 'chain.tui'
 TUI_EXECUTABLE = 'chain-tui'
 DOCUMENT_CONTAINER = 'iCloud.chain'
-DEFAULT_NAMESPACE = 'io.polyphonic.chain.v1'
-ACCESS_GROUP = TEAM + '.io.polyphonic.chain'
+DEFAULT_NAMESPACE = 'chain.v1'
+ACCESS_GROUP = TEAM + '.chain.gui'
 # Synthetic acceptance probes need an independent app identity for denial tests.
-PROBE_IDENTIFIERS = {'proof': 'io.polyphonic.chain.proof', 'isolation': 'io.polyphonic.chain.isolation'}
+PROBE_IDENTIFIERS = {'proof': 'chain.proof', 'isolation': 'chain.isolation'}
 
 
 def configuration(profile, bundle_id, access_group, namespace, sandbox_inherit, now=None, version=None):
@@ -66,7 +66,9 @@ def configuration(profile, bundle_id, access_group, namespace, sandbox_inherit, 
             'LSMinimumSystemVersion': '15.0', 'LSUIElement': True,
             'ChainKeychainNamespace': namespace, 'ChainKeychainAccessGroup': group}
     if not sandbox_inherit and not bundle_id.endswith(('.proof', '.isolation')):
-        audit_group = team + '.io.polyphonic.chain.audit'
+        audit_group = 'group.chain.hub'
+        if audit_group not in allowed.get('com.apple.security.application-groups', []):
+            raise ValueError('The CLI profile must authorize group.chain.hub.')
         entitlements['com.apple.security.application-groups'] = [audit_group]
         info['ChainAuditAppGroup'] = audit_group
     container = DOCUMENT_CONTAINER
@@ -308,8 +310,8 @@ def main():
         if 'CFBundleIconFile' in info:
             resources = contents / 'Resources'
             resources.mkdir()
-            # Match Chain Codes in Finder while retaining the CLI's single .icns resource.
-            artwork = ROOT / 'Codes/Resources/AppIcon.icon'
+            # Match Chain Bar in Finder while retaining the CLI's single .icns resource.
+            artwork = ROOT / 'Bar/Resources/AppIcon.icon'
             subprocess.run(['xcrun', 'actool', '--compile', temporary, '--platform', 'macosx',
                             '--target-device', 'mac', '--minimum-deployment-target', info['LSMinimumSystemVersion'],
                             '--app-icon', 'AppIcon', '--output-partial-info-plist', str(Path(temporary) / 'icons.plist'),

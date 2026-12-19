@@ -38,7 +38,7 @@ enum RustTerminal {
         if let team = info[kSecCodeInfoTeamIdentifier as String] as? String {
             // Verify both identities even when the CLI is copied out of its bundle.
             guard team == "492532F47M",
-                  info[kSecCodeInfoIdentifier as String] as? String == "io.polyphonic.chain.cli" else { throw ChainError.denied }
+                  info[kSecCodeInfoIdentifier as String] as? String == "chain.cli" else { throw ChainError.denied }
             var code: SecStaticCode?, requirement: SecRequirement?
             let rule = "anchor apple generic and identifier \"chain.tui\" and certificate leaf[subject.OU] = \"\(team)\""
             guard SecStaticCodeCreateWithPath(terminal as CFURL, [], &code) == errSecSuccess, let code,

@@ -10,17 +10,15 @@ int32_t chain_kdbx_history_root(const char *catalog, const char *scope, char *ou
         NSFileManager *fm = NSFileManager.defaultManager;
         NSURL *location = [NSURL fileURLWithFileSystemRepresentation:catalog isDirectory:YES relativeToURL:nil];
         NSString *bundle = NSBundle.mainBundle.bundleIdentifier;
-        BOOL app = [bundle isEqual:@"io.polyphonic.chain"] || [bundle isEqual:@"io.polyphonic.chain.autofill"];
+        BOOL app = [bundle isEqual:@"chain.gui"] || [bundle isEqual:@"chain.gui.autofill"];
         if (!app && ![location.lastPathComponent isEqual:@"KeePass Access"]) return 3;
+        NSString *group = @"group.chain.hub";
 #if TARGET_OS_OSX
-        NSString *group = @"492532F47M.io.polyphonic.chain.audit";
         SecTaskRef task = SecTaskCreateFromSelf(NULL);
         if (!task) return 1;
         id groups = CFBridgingRelease(SecTaskCopyValueForEntitlement(task, CFSTR("com.apple.security.application-groups"), NULL));
         CFRelease(task);
         if (![groups isKindOfClass:NSArray.class] || ![groups containsObject:group]) return 1;
-#else
-        NSString *group = @"group.io.polyphonic.chain.audit";
 #endif
         NSURL *container = [fm containerURLForSecurityApplicationGroupIdentifier:group];
         if (!container) return 1;
@@ -38,8 +36,8 @@ int32_t chain_kdbx_catalog_key(const char *account, uint8_t *state, bool write) 
     @autoreleasepool {
         NSMutableDictionary *query = [@{
             (__bridge id)kSecClass:(__bridge id)kSecClassGenericPassword,
-            (__bridge id)kSecAttrAccessGroup:@"492532F47M.io.polyphonic.chain",
-            (__bridge id)kSecAttrService:@"io.polyphonic.chain.v1.audit-catalog-key.v1",
+            (__bridge id)kSecAttrAccessGroup:@"492532F47M.chain.gui",
+            (__bridge id)kSecAttrService:@"chain.v1.audit-catalog-key.v1",
             (__bridge id)kSecAttrAccount:[NSString stringWithUTF8String:account],
             (__bridge id)kSecAttrSynchronizable:@NO, (__bridge id)kSecUseDataProtectionKeychain:@YES
         } mutableCopy];

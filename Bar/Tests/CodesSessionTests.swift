@@ -96,7 +96,7 @@ private struct ReceiptOwner: CodesOwner {
         var removals = 0
         precondition(CodesIdle.duration(0) == nil && CodesIdle.duration(-2) == .seconds(60))
         precondition(CodesIdle.choices.filter { $0 > 0 }.allSatisfy { CodesIdle.duration($0) == .seconds(60 * $0) })
-        precondition(status.actions().items.map(\.title) == ["Lock Chain Codes", "Lock After", "", "Quit Chain Codes"])
+        precondition(status.actions().items.map(\.title) == ["Lock Chain Bar", "Lock After", "", "Quit Chain Bar"])
         status.install(fullApp: true, lock: { locks += 1 }, idle: { _ in }, activity: {}, revealChanged: {},
                        removed: { removals += 1 }, open: {}, dismiss: {}) { EmptyView() }
         status.isVisible = true
@@ -108,7 +108,7 @@ private struct ReceiptOwner: CodesOwner {
             precondition(status.actions().effectiveAppearance.name == name)
         }
         let menu = status.actions()
-        precondition(menu.items.map(\.title) == ["Lock Chain Codes", "Lock After", "Show Codes For", "", "Quit Chain"])
+        precondition(menu.items.map(\.title) == ["Lock Chain Bar", "Lock After", "Show Codes For", "", "Quit Chain"])
         for (index, choices, saved) in [(1, CodesIdle.choices, CodesIdle.saved), (2, CodesIdle.revealChoices, CodesIdle.revealMinutes)] {
             let items = menu.items[index].submenu!.items
             precondition(items.map(\.tag) == choices && items.filter { $0.state == .on }.map(\.tag) == [saved])
@@ -205,8 +205,8 @@ private struct ReceiptOwner: CodesOwner {
         try await checkStatusControls()
         let codes = URL(filePath: CommandLine.arguments[1])
         let binary = codes.appending(path: "Contents/Helpers/Chain.app/Contents/MacOS/chain")
-        precondition(SignedChain.verify(codes, identifier: "io.polyphonic.chain.codes", developerID: true))
-        precondition(SignedChain.verify(binary, identifier: "io.polyphonic.chain.cli", developerID: true))
+        precondition(SignedChain.verify(codes, identifier: "chain.bar", developerID: true))
+        precondition(SignedChain.verify(binary, identifier: "chain.cli", developerID: true))
         // The embedded CLI is also named Chain.app. Neither it nor the
         // standalone app should cause the companion to quit on its own.
         let isolated = [codes.appending(path: "Contents/Helpers")]
@@ -271,7 +271,7 @@ private struct ReceiptOwner: CodesOwner {
         let end = session.revealEnd!, entry = session.entries![0].id
         let code = await session.displayCode(entry, until: end)
         precondition(code?.value.count == 6 && (code?.expiresAt.timeIntervalSinceNow ?? 999) <= 30)
-        if ProcessInfo.processInfo.environment["CHAIN_CODES_TIMED_TEST"] == "1" {
+        if ProcessInfo.processInfo.environment["CHAIN_BAR_TIMED_TEST"] == "1" {
             precondition(CodesIdle.revealMinutes == 1)
             try await Task.sleep(for: .seconds(max(0, code!.expiresAt.timeIntervalSinceNow) + 0.15))
             let next = await session.displayCode(entry, until: end)

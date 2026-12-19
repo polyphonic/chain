@@ -533,9 +533,6 @@ fn command(name: &str, args: &mut Args, after_scan: &mut bool) -> Result<Stage> 
                     args.require("--name")?;
                 }
                 "delete" => check(args.flag("--yes"))?,
-                "migrate-legacy" => {
-                    args.flag("--apply");
-                }
                 _ => return Err(Code::InvalidInput),
             }
             args.finish()?;

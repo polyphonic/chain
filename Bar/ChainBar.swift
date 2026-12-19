@@ -104,7 +104,7 @@ private actor Owner: CodesOwner {
                     self.finishHandoff()
                 } else {
                     self.handingOff = false
-                    self.session.status = "Couldn’t open Chain. You can still use Chain Codes."
+                    self.session.status = "Couldn’t open Chain. You can still use Chain Bar."
                 }
             }
         }
@@ -118,14 +118,14 @@ private actor Owner: CodesOwner {
     }
 }
 
-@main struct ChainCodes: App {
+@main struct ChainBar: App {
     @NSApplicationDelegateAdaptor(Lifecycle.self) private var lifecycle
 
     init() {
         if CommandLine.arguments.contains("--self-test") {
             do {
                 let binary = try SignedChain.executable()
-                guard !SignedChain.verify(Bundle.main.bundleURL, identifier: "io.polyphonic.chain.cli") else { exit(1) }
+                guard !SignedChain.verify(Bundle.main.bundleURL, identifier: "chain.cli") else { exit(1) }
                 guard MenuBarIcon.mark.isTemplate else { exit(1) }
                 let probe = Process()
                 probe.executableURL = binary
@@ -287,7 +287,7 @@ private struct CodesPanel: View {
             if choosing { session.hideCodes() }
             session.activity()
         }
-        .alert("Allow Chain Codes to use Touch ID?", isPresented: $asking) {
+        .alert("Allow Chain Bar to use Touch ID?", isPresented: $asking) {
             Button("Allow") { enroll = true }
             Button("Don’t Allow", role: .cancel) {}
         } message: {

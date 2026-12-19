@@ -18,7 +18,7 @@ func proof() throws {
     let fixture = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/password-edit.json")
     let contract = try JSONDecoder().decode(Contract.self, from: Data(contentsOf: fixture))
     let vaultID = UUID()
-    let namespace = "io.polyphonic.chain.synthetic." + vaultID.uuidString.lowercased()
+    let namespace = "chain.gui.synthetic." + vaultID.uuidString.lowercased()
     func reopen() -> KeychainStore { KeychainStore(namespace: namespace, accessGroup: group, vaultID: vaultID) }
     let store = reopen(), vault = OwnedVault(store: store, audit: MemoryAudit(), recovery: AppleRecoveryEngine())
     _ = try vault.initialize(name: "Synthetic password edit", caller: .human)

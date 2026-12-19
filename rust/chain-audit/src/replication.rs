@@ -1,19 +1,9 @@
 //! Preserve full receipt metadata and SQLite time precision across stores.
-use crate::{parse_id, Action, Approval, AuditStore, Details, Error};
+use crate::{Action, Approval, AuditStore, Details, Error};
 use chain_engine::authz::AuditEvent;
-use rusqlite::{types::Value, OptionalExtension, Row};
+use rusqlite::{OptionalExtension, Row};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
-
-/// Local import progress only. The host must verify the registration belongs
-/// to this document before importing. A marker never grants access.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum DocumentSource {
-    /// The original native catalog, including stores opened by older builds.
-    Native,
-    /// One terminal registration, independent of the KeePass root UUID.
-    Terminal(Uuid),
-}
 
 #[derive(Serialize, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
@@ -34,23 +24,6 @@ struct Receipt {
 const COLUMNS: &str = "id,at,actor,operation,item,outcome,request,action,fields,grant_id,approval";
 
 impl Receipt {
-    fn from_document(row: crate::Row) -> Result<Self, Error> {
-        let crate::Row { event, details } = row;
-        Ok(Self {
-            id: parse_id(&event.id)?,
-            time: event.time,
-            actor: event.actor,
-            operation: event.operation,
-            item: event.item_id.as_deref().map(parse_id).transpose()?,
-            outcome: event.outcome,
-            request: parse_id(&event.request_id)?,
-            action: details.action.name().into(),
-            fields: details.fields,
-            grant: details.grant,
-            approval: details.approval.map(|a| a.name().into()),
-        })
-    }
-
     fn read(row: &Row) -> rusqlite::Result<Self> {
         Ok(Self {
             id: Uuid::from_bytes(row.get(0)?),
@@ -152,55 +125,6 @@ impl AuditStore {
             self.insert(&event, &Details::default())?;
             tx.execute("INSERT INTO legacy_gaps VALUES(?)", [source])?;
         }
-        tx.commit()?;
-        Ok(())
-    }
-    /// Merge one frozen source without modifying its evidence. The marker and
-    /// all receipts commit together. A retry never reopens a completed source.
-    pub fn import_document_events<I>(
-        &self,
-        source: DocumentSource,
-        load: impl FnOnce() -> Result<I, Error>,
-    ) -> Result<(), Error>
-    where
-        I: IntoIterator<Item = Result<crate::Row, Error>>,
-    {
-        self.check_live_file()?;
-        // Keep the original marker readable on rollback. A terminal import
-        // must neither consume it nor make older clients skip native evidence.
-        let (schema, completed, claim, key) = match source {
-            DocumentSource::Native => (
-                "CREATE TABLE IF NOT EXISTS kdbx_import(done INTEGER PRIMARY KEY CHECK(done=1)) STRICT",
-                "SELECT EXISTS(SELECT 1 FROM kdbx_import WHERE done=?)",
-                "INSERT INTO kdbx_import(done) VALUES(?) ON CONFLICT(done) DO NOTHING",
-                Value::Integer(1),
-            ),
-            DocumentSource::Terminal(id) if !id.is_nil() => (
-                "CREATE TABLE IF NOT EXISTS kdbx_terminal_import(
-                    registration BLOB PRIMARY KEY CHECK(length(registration)=16)
-                 ) STRICT, WITHOUT ROWID",
-                "SELECT EXISTS(SELECT 1 FROM kdbx_terminal_import WHERE registration=?)",
-                "INSERT INTO kdbx_terminal_import(registration) VALUES(?) ON CONFLICT(registration) DO NOTHING",
-                Value::Blob(id.as_bytes().to_vec()),
-            ),
-            DocumentSource::Terminal(_) => return Err(Error::Invalid),
-        };
-        self.db.execute_batch(schema)?;
-        // Ordinary opens should not wait for a writer. If two first opens
-        // race, make the conditional insert the first statement in the transaction.
-        if self
-            .db
-            .query_row(completed, [&key], |r| r.get::<_, bool>(0))?
-        {
-            return Ok(());
-        }
-        let tx = self.db.unchecked_transaction()?;
-        if tx.execute(claim, [&key])? == 1 {
-            for row in load()? {
-                Receipt::from_document(row?)?.merge(self)?;
-            }
-        }
-        self.check_live_file()?;
         tx.commit()?;
         Ok(())
     }

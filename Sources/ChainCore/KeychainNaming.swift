@@ -2,7 +2,7 @@ import Foundation
 
 /// Display metadata only. Stable UUID accounts and versioned services identify records.
 public enum KeychainNaming {
-    public static let namespace = "io.polyphonic.chain.v1"
+    public static let namespace = "chain.v1"
     public static func vault(_ name: String) -> String { "Chain • " + name }
     public static func item(vault: String, category: Category, title: String) -> String {
         "Chain • \(vault) • \(category.keychainCategory) • \(title)"

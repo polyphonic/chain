@@ -13,7 +13,7 @@ rust/target/release/chain-tui /absolute/path/to/Personal.kdbx
 
 For a real Keychain vault, follow the [signed Mac build](docs/apple-signing.md). An ordinary development executable cannot access the provisioned group. The npm package is not a substitute for a signed source build until a native release has been published.
 
-For the free Mac menu bar app, see [Chain Codes](Codes/README.md). It builds separately and includes its own signed CLI.
+For the free Mac menu bar app, see [Chain Bar](Bar/README.md). It builds separately and includes its own signed CLI.
 
 ## Find a command
 

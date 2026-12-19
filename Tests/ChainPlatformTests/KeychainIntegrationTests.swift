@@ -8,7 +8,7 @@ final class KeychainIntegrationTests: XCTestCase {
         guard ProcessInfo.processInfo.environment["CHAIN_KEYCHAIN_INTEGRATION"] == "1" else {
             throw XCTSkip("Set CHAIN_KEYCHAIN_INTEGRATION=1 on an unlocked macOS test account")
         }
-        let namespace = "com.polyphonic.chain.test." + UUID().uuidString
+        let namespace = "chain.fixture.test." + UUID().uuidString
         let store = KeychainStore(namespace: namespace, storage: .legacy)
         defer {
             // Delete only this test's descriptor, never any user vault.

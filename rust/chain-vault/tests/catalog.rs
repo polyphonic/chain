@@ -2,39 +2,6 @@ use chain_vault::catalog::{Location, Store};
 use std::fs;
 
 #[test]
-fn previous_polyphonic_cli_registration_reopens_without_replacing_the_vault() {
-    let directory = tempfile::tempdir().unwrap();
-    let root = directory.path().join("catalog");
-    let mut store = Store::open(&root).unwrap();
-    let vault = uuid::Uuid::new_v4();
-    let old =
-        "492532F47M/io.polyphonic.chain/492532F47M.io.polyphonic.chain/io.polyphonic.chain.v1";
-    let new =
-        "492532F47M/io.polyphonic.chain.cli/492532F47M.io.polyphonic.chain/io.polyphonic.chain.v1";
-    let location = |scope: &str| Location::AppleKeychain {
-        vault,
-        helper: root.join("synthetic-helper"),
-        account: Some(scope.to_owned()),
-    };
-    let other = old.replace("492532F47M", "OTHERTEAM1");
-    store
-        .catalog
-        .add("Other team".into(), location(&other))
-        .unwrap();
-    let selected = store.catalog.add("Existing".into(), location(old)).unwrap();
-    store.save().unwrap();
-
-    let mut reopened = Store::open(&root).unwrap();
-    assert_eq!(reopened.catalog.selected, Some(selected));
-    assert_eq!(reopened.catalog.entries[0].location, location(&other));
-    let entry = &reopened.catalog.entries[1];
-    assert_eq!(entry.id, selected);
-    assert!(entry.location.same_vault(&location(new)));
-    assert!(!entry.location.same_vault(&location(old)));
-    reopened.save().unwrap();
-    assert_eq!(Store::open(&root).unwrap().catalog, reopened.catalog);
-}
-#[test]
 fn locate_checks_saved_identity_before_replacing_known_location() {
     let dir = tempfile::tempdir().unwrap();
     let original = dir.path().join("original.kdbx");
