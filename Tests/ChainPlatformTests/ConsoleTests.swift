@@ -44,6 +44,14 @@ final class ConsoleTests: XCTestCase {
         let files = try TerminalVaultIndex.nativeFiles(data, root: root)
         XCTAssertEqual(files.map(\.id), [local, external])
         XCTAssertEqual(files.map(\.path), ["/Synthetic/Group/Local Vaults/Local.kdbx", "/Synthetic/Work.kdbx"])
+        let terminalID = UUID()
+        let terminal = try TerminalVaultIndex.nativeFiles(Data("""
+        {"vaults":[{"id":"\(terminalID)","storage":"keePass","name":"Old","originalPath":"/Synthetic/Work.kdbx"}]}
+        """.utf8), root: root)
+        let combined = Vaults.listedFiles(terminal, native: files)
+        XCTAssertEqual(combined.map(\.id), [terminalID, local])
+        XCTAssertEqual(combined.map(\.name), ["Work", "Local"])
+        XCTAssertEqual(combined.map(\.nativeOnly), [false, true])
     }
 
     func testFileVaultInventoryIgnoresAppleRegistrationIDsAndRejectsUnsafeCatalogs() throws {
@@ -61,7 +69,7 @@ final class ConsoleTests: XCTestCase {
         XCTAssertTrue(try TerminalVaultIndex.read(at: root).files.isEmpty)
         try data.write(to: file)
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
-        let rows = try TerminalVaultIndex.read(at: root).files.map(ListedVault.init)
+        let rows = try TerminalVaultIndex.read(at: root).files.map { ListedVault($0) }
         XCTAssertEqual(rows.map(\.id), [id])
         XCTAssertEqual(rows.first?.backend, "keepass")
         XCTAssertEqual(rows.first?.path, "/Synthetic/Test.kdbx")
