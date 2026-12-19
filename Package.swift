@@ -12,7 +12,10 @@ let coreDependencies: [Target.Dependency] = [.product(name: "Crypto", package: "
 
 var products: [Product] = [.library(name: "ChainCore", targets: ["ChainCore"])]
 var targets: [Target] = [
-    .target(name: "ChainCore", dependencies: coreDependencies),
+    .target(name: "ChainCore", dependencies: coreDependencies, linkerSettings: [
+        .linkedFramework("IOKit", .when(platforms: [.macOS])),
+        .linkedFramework("Security", .when(platforms: [.macOS])),
+    ]),
     .testTarget(name: "ChainCoreTests", dependencies: ["ChainCore"]),
 ]
 targets.append(.binaryTarget(name: "ChainRustEngine", path: engineArtifact))

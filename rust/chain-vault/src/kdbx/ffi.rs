@@ -104,6 +104,48 @@ unsafe extern "C" fn chain_document_open(
     length: usize,
     file: *const c_char,
 ) -> *mut Session {
+    unsafe {
+        chain_document_open_named(
+            path,
+            create,
+            password,
+            length,
+            file,
+            c"Personal".as_ptr(),
+            0,
+        )
+    }
+}
+
+fn with_slot(key: keepass::DatabaseKey, slot: u8) -> io::Result<keepass::DatabaseKey> {
+    match slot {
+        0 => Ok(key),
+        #[cfg(target_os = "macos")]
+        1 | 2 => {
+            use keepass::ChallengeResponseKey;
+            let device = ChallengeResponseKey::get_yubikey(None)
+                .map_err(|_| invalid("Connect exactly one configured YubiKey"))?;
+            Ok(
+                key.with_challenge_response_key(ChallengeResponseKey::YubikeyChallenge(
+                    device,
+                    slot.to_string(),
+                )),
+            )
+        }
+        _ => Err(invalid("Unsupported hardware slot")),
+    }
+}
+
+#[no_mangle]
+unsafe extern "C" fn chain_document_open_named(
+    path: *const c_char,
+    create: bool,
+    password: *const u8,
+    length: usize,
+    file: *const c_char,
+    name: *const c_char,
+    slot: u8,
+) -> *mut Session {
     handle(call(|| {
         let path = Path::new(unsafe { text(path)? });
         let file = if file.is_null() {
@@ -111,9 +153,9 @@ unsafe extern "C" fn chain_document_open(
         } else {
             Some(Path::new(unsafe { text(file)? }))
         };
-        let key = key(unsafe { secret(password, length)? }, file)?;
+        let key = with_slot(key(unsafe { secret(password, length)? }, file)?, slot)?;
         if create {
-            Session::create(path, "Personal", key)
+            Session::create(path, unsafe { text(name)? }, key)
         } else {
             Session::open(path, key, None)
         }
@@ -614,5 +656,39 @@ unsafe extern "C" fn chain_document_merge(
 unsafe extern "C" fn chain_document_close(session: *mut Session) {
     if !session.is_null() {
         drop(unsafe { Box::from_raw(session) });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn named_creation_persists_the_name_and_rejects_unknown_slots() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("working-copy.kdbx");
+        let path = std::ffi::CString::new(file.to_str().unwrap()).unwrap();
+        let password = "synthetic-master";
+        let create = |slot| unsafe {
+            chain_document_open_named(
+                path.as_ptr(),
+                true,
+                password.as_ptr(),
+                password.len(),
+                ptr::null(),
+                c"Test Vault".as_ptr(),
+                slot,
+            )
+        };
+        assert!(create(3).is_null());
+        assert!(!file.exists());
+        let handle = create(0);
+        assert!(!handle.is_null());
+        unsafe { chain_document_close(handle) };
+        let reopened = Session::open(&file, key(password, None).unwrap(), None).unwrap();
+        assert_eq!(
+            reopened.database.meta.database_name.as_deref(),
+            Some("Test Vault")
+        );
     }
 }

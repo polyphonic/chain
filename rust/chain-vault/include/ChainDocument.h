@@ -37,6 +37,10 @@ void chain_document_end_edit(ChainDocumentEdit *);
 // Strings are UTF-8. Password lengths are explicit (no C-string truncation).
 ChainDocument *chain_document_open(const char *path, bool create, const uint8_t *password,
                                    size_t length, const char *optional_key_file);
+// Slot 0 disables challenge-response. A requested slot (1 or 2) never falls back.
+ChainDocument *chain_document_open_named(const char *path, bool create, const uint8_t *password,
+                                        size_t length, const char *optional_key_file,
+                                        const char *name, uint8_t slot);
 // Metadata only. The callback borrows a UTF-8 JSON array until it returns.
 // Rows: id, title, revision (password edits only), recordRevision, category, favorite, groupID, linkedLoginID.
 // An unsupported row has no recordRevision. Use the reviewed revision for mutations.

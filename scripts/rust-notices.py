@@ -30,7 +30,15 @@ for package in sorted(metadata['packages'], key=lambda p: (p['name'], p['version
         candidates.update((directory / 'sqlcipher').glob('LICENSE-*'))
     if package['name'] == 'openssl-src':
         candidates.add(directory / 'openssl/LICENSE.txt')
+    if package['name'] == 'libusb1-sys':
+        candidates.update([directory / 'libusb/COPYING', directory / 'libusb/AUTHORS'])
     license_root = directory
+    if not candidates and package['name'] == 'proc-macro-hack-impl':
+        parent = next(p for p in metadata['packages'] if p['name'] == 'proc-macro-hack'
+                      and p['repository'] == package['repository'] and p['version'] == package['version']
+                      and p['license'] == package['license'])
+        license_root = Path(parent['manifest_path']).parent
+        candidates = set(license_root.glob('LICENSE*'))
     if not candidates and package['name'] in ['winapi-i686-pc-windows-gnu', 'winapi-x86_64-pc-windows-gnu']:
         # These import-library packages omit license files in their archive.
         # Use the licensed parent from the same locked upstream repository.
