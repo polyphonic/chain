@@ -37,12 +37,12 @@ node chain-dotenvx.mjs r "$FILE_ID" "$KEY_ID" --chain "$CHAIN" \
 
 To retrieve the encrypted file or the key file itself, use the [KeePass attachment command](../../docs/keepass-vaults.md) or `chain --vault UUID attachment read ID --field attachment --reveal`. Each returns the filename and base64 data. Treat the base64 key as a secret. Apple Keychain also supports `attachment export ID --field attachment --output NEW_PATH --reveal`.
 
-For KeePass, replace `--vault UUID` with `--kdbx /absolute/path/Example.kdbx`. Supply factors from a trusted process through a private stdin pipe (64 KiB maximum). Omit `keys` when using one vault. Include only the KeePass side when mixing backends. Each object accepts an optional absolute `keyFile` path. The following is the wire format with synthetic values:
+For KeePass, replace `--vault UUID` with `--kdbx /absolute/path/Example.kdbx`. Supply factors from a trusted process through a private stdin pipe (64 KiB maximum). Omit `keys` when using one vault. Include only the KeePass side when mixing backends. Each object accepts an optional absolute `keyFile` path. This example opens two existing disposable test files. Use independent passwords for real vaults.
 
 ```json
 {
-  "vault": { "masterPassword": "synthetic-document-vault" },
-  "keys": { "masterPassword": "synthetic-key-vault" }
+  "vault": { "masterPassword": "testdb123" },
+  "keys": { "masterPassword": "testdb123" }
 }
 ```
 

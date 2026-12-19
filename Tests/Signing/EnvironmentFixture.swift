@@ -9,7 +9,7 @@ func run() throws {
     guard args.count >= 3, args[0] == "--vault", let id = UUID(uuidString: args[1]),
           let group = Bundle.main.object(forInfoDictionaryKey: "ChainKeychainAccessGroup") as? String
     else { throw ChainError.invalidInput }
-    let store = KeychainStore(namespace: "io.polyphonic.chain.synthetic.env." + id.uuidString.lowercased(),
+    let store = KeychainStore(namespace: "chain.synthetic.env." + id.uuidString.lowercased(),
                               accessGroup: group, vaultID: id)
     let vault = OwnedVault(store: store, audit: MemoryAudit())
     let action = Array(args.dropFirst(2))

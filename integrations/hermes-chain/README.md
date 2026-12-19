@@ -12,14 +12,14 @@ Both require Chain's [scoped-read plugin API v1](../../docs/plugin-api.md). Plug
 ## Try the secret source
 
 1. Build `chain` from this revision. For Apple Keychain, use the [provisioned Mac CLI](../../docs/apple-signing.md). For a standalone KeePass terminal, follow the Rust build below.
-2. In Chain, grant **`hermes-startup`** the exact synthetic item and field with a short expiry and automatic approval. For KDBX, open the terminal's device-local sharing window for that label. The vault UUID is the **catalog UUID** in the printed MCP command. For Keychain, use the selected vault descriptor UUID.
+2. On Mac, have the owner [check access](../../docs/mcp.md#control-access-on-mac). New vaults start with agent access off. Grant `hermes-startup` the exact synthetic item and field with a short expiry and automatic approval. For KeePass, open the terminal sharing window for that label. Copy the registration UUID after `--db` in its MCP command. For Keychain, use the vault UUID from `chain vault list --json`.
 3. For a new test profile, copy this directory as `plugins/hermes-chain` under its `HERMES_HOME` and add `hermes-chain` to `plugins.enabled` for that profile. Merge this example into the same profile's `config.yaml`:
 
    ```yaml
    secrets:
      chain:
        enabled: true
-       backend: kdbx                # or keychain on a signed Mac
+       backend: keepass             # or keychain on a signed Mac
        binary: /absolute/path/to/chain
        vault_id: "00000000-0000-4000-8000-000000000001"
        env:
@@ -38,20 +38,20 @@ On an admitted build, enable the backend for the profile and bind each login ID 
 vault:
   chain:
     enabled: true
-    backend: kdbx
+    backend: keepass
     binary: /absolute/path/to/chain
     vault_id: "00000000-0000-4000-8000-000000000001"
     logins:
       "00000000-0000-4000-8000-000000000042": https://login.example.com
 ```
 
-In Chain, grant **`hermes-fill`** the `password` field on that item; choose on-use approval if each fill should require the owner. For KDBX, open the `hermes-fill` sharing window. In Hermes use `browser_vault` to list the handle and fill it on the selected site. The origin binding comes from the owner's profile, never from chat. Hermes checks the page origin before resolution and again at the page write. Changing the vault, item or origin during a fill must not redirect its password. The plugin neither uses the clipboard nor submits the form.
+In Chain, grant `hermes-fill` the `password` field on that item. Choose on-use approval if each fill should require the owner. For KeePass, open the `hermes-fill` sharing window. In Hermes use `browser_vault` to list the handle and fill it on the selected site. Hermes checks the page against the origin in the owner's profile before resolving the password and again before writing it. Changing the vault, item or origin during a fill must not redirect its password. The plugin neither uses the clipboard nor submits the form.
 
 ## Verify with synthetic data
 
 Use a Hermes checkout that provides the [secret-source](https://hermes-agent.nousresearch.com/docs/developer-guide/secret-source-plugin) and [browser-vault](https://hermes-agent.nousresearch.com/docs/developer-guide/browser-vault-plugin) APIs, its test kit and pytest. Set `HERMES_CHECKOUT` to that checkout. Run from the Chain root with a disposable profile.
 
-On macOS the Swift MCP fixture tests granted and denied reads. A new Mac vault denies agent access, so the two real sharing-window cases run on Linux.
+On macOS the Swift MCP fixture checks both launch commands and tests granted and denied reads in memory. The two real sharing-window cases run on Linux.
 
 ```sh
 make engine
@@ -64,7 +64,7 @@ On Linux, build the terminal and run the real owner-window cases, including a on
 
 ```sh
 export OPENTUI_LIB_DIR="$(sh scripts/opentui-native.sh)"
-cargo +1.89.0 build --release --locked --manifest-path rust/Cargo.toml -p chain-terminal
+cargo +1.89.0 build --release --locked --manifest-path rust/Cargo.toml -p chain-tui
 HERMES_HOME="$(mktemp -d)" CHAIN_TEST_GRANT_EXPIRY=1 PYTHONPATH="$HERMES_CHECKOUT" \
   "$HERMES_CHECKOUT/venv/bin/python" -m pytest -q Tests/test_hermes_chain.py \
   -k 'not test_startup_against_chain_stdio'

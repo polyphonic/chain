@@ -1,8 +1,10 @@
 # Local plugin API: scoped-read v1
 
-A trusted local plugin can request one owner-granted field by item UUID and field name. The plugin process receives the value. The same protocol runs over private MCP stdio for Apple Keychain and KDBX. Installing a plugin, negotiating the interface and opening a transport create no grants.
+A trusted local plugin can request one owner-granted field by item UUID and field name. The plugin process receives the value. The same protocol runs over private MCP stdio for Chain vaults in Apple Keychain and registered KeePass files. Installing a plugin, negotiating the interface and opening a transport create no grants.
 
-1. The owner chooses the binary, vault, item, field, expiry and approval mode. The trusted launcher supplies the agent label as a process argument. For unattended use, pass `--no-prompt`; a prompt-required grant is then denied. A KDBX vault also needs an open sharing window for the label.
+On Mac, the owner must [check device and vault access](mcp.md#control-access-on-mac) before connecting. New vaults deny agent access. Use `--vault UUID` for Keychain or `--db UUID` for a KeePass registration. Disabling access stops further reads on open connections and leaves existing grants in place.
+
+1. The owner chooses the binary, vault, item, field, expiry and approval mode. The trusted launcher supplies the agent label as a process argument. For unattended use, pass `--no-prompt`; a prompt-required grant is then denied. A KeePass vault also needs an open sharing window for the label.
 2. Send MCP `initialize` with a request ID, `clientInfo`, `protocolVersion: "2025-11-25"` and this client capability:
 
    ```json

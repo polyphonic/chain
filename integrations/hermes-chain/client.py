@@ -55,8 +55,8 @@ def command(cfg, agent, *, no_prompt):
     if not Path(binary).is_file() or not os.access(binary, os.X_OK):
         raise ChainError(ErrorKind.BINARY_MISSING)
     vault = uuid_text(cfg.get("vault_id"))
-    if cfg.get("backend") == "kdbx":
-        args = ["mcp", "--kdbx-vault", vault]
+    if cfg.get("backend") == "keepass":
+        args = ["mcp", "--db", vault]
     elif cfg.get("backend") == "keychain":
         args = ["--vault", vault, "mcp"]
     else:

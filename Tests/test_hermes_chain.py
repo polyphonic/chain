@@ -73,17 +73,22 @@ def test_local_plugin_discovery(tmp_path, monkeypatch):
         reset_hermes_home_override(token)
 
 
-def test_startup_against_chain_stdio(tmp_path):
+@pytest.mark.parametrize("backend, expected", [
+    ("keychain", "--vault {vault} mcp"),
+    ("keepass", "mcp --db {vault}"),
+])
+def test_startup_against_chain_stdio(tmp_path, backend, expected):
     fixture = Path(os.environ.get("CHAIN_MCP_FIXTURE", ROOT / ".build/debug/ChainMCPFixture")).resolve()
     assert fixture.is_file(), "Build ChainMCPFixture before running the adapter suite"
     item = "00000000-0000-0000-0000-000000000042"
+    vault = "00000000-0000-4000-8000-000000000001"
     launcher = tmp_path / "fixture"
-    launcher.write_text('#!/bin/sh\n[ "$*" = "--vault ' + item +
-                        ' mcp --agent hermes-startup --no-prompt" ] || exit 1\nexec ' +
+    launcher.write_text('#!/bin/sh\n[ "$*" = "' + expected.format(vault=vault) +
+                        ' --agent hermes-startup --no-prompt" ] || exit 1\nexec ' +
                         shlex.quote(str(fixture)) + ' automatic\n')
     launcher.chmod(0o700)
     source = plugin.ChainSource()
-    cfg = dict(enabled=True, binary=str(launcher), backend="keychain", vault_id=item,
+    cfg = dict(enabled=True, binary=str(launcher), backend=backend, vault_id=vault,
                env={"SYNTHETIC_KEY": item + "/value"})
     assert source.fetch(cfg, tmp_path).secrets == {"SYNTHETIC_KEY": "synthetic-mcp-secret"}
     cfg["env"]["UNGRANTED"] = item + "/username"
@@ -111,7 +116,7 @@ def vault(tmp_path, request, monkeypatch):
         owner.create(tmp_path / "fixture.kdbx")
         item = re.search(rb"Entry ([0-9a-f-]{36})", owner.output)[1].decode()
         catalog = json.loads((home / "vault-catalog.json").read_text())
-        cfg = {"enabled": True, "backend": "kdbx", "binary": str(proof.BINARY),
+        cfg = {"enabled": True, "backend": "keepass", "binary": str(proof.BINARY),
                "vault_id": catalog["selected"]}
         for label, field, approval in [("hermes-startup", "username", "1"),
                                        ("hermes-startup", "password", "2"),
