@@ -35,7 +35,7 @@ def verify(app, *, release=False):
         if (contents / 'Resources/Notices' / path).read_bytes() != (ROOT / path).read_bytes():
             raise ValueError(f'Unexpected notice: {path}')
     binary = contents / 'MacOS/ChainCodes'
-    for exe in (binary, helper / 'Contents/MacOS/chain', helper / 'Contents/MacOS/chain-terminal'):
+    for exe in (binary, helper / 'Contents/MacOS/chain', helper / 'Contents/MacOS/chain-tui'):
         for architecture in ('arm64', 'x86_64'):
             run('xcrun', 'lipo', exe, '-verify_arch', architecture)
         signature = subprocess.check_output(['codesign', '-dv', '--verbose=4', exe], stderr=subprocess.STDOUT)

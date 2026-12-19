@@ -37,7 +37,7 @@ TEST_PREFIX = 'Chain Acceptance Test'
 DEFAULT_VAULT = '00000000-0000-0000-0000-000000000002'
 
 parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-parser.add_argument('--binary', required=True, type=Path, help='release chain-terminal')
+parser.add_argument('--binary', required=True, type=Path, help='release chain-tui')
 parser.add_argument('--helper', required=True, type=Path, help='signed current Chain helper (absolute path)')
 parser.add_argument('--vault', required=True, help='UUID of the dedicated test vault')
 parser.add_argument('--vault-name', required=True, help=f'exact name of that vault; must start with "{TEST_PREFIX}"')

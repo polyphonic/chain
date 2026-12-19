@@ -60,10 +60,7 @@ impl Location {
 #[cfg(target_os = "macos")]
 pub fn bundled_apple_helper(terminal: &Path) -> io::Result<Option<PathBuf>> {
     let terminal = terminal.canonicalize()?;
-    if terminal
-        .file_name()
-        .is_none_or(|name| name != "chain-terminal")
-    {
+    if terminal.file_name().is_none_or(|name| name != "chain-tui") {
         return Ok(None);
     }
     let Some(macos) = terminal.parent().filter(|p| p.ends_with("Contents/MacOS")) else {

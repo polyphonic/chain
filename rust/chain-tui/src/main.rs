@@ -346,7 +346,7 @@ fn configuration(args: &[std::ffi::OsString]) -> io::Result<Mode> {
     let invalid = || {
         io::Error::new(
             io::ErrorKind::InvalidInput,
-            "Usage: chain --demo OR --live --helper /absolute/path/to/signed/chain [--vault UUID]",
+            "Usage: chain-tui --demo OR --live --helper /absolute/path/to/signed/chain [--vault UUID]",
         )
     };
     if args.len() == 1 && args[0] == "--demo" {

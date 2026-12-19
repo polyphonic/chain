@@ -21,6 +21,9 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 TEAM = '492532F47M'
 DEFAULT_BUNDLE_ID = 'io.polyphonic.chain.cli'
+# A standalone code signature, independent of the CLI's provisioned App ID.
+TUI_IDENTIFIER = 'chain.tui'
+TUI_EXECUTABLE = 'chain-tui'
 DOCUMENT_CONTAINER = 'iCloud.chain'
 DEFAULT_NAMESPACE = 'io.polyphonic.chain.v1'
 ACCESS_GROUP = TEAM + '.io.polyphonic.chain'
@@ -219,7 +222,7 @@ def main():
     parser.add_argument('--identity', default=os.environ.get('CHAIN_SIGNING_IDENTITY'))
     parser.add_argument('--profile', type=Path, default=os.environ.get('CHAIN_SIGNING_PROFILE'))
     parser.add_argument('--binary', default=Path('dist/chain'), type=Path)
-    parser.add_argument('--terminal', type=Path, help='Rust terminal executable to sign and embed alongside the owner')
+    parser.add_argument('--tui', '--terminal', dest='terminal', type=Path, help='Rust chain-tui executable to sign and embed alongside the owner')
     parser.add_argument('--output', type=Path)
     parser.add_argument('--test-probe', choices=PROBE_IDENTIFIERS, help='Sign a synthetic acceptance probe instead of the CLI')
     parser.add_argument('--sandbox-inherit', action='store_true', help='Build a child helper for a sandboxed containing app')
@@ -267,7 +270,7 @@ def main():
         problems.append(f'the binary to sign does not exist at {args.binary} (run make build first)')
     terminal = args.terminal
     if terminal is None and args.binary.name == 'chain' and not args.sandbox_inherit:
-        terminal = args.binary.with_name('chain-terminal')
+        terminal = args.binary.with_name(TUI_EXECUTABLE)
     if terminal is not None and not terminal.is_file():
         problems.append(f'Rust terminal is missing at {terminal} (run make build first)')
     if args.dry_run:
@@ -278,6 +281,7 @@ def main():
             'team': TEAM, 'bundleID': args.bundle_id, 'accessGroup': report.pop('accessGroup'),
             'namespace': args.namespace, 'binary': {'path': str(args.binary), 'exists': args.binary.is_file()},
             'terminal': str(terminal) if terminal else None,
+            'tuiIdentifier': TUI_IDENTIFIER if terminal else None,
             'output': {'path': str(args.output), 'exists': args.output.exists()},
             'profile': report, 'problems': problems, 'wouldSign': not problems,
         }, indent=2))
@@ -295,10 +299,10 @@ def main():
         shutil.copyfile(args.binary, executable)
         executable.chmod(0o755)
         if terminal is not None:
-            companion = executable.with_name('chain-terminal')
+            companion = executable.with_name(TUI_EXECUTABLE)
             shutil.copyfile(terminal, companion)
             companion.chmod(0o755)
-            subprocess.run(['/usr/bin/codesign', '--force', '--sign', args.identity, '--identifier', args.bundle_id + '.terminal',
+            subprocess.run(['/usr/bin/codesign', '--force', '--sign', args.identity, '--identifier', TUI_IDENTIFIER,
                             '--options', 'runtime', '--timestamp', str(companion)], check=True)
         shutil.copyfile(args.profile, contents / 'embedded.provisionprofile')
         if 'CFBundleIconFile' in info:

@@ -4,7 +4,7 @@ cd "$(dirname "$0")/.."
 out=${1:-dist/Codes}
 helper=${2:-dist/Chain.app}
 python3 scripts/verify-bundle.py "$helper"
-for binary in chain chain-terminal; do
+for binary in chain chain-tui; do
     path="$helper/Contents/MacOS/$binary"
     for arch in arm64 x86_64; do
         xcrun lipo "$path" -verify_arch "$arch"

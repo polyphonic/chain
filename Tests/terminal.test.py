@@ -131,7 +131,7 @@ class TerminalTests(unittest.TestCase):
         faulthandler.cancel_dump_traceback_later()
 
     def session(self, responses, expected=None, command=None):
-        with tempfile.TemporaryDirectory(prefix="chain-terminal-") as directory:
+        with tempfile.TemporaryDirectory(prefix="chain-tui-") as directory:
             terminal, slave = pty.openpty()
             process = subprocess.Popen([LAUNCHER, os.ttyname(slave), *(command or COMMAND)],
                                        stdin=subprocess.DEVNULL,

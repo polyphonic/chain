@@ -37,12 +37,12 @@ enum SignedChain {
     static func executable() throws -> URL {
         let app = Bundle.main.bundleURL.resolvingSymlinksInPath().appending(path: "Contents/Helpers/Chain.app")
         let binary = app.appending(path: "Contents/MacOS/chain")
-        let terminal = app.appending(path: "Contents/MacOS/chain-terminal")
+        let terminal = app.appending(path: "Contents/MacOS/chain-tui")
         guard binary.resolvingSymlinksInPath().path == binary.path,
               terminal.resolvingSymlinksInPath().path == terminal.path,
               verify(app, identifier: "io.polyphonic.chain.cli", developerID: true),
               verify(binary, identifier: "io.polyphonic.chain.cli", developerID: true),
-              verify(terminal, identifier: "io.polyphonic.chain.cli.terminal", developerID: true)
+              verify(terminal, identifier: "chain.tui", developerID: true)
         else { throw CodesError.missingCLI }
         return binary
     }

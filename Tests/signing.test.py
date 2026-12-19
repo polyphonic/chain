@@ -12,6 +12,14 @@ module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
 
 class SigningTests(unittest.TestCase):
+    def test_terminal_signature_is_independent_of_the_provisioned_host(self):
+        self.assertEqual(module.TUI_EXECUTABLE, 'chain-tui')
+        self.assertEqual(module.TUI_IDENTIFIER, 'chain.tui')
+        profile = self.profile()
+        profile['Entitlements']['com.apple.application-identifier'] = module.TEAM + '.' + module.TUI_IDENTIFIER
+        with self.assertRaisesRegex(ValueError, 'Polyphonic'):
+            module.configuration(profile, module.TUI_IDENTIFIER, module.ACCESS_GROUP, module.DEFAULT_NAMESPACE, False)
+
     def profile(self):
         return {'ApplicationIdentifierPrefix': ['492532F47M'], 'ExpirationDate': datetime.datetime(2099, 1, 1),
                 'Entitlements': {'com.apple.developer.team-identifier': '492532F47M',
@@ -186,7 +194,7 @@ class EverydayTargetTests(unittest.TestCase):
 
     def test_preview_only_builds_and_opens_the_synthetic_demo(self):
         plan = self.make('preview').stdout
-        self.assertIn('-p chain-terminal', plan); self.assertIn('chain --demo', plan)
+        self.assertIn('-p chain-tui', plan); self.assertIn('rust/target/release/chain-tui --demo', plan)
         for unwanted in ('build-signed.py', 'CHAIN_ENGINE', '--live'):
             self.assertNotIn(unwanted, plan)
 

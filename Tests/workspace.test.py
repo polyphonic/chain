@@ -15,7 +15,7 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 Harness = runpy.run_path(str(ROOT / "Tests/rust-tui.test.py"))["TerminalHarness"]
-BINARY = Path(os.environ.get("CHAIN_TERMINAL_BINARY", ROOT / "rust/target/release/chain"))
+BINARY = Path(os.environ.get("CHAIN_TERMINAL_BINARY", ROOT / "rust/target/release/chain-tui"))
 CLI = os.environ.get("CHAIN_TEST_BINARY")
 
 

@@ -36,12 +36,12 @@ def verify(bundle, *, storage_probe=False, release=False):
     def requirement(bundle_id):
         return f'=anchor apple generic and identifier "{bundle_id}" and certificate leaf[subject.OU] = "{team}"'
     run(['/usr/bin/codesign', '--verify', '--strict', '-R', requirement(identifier), str(bundle)])
-    terminal = bundle / 'Contents/MacOS/chain-terminal'
+    terminal = bundle / 'Contents/MacOS' / signing.TUI_EXECUTABLE
     if storage_probe:
         if terminal.exists():
             raise ValueError('Expected a standalone storage proof bundle.')
     else:
-        run(['/usr/bin/codesign', '--verify', '--strict', '-R', requirement(identifier + '.terminal'), str(terminal)])
+        run(['/usr/bin/codesign', '--verify', '--strict', '--all-architectures', '-R', requirement(signing.TUI_IDENTIFIER), str(terminal)])
     actual = plistlib.loads(run(['/usr/bin/codesign', '--display', '--entitlements', ':-', str(bundle)]))
     # Standalone CLI only: reject debugging, sandbox inheritance, unexpected groups,
     # and all other entitlements rather than silently widening the release contract.
