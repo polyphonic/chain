@@ -4,6 +4,7 @@ use crate::ui::display_safe;
 pub mod dialog;
 pub mod lifecycle;
 pub mod session;
+use opentui::input::KeyEventKind;
 use opentui::prelude::*;
 use std::{
     cell::{Cell, RefCell},
@@ -12,7 +13,7 @@ use std::{
     time::{Duration, Instant, SystemTime},
 };
 
-fn terminal() -> io::Result<App> {
+pub(crate) fn terminal() -> io::Result<App> {
     let saved = crate::theme::Theme::load();
     let palette = saved.widgets();
     let mut options = AppOptions {
@@ -42,11 +43,81 @@ fn terminal() -> io::Result<App> {
     Ok(app)
 }
 
-fn fits() -> bool {
+pub(crate) fn fits() -> bool {
     crossterm::terminal::size().is_ok_and(|(cols, lines)| cols >= 50 && lines >= 12)
 }
 
-fn heading(app: &App, title: &str) -> Text {
+// Keep Trash at the foot of a tall rail. The gap is never a destination:
+// stepping down/up crosses it in a single keypress. Short rails scroll normally.
+fn rail_rows(sections: &[String], height: u16) -> Vec<String> {
+    let mut rows = Vec::new();
+    for (i, label) in sections.iter().enumerate() {
+        if i + 1 == sections.len() {
+            rows.resize(
+                rows.len().max(usize::from(height.saturating_sub(1))),
+                String::new(),
+            );
+            rows.push(label.clone());
+            break;
+        }
+        if let Some(heading) = rail_heading(i) {
+            rows.push(heading.into());
+        }
+        rows.push(format!("  {label}"));
+    }
+    rows
+}
+fn rail_heading(i: usize) -> Option<&'static str> {
+    use crate::browser::{Section, SECTIONS};
+    match SECTIONS[i] {
+        Section::Search => Some("Vault"),
+        Section::Logins => Some("Categories"),
+        Section::Folders => Some("Folders"),
+        Section::Review => Some("Review"),
+        _ => None,
+    }
+}
+fn rail_index(section: usize, count: usize, sections: usize) -> usize {
+    if section + 1 == sections {
+        count - 1
+    } else {
+        section + (0..=section).filter(|&i| rail_heading(i).is_some()).count()
+    }
+}
+fn rail_section(index: usize, current: usize, sections: usize) -> usize {
+    let trash = sections - 1;
+    let mut row = 0;
+    for i in 0..trash {
+        row += usize::from(rail_heading(i).is_some());
+        if index == row {
+            return i;
+        }
+        if index < row {
+            return if current < i { i } else { i.saturating_sub(1) };
+        }
+        row += 1;
+    }
+    if current == trash {
+        trash - 1
+    } else {
+        trash
+    }
+}
+fn style_rail(rail: &Select, theme: crate::theme::Theme) {
+    let widget = rail.clone();
+    rail.filter(opentui::post::from_fn(move |surface, _| {
+        if surface.height() as usize == widget.option_count()
+            && widget.selected() + 1 != widget.option_count()
+        {
+            let y = surface.height() - 1;
+            for x in 0..surface.width() {
+                surface.set_fg(x, y, theme.danger());
+            }
+        }
+    }));
+}
+
+pub(crate) fn heading(app: &App, title: &str) -> Text {
     Text::new(
         app,
         vec![
@@ -298,23 +369,48 @@ pub fn wifi_qr(payload: &str) -> io::Result<()> {
 }
 
 pub struct Row {
+    pub recovery_file: bool,
+    pub inline_code: bool,
+    pub filter_label: &'static str,
     pub title: String,
     /// Approved search metadata only. Never render these strings in the list.
     pub search: zeroize::Zeroizing<Vec<String>>,
     pub kind: String,
+    pub collection: String,
     pub favorite: bool,
     pub deleted: bool,
     /// Metadata labels only. Never a field value, OTP seed or QR payload.
     pub details: String,
 }
 
+impl Row {
+    fn filter_in(&self, section: usize) -> &'static str {
+        if self.recovery_file && crate::browser::SECTIONS[section] == crate::browser::Section::Files
+        {
+            "Text"
+        } else if self.inline_code
+            && crate::browser::SECTIONS[section] == crate::browser::Section::Otp
+        {
+            "Authenticator"
+        } else {
+            self.filter_label
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Command {
     Item(usize),
+    Folders,
+    Review,
     New,
     Edit,
     Favorite,
     Tools,
+    Manager,
+    Settings,
+    Activity,
+    Agents,
     Lock,
     Quit,
 }
@@ -329,6 +425,7 @@ struct Library {
     rows: Vec<Row>,
     visible: Vec<usize>,
     section: usize,
+    kind_filter: Option<String>,
     sections: Vec<String>,
     list: Select,
     info: Text,
@@ -339,6 +436,7 @@ struct Library {
     guide: Text,
     action_labels: Vec<(String, String)>,
     action_indexes: Vec<usize>,
+    revealed_until: Option<Instant>,
 }
 
 impl Library {
@@ -381,10 +479,24 @@ impl Library {
                 let section = match self.section {
                     0 => !row.deleted,
                     1 => row.favorite && !row.deleted,
-                    2 => row.deleted,
-                    n => !row.deleted && self.sections[n] == row.kind,
+                    n if crate::browser::SECTIONS[n] == crate::browser::Section::Files
+                        && row.recovery_file =>
+                    {
+                        true
+                    }
+                    n if n + 1 == self.sections.len() => row.deleted,
+                    n if crate::browser::SECTIONS[n] == crate::browser::Section::Otp
+                        && row.inline_code =>
+                    {
+                        true
+                    }
+                    n => !row.deleted && self.sections[n] == row.collection,
                 };
                 section
+                    && self
+                        .kind_filter
+                        .as_ref()
+                        .is_none_or(|kind| kind == row.filter_in(self.section))
                     && (query.is_empty()
                         || chain_engine::record::search::matches_candidates(&row.search, &query)
                             .unwrap_or(false)
@@ -403,13 +515,16 @@ impl Library {
             .select(0);
         self.items.title(format!(
             " {} · {} ",
-            self.sections[self.section],
+            self.kind_filter
+                .as_ref()
+                .unwrap_or(&self.sections[self.section]),
             self.visible.len()
         ));
         self.inspect(0);
     }
 
     fn inspect(&mut self, index: usize) {
+        self.revealed_until = None;
         self.close_actions();
         let info = self
             .visible
@@ -419,7 +534,12 @@ impl Library {
                 format!("{}\n{}\n\n{}", row.title, row.kind, row.details)
             })
             .unwrap_or_else(|| {
-                if self.rows.is_empty() {
+                if crate::browser::SECTIONS[self.section] == crate::browser::Section::Folders {
+                    "Press Enter to manage folders.".into()
+                } else if crate::browser::SECTIONS[self.section] == crate::browser::Section::Review
+                {
+                    "Press Enter to check for weak or reused passwords locally.".into()
+                } else if self.rows.is_empty() {
                     "Press n to add the first item.".into()
                 } else {
                     "No matching items".into()
@@ -428,28 +548,34 @@ impl Library {
         self.info.set_text(info);
         self.scroll.scroll_to(0., 0.);
     }
+
+    fn conceal(&mut self) {
+        if self.revealed_until.is_some() {
+            self.inspect(self.list.selected());
+        }
+    }
 }
 
-const BROWSE_GUIDE: &str = " ← → Panes   ↑↓ Select   Enter Open   Esc Back";
-const DETAIL_GUIDE: &str = " ← Items   ↑↓ Scroll   Enter Actions   Esc Back";
+const BROWSE_GUIDE: &str =
+    " ←→ Panes  ↑↓ Select  Enter Open  r Reveal  ] Filter  Y Activity  A Agents";
+const DETAIL_GUIDE: &str =
+    " ← Items  ↑↓ Scroll  Enter Actions  r Reveal  Esc Back  Y Activity  A Agents";
 
 pub fn library(
     title: &str,
     mut rows: Vec<Row>,
     actions_for: impl Fn(usize) -> Vec<(String, String)> + Clone + 'static,
+    reveal: impl Fn(usize, bool) -> Option<chain_vault::access::OwnerField> + 'static,
 ) -> io::Result<Choice> {
     let app = terminal()?;
     for row in &mut rows {
         row.title = display_safe(&row.title);
         row.kind = display_safe(&row.kind);
     }
-    let kinds: std::collections::BTreeSet<_> = rows
+    let sections: Vec<String> = crate::browser::SECTIONS
         .iter()
-        .filter(|r| !r.deleted)
-        .map(|r| r.kind.clone())
+        .map(|s| s.title().into())
         .collect();
-    let mut sections = vec!["All items".into(), "Favorites".into(), "Trash".into()];
-    sections.extend(kinds);
     let rail = Select::new(&app)
         .options(sections.clone())
         .show_description(false)
@@ -481,6 +607,7 @@ pub fn library(
         .bg(app.theme().surface)
         .child(&list);
     let theme = crate::theme::Theme::load();
+    style_rail(&rail, theme);
     for select in [&rail, &list] {
         let palette = app.theme();
         let update = move |select: &Select, focused| {
@@ -503,6 +630,7 @@ pub fn library(
         rows,
         visible: vec![],
         section: 0,
+        kind_filter: None,
         sections,
         list: list.clone(),
         info: info.clone(),
@@ -513,13 +641,20 @@ pub fn library(
         guide: guide.clone(),
         action_labels: Vec::new(),
         action_indexes: Vec::new(),
+        revealed_until: None,
     }));
     state.borrow_mut().filter("");
     rail.on_change({
-        let (state, input) = (state.clone(), input.clone());
+        let (state, input, rail) = (state.clone(), input.clone(), rail.clone());
         move |_, index, _| {
             let mut model = state.borrow_mut();
-            model.section = index;
+            model.section = rail_section(index, model.section, model.sections.len());
+            model.kind_filter = None;
+            rail.select(rail_index(
+                model.section,
+                rail.option_count(),
+                model.sections.len(),
+            ));
             model.filter(&input.value());
         }
     });
@@ -590,7 +725,17 @@ pub fn library(
         let filters = filters.clone();
         let actions = actions.clone();
         let (rail, items, detail) = (rail.clone(), items.clone(), detail.clone());
-        move |width, height| {
+        let sections = state.borrow().sections.clone();
+        let model = Rc::downgrade(&state);
+        move |width, height: u16| {
+            let Some(model) = model.upgrade() else { return };
+            let current = model.borrow().section;
+            let show_actions = width >= 76;
+            rail.options(rail_rows(
+                &sections,
+                height.saturating_sub(if show_actions { 6 } else { 5 }),
+            ));
+            rail.select(rail_index(current, rail.option_count(), sections.len()));
             let usable = width >= 50 && height >= 12;
             page.visible(usable);
             small.visible(!usable);
@@ -600,7 +745,7 @@ pub fn library(
                 .width(if sidebar { width } else { 20 });
             items.visible(!sidebar);
             detail.visible(!sidebar);
-            actions.visible(width >= 66);
+            actions.visible(show_actions);
         }
     };
     let (width, height) = app.size();
@@ -617,6 +762,7 @@ pub fn library(
         let scroll = scroll.clone();
         let list = list.clone();
         move |cx, w, h| {
+            state.borrow_mut().conceal();
             if state.borrow().menu.is_visible() {
                 state.borrow_mut().close_actions();
                 scroll.focus();
@@ -632,6 +778,7 @@ pub fn library(
         command: Command::Lock,
         row: None,
     }));
+    let idle = crate::theme::idle_timeout();
     let last_input = Cell::new(Instant::now());
     let last_tick = Cell::new(SystemTime::now());
     let began = Instant::now();
@@ -639,7 +786,7 @@ pub fn library(
         let now = Instant::now();
         let elapsed = last_tick.replace(SystemTime::now()).elapsed();
         let valid = elapsed.is_ok_and(|d| d < Duration::from_secs(2))
-            && now.duration_since(last_input.get()) < Duration::from_secs(300)
+            && now.duration_since(last_input.get()) < idle
             && began.elapsed() < Duration::from_secs(3600);
         if activity && valid {
             last_input.set(now);
@@ -681,6 +828,7 @@ pub fn library(
         move || {
             let Some(state) = state.upgrade() else { return };
             let mut model = state.borrow_mut();
+            model.conceal();
             let Some(&row) = model.visible.get(model.list.selected()) else {
                 return;
             };
@@ -725,6 +873,8 @@ pub fn library(
         ("E Edit", Command::Edit),
         ("* Fav", Command::Favorite),
         ("F2 Tools", Command::Tools),
+        ("V Vaults", Command::Manager),
+        (", Settings", Command::Settings),
         ("Ctrl-L Lock", Command::Lock),
     ] {
         let choose = choose.clone();
@@ -754,7 +904,17 @@ pub fn library(
     });
     app.set_interval(Duration::from_millis(100), {
         let active = active.clone();
+        let state = Rc::downgrade(&state);
         move |cx| {
+            if let Some(state) = state.upgrade() {
+                let mut model = state.borrow_mut();
+                if model
+                    .revealed_until
+                    .is_some_and(|end| Instant::now() >= end)
+                {
+                    model.conceal();
+                }
+            }
             if !(active.borrow_mut())(false) {
                 cx.quit();
             }
@@ -762,14 +922,29 @@ pub fn library(
     });
     app.on_mouse({
         let active = active.clone();
+        let state = Rc::downgrade(&state);
         move |cx, _| {
+            if let Some(state) = state.upgrade() {
+                state.borrow_mut().conceal();
+            }
             if !(active.borrow_mut())(true) {
                 cx.quit();
             }
         }
     });
+    app.on_paste({
+        let state = Rc::downgrade(&state);
+        move |_, _| {
+            if let Some(state) = state.upgrade() {
+                state.borrow_mut().conceal();
+            }
+        }
+    });
     list.focus();
     app.on_key_capture(move |cx, key| {
+        if key.kind == KeyEventKind::Release {
+            return;
+        }
         // In compact mode the destination pane may be hidden. OpenTUI only
         // focuses a widget once all of its parents are visible.
         let focus_items = || {
@@ -777,6 +952,8 @@ pub fn library(
             list.focus();
         };
         let editing = input.is_focused() || find_action.is_focused();
+        let was_visible = state.borrow().revealed_until.is_some();
+        state.borrow_mut().conceal();
         if !(active.borrow_mut())(true)
             || key.matches("ctrl+l")
             || key.matches("ctrl+z")
@@ -795,6 +972,38 @@ pub fn library(
                 menu.focus();
             } else {
                 return;
+            }
+        } else if !editing && !rail.is_focused() && key.matches("r") {
+            if !was_visible
+                && key.kind == KeyEventKind::Press
+                && fits()
+                && crossterm::terminal::size().ok() == Some(cx.app().size())
+            {
+                let mut model = state.borrow_mut();
+                if let Some(&i) = model.visible.get(model.list.selected()) {
+                    let codes =
+                        crate::browser::SECTIONS[model.section] == crate::browser::Section::Otp;
+                    if let Some(value) = reveal(i, codes) {
+                        let now = SystemTime::now()
+                            .duration_since(SystemTime::UNIX_EPOCH)
+                            .unwrap_or_default()
+                            .as_secs_f64();
+                        let seconds = (value.expires_at.unwrap_or(now + 10.) - now).clamp(0., 10.);
+                        if seconds > 0. {
+                            model.info.set_text(format!(
+                                "{}\n\n{}\n\nr Hide",
+                                model.rows[i].title,
+                                display_safe(&value.value)
+                            ));
+                            model.revealed_until =
+                                Some(Instant::now() + Duration::from_secs_f64(seconds));
+                        }
+                    } else {
+                        model
+                            .guide
+                            .set_text(" Choose an available field in Enter → Actions");
+                    }
+                }
             }
         } else if key.matches("ctrl+f") || (!editing && key.matches("/")) {
             input.focus();
@@ -815,7 +1024,12 @@ pub fn library(
             }
         } else if !editing && (key.matches("right") || key.matches("enter")) {
             if rail.is_focused() {
-                focus_items();
+                let section = crate::browser::SECTIONS[state.borrow().section];
+                match section {
+                    crate::browser::Section::Folders => choose(cx, Command::Folders),
+                    crate::browser::Section::Review => choose(cx, Command::Review),
+                    _ => focus_items(),
+                }
             } else if scroll.is_focused() {
                 if key.matches("enter") {
                     open_actions();
@@ -835,13 +1049,42 @@ pub fn library(
             } else if key.matches("2") || key.matches("f") {
                 1
             } else {
-                2
+                crate::browser::SECTIONS.len() - 1
             };
-            rail.select(section);
+            rail.select(rail_index(
+                section,
+                rail.option_count(),
+                crate::browser::SECTIONS.len(),
+            ));
             let mut model = state.borrow_mut();
             model.section = section;
+            model.kind_filter = None;
             model.filter(&input.value());
             focus_items();
+        } else if !editing && key.matches("]") {
+            let mut model = state.borrow_mut();
+            let previous = model.kind_filter.take();
+            model.filter(&input.value());
+            model.kind_filter = crate::browser::next_filter(
+                model
+                    .visible
+                    .iter()
+                    .map(|&i| model.rows[i].filter_in(model.section)),
+                previous.as_deref(),
+            );
+            model.filter(&input.value());
+        } else if !editing && key.matches("shift+j") {
+            choose(cx, Command::Folders);
+        } else if !editing && key.matches("h") {
+            choose(cx, Command::Review);
+        } else if !editing && (key.matches("shift+v") || key.matches("v")) {
+            choose(cx, Command::Manager);
+        } else if !editing && key.matches(",") {
+            choose(cx, Command::Settings);
+        } else if !editing && key.matches("shift+y") {
+            choose(cx, Command::Activity);
+        } else if !editing && key.matches("shift+a") {
+            choose(cx, Command::Agents);
         } else if key.matches("f2") || key.matches("ctrl+p") {
             choose(cx, Command::Tools);
         } else if key.matches("ctrl+n") || (!editing && key.matches("n")) {

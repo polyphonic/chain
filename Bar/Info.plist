@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>chain.bar</string>
+<key>CFBundleName</key><string>Chain Bar</string>
+<key>CFBundleExecutable</key><string>ChainBar</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleVersion</key><string>4</string>
+<key>CFBundleShortVersionString</key><string>0.2.0</string>
+<key>CFBundleIconFile</key><string>AppIcon.icns</string>
+<key>CFBundleIconName</key><string>AppIcon</string>
+<key>LSUIElement</key><true/>
+<key>LSMinimumSystemVersion</key><string>26.0</string>
+</dict></plist>

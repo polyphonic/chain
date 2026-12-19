@@ -23,7 +23,7 @@ fn nodes<'a>(doc: &'a Document<'a>, tag: &str) -> io::Result<BTreeMap<Uuid, Elem
 
 impl Portable {
     /// Three-way merge of independent entry edits. An unfamiliar group tree,
-    /// tombstone list or binary-pool change needs owner review in KeePassXC.
+    /// tombstone list or binary-pool change needs owner review.
     pub(in crate::kdbx) fn merge(&self, base: &Self, other: &Self) -> io::Result<Self> {
         use std::collections::{BTreeMap, HashSet};
         let local = base.compare(self)?;
@@ -35,7 +35,7 @@ impl Portable {
             || between.binary_pool_changed
             || !remote.selected_only.is_empty()
         {
-            return Err(invalid("The other copy changed groups, deletions, settings or the binary pool. Review both copies in KeePassXC."));
+            return Err(invalid("The other copy changed groups, deletions, settings or the binary pool. Keep both copies and compare them before merging."));
         }
         let locally_changed: HashSet<_> = local
             .changed
@@ -64,7 +64,7 @@ impl Portable {
         {
             if locally_changed.contains(id) {
                 return Err(invalid(
-                    "Both copies changed the same entry. Review its history in KeePassXC.",
+                    "Both copies changed the same entry. Compare its history in both files.",
                 ));
             }
             let row = *source_entries.get(id).ok_or_else(structure)?;

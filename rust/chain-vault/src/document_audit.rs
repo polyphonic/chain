@@ -1,16 +1,110 @@
 use chain_audit::{AuditStore, Details, Error};
-use chain_engine::{authz::AuditEvent, record::json};
+use chain_engine::authz::{AuditEvent, AuditQuery};
 use std::{
     ffi::{c_char, CStr, CString},
-    fs, io,
+    io,
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
 };
 use uuid::Uuid;
 
-pub(crate) type History = Arc<Mutex<AuditStore>>;
-const GROUP: &str = "492532F47M.io.polyphonic.chain";
-const NAMESPACE: &str = "io.polyphonic.chain.v1";
+#[cfg(target_os = "macos")]
+mod companion;
+
+// All XCFramework slices export the same header. Only macOS hosts a CLI.
+#[cfg(not(target_os = "macos"))]
+#[no_mangle]
+extern "C" fn chain_document_serve_history(_: *const c_char) -> bool {
+    false
+}
+
+pub(crate) type History = Arc<Backend>;
+pub(crate) enum Backend {
+    Local(Mutex<AuditStore>),
+    #[cfg(target_os = "macos")]
+    Terminal(Mutex<companion::Client>),
+}
+
+impl Backend {
+    pub(super) fn local(&self) -> io::Result<std::sync::MutexGuard<'_, AuditStore>> {
+        match self {
+            Self::Local(db) => db.lock().map_err(|_| unavailable()),
+            #[cfg(target_os = "macos")]
+            Self::Terminal(_) => Err(unavailable()),
+        }
+    }
+
+    pub(super) fn append(&self, event: &AuditEvent, details: &Details) -> io::Result<()> {
+        #[cfg(target_os = "macos")]
+        if let Self::Terminal(client) = self {
+            return client
+                .lock()
+                .map_err(|_| unavailable())?
+                .append(event, details);
+        }
+        self.local()?
+            .append(event, details)
+            .map_err(|_| unavailable())
+    }
+
+    pub(super) fn capacity_percent(&self) -> io::Result<u8> {
+        #[cfg(target_os = "macos")]
+        if let Self::Terminal(client) = self {
+            return client.lock().map_err(|_| unavailable())?.capacity_percent();
+        }
+        self.local()?.capacity_percent().map_err(|_| unavailable())
+    }
+
+    pub(super) fn events(&self, actor: Option<&str>) -> io::Result<Vec<AuditEvent>> {
+        let agent = actor
+            .map(|a| a.strip_prefix("agent:").ok_or_else(unavailable))
+            .transpose()?;
+        #[cfg(target_os = "macos")]
+        if let Self::Terminal(client) = self {
+            return client.lock().map_err(|_| unavailable())?.events(agent);
+        }
+        query(&*self.local()?, agent)
+    }
+}
+
+fn query(db: &AuditStore, agent: Option<&str>) -> io::Result<Vec<AuditEvent>> {
+    let page = match agent {
+        Some(name) => db.agent_page(name, 100, None),
+        None => db.query(
+            &AuditQuery {
+                limit: 100,
+                ..Default::default()
+            },
+            None,
+        ),
+    }
+    .map_err(|_| unavailable())?;
+    Ok(page.rows.into_iter().map(|row| row.event).collect())
+}
+
+// Registrations own grants, defaults and write consent. Only the local log is
+// shared. Bind it to both the authenticated root and the original document
+// location: a copy has the same root, and a replacement can reuse the path.
+#[cfg(target_os = "macos")]
+pub(super) fn identity(source: &Path, root: Uuid, _registration: Uuid) -> io::Result<Uuid> {
+    use sha2::{Digest, Sha256};
+    let path = source.canonicalize()?;
+    let digest = Sha256::new()
+        .chain_update(b"chain.v1/keepass-history\0")
+        .chain_update(root.as_bytes())
+        .chain_update(path.as_os_str().as_encoded_bytes())
+        .finalize();
+    let mut bytes = [0; 16];
+    bytes.copy_from_slice(&digest[..16]);
+    Ok(uuid::Builder::from_custom_bytes(bytes).into_uuid())
+}
+
+#[cfg(not(target_os = "macos"))]
+pub(super) fn identity(_: &Path, _: Uuid, registration: Uuid) -> io::Result<Uuid> {
+    Ok(registration)
+}
+const GROUP: &str = "492532F47M.chain.key";
+const NAMESPACE: &str = "chain.v1";
 unsafe extern "C" {
     fn chain_kdbx_history_root(
         catalog_directory: *const c_char,
@@ -20,7 +114,23 @@ unsafe extern "C" {
     ) -> i32;
     fn chain_kdbx_catalog_key(account: *const c_char, state: *mut u8, write: bool) -> i32;
 }
-pub(super) fn open(catalog: &Path, vault: Uuid, old: &Path) -> io::Result<Option<History>> {
+pub(super) fn open(catalog: &Path, vault: Uuid) -> io::Result<Option<History>> {
+    #[cfg(target_os = "macos")]
+    {
+        unsafe extern "C" {
+            fn chain_terminal_identity() -> i32;
+        }
+        match unsafe { chain_terminal_identity() } {
+            1 => {
+                let helper = crate::catalog::bundled_apple_helper(&std::env::current_exe()?)?
+                    .ok_or_else(unavailable)?;
+                let client = companion::Client::open(&helper, vault)?;
+                return Ok(Some(Arc::new(Backend::Terminal(Mutex::new(client)))));
+            }
+            0 => (),
+            _ => return Err(unavailable()),
+        }
+    }
     let directory = catalog.parent().ok_or_else(unavailable)?;
     let dir = CString::new(directory.as_os_str().as_encoded_bytes())?;
     let scope = chain_audit::apple_receipt_scope(GROUP, NAMESPACE);
@@ -43,8 +153,17 @@ pub(super) fn open(catalog: &Path, vault: Uuid, old: &Path) -> io::Result<Option
             .to_str()
             .map_err(|_| unavailable())?,
     );
-    let db = chain_audit::open_document_history(
-        &root,
+    let db = database(&root, vault)?;
+    Ok(Some(Arc::new(Backend::Local(Mutex::new(db)))))
+}
+
+fn database(root: &Path, vault: Uuid) -> io::Result<AuditStore> {
+    let scope = chain_audit::apple_receipt_scope(GROUP, NAMESPACE);
+    if root.file_name().and_then(|s| s.to_str()) != Some(&scope) {
+        return Err(unavailable());
+    }
+    chain_audit::open_document_history(
+        root,
         &scope,
         vault,
         |name, state| {
@@ -65,36 +184,9 @@ pub(super) fn open(catalog: &Path, vault: Uuid, old: &Path) -> io::Result<Option
             }
         },
     )
-    .map_err(|_| unavailable())?;
-    let imported = db.import_document_events(|| {
-        let entries = match fs::read_dir(old) {
-            Ok(entries) => entries,
-            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
-            Err(_) => return Err(Error::Unavailable),
-        };
-        for (n, file) in entries.enumerate() {
-            if n >= 100_000 {
-                return Err(Error::Unavailable);
-            }
-            let file = file.map_err(|_| Error::Unavailable)?.path();
-            if file.extension().is_none_or(|ext| ext != "json") {
-                continue;
-            }
-            let bytes = crate::files::read(&file, 4096).map_err(|_| Error::Unavailable)?;
-            let event = AuditEvent::from_json(&json::parse(&bytes).map_err(|_| Error::Invalid)?)
-                .map_err(|_| Error::Invalid)?;
-            db.append(&event, &Details::for_event(&event))?;
-        }
-        Ok(())
-    });
-    if imported.is_err() {
-        // An explicitly repaired log may be usable even when the old JSON
-        // cannot be read. No import marker was committed, so later opens retry.
-        let marker = chain_audit::apple_key_account(&format!("group/{scope}/keepass"), vault);
-        db.legacy_gap(&marker, false).map_err(|_| unavailable())?;
-    }
-    Ok(Some(Arc::new(Mutex::new(db))))
+    .map_err(|_| unavailable())
 }
+
 pub(super) fn unavailable() -> io::Error {
     io::Error::other("Vault access history unavailable")
 }

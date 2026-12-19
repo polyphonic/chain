@@ -111,10 +111,10 @@ impl Prompt {
             Purpose::VaultRename => "New name for this vault:".into(),
             Purpose::Project(catalog, Some(i), delete) => {
                 let name = display_safe(catalog.folders[*i]["name"].as_str().unwrap_or_default());
-                if *delete {format!("Remove project {name}? Items stay in the vault as Unfiled. Type DELETE:")}
-                else {format!("New name for project {name}:")}
+                if *delete {format!("Remove folder {name}? Items stay in the vault as Unfiled. Type DELETE:")}
+                else {format!("New name for folder {name}:")}
             }
-            Purpose::Project(_, None, _) => "Name for the new project:".into(),
+            Purpose::Project(_, None, _) => "Name for the new folder:".into(),
             Purpose::FilePath("backup") => "New absolute path for the encrypted backup (never overwrites):".into(),
             Purpose::FilePath("chain-archive") => "Absolute path of the encrypted recovery archive:".into(),
             Purpose::FilePath("attachment" | "attachment-local") => "Absolute path of the file to store (up to 8 KiB):".into(),
@@ -245,7 +245,7 @@ impl Prompt {
         } else if let Purpose::VaultDelete(_) = &self.purpose {
             lines.push(String::new());
             lines.extend(wrap(
-                "Only an empty vault can be deleted: no entries, Recently Deleted items or agent grants. This cannot be undone.",
+                "Only an empty vault can be deleted: no entries, Trash items or agent grants. This cannot be undone.",
                 width,
             ));
             lines.push("The session locks; the default vault opens next.".into());
@@ -486,7 +486,7 @@ impl App {
                     Purpose::Project(mut catalog, index, delete) => {
                         if delete {
                             let Some(i) = index else {
-                                return Next::Close("Choose a project.");
+                                return Next::Close("Choose a folder.");
                             };
                             catalog.folders.remove(i);
                         } else {
@@ -499,13 +499,13 @@ impl App {
                                         })
                                 })
                             {
-                                return Next::Close("Choose a unique project name of 1–128 bytes.");
+                                return Next::Close("Choose a unique folder name of 1–128 bytes.");
                             }
                             if let Some(i) = index {
                                 catalog.folders[i]["name"] = serde_json::json!(value);
                             } else {
                                 let id = uuid::Uuid::new_v4().to_string().to_uppercase();
-                                catalog.folders.push(serde_json::json!({"id":id,"name":value,"symbol":"folder.fill","color":"purple"}));
+                                catalog.folders.push(serde_json::json!({"id":id,"name":value,"symbol":"folder.fill","color":"graphite"}));
                             }
                         }
                         Next::Submit(Box::new(Action::SaveProjects(serial, catalog)))

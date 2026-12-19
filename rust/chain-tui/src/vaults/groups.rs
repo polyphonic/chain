@@ -8,7 +8,9 @@ use std::io;
 use uuid::Uuid;
 
 pub(super) fn manage(store: &mut Store, vault: Uuid, session: Session) -> io::Result<()> {
-    let groups = session.groups();
+    let groups = store
+        .access(vault, &session)?
+        .owner_metadata(&session, None, || Ok(session.groups()))?;
     let select = |label| -> io::Result<Uuid> {
         let rows = groups
             .iter()
@@ -19,23 +21,23 @@ pub(super) fn manage(store: &mut Store, vault: Uuid, session: Session) -> io::Re
         Ok(groups[index].id)
     };
     let rows = [
-        "Create project",
-        "Rename project",
-        "Move item to project",
-        "Delete empty project",
+        "Create folder",
+        "Rename folder",
+        "Move item to folder",
+        "Delete empty folder",
     ]
     .map(|s| (s.into(), String::new()));
-    let (id, operation, change) = match crate::workspace::menu("Projects", &rows, 0)? {
+    let change = match crate::workspace::menu("Folders", &rows, 0)? {
         Some(0) => {
-            let parent = select("Parent group")?;
-            let name = prompt("New group name: ")?;
+            let parent = select("Parent folder")?;
+            let name = prompt("New folder name: ")?;
             let id = Uuid::new_v4();
-            (id, "group.create", GroupChange::Create { parent, id, name })
+            GroupChange::Create { parent, id, name }
         }
         Some(1) => {
-            let id = select("Rename project")?;
-            let name = prompt("New group name: ")?;
-            (id, "group.rename", GroupChange::Rename { id, name })
+            let id = select("Rename folder")?;
+            let name = prompt("New folder name: ")?;
+            GroupChange::Rename { id, name }
         }
         Some(2) => {
             let access = store.access(vault, &session)?;
@@ -45,7 +47,7 @@ pub(super) fn manage(store: &mut Store, vault: Uuid, session: Session) -> io::Re
                 return Ok(());
             };
             let item = session.record(entry)?;
-            let to = select("Destination project")?;
+            let to = select("Destination folder")?;
             if prompt(&format!(
                 "Move {} to {}? [y/N] ",
                 display(&item.summary.label),
@@ -58,26 +60,22 @@ pub(super) fn manage(store: &mut Store, vault: Uuid, session: Session) -> io::Re
             {
                 return Ok(());
             }
-            (
+            GroupChange::Assign {
                 entry,
-                "record.move",
-                GroupChange::Assign {
-                    entry,
-                    expected,
-                    to,
-                },
-            )
+                expected,
+                to,
+            }
         }
         Some(3) => {
-            let id = select("Delete empty project")?;
-            if prompt(&format!("Type DELETE to remove group {id}: "))? != "DELETE" {
+            let id = select("Delete empty folder")?;
+            if prompt(&format!("Type DELETE to remove folder {id}: "))? != "DELETE" {
                 return Ok(());
             }
-            (id, "group.delete", GroupChange::RemoveEmpty { id })
+            GroupChange::RemoveEmpty { id }
         }
         _ => return Ok(()),
     };
-    store.update_record(vault, session, id, operation, |db| db.change_group(change))?;
+    store.update_group(vault, session, change)?;
     notice!("Saved locally. Provider sync is unconfirmed.");
     Ok(())
 }

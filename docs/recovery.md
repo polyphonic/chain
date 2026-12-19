@@ -27,11 +27,10 @@ An incomplete attempt may already be stored; all attempts being complete does
 not make the overall failed operation successful. The receipt contains no labels,
 fields, recovery password or dependency error text.
 
-Keep the source archive or legacy store intact. Resolve the reported storage or
+Keep the source archive intact. Resolve the reported storage or
 audit problem, then preview the same source again. Inspect differing IDs before
 any further write; retry only after reviewing the new plan. Restore never rolls
-back a completed insert or overwrites a differing record. The same progress
-contract applies to the shared core and explicit legacy migration. A killed
+back a completed insert or overwrites a differing record. A killed
 process or lost stderr can prevent delivery of a receipt, so preview remains
 necessary after any interrupted run. Progress is not crash recovery proof.
 

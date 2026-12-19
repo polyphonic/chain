@@ -20,8 +20,49 @@ public struct FavoriteReceipt: Codable, Sendable {
     }
 }
 
+struct LibraryRow: Encodable {
+    let item: ItemSummary
+    let favorite: Bool
+    let collection: String?
+
+    init(_ record: SecretItem) throws {
+        item = record.summary
+        favorite = try FavoriteMetadata.isFavorite(record)
+        if item.category == .secureNote, record.fieldType("attachment") == .attachment,
+           let raw = record.fields["attachment"], let file = try? CredentialAttachment(value: raw) {
+            let name = file.name.lowercased()
+            if String(data: file.data, encoding: .utf8) == nil { collection = "binaryFile" }
+            else if name.hasSuffix(".md") || name.hasSuffix(".markdown"), !name.hasPrefix(".env.") { collection = nil }
+            else { collection = name == ".env" || name.hasPrefix(".env.") ? "environment" : "file" }
+        } else if item.category == .apiKey && record.metadata["chain"]?.object?["kind"]?.string == "secret" {
+            collection = "secret"
+        } else if item.category == .recoveryCode, record.fields["sourceFile"] != nil {
+            collection = "recoveryFile"
+        } else if record.hasInlineCode {
+            collection = "loginWithCode"
+        } else { collection = nil }
+    }
+}
+
 public extension AccessController {
+    func codeItems(caller: Caller) throws -> [ItemSummary] {
+        try mapLibrary(caller, limit: 10_000) { item in
+            item.summary.category == .totp || item.hasInlineCode ? item.summary : nil
+        }
+    }
+    internal func libraryRows() throws -> [LibraryRow] {
+        try mapLibrary(.human, limit: 10_000, transform: LibraryRow.init)
+    }
     func favorites(caller: Caller) throws -> [FavoriteReceipt] {
+        let matches: [FavoriteReceipt] = try mapLibrary(caller, limit: 1000) { item in
+            try FavoriteMetadata.isFavorite(item) ? FavoriteReceipt(item) : nil
+        }
+        return matches.sorted {
+            let order = $0.item.label.localizedStandardCompare($1.item.label)
+            return order == .orderedSame ? $0.item.id.uuidString < $1.item.id.uuidString : order == .orderedAscending
+        }
+    }
+    private func mapLibrary<T>(_ caller: Caller, limit: Int, transform: (SecretItem) throws -> T?) throws -> [T] {
         guard case .human = caller else { throw ChainError.denied }
         func summaries() throws -> [ItemSummary] {
             try checkOperation()
@@ -34,22 +75,19 @@ public extension AccessController {
             guard try Codec.encode(before) == Codec.encode(summaries()) else { throw ChainError.conflict }
         }) {
             before = try summaries()
-            var matches: [FavoriteReceipt] = [], bytes = 0
+            var matches: [T] = [], bytes = 0
             for summary in before {
                 try checkOperation()
                 let item = try store.read(summary.id)
                 guard try Codec.encode(item.summary) == Codec.encode(summary) else { throw ChainError.conflict }
                 bytes += try Codec.encode(item).count
                 guard bytes <= 16 * 1024 * 1024 else { throw ChainError.invalidInput }
-                if try FavoriteMetadata.isFavorite(item) {
-                    guard matches.count < 1000 else { throw ChainError.invalidInput }
-                    matches.append(try FavoriteReceipt(item))
+                if let row = try transform(item) {
+                    guard matches.count < limit else { throw ChainError.invalidInput }
+                    matches.append(row)
                 }
             }
-            return matches.sorted {
-                let order = $0.item.label.localizedStandardCompare($1.item.label)
-                return order == .orderedSame ? $0.item.id.uuidString < $1.item.id.uuidString : order == .orderedAscending
-            }
+            return matches
         }
     }
     func favorite(_ id: UUID, caller: Caller) throws -> FavoriteReceipt {

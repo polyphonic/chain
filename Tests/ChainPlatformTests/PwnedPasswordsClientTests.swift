@@ -15,8 +15,13 @@ private final class SyntheticRangeProtocol: URLProtocol, @unchecked Sendable {
         let response = HTTPURLResponse(url: request.url!, statusCode: prefix == "00000" ? 500 : 200,
                                        httpVersion: "HTTP/1.1", headerFields: length.map { ["Content-Length": $0] })!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-        let data = prefix == "00002" ? Data(repeating: 65, count: PwnedPasswordRange.maximumBytes + 1)
-            : Data((String(repeating: "A", count: 35) + ":1\r\n").utf8)
+        let data: Data
+        switch prefix {
+        case "00002": data = Data(repeating: 65, count: PwnedPasswordRange.maximumBytes + 1)
+        case "707D6": data = Data("5F06A22C0AA4C0651F17CA006B6E496577F:23\r\n".utf8)
+        case "A093E": data = Data("26442DF96039367E45D848958CF75CFDF91:0\r\n".utf8)
+        default: data = Data((String(repeating: "A", count: 35) + ":1\r\n").utf8)
+        }
         client?.urlProtocol(self, didLoad: data)
         client?.urlProtocolDidFinishLoading(self)
     }
@@ -24,6 +29,30 @@ private final class SyntheticRangeProtocol: URLProtocol, @unchecked Sendable {
 }
 
 final class PwnedPasswordsClientTests: XCTestCase {
+    func testAuditedOwnerRangeLookupAndLocalReportStayDistinct() throws {
+        let store = MemoryStore(), audit = MemoryAudit()
+        let access = AccessController(store: store, audit: audit)
+        let positive = try SecretItem(label: "A", category: .password, fields: ["password": "synthetic-breached-password"])
+        let padded = try SecretItem(label: "B", category: .password, fields: ["password": "synthetic-unseen-password"])
+        try store.insert(positive)
+        try store.insert(padded)
+        let local = try access.passwordHealth(caller: .human)
+        XCTAssertFalse(local.breachChecked)
+        XCTAssertEqual(local.checked, 2)
+        XCTAssertFalse(local.findings.contains { $0.concerns.contains(.knownBreach) })
+        let lookup = client()
+        let report = try access.passwordHealth(caller: .human, breachLookup: { prefix, checkpoint in
+            try lookup.lookup(prefix: prefix, checkpoint: checkpoint)
+        })
+        XCTAssertTrue(report.breachChecked)
+        XCTAssertEqual(report.findings.filter { $0.concerns.contains(.knownBreach) }.map(\.itemID), [positive.summary.id])
+        let receipts = try audit.events()
+        XCTAssertTrue(receipts.contains { $0.outcome == .succeeded })
+        let data = String(decoding: try Codec.encode(receipts), as: UTF8.self)
+        XCTAssertFalse(data.contains("synthetic-"))
+        XCTAssertFalse(data.contains("5F06A22C0AA4C0651F17CA006B6E496577F"))
+    }
+
     private func client() -> PwnedPasswordsClient {
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [SyntheticRangeProtocol.self]

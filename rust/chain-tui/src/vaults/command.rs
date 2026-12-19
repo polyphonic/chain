@@ -15,10 +15,59 @@ use std::{
 use zeroize::{Zeroize, Zeroizing};
 
 fn invalid() -> io::Error {
-    io::Error::other("Invalid KeePass request. See chain help kdbx.")
+    io::Error::other("Invalid database request. See chain help db.")
 }
 
-fn input(request: &Request) -> io::Result<(kdbx::DatabaseKey, Option<Interchange>)> {
+struct Input {
+    key: kdbx::DatabaseKey,
+    extra: Factors,
+    record: Option<Interchange>,
+    field_value: Option<Zeroizing<String>>,
+}
+enum Factors {
+    Current,
+    Change(kdbx::DatabaseKey),
+    Merge(kdbx::DatabaseKey, kdbx::DatabaseKey),
+}
+fn nested_key(
+    value: &mut record::json::Json,
+    field: &str,
+    create: bool,
+) -> io::Result<kdbx::DatabaseKey> {
+    use record::json::Json;
+    let Json::Object(rows) = value else {
+        return Err(invalid());
+    };
+    let nested = &mut rows
+        .iter_mut()
+        .find(|(k, _)| k == field)
+        .ok_or_else(invalid)?
+        .1;
+    nested
+        .only_keys(&["masterPassword", "keyFile"])
+        .map_err(|_| invalid())?;
+    let file = nested
+        .get("keyFile")
+        .map(|v| v.str().map(PathBuf::from))
+        .transpose()
+        .map_err(|_| invalid())?;
+    let Json::Object(rows) = nested else {
+        return Err(invalid());
+    };
+    let Some((_, Json::String(password))) = rows.iter_mut().find(|(k, _)| k == "masterPassword")
+    else {
+        return Err(invalid());
+    };
+    let password = Zeroizing::new(std::mem::take(password));
+    if create && password.len() < 12 {
+        return Err(io::Error::other(
+            "Use at least 12 bytes for a new master password",
+        ));
+    }
+    kdbx::key(&password, file.as_deref())
+}
+
+fn input(request: &Request) -> io::Result<Input> {
     let create = matches!(request.operation, Operation::Create);
     if !request.stdin {
         if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
@@ -26,7 +75,21 @@ fn input(request: &Request) -> io::Result<(kdbx::DatabaseKey, Option<Interchange
                 "Unlock in a terminal or use --stdin-json.",
             ));
         }
-        return Ok((factors(create)?, None));
+        return Ok(Input {
+            key: factors(create)?,
+            extra: match request.operation {
+                Operation::ChangeFactors(_) => Factors::Change(factors(true)?),
+                Operation::Merge { .. } => {
+                    notice!("Unlock the common backup.");
+                    let base = factors(false)?;
+                    notice!("Unlock the other copy.");
+                    Factors::Merge(base, factors(false)?)
+                }
+                _ => Factors::Current,
+            },
+            record: None,
+            field_value: None,
+        });
     }
     if io::stdin().is_terminal() {
         return Err(io::Error::other(
@@ -40,9 +103,29 @@ fn input(request: &Request) -> io::Result<(kdbx::DatabaseKey, Option<Interchange
     }
     let mut value = record::json::parse(&bytes).map_err(|_| invalid())?;
     bytes.zeroize();
-    value
-        .only_keys(&["masterPassword", "keyFile", "record"])
-        .map_err(|_| invalid())?;
+    let extra = match request.operation {
+        Operation::ChangeFactors(_) => {
+            value
+                .only_keys(&["masterPassword", "keyFile", "newFactors"])
+                .map_err(|_| invalid())?;
+            Factors::Change(nested_key(&mut value, "newFactors", true)?)
+        }
+        Operation::Merge { .. } => {
+            value
+                .only_keys(&["masterPassword", "keyFile", "baseFactors", "otherFactors"])
+                .map_err(|_| invalid())?;
+            Factors::Merge(
+                nested_key(&mut value, "baseFactors", false)?,
+                nested_key(&mut value, "otherFactors", false)?,
+            )
+        }
+        _ => {
+            value
+                .only_keys(&["masterPassword", "keyFile", "record", "value"])
+                .map_err(|_| invalid())?;
+            Factors::Current
+        }
+    };
     let record = value
         .get("record")
         .map(record::validate::interchange)
@@ -70,12 +153,25 @@ fn input(request: &Request) -> io::Result<(kdbx::DatabaseKey, Option<Interchange
         return Err(invalid());
     };
     let password = Zeroizing::new(std::mem::take(password));
+    let field_value = match fields.iter_mut().find(|(k, _)| k == "value") {
+        Some((_, record::json::Json::String(text))) => Some(Zeroizing::new(std::mem::take(text))),
+        Some(_) => return Err(invalid()),
+        None => None,
+    };
+    if field_value.is_some() != matches!(request.operation, Operation::EditField(..)) {
+        return Err(invalid());
+    }
     if create && password.len() < 12 {
         return Err(io::Error::other(
             "Use at least 12 bytes for a new master password",
         ));
     }
-    Ok((kdbx::key(&password, key_file.as_deref())?, record))
+    Ok(Input {
+        key: kdbx::key(&password, key_file.as_deref())?,
+        extra,
+        record,
+        field_value,
+    })
 }
 
 fn path(raw: &str) -> io::Result<PathBuf> {
@@ -132,14 +228,39 @@ fn open(
     )?;
     store.catalog.selected = selected;
     store.save()?;
+    #[cfg(target_os = "macos")]
+    super::refresh_shared_files();
     Ok((id, session))
 }
 
 fn summary(session: &kdbx::Session, id: Uuid) -> io::Result<Value> {
     let item = session.record(id)?;
+    let attachments = session
+        .attachments(id)?
+        .into_iter()
+        .map(|(name, size)| json!({"name": name, "bytes": size}))
+        .collect::<Vec<_>>();
     Ok(json!({"id":id.to_string(), "label":item.summary.label,
         "category":record::category_name(item.summary.category), "revision":format!("{}@{}", item.summary.revision_token(), session.fingerprint()),
+        "groupID":session.entry_group(id), "attachments": attachments,
         "fields":item.fields.0.iter().map(|(key,_)| key).collect::<Vec<_>>() }))
+}
+
+fn info(session: &kdbx::Session) -> Value {
+    let mut categories = std::collections::BTreeMap::new();
+    let mut trash = 0;
+    let mut unsupported = 0;
+    for (id, _) in session.entries() {
+        match session.record(id) {
+            Ok(item) if item.summary.category == Category::Deleted => trash += 1,
+            Ok(item) => {
+                let name = record::category_name(item.summary.category);
+                *categories.entry(name).or_insert(0) += 1;
+            }
+            Err(_) => unsupported += 1,
+        }
+    }
+    json!({"revision":session.fingerprint(),"groups":session.groups().len(), "categories":categories, "trash":trash, "unsupported":unsupported})
 }
 
 // Other KeePass editors can keep Chain's custom revision while changing a
@@ -171,16 +292,25 @@ fn saved(store: &Store, vault: Uuid, revision: &str) -> io::Result<Value> {
 fn execute(request: Request) -> io::Result<Value> {
     use Operation::*;
     let file = path(&request.file)?;
-    let (key, record) = input(&request)?;
+    let Input {
+        key,
+        extra,
+        record,
+        field_value,
+    } = input(&request)?;
     let mut store = Store::open(&catalog::default_directory()?)?;
     match &request.operation {
         Create => {
             let vault = store.create_kdbx(name(&file)?, file, key)?;
+            #[cfg(target_os = "macos")]
+            super::refresh_shared_files();
             return Ok(json!({"vault":vault.to_string()}));
         }
         Recover(dest) => {
             let target = path(dest)?;
             let vault = store.restore_kdbx(name(&target)?, &file, target, key)?;
+            #[cfg(target_os = "macos")]
+            super::refresh_shared_files();
             return Ok(json!({"vault":vault.to_string()}));
         }
         _ => {}
@@ -189,13 +319,120 @@ fn execute(request: Request) -> io::Result<Value> {
     let uuid = |id: &str| Uuid::parse_str(id).map_err(|_| invalid());
     match request.operation {
         Create | Recover(_) => unreachable!(),
+        ChangeFactors(expected) => {
+            let Factors::Change(new_key) = extra else { return Err(invalid()) };
+            if expected != session.fingerprint() {
+                return Err(io::Error::other("Vault changed. Review db info again."));
+            }
+            store.change_factors(vault, session, new_key)?;
+            Ok(json!({"changed":true}))
+        }
+        Import { source, format, review } => {
+            let source = Path::new(&source);
+            if !source.is_absolute() { return Err(invalid()); }
+            if let Some(token) = review {
+                let count = store.import_csv(vault, session, source, format, &token)?;
+                return Ok(json!({"imported":count}));
+            }
+            let plan = store.access(vault, &session)?.owner_metadata(&session, None, || {
+                session.csv_review(source, format)
+            })?;
+            let rows = plan.rows.into_iter().map(|(row, status)| json!({"row":row,"status":status})).collect::<Vec<_>>();
+            Ok(json!({"revision":plan.revision,"rows":rows,"canApply":plan.can_apply}))
+        }
+        Merge { base, other, output, review } => {
+            let Factors::Merge(base_key, other_key) = extra else { return Err(invalid()) };
+            let (base, other, output) = (path(&base)?, path(&other)?, path(&output)?);
+            if base == other || base == file || file == other {
+                return Err(io::Error::other("Choose three distinct versions."));
+            }
+            let base = kdbx::Session::open(&base, base_key, None)?;
+            let other = kdbx::Session::open(&other, other_key, None)?;
+            let access = store.access(vault, &session)?;
+            let (token, diff) = access.owner_metadata(&session, None, || {
+                Ok((session.preview_merge(&base, &other, &output)?, session.compare(&other)?))
+            })?;
+            if let Some(expected) = review {
+                if expected != token {
+                    return Err(io::Error::other("Merge inputs changed. Preview again."));
+                }
+                let revision = access.merge_copy(&session, &base, &other, &output)?;
+                return Ok(json!({"merged":true,"revision":revision}));
+            }
+            Ok(json!({"revision":token,"selectedOnly":diff.selected_only,"otherOnly":diff.other_only,"changed":diff.changed,"canApply":true}))
+        }
+        #[cfg(target_os = "macos")]
+        Clip(id, field) => {
+            let helper = catalog::bundled_apple_helper(&std::env::current_exe()?)?
+                .ok_or_else(|| io::Error::other("Use the signed Mac CLI for clipboard access."))?;
+            let id = uuid(&id)?;
+            let revision = session.password_revision(id)?;
+            let value = store.access(vault, &session)?.owner_field(&session, id, &revision, field.as_deref())?;
+            drop(session);
+            let config = chain_owner_client::Config { helper, vault: vault.to_string(), create: None };
+            let (expiry, _) = super::clipboard_expiry(value.expires_at)?;
+            chain_owner_client::Lease::copy_once(&config, value.value.to_string(), expiry)
+                .map_err(|e| io::Error::other(e.message()))?;
+            Ok(json!({"copied":true}))
+        }
+        #[cfg(not(target_os = "macos"))]
+        Clip(..) => Err(io::Error::other("Clipboard leases require the signed Mac CLI.")),
+        RemoveAttachment(id, token, name) => {
+            let revision = reviewed(&token, &session)?;
+            super::records::Change::RemoveAttachment(name).save(&mut store, vault, session, uuid(&id)?, &revision)?;
+            Ok(json!({"removed":true}))
+        }
+        Groups => store.access(vault, &session)?.owner_metadata(&session, None, || {
+            let image = session.fingerprint();
+            Ok(Value::Array(session.groups().into_iter().map(|group| {
+                json!({"id": group.id, "path": group.path, "root": group.id == session.root_id(),
+                    "revision":format!("{}@{image}", group.id)})
+            }).collect()))
+        }),
+        CreateGroup(parent, token, name) => {
+            reviewed(&token, &session)?;
+            let change = kdbx::GroupChange::Create { parent: uuid(&parent)?, id: Uuid::new_v4(), name };
+            Ok(json!({"id":store.update_group(vault, session, change)?}))
+        }
+        RenameGroup(id, token, name) => {
+            reviewed(&token, &session)?;
+            let change = kdbx::GroupChange::Rename { id: uuid(&id)?, name };
+            store.update_group(vault, session, change)?;
+            Ok(json!({"renamed":true}))
+        }
+        RemoveGroup(id, token) => {
+            reviewed(&token, &session)?;
+            let change = kdbx::GroupChange::RemoveEmpty { id: uuid(&id)? };
+            store.update_group(vault, session, change)?;
+            Ok(json!({"removed":true}))
+        }
+        Move(id, token, to) => {
+            let expected = reviewed(&token, &session)?;
+            let change = kdbx::GroupChange::Assign { entry:uuid(&id)?, expected, to:uuid(&to)? };
+            store.update_group(vault, session, change)?;
+            Ok(json!({"moved":true}))
+        }
+        Info => store.access(vault, &session)?.owner_metadata(&session, None, || Ok(info(&session))),
+        Analyze => {
+            let (mut report, _) = store.access(vault, &session)?.password_health(&session, false)?;
+            // Match the UUID spelling returned by list, even for direct JSON joins.
+            for id in report.reuse_groups.iter_mut().flatten() {
+                id.make_ascii_lowercase();
+            }
+            let findings = report.findings.into_iter()
+                .map(|(id, concerns)| json!({"itemID":id.to_ascii_lowercase(),"concerns":concerns}))
+                .collect::<Vec<_>>();
+            Ok(json!({"checked":report.checked, "findings":findings,
+                "reuseGroups":report.reuse_groups, "breachChecked":false}))
+        }
         Status => {
             let space = store.access(vault, &session)?.history_space(&session)?;
             Ok(json!({
                 "upload": chain_vault::provider::status(&file).description(),
                 "history": {
                     "accessSlotsRemaining": space.access_remaining,
-                    "editSlotsRemaining": space.edits_remaining
+                    "editSlotsRemaining": space.edits_remaining,
+                    "capacityPercent": space.capacity_percent
                 }
             }))
         }
@@ -210,19 +447,49 @@ fn execute(request: Request) -> io::Result<Value> {
             let id = store.create_record(vault, session, &record, false)?;
             Ok(json!({"id":id.to_string()}))
         }
-        List { trash, search } => store.access(vault, &session)?.owner_metadata(&session, None, || {
+        Favorites(target) => {
+            let target = target.as_deref().map(uuid).transpose()?;
+            store.access(vault, &session)?.owner_metadata(&session, target, || {
+                let mut favorites = Vec::new();
+                for (id, label) in session.entries() {
+                    if target.is_some_and(|t| t != id) { continue; }
+                    let item = session.record(id)?;
+                    if item.summary.category == Category::Deleted { continue; }
+                    let favorite = record::is_favorite(&item).map_err(|_| invalid())?;
+                    if favorite || target.is_some() {
+                        let receipt = json!({"item":{"id":id, "label":label, "category":record::category_name(item.summary.category)},
+                            "revision":format!("{}@{}",item.summary.revision_token(),session.fingerprint()),"favorite":favorite});
+                        if target.is_some() { return Ok(receipt); }
+                        favorites.push(receipt);
+                    }
+                }
+                if target.is_some() { return Err(invalid()); }
+                Ok(Value::Array(favorites))
+            })
+        }
+        List { trash, search, group, category, codes } => store.access(vault, &session)?.owner_metadata(&session, None, || {
             let mut rows = Vec::new();
             let image = session.fingerprint();
+            let group = group.as_deref().map(uuid).transpose()?;
+            if group.is_some_and(|id| !session.groups().iter().any(|g| g.id == id)) {
+                return Err(io::Error::other("Choose a listed folder"));
+            }
             for (id, label) in session.entries() {
+                let parent = session.entry_group(id);
+                if group.is_some() && group != parent {
+                    continue;
+                }
                 match session.record(id) {
                     Ok(item) if (item.summary.category == Category::Deleted) == trash => {
+                        if category.is_some_and(|c| c != item.summary.category) { continue; }
+                        if codes && kdbx::code_field(&item).is_none() { continue; }
                         if search.as_ref().is_some_and(|q| !record::search::matches(&item, q).unwrap_or(false)) {
                             continue;
                         }
                         rows.push(json!({"id":id.to_string(), "label":label, "category":record::category_name(item.summary.category),
-                                         "revision":format!("{}@{image}",item.summary.revision_token())}));
+                                          "groupID":parent, "revision":format!("{}@{image}",item.summary.revision_token())}));
                     }
-                    Err(_) if !trash && search.is_none() => rows.push(json!({"id":id.to_string(),"label":label,"unsupported":true})),
+                    Err(_) if !trash && !codes && search.is_none() && category.is_none() => rows.push(json!({"id":id.to_string(),"label":label,"unsupported":true})),
                     _ => {}
                 }
             }
@@ -247,8 +514,34 @@ fn execute(request: Request) -> io::Result<Value> {
         Get(id, field) => {
             let id = uuid(&id)?;
             let revision = session.password_revision(id)?;
-            let value = store.access(vault, &session)?.reveal_field(&session, id, &revision, Some(&field))?;
-            Ok(json!({"value":value.as_str()}))
+            let value = store.access(vault, &session)?.owner_field(&session, id, &revision, field.as_deref())?;
+            if field.is_none() {
+                let expiry = value.expires_at.ok_or_else(invalid)?;
+                return Ok(json!({"value":value.value.as_str(), "expiresAt":expiry}));
+            }
+            Ok(json!({"value":value.value.as_str()}))
+        }
+        Attach(id, token, source) => {
+            let id = uuid(&id)?;
+            let revision = reviewed(&token, &session)?;
+            let source = PathBuf::from(source);
+            if !source.is_absolute() {
+                return Err(invalid());
+            }
+            super::records::Change::Attachment(source).save(&mut store, vault, session, id, &revision)?;
+            Ok(json!({"attached":true}))
+        }
+        ExportAttachment(id, token, name, output) => {
+            let id = uuid(&id)?;
+            let revision = reviewed(&token, &session)?;
+            let output = Path::new(&output);
+            if !output.is_absolute() {
+                return Err(invalid());
+            }
+            store.access(vault, &session)?.export_attachment(
+                &session, id, &revision, &name, &absolute_destination(output)?
+            )?;
+            Ok(json!({"exported":true}))
         }
         Backup(dest) => {
             store.access(vault, &session)?.backup(&session, &path(&dest)?)?;
@@ -266,16 +559,23 @@ fn execute(request: Request) -> io::Result<Value> {
                 db.edit(id, &revision, Mutation::Replace(&record)))?;
             saved(&store, vault, &revision)
         }
+        EditField(id, token, field) => {
+            let revision = reviewed(&token, &session)?;
+            let value = field_value.ok_or_else(invalid)?;
+            let revision = store.edit_field(vault, session, uuid(&id)?, &revision, &field, &value)?;
+            saved(&store, vault, &revision)
+        }
         Purge(id, revision) => {
             let id = uuid(&id)?;
             let revision = reviewed(&revision, &session)?;
             store.update_record(vault, session, id, "trash.purge", |db| db.purge(id, &revision))?;
             Ok(json!({"purged":true}))
         }
-        op @ (Delete(..) | Restore(..)) => {
+        op @ (Delete(..) | Restore(..) | SetFavorite(..)) => {
             let (id, revision, action, event) = match op {
                 Delete(id, rev) => (uuid(&id)?, rev, Action::Trash, "trash.move"),
                 Restore(id, rev) => (uuid(&id)?, rev, Action::Restore, "trash.restore"),
+                SetFavorite(id, rev, value) => (uuid(&id)?, rev, Action::Favorite(value), "favorite.set"),
                 _ => unreachable!(),
             };
             let revision = reviewed(&revision, &session)?;
@@ -285,13 +585,26 @@ fn execute(request: Request) -> io::Result<Value> {
     }
 }
 
-pub fn run(args: &[OsString]) -> io::Result<()> {
-    let words = args
-        .iter()
+fn words(args: &[OsString]) -> io::Result<Vec<String>> {
+    args.iter()
         .map(|s| s.to_str().map(str::to_owned))
         .collect::<Option<Vec<_>>>()
-        .ok_or_else(invalid)?;
-    let mut result = execute(Request::parse(&words).map_err(|_| invalid())?)?;
+        .ok_or_else(invalid)
+}
+pub fn generate(args: &[OsString]) -> io::Result<()> {
+    let value = Zeroizing::new(
+        chain_engine::cli::generate_credential(&words(args)?).map_err(|_| {
+            io::Error::other("Invalid credential request. See chain help generate.")
+        })?,
+    );
+    output(json!({"value":value.as_str()}))
+}
+pub fn run(args: &[OsString]) -> io::Result<()> {
+    output(execute(
+        Request::parse(&words(args)?).map_err(|_| invalid())?,
+    )?)
+}
+fn output(mut result: Value) -> io::Result<()> {
     let mut stdout = io::stdout().lock();
     let written = serde_json::to_writer(&mut stdout, &result);
     for key in ["value", "data"] {

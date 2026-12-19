@@ -1,9 +1,11 @@
 """Exercise OpenTUI with a controlling terminal and synthetic vaults only."""
+import json
 import os
 from pathlib import Path
 import runpy
 import shlex
 import signal
+import subprocess
 import sys
 import tempfile
 import termios
@@ -13,7 +15,7 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 Harness = runpy.run_path(str(ROOT / "Tests/rust-tui.test.py"))["TerminalHarness"]
-BINARY = Path(os.environ.get("CHAIN_TERMINAL_BINARY", ROOT / "rust/target/release/chain"))
+BINARY = Path(os.environ.get("CHAIN_TERMINAL_BINARY", ROOT / "rust/target/release/chain-tui"))
 CLI = os.environ.get("CHAIN_TEST_BINARY")
 
 
@@ -160,6 +162,41 @@ class OwnerWorkspaceTests(Harness):
         super().setUp()
 
     @terminal_test
+    def test_access_activity_from_the_unlocked_library(self):
+        self.send(b"\r")
+        self.until("Synthetic Login")
+        self.send(b"Y")
+        self.until("ACCESS ACTIVITY")
+        self.assertNotIn("synthetic-live-secret", self.text())
+        self.send(b"\x1b")
+        self.finish()
+
+    @terminal_test
+    def test_folders_and_review_precede_bottom_aligned_trash(self):
+        self.send(b"\r")
+        self.until("Synthetic Login")
+        labels = ["All items", "Favorites", "Logins", "Wallet", "Secrets",
+                  "Files", "Codes", "Notes", "Passkeys", "Licenses", "Folders", "Review", "Trash"]
+        rail = [line[:20] for line in self.screen.display]
+        positions = [next(i for i, line in enumerate(rail) if label in line) for label in labels]
+        self.assertEqual(positions, sorted(positions))
+        self.assertGreater(positions[-1] - positions[-2], 1)
+        self.send(b"\x1b[D" + b"\x1b[B" * 9)
+        self.until("Licenses · 0")
+        self.send(b"\x1b[B")
+        self.until("Manage folders")
+        self.send(b"\x1b[B")
+        self.until("Password health · 0")
+        self.send(b"\x1b[B")
+        self.until("Trash · 0")
+        self.send(b"\x1b[A")
+        self.until("Password health · 0")
+        self.send(b"\x1b[A\r")
+        self.until("FOLDERS")
+        self.send(b"\x0c")
+        self.finish()
+
+    @terminal_test
     def test_arrows_edit_search_and_choose_a_new_item_type(self):
         self.send(b"\r")
         self.until("Synthetic Login")
@@ -202,10 +239,10 @@ class OwnerWorkspaceTests(Harness):
         self.until("▶ /  Find an item")
         self.send(b"\x1b")
         self.send(b"r")
-        self.until("y reveal")
-        self.send(click)
-        self.assertIn("y reveal", self.text())
-        self.assertNotIn(b"synthetic-live-secret", self.output)
+        self.until("synthetic-live-secret")
+        self.send(b"r")
+        self.drain(0.3)
+        self.assertNotIn("synthetic-live-secret", self.text())
         self.send(b"\x0c")
         self.until("Locked")
         self.finish()
@@ -223,9 +260,11 @@ class OwnerWorkspaceTests(Harness):
         self.assertIn("synthetic-user", self.text())
         self.assertEqual(sessions, self.output.count(b"\x1b[?1049h"))
         self.send(b"r")
-        self.until("y reveal")
-        self.send(b"\x1b")
-        self.until("All items · 1")
+        self.until("synthetic-live-secret")
+        self.send(b"r")
+        self.until("Fields hidden")
+        self.assertNotIn("synthetic-live-secret", self.text())
+        self.send(b"\x1b[D")
         self.send(b"\x1b")
         self.until("All items · 2")
         self.send(b"\x1b[D\x1b[B")
@@ -237,7 +276,7 @@ class OwnerWorkspaceTests(Harness):
         self.assertEqual(sessions, self.output.count(b"\x1b[?1049h"))
         self.send(b"\x1b[O")  # terminal loses focus
         self.until("Vault locked")
-        self.assertNotIn(b"synthetic-live-secret", self.output)
+        self.assertNotIn("synthetic-live-secret", self.text())
         self.finish()
 
 
@@ -255,6 +294,21 @@ class KeePassWorkspaceTests(Harness):
             seed.create_file(path)
         finally:
             seed.doCleanups()
+        # Populate extra fixtures before starting the reader, so it opens the
+        # current file and catalog revisions.
+        def add(*args, **fields):
+            subprocess.run([BINARY, "--vault", str(path), *args, "--stdin-json"],
+                           input=json.dumps({"masterPassword": self.master_password.decode(), **fields}),
+                           capture_output=True, text=True, check=True, timeout=30)
+        test = getattr(self, self._testMethodName)
+        if getattr(test, "inline_login", False):
+            add("add", record={"version": 2, "label": "Test login", "category": "password", "tags": ["Sample"],
+                               "fields": {"otp": "JBSWY3DPEHPK3PXP", "password": "synthetic-only-password"},
+                               "fieldTypes": {"otp": "mfa"}})
+        for name, title, data in getattr(test, "files", []):
+            source = root / name
+            source.write_bytes(data)
+            add("attachment", "import", str(source), "--label", title)
         self.arguments = ["--kdbx", str(path)]
         super().setUp()
 
@@ -285,7 +339,8 @@ class KeePassWorkspaceTests(Harness):
         self.until("Unlock vault")
         # Reopen through the file-manager entry point and a second process.
         self.send(b"\x1b")
-        self.until("Open a KeePass file")
+        self.until("D Set default")
+        self.assertIn("Synthetic library", self.text())
         self.finish()
         self.assertNotIn(self.secret, self.output)
         self.assertNotIn(self.master_password, self.output)
@@ -315,6 +370,120 @@ class KeePassWorkspaceTests(Harness):
         self.send(b"\x1b[B\r")
         self.until("Any key hides")
         self.assertIn("▀", self.text())
+
+    @terminal_test
+    def test_activity_and_agent_access_from_file_library(self):
+        self.unlock()
+        self.send(b"Y")
+        self.until("Recent access activity")
+        self.assertNotIn(self.secret, self.output)
+        self.send(b"\r")
+        self.unlock()
+        self.send(b"A")
+        self.until("Agent permissions")
+        self.assertNotIn(self.master_password, self.output)
+        self.send(b"\x1b")
+        self.until("Unlock vault")
+        self.finish()
+
+    @terminal_test
+    def test_idle_setting_persists_and_relocks_the_file_library(self):
+        self.unlock()
+        self.send(b",")
+        self.until("General")
+        self.send(b"\r")
+        self.until("Lock after inactivity")
+        for minutes in (1, 2, 5, 10, 15, 30):
+            self.assertIn(f"{minutes} min", self.text())
+        self.send(b"/30 min\r\r")
+        self.until("Unlock vault")
+        preference = Path(os.environ["CHAIN_HOME"]) / "terminal-idle.json"
+        self.assertEqual(preference.read_bytes(), b"1800")
+        self.assertEqual(preference.stat().st_mode & 0o777, 0o600)
+        self.unlock()
+        self.send(b",")
+        self.until("General")
+        self.send(b"\r")
+        self.until("Current")
+        self.send(b"\r")
+        self.until("Unlock vault")
+        self.assertEqual(preference.read_bytes(), b"1800")
+        self.finish()
+
+    @terminal_test
+    def test_settings_and_vault_manager_from_file_library(self):
+        self.unlock()
+        self.send(b",")
+        self.until("Appearance")
+        self.until("General")
+        self.send(b"\x1b")
+        self.until("Unlock vault")
+        self.unlock()
+        self.send(b"V")
+        self.until("My vaults")
+        self.send(b",")
+        self.until("Appearance")
+        self.assertNotIn(self.master_password, self.output)
+        self.finish()
+
+    @terminal_test
+    def test_secrets_contains_wifi_and_codes_only_reveals_inline_code(self):
+        self.unlock()
+        self.send(b"\x1b[D" + b"\x1b[B" * 4)
+        self.until("Secrets · 1")
+        self.assertIn("Guest network", self.text())
+        self.send(b"\x1b[B\x1b[B\x1b[C")
+        self.until("Codes · 1")
+        self.until("Tags  Sample")
+        while time.time() % 30 > 27:
+            self.drain(.25)
+        self.send(b"r")
+        self.until("r Hide")
+        self.assertRegex(self.text(), r"\b\d{6}\b")
+        self.send(b"r")
+        self.until("Tags  Sample")
+        self.assertNotIn(b"synthetic-only-password", self.output)
+        self.assertNotIn(b"JBSWY", self.output)
+        self.finish()
+    test_secrets_contains_wifi_and_codes_only_reveals_inline_code.inline_login = True
+
+    @terminal_test
+    def test_files_filter_text_binary_and_leave_markdown_in_notes(self):
+        self.unlock()
+        self.send(b"\x1b[D" + b"\x1b[B" * 5)
+        self.until("Files · 2")
+        self.send(b"]")
+        self.until("Binary · 1")
+        self.assertIn("Test binary", self.text())
+        self.send(b"]")
+        self.until("Text · 1")
+        self.assertIn("Test environment", self.text())
+        self.send(b"\x1b[B\x1b[B")
+        self.until("Notes · 1")
+        self.assertIn("Test markdown", self.text())
+        self.assertNotIn(b"private-payload", self.output)
+        self.finish()
+    test_files_filter_text_binary_and_leave_markdown_in_notes.files = [
+        (".env.dev.md", "Test environment", b"KEY=private-payload"),
+        ("fixture.bin", "Test binary", b"\xffprivate-payload"),
+        ("fixture.md", "Test markdown", b"# private-payload"),
+    ]
+
+    @terminal_test
+    def test_reveal_toggle_keeps_the_same_unlocked_file_session(self):
+        self.unlock()
+        self.assertNotIn(self.secret, self.output)
+        self.send(b"r")
+        self.until(self.secret.decode())
+        self.send(b"r")
+        self.until("••••")
+        self.assertNotIn(self.secret.decode(), self.text())
+        self.send(b"r")
+        self.until(self.secret.decode())
+        self.send(b"\x0c")
+        self.until("Unlock vault")
+        self.assertNotIn(self.secret.decode(), self.text())
+        self.finish()
 
     @terminal_test
     def test_review_favorite_reopen_and_show_wifi_qr(self):

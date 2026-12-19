@@ -2,7 +2,7 @@ import Foundation
 
 /// Display metadata only. Stable UUID accounts and versioned services identify records.
 public enum KeychainNaming {
-    public static let namespace = "io.polyphonic.chain.v1"
+    public static let namespace = "chain.v1"
     public static func vault(_ name: String) -> String { "Chain • " + name }
     public static func item(vault: String, category: Category, title: String) -> String {
         "Chain • \(vault) • \(category.keychainCategory) • \(title)"
@@ -17,13 +17,13 @@ public extension Category {
         case .secureNote: "Secure Note"
         case .creditCard: "Payment Card"
         case .walletRecovery: "Wallet Recovery"
-        case .totp: "Verification Code"
+        case .totp: "Code"
         case .passkey: "Passkey"
         case .environmentKey: "Environment Key"
         case .vaultPassword: "File Vault"
         case .wifi: "Wi-Fi"
         case .recoveryCode: "Recovery Code"
-        case .deleted: "Recently Deleted"
+        case .deleted: "Trash"
         case .debitCard: "Debit Card"
         case .loyaltyCard: "Loyalty Card"
         case .driversLicense: "Driver’s License"

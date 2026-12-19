@@ -522,7 +522,11 @@ pub fn session_expiry(
     }
 }
 pub fn session_limits_valid(idle: f64, lifetime: f64) -> bool {
-    idle > 0.0 && idle <= 300.0 && lifetime > 0.0 && lifetime <= 3600.0
+    // Shorter host deadlines are valid. Longer idle windows must be one of
+    // the explicit owner settings; even the development hour cannot renew.
+    ((idle > 0.0 && idle <= 300.0) || [600.0, 900.0, 1800.0, 3600.0].contains(&idle))
+        && lifetime > 0.0
+        && lifetime <= 3600.0
 }
 pub const LOCK_REASONS: [&str; 8] = [
     "client",
@@ -542,7 +546,7 @@ pub fn lock_reason(reason: &str) -> &'static str {
         .unwrap_or("client")
 }
 
-pub const AUDIT_OPERATIONS: [&str; 27] = [
+pub const AUDIT_OPERATIONS: [&str; 26] = [
     "list",
     "read",
     "create",
@@ -562,7 +566,6 @@ pub const AUDIT_OPERATIONS: [&str; 27] = [
     "vaultStatus",
     "vaultRename",
     "vaultDelete",
-    "vaultMigration",
     "historyRepair",
     "authentication",
     "generate",
@@ -650,10 +653,12 @@ pub fn verify_audit_chain(lines: &[&[u8]], start: &str) -> Result<String> {
     Ok(previous)
 }
 
-/// Decode a legacy receipt only after checking its link to the preceding row.
-pub fn verify_audit_line(line: &[u8], previous: &mut String) -> Result<AuditEvent> {
+fn verify_audit_line(line: &[u8], previous: &mut String) -> Result<()> {
     let json = json::parse(line)?;
-    json.only_keys(&["event", "previousHash", "hash"])?;
+    json.only_keys(&["version", "event", "previousHash", "hash"])?;
+    if json.get("version").ok_or(Code::InvalidInput)?.int()? != 1 {
+        return Err(Code::InvalidInput);
+    }
     let event = AuditEvent::from_json(json.get("event").ok_or(Code::InvalidInput)?)?;
     let previous_hash = json.get("previousHash").ok_or(Code::InvalidInput)?.str()?;
     let hash = json.get("hash").ok_or(Code::InvalidInput)?.str()?;
@@ -662,7 +667,7 @@ pub fn verify_audit_line(line: &[u8], previous: &mut String) -> Result<AuditEven
     }
     previous.clear();
     previous.push_str(hash);
-    Ok(event)
+    Ok(())
 }
 
 /// `AuditQuery` validation and matching.
@@ -1293,12 +1298,15 @@ mod tests {
         let event = r#"{"id":"00000000-1111-4111-8111-111111111111","time":"2026-01-02T03:04:05Z","actor":"human","operation":"read","outcome":"started","requestID":"00000000-2222-4222-8222-222222222222"}"#;
         let parsed = AuditEvent::from_json(&json::parse(event.as_bytes()).unwrap()).unwrap();
         let first = audit_digest(&parsed, AUDIT_GENESIS);
-        let line =
-            format!(r#"{{"event":{event},"previousHash":"{AUDIT_GENESIS}","hash":"{first}"}}"#);
+        let line = format!(
+            r#"{{"version":1,"event":{event},"previousHash":"{AUDIT_GENESIS}","hash":"{first}"}}"#
+        );
         assert_eq!(
             verify_audit_chain(&[line.as_bytes()], AUDIT_GENESIS),
             Ok(first.clone())
         );
+        let future = line.replace("\"version\":1", "\"version\":2");
+        assert!(verify_audit_chain(&[future.as_bytes()], AUDIT_GENESIS).is_err());
         let tampered = line.replace("\"read\"", "\"delete\"");
         assert_eq!(
             verify_audit_chain(&[tampered.as_bytes()], AUDIT_GENESIS),

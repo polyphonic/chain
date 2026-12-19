@@ -115,27 +115,118 @@ fn guarded(app: &App, lifetime: Duration) -> impl Fn() -> bool + Clone + 'static
 }
 
 pub fn input(label: &str, hidden: bool) -> io::Result<Zeroizing<String>> {
+    read_input(label, hidden, None).map(|(value, _)| value)
+}
+
+pub fn startup_password(title: &str) -> io::Result<(Zeroizing<String>, bool)> {
+    read_input("Master password (hidden): ", true, Some(title))
+}
+
+fn complete_path(line: &mut String) -> String {
+    use std::path::Path;
+    if let Some(rest) = line.strip_prefix("~/") {
+        if let Some(home) = std::env::var_os("HOME") {
+            *line = std::path::PathBuf::from(home)
+                .join(rest)
+                .display()
+                .to_string();
+        }
+    }
+    if line.is_empty() {
+        *line = std::env::current_dir()
+            .map(|p| format!("{}/", p.display()))
+            .unwrap_or_default();
+    }
+    let (dir, prefix) = line
+        .rsplit_once('/')
+        .map_or(("./", line.as_str()), |(d, p)| (&line[..d.len() + 1], p));
+    let Ok(entries) = Path::new(dir).read_dir() else {
+        return "Folder unavailable".into();
+    };
+    let mut names: Vec<_> = entries
+        .flatten()
+        .filter_map(|entry| {
+            let mut name = entry.file_name().into_string().ok()?;
+            if !name.starts_with(prefix)
+                || (!prefix.starts_with('.') && name.starts_with('.'))
+                || display_safe(&name) != name
+            {
+                return None;
+            }
+            if entry.file_type().ok()?.is_dir() {
+                name.push('/');
+            }
+            Some(name)
+        })
+        .take(12)
+        .collect();
+    names.sort();
+    if names.len() == 1 {
+        line.push_str(&names[0][prefix.len()..]);
+        return String::new();
+    }
+    if names.is_empty() {
+        "No matches".into()
+    } else {
+        names.join("   ")
+    }
+}
+
+fn read_input(
+    label: &str,
+    hidden: bool,
+    vault: Option<&str>,
+) -> io::Result<(Zeroizing<String>, bool)> {
     let app = terminal()?;
     let valid = guarded(&app, Duration::from_secs(300));
     let value = Rc::new(RefCell::new(Zeroizing::new(String::new())));
     let submitted = Rc::new(Cell::new(false));
     let exit = Rc::new(Cell::new(false));
     let text = Text::new(&app, "").selectable(false);
+    let key_file = Rc::new(Cell::new(false));
+    let path_input = !hidden && label.to_lowercase().contains("path");
+    let startup = vault.is_some();
+    let help = Text::new(
+        &app,
+        if startup {
+            "F3  Include key file"
+        } else if path_input {
+            "Tab  Complete path"
+        } else {
+            ""
+        },
+    )
+    .selectable(false);
     let label = display_safe(label);
+    let palette = app.theme();
     let prompt = View::new(&app)
-        .border(BorderStyle::Rounded)
-        .title(" Vault input ")
-        .padding_x(1)
-        .grow(1.)
-        .child(&Text::new(&app, &label))
-        .child(&text);
-    app.root()
-        .add(&heading(&app, "Vault"))
-        .add(&prompt)
-        .add(&Text::new(
+        .padding_x(2)
+        .padding_y(1)
+        .bg(palette.surface)
+        .child(&Text::new(
             &app,
-            "Enter Continue   Esc Cancel   Ctrl-L Lock",
-        ));
+            vec![label.clone().fg(palette.accent).bold()],
+        ))
+        .child(&text)
+        .child(&help);
+    let (width, height) = app.size();
+    let inset = if label.len() < 42 {
+        width.saturating_sub(68) / 2
+    } else {
+        1
+    };
+    app.root().add(
+        &View::new(&app)
+            .grow(1.)
+            .padding_x(inset)
+            .padding_edge(Edge::Top, height.saturating_sub(14) / 3)
+            .child(&heading(&app, vault.unwrap_or("Vault")))
+            .child(&prompt)
+            .child(&Text::new(
+                &app,
+                "Enter Continue   Esc Cancel   Ctrl-L Lock",
+            )),
+    );
     let update = {
         let value = value.clone();
         move || {
@@ -178,6 +269,7 @@ pub fn input(label: &str, hidden: bool) -> io::Result<Zeroizing<String>> {
         }
     });
     app.on_key_capture({
+        let key_file = key_file.clone();
         let (value, submitted, exit, invalid, valid) = (
             value.clone(),
             submitted.clone(),
@@ -198,6 +290,16 @@ pub fn input(label: &str, hidden: bool) -> io::Result<Zeroizing<String>> {
                 || key.matches("ctrl+z")
             {
                 cx.quit();
+            } else if key.matches("f3") && startup {
+                key_file.set(!key_file.get());
+                help.set_text(if key_file.get() {
+                    "F3  ✓ Key file required"
+                } else {
+                    "F3  Include key file"
+                });
+            } else if key.matches("tab") && path_input {
+                help.set_text(complete_path(&mut value.borrow_mut()));
+                update();
             } else if key.matches("enter") && fits() {
                 submitted.set(true);
                 cx.quit();
@@ -230,7 +332,7 @@ pub fn input(label: &str, hidden: bool) -> io::Result<Zeroizing<String>> {
         return Err(lifecycle::relock());
     }
     let result = std::mem::take(&mut *value.borrow_mut());
-    Ok(result)
+    Ok((result, key_file.get()))
 }
 
 pub fn message(title: &str, body: &str, reveal: bool) -> io::Result<()> {

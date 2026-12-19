@@ -20,6 +20,24 @@ private final class RacingStore: VaultStore {
 }
 
 final class VaultManagementTests: XCTestCase {
+    func testPermanentDeletionRequiresFreshOwnerReview() throws {
+        let vault = OwnedVault(store: MemoryStore(), audit: MemoryAudit())
+        try vault.initialize(name: "Synthetic", caller: .human)
+        let item = try SecretItem(label: "Synthetic", category: .apiKey, fields: ["value": "fixture"])
+        try vault.access.create(item, caller: .human)
+        XCTAssertThrowsError(try vault.reviewDeletion(caller: .agent("a")))
+        let old = try vault.reviewDeletion(caller: .human)
+        try vault.insertGrant(Grant(agent: "a", itemIDs: [item.summary.id], fields: ["value"],
+                                    expiresAt: Date().addingTimeInterval(60)))
+        XCTAssertThrowsError(try vault.deleteReviewed(old, caller: .human))
+        let review = try vault.reviewDeletion(caller: .human)
+        XCTAssertEqual(review.grantCount, 1)
+        XCTAssertEqual(review.recordCount, 1)
+        XCTAssertThrowsError(try vault.deleteReviewed(review, caller: .agent("a")))
+        XCTAssertEqual(try vault.summaries().count, 1)
+        try vault.deleteReviewed(review, caller: .human)
+        XCTAssertFalse(try vault.status(caller: .human).initialized)
+    }
     func testEmptyVaultDeletionRacingAnInsertKeepsTheRecordReachable() throws {
         for racingGrant in [false, true] {
             let store = RacingStore()
@@ -64,24 +82,6 @@ final class VaultManagementTests: XCTestCase {
         XCTAssertEqual(try a.access.read(item.summary.id, field: "value", caller: .agent("a")), "synthetic")
         XCTAssertThrowsError(try b.access.read(item.summary.id, field: "value", caller: .agent("a")))
         XCTAssertTrue(try b.access.list(.human).isEmpty)
-    }
-    func testLegacyMigrationRetainsOriginalsIsResumableAndExcludesGrants() throws {
-        let source = MemoryStore(), destination = MemoryStore()
-        let item = try SecretItem(label: "Synthetic", category: .apiKey, fields: ["value": "synthetic"])
-        try source.insert(item)
-        try source.insertGrant(Grant(agent: "a", itemIDs: [item.summary.id], fields: ["value"], expiresAt: Date().addingTimeInterval(60)))
-        let access = AccessController(store: destination, audit: MemoryAudit())
-        XCTAssertEqual(try access.migrateLegacy(source, apply: false, caller: .human).insert, [item.summary.id])
-        XCTAssertTrue(try destination.summaries().isEmpty)
-        _ = try access.migrateLegacy(source, apply: true, caller: .human)
-        XCTAssertEqual(try source.read(item.summary.id), item)
-        XCTAssertEqual(try destination.read(item.summary.id), item)
-        XCTAssertTrue(try destination.grants().isEmpty)
-        XCTAssertEqual(try access.migrateLegacy(source, apply: true, caller: .human).unchanged, [item.summary.id])
-        XCTAssertThrowsError(try access.migrateLegacy(source, apply: true, caller: .agent("a")))
-        _ = try access.update(item.summary.id, fields: ["value": "synthetic-changed"], caller: .human)
-        XCTAssertFalse(try access.migrateLegacy(source, apply: false, caller: .human).canApply)
-        XCTAssertThrowsError(try access.migrateLegacy(source, apply: true, caller: .human))
     }
     func testLinkedOTPNeverBecomesAgentReadable() throws {
         let store = MemoryStore(), access = AccessController(store: store, audit: MemoryAudit())

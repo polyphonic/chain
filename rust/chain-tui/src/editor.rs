@@ -620,7 +620,18 @@ impl Draft {
             }
             KeyCode::Char('r') => {
                 if let Some(k) = self.key_name() {
-                    if self.envelope.item.field_type(k).concealed() {
+                    let kind = self.envelope.item.field_type(k);
+                    if kind == FieldType::Mfa {
+                        self.message = "Seed hidden. Open Codes for the current code.";
+                    } else if !self.creating
+                        && self.original.summary.category == Category::RecoveryCode
+                        && k == "value"
+                        && self.original.fields.get("state").map(String::as_str) != Some("used")
+                    {
+                        self.message = "Use the recovery code from the library first.";
+                    } else if self.revealed.is_some() {
+                        self.revealed = None;
+                    } else if kind.concealed() {
                         if self.envelope.item.summary.category == Category::WalletRecovery {
                             self.wallet_review = Some((k.into(), 0));
                         } else {

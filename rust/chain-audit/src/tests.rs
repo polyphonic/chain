@@ -46,6 +46,40 @@ fn query(limit: i64) -> AuditQuery {
 }
 
 #[test]
+fn concurrent_checkpoints_keep_the_original_receipt() {
+    let dir = root();
+    let a = create(dir.path());
+    let b = open(dir.path());
+    let reader = open(dir.path());
+    reader
+        .db
+        .execute_batch("BEGIN; SELECT * FROM scope;")
+        .unwrap();
+    let row = event("human", 1.0);
+    a.append(&row, &Details::default()).unwrap();
+    let start = std::sync::Barrier::new(3);
+    std::thread::scope(|scope| {
+        for writer in [a, b] {
+            let start = &start;
+            scope.spawn(move || {
+                start.wait();
+                writer.checkpoint().unwrap();
+            });
+        }
+        start.wait();
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        reader.db.execute_batch("COMMIT").unwrap();
+    });
+    let rows = reader.query(&query(10), None).unwrap().rows;
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].event.id, row.id.to_ascii_uppercase());
+    assert_eq!(
+        rows[0].event.request_id,
+        row.request_id.to_ascii_uppercase()
+    );
+}
+
+#[test]
 fn capacity_failure_keeps_committed_history_readable() {
     let dir = root();
     let db = create(dir.path());
@@ -60,6 +94,7 @@ fn capacity_failure_keeps_committed_history_readable() {
         .parse()
         .unwrap();
     crate::store::limit_growth(&db.db, pages * page).unwrap();
+    assert_eq!(db.capacity_percent().unwrap(), 100);
     let mut committed = 0;
     for n in 1..=1000 {
         if db
@@ -73,6 +108,7 @@ fn capacity_failure_keeps_committed_history_readable() {
     assert!((1..1000).contains(&committed));
     drop(db);
     let reopened = open(dir.path());
+    assert!(reopened.capacity_percent().unwrap() < 90);
     reopened.verify().unwrap();
     let rows = reopened.query(&query(100), None).unwrap().rows;
     assert_eq!(rows.len(), committed.min(100));
@@ -128,14 +164,14 @@ fn gap_authorization_is_local_even_after_replicating_the_repair_receipt() {
     let key = "01".repeat(32);
     let source = create(src.path());
     assert!(matches!(
-        source.legacy_gap(&key, false),
+        source.repair_marker(&key, false),
         Err(Error::Missing)
     ));
-    source.legacy_gap(&key, true).unwrap();
+    source.repair_marker(&key, true).unwrap();
     drop(source);
     let reopened = open(src.path());
-    reopened.legacy_gap(&key, true).unwrap();
-    reopened.legacy_gap(&key, false).unwrap();
+    reopened.repair_marker(&key, true).unwrap();
+    reopened.repair_marker(&key, false).unwrap();
     let (through, bytes) = reopened.export_batch(0, i64::MAX).unwrap();
     assert_eq!(through, 1);
     let destination = create(dst.path());
@@ -143,7 +179,7 @@ fn gap_authorization_is_local_even_after_replicating_the_repair_receipt() {
     let rows = destination.query(&query(10), None).unwrap().rows;
     assert_eq!(rows[0].event.operation, "historyRepair");
     assert!(matches!(
-        destination.legacy_gap(&key, false),
+        destination.repair_marker(&key, false),
         Err(Error::Missing)
     ));
 }
@@ -184,7 +220,7 @@ fn keepass_reopens_the_owner_repair_and_never_enrolls_from_a_pointer_alone() {
     let pointer = recovery.join(format!("file-{}", VAULT.to_string().to_uppercase()));
     fs::write(
         &pointer,
-        serde_json::to_vec(&serde_json::json!({"pool":pool,"log":log})).unwrap(),
+        serde_json::to_vec(&serde_json::json!({"version":1,"pool":pool,"log":log})).unwrap(),
     )
     .unwrap();
     fs::set_permissions(&pointer, fs::Permissions::from_mode(0o600)).unwrap();
@@ -213,10 +249,9 @@ fn keepass_reopens_the_owner_repair_and_never_enrolls_from_a_pointer_alone() {
             },
         )
         .unwrap();
-    drop(enrollment);
     // Even an enrolled database cannot stand in for an authorized repair.
     assert!(open_file().is_err());
-    db.legacy_gap(&apple_key_account(&format!("{base}/keepass"), VAULT), true)
+    db.repair_marker(&apple_key_account(&format!("{base}/keepass"), VAULT), true)
         .unwrap();
     drop(db);
     let reopened = open_file().unwrap();
@@ -230,32 +265,6 @@ fn keepass_reopens_the_owner_repair_and_never_enrolls_from_a_pointer_alone() {
             .event
             .operation,
         "read"
-    );
-}
-
-#[test]
-fn interrupted_document_import_rolls_back_both_rows_and_marker() {
-    let dir = root();
-    let source = create(dir.path());
-    let old = event("human", 1.);
-    assert!(source
-        .import_document_events(|| {
-            source.append(&old, &Details::default())?;
-            Err(Error::Invalid)
-        })
-        .is_err());
-    drop(source);
-    let reopened = open(dir.path());
-    assert!(reopened.query(&query(10), None).unwrap().rows.is_empty());
-    reopened
-        .import_document_events(|| reopened.append(&old, &Details::default()))
-        .unwrap();
-    reopened
-        .import_document_events(|| panic!("completed import ran twice"))
-        .unwrap();
-    assert_eq!(
-        reopened.query(&query(10), None).unwrap().rows[0].event.id,
-        old.id.to_uppercase()
     );
 }
 
@@ -370,6 +379,52 @@ fn missing_replaced_damaged_and_unsafe_locations_fail_closed() {
     fs::write(&path, &bytes).unwrap();
     assert!(AuditStore::open(root, VAULT, &KEY).is_err());
     assert_eq!(fs::read(&path).unwrap(), bytes);
+}
+
+#[test]
+fn only_pending_enrollment_holds_the_directory_lock_during_open() {
+    use crate::enrollment::{enroll_database, locked_directory};
+    let root = root();
+    let directory = root.path().join("enrollment");
+    for phase in [0, 1] {
+        let lock = locked_directory(&directory).unwrap();
+        let observer = fs::File::open(&directory).unwrap();
+        enroll_database(
+            lock,
+            &directory.join("test.db"),
+            |state| {
+                assert!(matches!(
+                    observer.try_lock(),
+                    Err(fs::TryLockError::WouldBlock)
+                ));
+                state[0] = phase;
+                Ok(true)
+            },
+            |state| {
+                assert_eq!((phase, state[0]), (0, 1));
+                assert!(matches!(
+                    observer.try_lock(),
+                    Err(fs::TryLockError::WouldBlock)
+                ));
+                Ok(())
+            },
+            |_, create| {
+                assert_eq!(create, phase == 0);
+                if create {
+                    assert!(matches!(
+                        observer.try_lock(),
+                        Err(fs::TryLockError::WouldBlock)
+                    ));
+                } else {
+                    observer.try_lock().unwrap();
+                    observer.unlock().unwrap();
+                }
+                Ok(())
+            },
+        )
+        .unwrap();
+        observer.try_lock().unwrap();
+    }
 }
 
 // Run this same test in two separate OS processes against one encrypted store.

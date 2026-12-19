@@ -183,6 +183,7 @@ pub(super) enum Change {
     Title(String),
     Tags(Vec<String>),
     Attachment(std::path::PathBuf),
+    RemoveAttachment(String),
     Purge,
     Lifecycle(Action, &'static str),
 }
@@ -255,23 +256,17 @@ impl Change {
             Self::Password(password) => {
                 store.edit_password(vault, session, id, revision, &password)
             }
-            Self::Field(name, value) => {
-                store.update_record(vault, session, id, "record.edit", |db| {
-                    let fields = Map(vec![(name, value.to_string())]);
-                    db.edit(
-                        id,
-                        revision,
-                        Mutation::Fields {
-                            values: fields,
-                            label: None,
-                        },
-                    )
-                    .map(drop)
-                })
-            }
+            Self::Field(name, value) => store
+                .edit_field(vault, session, id, revision, &name, &value)
+                .map(drop),
             Self::Attachment(source) => {
                 store.update_record(vault, session, id, "attachment.add", |db| {
                     db.attach(id, revision, &source)
+                })
+            }
+            Self::RemoveAttachment(name) => {
+                store.update_record(vault, session, id, "attachment.remove", |db| {
+                    db.remove_attachment(id, revision, &name)
                 })
             }
             Self::Tags(tags) => store.update_record(vault, session, id, "record.tags", |db| {
@@ -341,31 +336,18 @@ pub(super) fn inspect(item: &record::Item, attachments: &[(String, usize)]) -> i
     crate::workspace::dialog::message("Fields", &lines.join("\n"), false)
 }
 
-pub(super) fn health(session: Session, path: &std::path::Path, breaches: bool) -> io::Result<()> {
-    let mut rows = Vec::new();
-    let mut labels = std::collections::HashMap::new();
-    for (id, title) in session.entries() {
-        let Ok(item) = session.record(id) else {
-            continue;
-        };
-        if item.summary.category != Category::Password
-            || record::require_user_record(&item).is_err()
-        {
-            continue;
-        }
-        if let Some(value) = item.field("password").or_else(|| item.field("value")) {
-            labels.insert(id.to_string(), title);
-            rows.push((id.to_string(), zeroize::Zeroizing::new(value.to_owned())));
-        }
-    }
-    let passwords = || rows.iter().map(|(id, value)| (id.as_str(), value.as_str()));
-    let mut report = record::health::inspect(passwords())
-        .map_err(|_| invalid("Could not check passwords in this vault"))?;
-    let plan = breaches
-        .then(|| record::health::range_plan(passwords()))
-        .transpose()
-        .map_err(|_| invalid("Breach lookup exceeds the scan limit"))?;
-    drop(rows);
+pub(super) fn health(
+    access: &Access,
+    session: Session,
+    path: &std::path::Path,
+    breaches: bool,
+) -> io::Result<()> {
+    let (mut report, plan) = access.password_health(&session, breaches)?;
+    let labels: std::collections::HashMap<_, _> = session
+        .entries()
+        .into_iter()
+        .map(|(id, title)| (id.to_string().to_ascii_uppercase(), title))
+        .collect();
     if let Some(plan) = plan {
         let original = session.fingerprint();
         drop(session);
@@ -434,7 +416,7 @@ fn show_until(value: &str, expires: Option<f64>) -> io::Result<()> {
         .as_secs_f64();
     let remaining = (expires.unwrap_or(now + 20.) - now).clamp(0., 20.);
     if remaining == 0. {
-        return Err(io::Error::other("Verification code expired"));
+        return Err(io::Error::other("Code expired"));
     }
     crate::workspace::dialog::timed_message(
         "Revealed field",

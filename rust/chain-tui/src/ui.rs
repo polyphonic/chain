@@ -16,7 +16,6 @@ enum Mode {
     Actions,
     Search,
     EditTitle,
-    ConfirmReveal,
 }
 pub struct App {
     focus: crate::browser::Focus,
@@ -97,7 +96,7 @@ impl App {
                 fields: vec![("value", "A synthetic note. Nothing is saved.")],
             },
             Entry {
-                title: "Example verification code".into(),
+                title: "Example code".into(),
                 category: Category::Totp,
                 fields: vec![],
             },
@@ -110,12 +109,16 @@ impl App {
                 ],
             },
         ];
-        let mut sections = vec!["All items".into(), "Favorites".into(), "Trash".into()];
-        sections.extend(
-            entries
-                .iter()
-                .map(|entry| category_title(entry.category).to_string()),
-        );
+        let sections = crate::browser::SECTIONS
+            .iter()
+            .filter(|s| {
+                !matches!(
+                    s,
+                    crate::browser::Section::Folders | crate::browser::Section::Review
+                )
+            })
+            .map(|s| s.title().to_owned())
+            .collect();
         Self {
             focus: crate::browser::Focus::Items,
             sections,
@@ -168,8 +171,8 @@ impl App {
             .filter(|(i, entry)| match self.section {
                 0 => true,
                 1 => self.favorites.contains(i),
-                2 => false,
-                n => self.sections[n] == category_title(entry.category),
+                n if n + 1 == self.sections.len() => false,
+                n => crate::browser::SECTIONS[n] == crate::browser::collection(entry.category),
             })
             .filter(|(_, entry)| {
                 crate::browser::score(&query, &entry.title).is_some()
@@ -206,7 +209,7 @@ impl App {
         if let Event::Resize(_, _) = event {
             self.hide();
             // Any resize invalidates pending disclosure, even after expanding again.
-            if matches!(self.mode, Mode::ConfirmReveal | Mode::Actions) {
+            if matches!(self.mode, Mode::Actions) {
                 self.mode = Mode::Browse;
             }
             self.size = Rect::default(); // refuse actions until a fresh frame is visible
@@ -280,14 +283,6 @@ impl App {
                     }
                     _ => {}
                 },
-                Mode::ConfirmReveal => {
-                    if key.code == KeyCode::Char('y') {
-                        self.revealed_until = Some(now + Duration::from_secs(10));
-                        self.mode = Mode::Browse;
-                    } else if matches!(key.code, KeyCode::Char('n') | KeyCode::Enter) {
-                        self.mode = Mode::Browse;
-                    }
-                }
                 Mode::Search | Mode::EditTitle => match key.code {
                     KeyCode::Down if self.mode == Mode::Search => {
                         self.mode = Mode::Browse;
@@ -345,7 +340,7 @@ impl App {
                         self.section = match c {
                             '1' => 0,
                             '2' | 'f' => 1,
-                            _ => 2,
+                            _ => self.sections.len() - 1,
                         };
                         self.filter();
                         self.focus = Focus::Items;
@@ -423,7 +418,7 @@ impl App {
                             if self.revealed_until.is_some() {
                                 self.hide();
                             } else {
-                                self.mode = Mode::ConfirmReveal;
+                                self.revealed_until = Some(now + Duration::from_secs(10));
                             }
                         }
                     }
@@ -479,9 +474,6 @@ impl App {
         self.size = frame.area();
         if !self.usable() {
             self.hide();
-            if self.mode == Mode::ConfirmReveal {
-                self.mode = Mode::Browse;
-            }
             frame.paint(
                 TextRows::new("Chain demo\nResize to 50 x 12\nq quit"),
                 self.size,
@@ -680,7 +672,6 @@ impl App {
             Mode::Actions => vec![Line::from(
                 "↑↓ Select   Enter Choose   Esc Back   Ctrl-L Lock",
             )],
-            Mode::ConfirmReveal => vec![Line::from("Esc Cancel   Ctrl-L Lock")],
             Mode::EditTitle => vec![Line::from("Enter Save   Esc Cancel   Ctrl-L Lock")],
             Mode::Browse if self.focus == crate::browser::Focus::Details => vec![
                 Line::styled(self.status, theme.accent()),
@@ -720,7 +711,7 @@ impl App {
                 &mut selected,
             );
         }
-        if matches!(self.mode, Mode::ConfirmReveal | Mode::EditTitle) {
+        if matches!(self.mode, Mode::EditTitle) {
             let width = self.size.width.min(58);
             let popup = Rect::new(
                 self.size.x + (self.size.width - width) / 2,
@@ -728,9 +719,7 @@ impl App {
                 width,
                 8,
             );
-            let (title, text) = if self.mode == Mode::ConfirmReveal {
-                (" Reveal demo entry ", "Show the selected entry's hidden fields for 10 seconds?\n\ny reveal • n / Enter / Esc cancel\nResizing cancels this confirmation.".into())
-            } else {
+            let (title, text) = {
                 (
                     " Edit demo title ",
                     format!(
@@ -756,7 +745,7 @@ const DEMO_ACTIONS: [(char, &str); 6] = [
     ('n', "New item"),
     ('e', "Edit title"),
     ('*', "Toggle favorite"),
-    ('r', "Review hidden fields"),
+    ('r', "Reveal or hide fields"),
     ('l', "Lock"),
 ];
 const ACTION_BAR: &[crate::workspace::session::Shortcut] = &[
@@ -901,7 +890,7 @@ mod tests {
         assert!(screen.contains("Demo locked"));
     }
     #[test]
-    fn resize_invalidates_confirmation_and_reveal() {
+    fn resize_invalidates_reveal() {
         let mut app = App::demo();
         let now = Instant::now();
         render(&mut app, 100, 30, 59);
@@ -922,10 +911,13 @@ mod tests {
         let mut app = App::demo();
         let now = Instant::now();
         render(&mut app, 100, 30, 59);
-        key(&mut app, 'r', now);
         app.event(Event::Paste("y\nr".into()), now);
         assert!(app.revealed_until.is_none());
-        key(&mut app, 'y', now);
+        key(&mut app, 'r', now);
+        assert!(app.revealed_until.is_some());
+        key(&mut app, 'r', now);
+        assert!(app.revealed_until.is_none());
+        key(&mut app, 'r', now);
         key(&mut app, 'j', now);
         assert!(app.revealed_until.is_none());
     }

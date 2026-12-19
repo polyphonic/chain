@@ -11,7 +11,7 @@ expected = {'package.json', *manifest['files']} - {str(bundle)}
 if (root / bundle).exists():
     raise SystemExit('Verify in a clean checkout without a pre-existing bundle.')
 contents = {str(bundle / 'Contents' / name) for name in (
-    'Info.plist', 'PkgInfo', 'MacOS/chain', 'MacOS/chain-terminal', 'Resources/Chain.icns',
+    'Info.plist', 'PkgInfo', 'MacOS/chain', 'MacOS/chain-tui', 'Resources/Chain.icns',
     'embedded.provisionprofile', '_CodeSignature/CodeResources', 'CodeResources')}
 seen = set()
 total = 0

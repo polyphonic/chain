@@ -12,3 +12,10 @@ license = "GPL-3.0-only"
 [profile.release]
 lto = "thin"
 codegen-units = 1
+
+# Keep Apple's loader from rejecting stripped host macro dylibs on macOS 26.
+[profile.release.package.proc-macro-hack-impl]
+strip = "none"
+
+[profile.release.package.structure-macro-impl]
+strip = "none"

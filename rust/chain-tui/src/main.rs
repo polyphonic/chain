@@ -55,8 +55,21 @@ fn run() -> io::Result<()> {
     if commands::discover(&args)? {
         return Ok(());
     }
-    if args.first().is_some_and(|word| word == "kdbx") {
-        return vaults::command::run(&args[1..]);
+    if let Some(file) = args
+        .iter()
+        .map(|arg| arg.to_str().map(String::from))
+        .collect::<Option<Vec<_>>>()
+        .and_then(|argv| chain_engine::cli::kdbx::file_args(&argv))
+    {
+        return vaults::command::run(
+            &file
+                .into_iter()
+                .map(std::ffi::OsString::from)
+                .collect::<Vec<_>>(),
+        );
+    }
+    if args.first().is_some_and(|word| word == "generate") {
+        return vaults::command::generate(&args[1..]);
     }
     if args.len() >= 2
         && args[0] == "engine"
@@ -72,6 +85,7 @@ fn run() -> io::Result<()> {
         );
         return Ok(());
     }
+    let startup = args.is_empty() || args.first().is_some_and(|s| s == "--startup");
     if args.first().is_some_and(|s| s == "tui") {
         args.remove(0);
     }
@@ -81,11 +95,14 @@ fn run() -> io::Result<()> {
         args.pop();
     }
     if let [command, vault_flag, vault, agent_flag, agent] = args.as_slice() {
-        if command == "mcp" && vault_flag == "--kdbx-vault" && agent_flag == "--agent" {
+        if command == "mcp"
+            && (vault_flag == "--db" || vault_flag == "--kdbx-vault")
+            && agent_flag == "--agent"
+        {
             let vault = vault
                 .to_str()
                 .and_then(|v| uuid::Uuid::parse_str(v).ok())
-                .ok_or_else(|| io::Error::other("Invalid KDBX catalog UUID"))?;
+                .ok_or_else(|| io::Error::other("Invalid file vault UUID"))?;
             return vaults::sharing::serve_stdio(
                 vault,
                 agent
@@ -96,7 +113,10 @@ fn run() -> io::Result<()> {
         }
     }
     if args.first().is_some_and(|a| a == "--kdbx") && args.len() == 2 {
-        return file_workspace(|| vaults::explicit(std::path::Path::new(&args[1])));
+        if !file_workspace(|| vaults::explicit(std::path::Path::new(&args[1])))? {
+            return Ok(());
+        }
+        args = vec!["--vaults".into()];
     }
     // File managers launch the selected application with a single document path.
     if let [file] = &args[..] {
@@ -105,19 +125,16 @@ fn run() -> io::Result<()> {
             .extension()
             .is_some_and(|ext| ext.eq_ignore_ascii_case("kdbx"))
         {
-            return file_workspace(|| vaults::explicit(path));
+            if !file_workspace(|| vaults::explicit(path))? {
+                return Ok(());
+            }
+            args = vec!["--vaults".into()];
         }
     }
     if args.is_empty() {
-        args.push("--vaults".into());
+        args.push(if startup { "--startup" } else { "--vaults" }.into());
     }
-    if args[0] == "--vaults" {
-        let Some(selected) = file_workspace(|| vaults::run(&args))? else {
-            return Ok(());
-        };
-        args = selected;
-    }
-    let config = configuration(&args)?;
+    let mut manager = args[0] == "--vaults" || args[0] == "--startup";
     if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
         return Err(io::Error::new(
             io::ErrorKind::Unsupported,
@@ -140,136 +157,196 @@ fn run() -> io::Result<()> {
     let suspend = Arc::new(AtomicBool::new(false));
     #[cfg(unix)]
     signal_hook::flag::register(signal_hook::consts::SIGTSTP, Arc::clone(&suspend))?;
-    // Install cleanup before initialization, including partially successful setup.
-    let depth = theme::Depth::detect(|key| std::env::var(key).ok());
-    let start_terminal = || -> io::Result<terminal::Session> {
-        let session = terminal::Session::new(depth)?;
-        execute!(
-            io::stdout(),
-            EnableBracketedPaste,
-            EnableMouseCapture,
-            EnableFocusChange
-        )?;
-        Ok(session)
-    };
-    let mut session = start_terminal()?;
-    let demo = matches!(config, Mode::Demo)
-        .then(|| std::rc::Rc::new(std::cell::RefCell::new(ui::App::demo())));
-    #[cfg(unix)]
-    let mut owner = match config {
-        Mode::Demo => None,
-        Mode::Owner(config, explicit) => {
-            // The helper refuses a data folder others can read; repair our own.
-            theme::secure_data_folder();
-            let mut app = live::App::new(config);
-            if !explicit {
-                app.use_remembered_vault();
-            }
-            Some(std::rc::Rc::new(std::cell::RefCell::new(app)))
-        }
-    };
-    loop {
-        // The upstream dev-tty reader returns on terminal errors instead of
-        // spinning inside its Mio read loop. Check hangup before any new draw.
-        if stop.load(Ordering::Relaxed) || !io::stdin().is_terminal() || !io::stdout().is_terminal()
-        {
-            break;
-        }
+    'launch: loop {
+        let mut selected = if manager {
+            let Some(selected) = file_workspace(|| {
+                let selected = vaults::run(&args);
+                args[0] = "--vaults".into();
+                selected
+            })?
+            else {
+                return Ok(());
+            };
+            selected
+        } else {
+            args.clone()
+        };
         #[cfg(unix)]
-        if suspend.swap(false, Ordering::Relaxed) {
-            if let Some(app) = &demo {
-                app.borrow_mut().lock();
-            }
-            if let Some(app) = &mut owner {
-                app.borrow_mut()
-                    .lock("Locked while suspended. Enter to unlock.");
-            }
-            terminal::suspend()?;
-            session.invalidate();
+        let mut auto_unlock = manager && selected.first().is_some_and(|v| v == "--auto-unlock");
+        #[cfg(unix)]
+        if auto_unlock {
+            selected.remove(0);
         }
-        let now = Instant::now();
-        if let Some(app) = &demo {
-            if app.borrow().unlocked() {
-                drop(session);
-                let quit = workspace::session::run(app.clone()).or_else(|error| {
-                    app.borrow_mut().lock();
-                    workspace::lifecycle::after_lock(error)
-                })?;
-                if quit {
-                    return Ok(());
+        let config = configuration(&selected)?;
+        // Install cleanup before initialization, including partially successful setup.
+        let depth = theme::Depth::detect(|key| std::env::var(key).ok());
+        let start_terminal = || -> io::Result<terminal::Session> {
+            let session = terminal::Session::new(depth)?;
+            execute!(
+                io::stdout(),
+                EnableBracketedPaste,
+                EnableMouseCapture,
+                EnableFocusChange
+            )?;
+            Ok(session)
+        };
+        let mut session = start_terminal()?;
+        let demo = matches!(config, Mode::Demo)
+            .then(|| std::rc::Rc::new(std::cell::RefCell::new(ui::App::demo())));
+        #[cfg(unix)]
+        let mut owner = match config {
+            Mode::Demo => None,
+            Mode::Owner(config, explicit) => {
+                // The helper refuses a data folder others can read; repair our own.
+                theme::secure_data_folder();
+                let mut app = live::App::new(config);
+                if !explicit {
+                    app.use_remembered_vault();
                 }
-                session = start_terminal()?;
+                if auto_unlock {
+                    app.start(false);
+                }
+                Some(std::rc::Rc::new(std::cell::RefCell::new(app)))
+            }
+        };
+        loop {
+            // The upstream dev-tty reader returns on terminal errors instead of
+            // spinning inside its Mio read loop. Check hangup before any new draw.
+            if stop.load(Ordering::Relaxed)
+                || !io::stdin().is_terminal()
+                || !io::stdout().is_terminal()
+            {
+                break;
+            }
+            #[cfg(unix)]
+            if suspend.swap(false, Ordering::Relaxed) {
+                if let Some(app) = &demo {
+                    app.borrow_mut().lock();
+                }
+                if let Some(app) = &mut owner {
+                    app.borrow_mut()
+                        .lock("Locked while suspended. Enter to unlock.");
+                }
+                terminal::suspend()?;
+                session.invalidate();
+            }
+            let now = Instant::now();
+            if let Some(app) = &demo {
+                if app.borrow().unlocked() {
+                    drop(session);
+                    let quit = workspace::session::run(app.clone()).or_else(|error| {
+                        app.borrow_mut().lock();
+                        workspace::lifecycle::after_lock(error)
+                    })?;
+                    if quit {
+                        return Ok(());
+                    }
+                    session = start_terminal()?;
+                }
+            }
+            #[cfg(unix)]
+            if let Some(app) = &mut owner {
+                let mut live = app.borrow_mut();
+                live.tick(now);
+                live.poll(now);
+                if auto_unlock {
+                    if let Some(error) = live.startup_error() {
+                        drop(live);
+                        drop(session);
+                        drop(owner);
+                        use chain_owner_client::Failure;
+                        if error != Failure::Cancelled.message()
+                            && error != Failure::Locked.message()
+                        {
+                            file_workspace(|| workspace::dialog::message("Unlock", error, false))?;
+                        }
+                        continue 'launch;
+                    }
+                }
+                if live.take_library_request() {
+                    auto_unlock = false;
+                    drop(live);
+                    drop(session);
+                    let quit = workspace::session::run(app.clone()).or_else(|error| {
+                        app.borrow_mut().lock("Vault locked. Enter to unlock.");
+                        workspace::lifecycle::after_lock(error)
+                    })?;
+                    if app.borrow().manager_requested {
+                        if !manager {
+                            args = vec!["--vaults".into()];
+                            manager = true;
+                        }
+                        continue 'launch;
+                    }
+                    if quit {
+                        return Ok(());
+                    }
+                    session = start_terminal()?;
+                }
+            }
+            let seconds = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_secs();
+            session.draw(|frame| {
+                if let Some(app) = &demo {
+                    app.borrow_mut().draw(frame, seconds);
+                }
+                #[cfg(unix)]
+                if let Some(app) = &mut owner {
+                    app.borrow_mut().draw(frame);
+                }
+            })?;
+            if stop.load(Ordering::Relaxed) {
+                break;
+            }
+            // One bounded event loop. Countdown/reveal expiry never reads storage.
+            if event::poll(Duration::from_millis(50))? {
+                let event = event::read()?;
+                let quit = if let Some(app) = &demo {
+                    app.borrow_mut().event(event, Instant::now())
+                } else {
+                    #[cfg(unix)]
+                    {
+                        owner
+                            .as_mut()
+                            .expect("selected mode")
+                            .borrow_mut()
+                            .event(event, Instant::now())
+                    }
+                    #[cfg(not(unix))]
+                    {
+                        unreachable!("only demo mode is supported on this platform")
+                    }
+                };
+                if quit {
+                    #[cfg(unix)]
+                    if owner
+                        .as_ref()
+                        .is_some_and(|app| app.borrow().manager_requested)
+                    {
+                        if !manager {
+                            args = vec!["--vaults".into()];
+                            manager = true;
+                        }
+                        continue 'launch;
+                    }
+                    break;
+                }
             }
         }
         #[cfg(unix)]
         if let Some(app) = &mut owner {
-            let mut live = app.borrow_mut();
-            live.tick(now);
-            live.poll(now);
-            if live.take_library_request() {
-                drop(live);
-                drop(session);
-                let quit = workspace::session::run(app.clone()).or_else(|error| {
-                    app.borrow_mut().lock("Vault locked. Enter to unlock.");
-                    workspace::lifecycle::after_lock(error)
-                })?;
-                if quit {
-                    return Ok(());
-                }
-                session = start_terminal()?;
-            }
+            app.borrow_mut().lock("Closed.");
         }
-        let seconds = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_secs();
-        session.draw(|frame| {
-            if let Some(app) = &demo {
-                app.borrow_mut().draw(frame, seconds);
-            }
-            #[cfg(unix)]
-            if let Some(app) = &mut owner {
-                app.borrow_mut().draw(frame);
-            }
-        })?;
-        if stop.load(Ordering::Relaxed) {
-            break;
-        }
-        // One bounded event loop. Countdown/reveal expiry never reads storage.
-        if event::poll(Duration::from_millis(50))? {
-            let event = event::read()?;
-            let quit = if let Some(app) = &demo {
-                app.borrow_mut().event(event, Instant::now())
-            } else {
-                #[cfg(unix)]
-                {
-                    owner
-                        .as_mut()
-                        .expect("selected mode")
-                        .borrow_mut()
-                        .event(event, Instant::now())
-                }
-                #[cfg(not(unix))]
-                {
-                    unreachable!("only demo mode is supported on this platform")
-                }
-            };
-            if quit {
-                break;
-            }
-        }
+        return Ok(());
     }
-    #[cfg(unix)]
-    if let Some(app) = &mut owner {
-        app.borrow_mut().lock("Closed.");
-    }
-    Ok(())
 }
 fn configuration(args: &[std::ffi::OsString]) -> io::Result<Mode> {
     let invalid = || {
         io::Error::new(
             io::ErrorKind::InvalidInput,
-            "Usage: chain --demo OR --live --helper /absolute/path/to/signed/chain [--vault UUID]",
+            "Usage: chain-tui --demo OR --live --helper /absolute/path/to/signed/chain [--vault UUID]",
         )
     };
     if args.len() == 1 && args[0] == "--demo" {

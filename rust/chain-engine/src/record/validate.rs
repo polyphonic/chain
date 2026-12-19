@@ -553,6 +553,11 @@ fn wifi(item: &Item) -> Result<()> {
 }
 
 pub(super) fn recovery_code(item: &Item) -> Result<()> {
+    if let Some(name) = item.field("sourceFile") {
+        if name.len() > 255 || text::blank(name) || text::has_control(name) || name.contains(['/', '\\']) {
+            return Err(Code::InvalidInput);
+        }
+    }
     let value = item.field("value").ok_or(Code::InvalidInput)?;
     if text::blank(value)
         || value.len() > 1024
@@ -787,7 +792,7 @@ pub fn record(item: &Item) -> Result<()> {
             recovery_code(item)?;
             (
                 &["value"],
-                &["value", "service", "account", "state", "notes"],
+                &["value", "service", "account", "state", "notes", "sourceFile"],
             )
         }
         Category::EnvironmentKey | Category::VaultPassword | Category::Deleted => {

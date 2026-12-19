@@ -20,11 +20,15 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 TEAM = '492532F47M'
-DEFAULT_BUNDLE_ID = 'io.polyphonic.chain.cli'
-DEFAULT_NAMESPACE = 'io.polyphonic.chain.v1'
-ACCESS_GROUP = TEAM + '.io.polyphonic.chain'
+DEFAULT_BUNDLE_ID = 'chain.cli'
+# A standalone code signature, independent of the CLI's provisioned App ID.
+TUI_IDENTIFIER = 'chain.tui'
+TUI_EXECUTABLE = 'chain-tui'
+DOCUMENT_CONTAINER = 'iCloud.chain'
+DEFAULT_NAMESPACE = 'chain.v1'
+ACCESS_GROUP = TEAM + '.chain.key'
 # Synthetic acceptance probes need an independent app identity for denial tests.
-PROBE_IDENTIFIERS = {'proof': 'io.polyphonic.chain.proof', 'isolation': 'io.polyphonic.chain.isolation'}
+PROBE_IDENTIFIERS = {'proof': 'chain.proof', 'isolation': 'chain.isolation'}
 
 
 def configuration(profile, bundle_id, access_group, namespace, sandbox_inherit, now=None, version=None):
@@ -56,16 +60,19 @@ def configuration(profile, bundle_id, access_group, namespace, sandbox_inherit, 
     if sandbox_inherit:
         # Exactly these two App Sandbox entitlements; restricted Keychain capabilities remain separately provisioned.
         entitlements.update({'com.apple.security.app-sandbox': True, 'com.apple.security.inherit': True})
-    info = {'CFBundleIdentifier': bundle_id, 'CFBundleExecutable': 'chain', 'CFBundleName': 'Chain CLI',
+    info = {'CFBundleIdentifier': bundle_id, 'CFBundleExecutable': 'chain', 'CFBundleName': 'Chain',
+            'CFBundleDisplayName': 'Chain',
             'CFBundlePackageType': 'APPL', 'CFBundleVersion': core_version, 'CFBundleShortVersionString': core_version,
             'ChainVersion': version,
             'LSMinimumSystemVersion': '15.0', 'LSUIElement': True,
             'ChainKeychainNamespace': namespace, 'ChainKeychainAccessGroup': group}
     if not sandbox_inherit and not bundle_id.endswith(('.proof', '.isolation')):
-        audit_group = team + '.io.polyphonic.chain.audit'
+        audit_group = 'group.chain.hub'
+        if audit_group not in allowed.get('com.apple.security.application-groups', []):
+            raise ValueError('The CLI profile must authorize group.chain.hub.')
         entitlements['com.apple.security.application-groups'] = [audit_group]
         info['ChainAuditAppGroup'] = audit_group
-    container = 'iCloud.io.polyphonic.chain'
+    container = DOCUMENT_CONTAINER
     icloud = 'com.apple.developer.icloud-container-identifiers'
     ubiquity = 'com.apple.developer.ubiquity-container-identifiers'
     services = 'com.apple.developer.icloud-services'
@@ -218,7 +225,7 @@ def main():
     parser.add_argument('--identity', default=os.environ.get('CHAIN_SIGNING_IDENTITY'))
     parser.add_argument('--profile', type=Path, default=os.environ.get('CHAIN_SIGNING_PROFILE'))
     parser.add_argument('--binary', default=Path('dist/chain'), type=Path)
-    parser.add_argument('--terminal', type=Path, help='Rust terminal executable to sign and embed alongside the owner')
+    parser.add_argument('--tui', '--terminal', dest='terminal', type=Path, help='Rust chain-tui executable to sign and embed alongside the owner')
     parser.add_argument('--output', type=Path)
     parser.add_argument('--test-probe', choices=PROBE_IDENTIFIERS, help='Sign a synthetic acceptance probe instead of the CLI')
     parser.add_argument('--sandbox-inherit', action='store_true', help='Build a child helper for a sandboxed containing app')
@@ -266,7 +273,7 @@ def main():
         problems.append(f'the binary to sign does not exist at {args.binary} (run make build first)')
     terminal = args.terminal
     if terminal is None and args.binary.name == 'chain' and not args.sandbox_inherit:
-        terminal = args.binary.with_name('chain-terminal')
+        terminal = args.binary.with_name(TUI_EXECUTABLE)
     if terminal is not None and not terminal.is_file():
         problems.append(f'Rust terminal is missing at {terminal} (run make build first)')
     if args.dry_run:
@@ -277,6 +284,7 @@ def main():
             'team': TEAM, 'bundleID': args.bundle_id, 'accessGroup': report.pop('accessGroup'),
             'namespace': args.namespace, 'binary': {'path': str(args.binary), 'exists': args.binary.is_file()},
             'terminal': str(terminal) if terminal else None,
+            'tuiIdentifier': TUI_IDENTIFIER if terminal else None,
             'output': {'path': str(args.output), 'exists': args.output.exists()},
             'profile': report, 'problems': problems, 'wouldSign': not problems,
         }, indent=2))
@@ -287,32 +295,29 @@ def main():
     os.umask(0o077)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix='chain-sign-', dir=args.output.parent) as temporary:
-        bundle = Path(temporary) / 'Chain CLI.app'
+        bundle = Path(temporary) / 'Chain.app'
         contents = bundle / 'Contents'
         executable = contents / 'MacOS' / 'chain'
         executable.parent.mkdir(parents=True)
         shutil.copyfile(args.binary, executable)
         executable.chmod(0o755)
         if terminal is not None:
-            companion = executable.with_name('chain-terminal')
+            companion = executable.with_name(TUI_EXECUTABLE)
             shutil.copyfile(terminal, companion)
             companion.chmod(0o755)
-            subprocess.run(['/usr/bin/codesign', '--force', '--sign', args.identity, '--identifier', args.bundle_id + '.terminal',
+            subprocess.run(['/usr/bin/codesign', '--force', '--sign', args.identity, '--identifier', TUI_IDENTIFIER,
                             '--options', 'runtime', '--timestamp', str(companion)], check=True)
         shutil.copyfile(args.profile, contents / 'embedded.provisionprofile')
         if 'CFBundleIconFile' in info:
             resources = contents / 'Resources'
             resources.mkdir()
-            iconset = Path(temporary) / 'Chain.iconset'
-            iconset.mkdir()
-            artwork = ROOT / 'brand/assets/chain-avatar-gold.png'
-            for size in (16, 32, 128, 256, 512):
-                for density in (1, 2):
-                    pixels = str(size * density)
-                    output = iconset / f'icon_{size}x{size}{"@2x" if density == 2 else ""}.png'
-                    subprocess.run(['/usr/bin/sips', '-z', pixels, pixels, str(artwork), '--out', str(output)],
-                                   check=True, stdout=subprocess.DEVNULL)
-            subprocess.run(['/usr/bin/iconutil', '-c', 'icns', str(iconset), '-o', str(resources / info['CFBundleIconFile'])], check=True)
+            # Match Chain Bar in Finder while retaining the CLI's single .icns resource.
+            artwork = ROOT / 'Bar/Resources/AppIcon.icon'
+            subprocess.run(['xcrun', 'actool', '--compile', temporary, '--platform', 'macosx',
+                            '--target-device', 'mac', '--minimum-deployment-target', info['LSMinimumSystemVersion'],
+                            '--app-icon', 'AppIcon', '--output-partial-info-plist', str(Path(temporary) / 'icons.plist'),
+                            str(artwork)], check=True, stdout=subprocess.DEVNULL)
+            shutil.copyfile(Path(temporary) / 'AppIcon.icns', resources / info['CFBundleIconFile'])
         (contents / 'Info.plist').write_bytes(plistlib.dumps(info))
         (contents / 'PkgInfo').write_bytes(b'APPL????')
         entitlements_file = Path(temporary) / 'entitlements.plist'

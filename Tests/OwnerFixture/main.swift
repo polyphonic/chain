@@ -58,6 +58,14 @@ private final class IdentifiedStore: VaultStore, ConditionalSecretStore {
         do { try await run() } catch { exit(1) }
     }
     @MainActor static func run() async throws {
+        #if CHAIN_SIGNED_SELECTOR_FIXTURE
+        // The opt-in signed fixture links the CLI's actual parent check and
+        // history service. The ordinary stdio fixture never opens this store.
+        if CommandLine.arguments.dropFirst().elementsEqual(["--mac-keepass-history"]) {
+            try KeePassPolicy.serveHistory()
+            return
+        }
+        #endif
         if CommandLine.arguments.dropFirst().elementsEqual(["vault", "list"]) {
             let vault = try VaultDescriptor(id: VaultDefaults.defaultID, name: "Synthetic packaged vault")
             try FileHandle.standardOutput.write(contentsOf: Codec.encode([vault]) + Data([10]))
@@ -203,6 +211,7 @@ private final class IdentifiedStore: VaultStore, ConditionalSecretStore {
             return OwnerQRSymbol(lines: code.lines, width: code.width, png: code.png)
         }) {
             if CommandLine.arguments.contains("--stalled-auth") { try await Task.sleep(for: .seconds(120)) }
+            if CommandLine.arguments.contains("--cancel-auth") { throw ChainError.cancelled }
             if CommandLine.arguments.contains("--slow-auth") { try await Task.sleep(for: .milliseconds(300)) }
         }
         try await OwnerStdio.serve(session, exitOnLock: CommandLine.arguments.contains("--exit-on-lock"))

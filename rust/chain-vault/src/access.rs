@@ -8,7 +8,7 @@ use chain_engine::{
 use std::{
     collections::HashSet,
     io,
-    path::PathBuf,
+    path::{Path, PathBuf},
     time::{SystemTime, UNIX_EPOCH},
 };
 use uuid::Uuid;
@@ -16,18 +16,11 @@ use uuid::Uuid;
 fn denied() -> io::Error {
     io::Error::new(io::ErrorKind::PermissionDenied, "Access denied")
 }
-fn require_agent_access(_vault: Uuid) -> io::Result<()> {
-    #[cfg(target_os = "macos")]
-    {
-        unsafe extern "C" {
-            fn chain_apple_agent_access_enabled(vault: *const u8) -> bool;
-        }
-        if !unsafe { chain_apple_agent_access_enabled(_vault.as_bytes().as_ptr()) } {
-            return Err(denied());
-        }
-    }
-    Ok(())
-}
+#[cfg(target_os = "macos")]
+mod mac_policy;
+#[cfg(target_os = "macos")]
+pub use mac_policy::MacAgentPolicy;
+
 fn now() -> io::Result<f64> {
     Ok(SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -51,30 +44,178 @@ pub struct Access {
     session_path: PathBuf,
     image: String,
 }
+
+#[cfg_attr(not(target_vendor = "apple"), allow(dead_code))]
+#[derive(Clone, Copy)]
+pub(crate) enum ReceiptContext<'a> {
+    Ordinary,
+    Attachment { sharing: bool },
+    Agent(Option<(&'a Grant, &'a str)>),
+}
+
+/// Version the stored receipt separately from the event returned over MCP.
+/// A fixed suffix on the receipt file carries the purpose in the same atomic write.
+/// Neither the attachment name nor its contents enter the receipt directory.
+pub(crate) struct PortableReceipt {
+    event: AuditEvent,
+    value: json::Json,
+    #[cfg_attr(not(target_vendor = "apple"), allow(dead_code))]
+    context: ReceiptContext<'static>,
+}
+
+impl PortableReceipt {
+    pub(crate) fn write(
+        dir: &Path,
+        event: &AuditEvent,
+        context: ReceiptContext<'_>,
+    ) -> io::Result<()> {
+        let suffix = match context {
+            ReceiptContext::Attachment { sharing: true } => ".attachmentShare",
+            ReceiptContext::Attachment { sharing: false } => ".attachmentPreview",
+            _ => "",
+        };
+        let path = dir.join(format!("{}-{}{suffix}.json", event.time as u64, event.id));
+        let bytes = format!(r#"{{"version":1,"event":{}}}"#, event.encode());
+        Self::decode(&path, bytes.as_bytes())?;
+        files::new_receipt(&path, bytes.as_bytes())
+    }
+
+    pub(crate) fn decode(path: &Path, bytes: &[u8]) -> io::Result<Self> {
+        let receipt = json::parse(bytes).map_err(|_| denied())?;
+        receipt
+            .only_keys(&["version", "event"])
+            .map_err(|_| denied())?;
+        if receipt.get("version").and_then(|v| v.int().ok()) != Some(1) {
+            return Err(denied());
+        }
+        let value = receipt.get("event").ok_or_else(denied)?.clone();
+        let event = AuditEvent::from_json(&value).map_err(|_| denied())?;
+        let stem = path.file_stem().map(Path::new).ok_or_else(denied)?;
+        let context = match stem.extension().and_then(|s| s.to_str()) {
+            Some(action @ ("attachmentPreview" | "attachmentShare")) => {
+                let expected = format!("{}-{}", event.time as u64, event.id.to_ascii_lowercase());
+                if event.actor != "human"
+                    || event.operation != "read"
+                    || event.item_id.is_none()
+                    || stem.file_stem().and_then(|s| s.to_str()) != Some(&expected)
+                {
+                    return Err(denied());
+                }
+                ReceiptContext::Attachment {
+                    sharing: action == "attachmentShare",
+                }
+            }
+            Some(action) if action.starts_with("attachment") => return Err(denied()),
+            _ => ReceiptContext::Ordinary,
+        };
+        Ok(Self {
+            event,
+            value,
+            context,
+        })
+    }
+
+    #[cfg(target_vendor = "apple")]
+    pub(crate) fn into_row(self) -> io::Result<chain_audit::Row> {
+        Ok(chain_audit::Row {
+            details: self.context.details(&self.event)?,
+            event: self.event,
+        })
+    }
+}
+
+#[cfg(target_vendor = "apple")]
+impl ReceiptContext<'_> {
+    fn details(self, event: &AuditEvent) -> io::Result<chain_audit::Details> {
+        use chain_audit::Action;
+        let mut details = chain_audit::Details::for_event(event);
+        match self {
+            Self::Attachment { sharing } => {
+                details.action = if sharing {
+                    Action::ShareAttachment
+                } else {
+                    Action::PreviewAttachment
+                };
+                // Native binary names can contain private information.
+                details.fields.push("attachment".into());
+            }
+            Self::Agent(Some((grant, field))) => {
+                details.fields.push(field.into());
+                details.grant = Some(Uuid::parse_str(&grant.id).map_err(|_| denied())?);
+                details.approval = Some(match grant.approval {
+                    Approval::OnUse => chain_audit::Approval::OnUse,
+                    Approval::Automatic => chain_audit::Approval::Automatic,
+                });
+            }
+            Self::Ordinary | Self::Agent(None) => {}
+        }
+        Ok(details)
+    }
+}
+
 pub struct OwnerField {
     pub value: zeroize::Zeroizing<String>,
     pub expires_at: Option<f64>,
 }
 
+#[cfg(all(test, target_vendor = "apple"))]
+#[test]
+fn native_attachment_receipts_distinguish_sharing_without_filenames() {
+    let event = AuditEvent {
+        id: Uuid::new_v4().to_string(),
+        time: 1.0,
+        actor: "human".into(),
+        operation: "read".into(),
+        item_id: Some(Uuid::new_v4().to_string()),
+        outcome: "succeeded".into(),
+        request_id: Uuid::new_v4().to_string(),
+    };
+    for (sharing, expected) in [
+        (false, chain_audit::Action::PreviewAttachment),
+        (true, chain_audit::Action::ShareAttachment),
+    ] {
+        let details = ReceiptContext::Attachment { sharing }
+            .details(&event)
+            .unwrap();
+        assert_eq!(details.action, expected);
+        assert_eq!(details.fields, ["attachment"]);
+        assert!(details.grant.is_none() && details.approval.is_none());
+    }
+}
+
 pub struct HistorySpace {
     /// None when access events go to the native encrypted store.
     pub access_remaining: Option<usize>,
-    pub edits_remaining: usize,
+    pub edits_remaining: Option<usize>,
+    /// Percentage of the encrypted database page limit in use.
+    pub capacity_percent: Option<u8>,
 }
 
 impl Access {
     pub(crate) fn open(catalog: PathBuf, vault: Uuid, session: &Session) -> io::Result<Self> {
         let access = Self::prepare(catalog, vault, session)?;
+        // Verify the actual registration before opening history. Other windows
+        // may change the selected vault without invalidating this editor.
+        access.check(session)?;
         #[cfg(target_vendor = "apple")]
         let access = Self {
-            history: access.open_history()?,
+            history: crate::document_audit::open(
+                &access.catalog,
+                crate::document_audit::identity(&access.vault_path, access.root, vault)?,
+            )?,
             ..access
         };
         Ok(access)
     }
-    #[cfg(target_vendor = "apple")]
-    fn open_history(&self) -> io::Result<Option<crate::document_audit::History>> {
-        crate::document_audit::open(&self.catalog, self.vault, &self.directory.join("audit"))
+    pub(crate) fn encrypted_history(&self) -> bool {
+        #[cfg(target_vendor = "apple")]
+        {
+            self.history.is_some()
+        }
+        #[cfg(not(target_vendor = "apple"))]
+        {
+            false
+        }
     }
     fn prepare(catalog: PathBuf, vault: Uuid, session: &Session) -> io::Result<Self> {
         let directory = catalog
@@ -131,12 +272,13 @@ impl Access {
         #[derive(serde::Deserialize)]
         #[serde(deny_unknown_fields)]
         struct Policy {
+            version: u8,
             root: Uuid,
             image: String,
             grants: Vec<serde_json::Value>,
         }
         let policy: Policy = serde_json::from_slice(&bytes)?;
-        if policy.root != self.root || policy.grants.len() > 10_000 {
+        if policy.version != 1 || policy.root != self.root || policy.grants.len() > 10_000 {
             return Err(invalid(
                 "Vault identity or local permissions changed. Access denied",
             ));
@@ -161,7 +303,7 @@ impl Access {
     fn save(&self, grants: &[Grant], image: &str) -> io::Result<()> {
         let encoded: Vec<_> = grants.iter().map(Grant::encode).collect();
         let bytes = format!(
-            r#"{{"root":"{}","image":"{image}","grants":[{}]}}"#,
+            r#"{{"version":1,"root":"{}","image":"{image}","grants":[{}]}}"#,
             self.root,
             encoded.join(",")
         );
@@ -402,9 +544,22 @@ impl Access {
         item: Option<Uuid>,
         read: impl FnOnce() -> io::Result<T>,
     ) -> io::Result<T> {
+        self.owner_read_with_context(session, operation, item, ReceiptContext::Ordinary, read)
+    }
+
+    pub(crate) fn owner_read_with_context<T>(
+        &self,
+        session: &Session,
+        operation: &str,
+        item: Option<Uuid>,
+        context: ReceiptContext<'_>,
+        read: impl FnOnce() -> io::Result<T>,
+    ) -> io::Result<T> {
         self.check(session)?;
         let request = Uuid::new_v4();
-        let receipt = |outcome| self.receipt("human", operation, item, outcome, request);
+        let receipt = |outcome| {
+            self.receipt_with_context("human", operation, item, outcome, request, context)
+        };
         receipt("started")?;
         let value = match read() {
             Ok(value) => value,
@@ -421,6 +576,17 @@ impl Access {
         Ok(value)
     }
 
+    pub fn merge_copy(
+        &self,
+        session: &Session,
+        base: &Session,
+        other: &Session,
+        destination: &std::path::Path,
+    ) -> io::Result<String> {
+        self.owner_read(session, "backup", None, || {
+            session.merge_copy(base, other, destination)
+        })
+    }
     pub fn backup(&self, session: &Session, destination: &std::path::Path) -> io::Result<()> {
         self.owner_read(session, "backup", None, || {
             session.restore_copy(destination)
@@ -434,6 +600,50 @@ impl Access {
         read: impl FnOnce() -> io::Result<T>,
     ) -> io::Result<T> {
         self.owner_read(session, "list", item, read)
+    }
+
+    /// Only the interactive owner can opt into a subsequent range lookup.
+    /// Complete the local read receipts before releasing findings or a plan.
+    pub fn password_health(
+        &self,
+        session: &Session,
+        breaches: bool,
+    ) -> io::Result<(record::health::Report, Option<record::health::RangePlan>)> {
+        self.owner_read(session, "read", None, || {
+            let mut rows = Vec::new();
+            for (id, _) in session.entries() {
+                let Ok(item) = session.record(id) else {
+                    continue;
+                };
+                if item.summary.category != chain_engine::policy::Category::Password
+                    || record::require_user_record(&item).is_err()
+                {
+                    continue;
+                }
+                let key = if item.field("password").is_some() {
+                    "password"
+                } else {
+                    "value"
+                };
+                if item.field_type(key) != chain_engine::policy::FieldType::Password {
+                    continue;
+                }
+                if let Some(value) = item.field(key) {
+                    if rows.len() >= 10_000 {
+                        return Err(invalid("Too many logins to check in one scan"));
+                    }
+                    rows.push((id.to_string(), zeroize::Zeroizing::new(value.to_owned())));
+                }
+            }
+            let passwords = || rows.iter().map(|(id, value)| (id.as_str(), value.as_str()));
+            let report = record::health::inspect(passwords())
+                .map_err(|_| invalid("Could not check passwords in this vault"))?;
+            let plan = breaches
+                .then(|| record::health::range_plan(passwords()))
+                .transpose()
+                .map_err(|_| invalid("Breach lookup exceeds the scan limit"))?;
+            Ok((report, plan))
+        })
     }
 
     /// Release the reviewed record only to an authenticated owner editor.
@@ -482,17 +692,19 @@ impl Access {
             if item.summary.category == Category::RecoveryCode {
                 return Err(invalid("Use Consume recovery code"));
             }
-            if field.is_none() && item.summary.category != Category::Totp {
-                return Err(invalid("Choose an authenticator record"));
-            }
-            let field = record::presentation::copyable(&item, field.unwrap_or("value"), now()?)
-                .map_err(|error| match error {
-                    record::Code::NotFound => {
-                        invalid("No such field. Inspect the record for its field names.")
-                    }
-                    record::Code::Unsupported => invalid("Choose a text field"),
-                    _ => invalid("The field could not be revealed"),
-                })?;
+            let name = field
+                .or_else(|| crate::kdbx::code_field(&item))
+                .ok_or_else(|| invalid("Choose an authenticator record"))?;
+            let field =
+                record::presentation::copyable(&item, name, now()?).map_err(
+                    |error| match error {
+                        record::Code::NotFound => {
+                            invalid("No such field. Inspect the record for its field names.")
+                        }
+                        record::Code::Unsupported => invalid("Choose a text field"),
+                        _ => invalid("The field could not be revealed"),
+                    },
+                )?;
             Ok(OwnerField {
                 value: zeroize::Zeroizing::new(
                     field
@@ -508,15 +720,22 @@ impl Access {
     /// cannot be recorded. Never return event metadata through this path.
     pub fn history_space(&self, session: &Session) -> io::Result<HistorySpace> {
         self.check(session)?;
-        #[cfg(target_vendor = "apple")]
-        let portable = self.history.is_none();
-        #[cfg(not(target_vendor = "apple"))]
-        let portable = true;
+        let portable = !self.encrypted_history();
         Ok(HistorySpace {
+            #[cfg(target_vendor = "apple")]
+            capacity_percent: self
+                .history
+                .as_ref()
+                .map(|db| db.capacity_percent())
+                .transpose()?,
+            #[cfg(not(target_vendor = "apple"))]
+            capacity_percent: None,
             access_remaining: portable
                 .then(|| files::receipt_space(&self.directory.join("audit")))
                 .transpose()?,
-            edits_remaining: files::receipt_space(&self.catalog.with_file_name("edit-audit"))?,
+            edits_remaining: portable
+                .then(|| files::receipt_space(&self.catalog.with_file_name("edit-audit")))
+                .transpose()?,
         })
     }
 
@@ -538,9 +757,13 @@ impl Access {
         name: &str,
         destination: &std::path::Path,
     ) -> io::Result<()> {
-        let bytes = self.owner_read(session, "read", Some(id), || {
-            session.attachment_bytes(id, revision, name)
-        })?;
+        let bytes = self.owner_read_with_context(
+            session,
+            "read",
+            Some(id),
+            ReceiptContext::Attachment { sharing: true },
+            || session.attachment_bytes(id, revision, name),
+        )?;
         session.write_attachment(destination, &bytes)
     }
 
@@ -562,7 +785,7 @@ impl Access {
         })
     }
 
-    fn receipt(
+    pub(crate) fn receipt(
         &self,
         actor: &str,
         operation: &str,
@@ -570,17 +793,24 @@ impl Access {
         outcome: &str,
         request: Uuid,
     ) -> io::Result<()> {
-        self.receipt_with_grant(actor, operation, item, outcome, request, None)
+        self.receipt_with_context(
+            actor,
+            operation,
+            item,
+            outcome,
+            request,
+            ReceiptContext::Ordinary,
+        )
     }
 
-    fn receipt_with_grant(
+    fn receipt_with_context(
         &self,
         actor: &str,
         operation: &str,
         item: Option<Uuid>,
         outcome: &str,
         request: Uuid,
-        _grant: Option<(&Grant, &str)>,
+        context: ReceiptContext<'_>,
     ) -> io::Result<()> {
         let event = AuditEvent {
             id: Uuid::new_v4().to_string(),
@@ -593,33 +823,18 @@ impl Access {
         };
         #[cfg(target_vendor = "apple")]
         if let Some(history) = &self.history {
-            let mut details = chain_audit::Details::for_event(&event);
-            if let Some((grant, field)) = _grant {
-                details.fields.push(field.into());
-                details.grant = Some(Uuid::parse_str(&grant.id).map_err(|_| denied())?);
-                details.approval = Some(match grant.approval {
-                    Approval::OnUse => chain_audit::Approval::OnUse,
-                    Approval::Automatic => chain_audit::Approval::Automatic,
-                });
-            }
-            return history
-                .lock()
-                .map_err(|_| crate::document_audit::unavailable())?
-                .append(&event, &details)
-                .map_err(|_| crate::document_audit::unavailable());
+            let details = context.details(&event)?;
+            return history.append(&event, &details);
         }
-        let directory = self.directory.join("audit");
-        let path = directory.join(format!("{}-{}.json", event.time as u64, event.id));
-        let bytes = event.encode();
-        AuditEvent::from_json(&json::parse(bytes.as_bytes()).map_err(|_| denied())?)
-            .map_err(|_| denied())?;
-        files::new_receipt(&path, bytes.as_bytes())
+        PortableReceipt::write(&self.directory.join("audit"), &event, context)
     }
 }
 
 /// Material held during an explicitly opened sharing window. It contains only
 /// granted fields and their summaries. The database key and Session stay out of it.
 pub struct Share {
+    #[cfg(target_os = "macos")]
+    policy: MacAgentPolicy,
     access: Access,
     agent: String,
     fingerprint: String,
@@ -644,6 +859,55 @@ pub(crate) struct DocumentBinding {
 
 impl DocumentBinding {
     #[cfg(target_vendor = "apple")]
+    pub(crate) fn activity_page(
+        &self,
+        session: &Session,
+        before: Option<chain_audit::Cursor>,
+        portable: Option<(f64, &str)>,
+    ) -> io::Result<Vec<u8>> {
+        let access = self.access(session)?;
+        access.owner_read(session, "audit", None, || {
+            // An unenrolled local document uses the existing receipt directory.
+            // Never fall back to that directory after a database error.
+            if self.history.is_none() {
+                if before.is_some() {
+                    return Err(denied());
+                }
+                let mut events = access.portable_events(None, portable, 101)?;
+                let more = events.len() > 100;
+                events.truncate(100);
+                let next = events.last().filter(|_| more).map(
+                    |r| serde_json::json!({"time": r.event.time, "sequence": 0, "portableID": r.event.id}),
+                );
+                let rows = events
+                    .into_iter()
+                    .map(PortableReceipt::into_row)
+                    .collect::<io::Result<Vec<_>>>()?;
+                return chain_audit::Page { rows, next: None }
+                    .owner_json_with_cursor(next, None)
+                    .map_err(|_| crate::document_audit::unavailable());
+            }
+            if portable.is_some() {
+                return Err(denied());
+            }
+            let db = self
+                .history
+                .as_ref()
+                .ok_or_else(crate::document_audit::unavailable)?
+                .local()?;
+            db.query(
+                &authz::AuditQuery {
+                    limit: 100,
+                    ..Default::default()
+                },
+                before,
+            )
+            .and_then(|page| page.owner_json(&db))
+            .map_err(|_| crate::document_audit::unavailable())
+        })
+    }
+
+    #[cfg(target_vendor = "apple")]
     pub(crate) fn history_batch(
         &self,
         session: &Session,
@@ -656,8 +920,7 @@ impl DocumentBinding {
             .history
             .as_ref()
             .ok_or_else(crate::document_audit::unavailable)?
-            .lock()
-            .map_err(|_| crate::document_audit::unavailable())?;
+            .local()?;
         let (_, bytes) = db
             .export_batch(after, end)
             .map_err(|_| crate::document_audit::unavailable())?;
@@ -705,11 +968,12 @@ impl DocumentBinding {
             }
         };
         let catalog = directory.join("vault-catalog.json");
+        #[cfg(target_vendor = "apple")]
+        let history_id = crate::document_audit::identity(&source, session.root_id(), vault)?;
         Ok(Self {
             #[cfg(target_vendor = "apple")]
-            history: Access::prepare(catalog.clone(), vault, session)?
-                .open_history()
-                .inspect_err(|_| _history_failed(vault))?,
+            history: crate::document_audit::open(&catalog, history_id)
+                .inspect_err(|_| _history_failed(history_id))?,
             catalog,
             vault,
             source,
@@ -805,8 +1069,14 @@ pub struct ReadApproval<'a> {
 }
 
 impl Access {
-    pub fn share(self, session: &Session, agent: &str) -> io::Result<Share> {
-        require_agent_access(self.vault)?;
+    pub fn share(
+        self,
+        session: &Session,
+        agent: &str,
+        #[cfg(target_os = "macos")] device_policy: MacAgentPolicy,
+    ) -> io::Result<Share> {
+        #[cfg(target_os = "macos")]
+        device_policy.require(self.vault)?;
         self.check(session)?;
         let time = now()?;
         let policy = self.read()?;
@@ -854,6 +1124,8 @@ impl Access {
         }
         self.check(session)?;
         Ok(Share {
+            #[cfg(target_os = "macos")]
+            policy: device_policy,
             access: self,
             agent: agent.into(),
             fingerprint: session.fingerprint(),
@@ -868,35 +1140,32 @@ impl Access {
     fn events(&self, actor: Option<&str>) -> io::Result<Vec<(AuditEvent, json::Json)>> {
         #[cfg(target_vendor = "apple")]
         if let Some(history) = &self.history {
-            let db = history
-                .lock()
-                .map_err(|_| crate::document_audit::unavailable())?;
-            let page = match actor {
-                Some(actor) => {
-                    db.agent_page(actor.strip_prefix("agent:").ok_or_else(denied)?, 100, None)
-                }
-                None => db.query(
-                    &authz::AuditQuery {
-                        limit: 100,
-                        ..Default::default()
-                    },
-                    None,
-                ),
-            }
-            .map_err(|_| crate::document_audit::unavailable())?;
-            return page
-                .rows
+            return history
+                .events(actor)?
                 .into_iter()
-                .map(|row| {
-                    let value = json::parse(row.event.encode().as_bytes()).map_err(|_| denied())?;
-                    Ok((row.event, value))
+                .map(|event| {
+                    let value = json::parse(event.encode().as_bytes()).map_err(|_| denied())?;
+                    Ok((event, value))
                 })
                 .collect();
         }
-        let newest_first = |a: &(AuditEvent, json::Json), b: &(AuditEvent, json::Json)| {
-            b.0.time
-                .total_cmp(&a.0.time)
-                .then_with(|| b.0.id.cmp(&a.0.id))
+        Ok(self
+            .portable_events(actor, None, 100)?
+            .into_iter()
+            .map(|r| (r.event, r.value))
+            .collect())
+    }
+    fn portable_events(
+        &self,
+        actor: Option<&str>,
+        before: Option<(f64, &str)>,
+        limit: usize,
+    ) -> io::Result<Vec<PortableReceipt>> {
+        let newest_first = |a: &PortableReceipt, b: &PortableReceipt| {
+            b.event
+                .time
+                .total_cmp(&a.event.time)
+                .then_with(|| b.event.id.cmp(&a.event.id))
         };
         let mut selected = Vec::new();
         let dir = self.directory.join("audit");
@@ -910,18 +1179,21 @@ impl Access {
                 continue;
             }
             let bytes = files::read(&path, 4096)?;
-            let value = json::parse(&bytes).map_err(|_| denied())?;
-            let event = AuditEvent::from_json(&value).map_err(|_| denied())?;
+            let receipt = PortableReceipt::decode(&path, &bytes)?;
+            let event = &receipt.event;
+            if before.is_some_and(|bound| (event.time, event.id.as_str()) >= bound) {
+                continue;
+            }
             if actor.is_none_or(|name| name == event.actor) {
-                selected.push((event, value));
-                if selected.len() == 200 {
+                selected.push(receipt);
+                if selected.len() == 2 * limit {
                     selected.sort_unstable_by(newest_first);
-                    selected.truncate(100);
+                    selected.truncate(limit);
                 }
             }
         }
         selected.sort_unstable_by(newest_first);
-        selected.truncate(100);
+        selected.truncate(limit);
         Ok(selected)
     }
 }
@@ -949,7 +1221,10 @@ impl Share {
         Ok(time)
     }
     fn current(&self) -> record::Result<Vec<Grant>> {
-        require_agent_access(self.access.vault).map_err(|_| record::Code::Denied)?;
+        #[cfg(target_os = "macos")]
+        self.policy
+            .require(self.access.vault)
+            .map_err(|_| record::Code::Denied)?;
         let time = self.time()?;
         let policy = self.access.read().map_err(|_| record::Code::Denied)?;
         Ok(authz::permitted(&policy, &self.agent, time)?
@@ -971,19 +1246,25 @@ impl Share {
         if files::digest(&bytes) != self.fingerprint {
             return Err(record::Code::Conflict);
         }
+        // The file read can wait on a provider. Check the device policy again
+        // after it returns, immediately before handing the result to the host.
+        #[cfg(target_os = "macos")]
+        self.policy
+            .require(self.access.vault)
+            .map_err(|_| record::Code::Denied)?;
         Ok(())
     }
     pub fn validate(&self, pending: &Disclosure) -> record::Result<()> {
         self.check(&pending.original)
     }
     pub fn reject(&self, pending: &Disclosure) -> io::Result<()> {
-        self.access.receipt_with_grant(
+        self.access.receipt_with_context(
             &format!("agent:{}", self.agent),
             pending.operation,
             pending.item,
             "denied",
             pending.request,
-            pending.original.first().zip(pending.field.as_deref()),
+            ReceiptContext::Agent(pending.original.first().zip(pending.field.as_deref())),
         )
     }
     pub fn answer(
@@ -1008,7 +1289,14 @@ impl Share {
         let request = Uuid::new_v4();
         let receipt = |access: &Access, outcome: &str, granted: Option<(&Grant, &str)>| {
             access
-                .receipt_with_grant(&actor, operation, item, outcome, request, granted)
+                .receipt_with_context(
+                    &actor,
+                    operation,
+                    item,
+                    outcome,
+                    request,
+                    ReceiptContext::Agent(granted),
+                )
                 .map_err(|_| Code::Denied)
         };
         receipt(&self.access, "started", None)?;

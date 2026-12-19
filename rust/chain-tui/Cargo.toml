@@ -1,14 +1,10 @@
 [package]
-name = "chain-terminal"
+name = "chain-tui"
 version.workspace = true
 edition.workspace = true
 rust-version = "1.89"
 license.workspace = true
 publish = false
-
-[[bin]]
-name = "chain"
-path = "src/main.rs"
 
 [dependencies]
 opentui = "=0.9.17"
@@ -26,6 +22,8 @@ unicode-normalization = "=0.1.24"
 interprocess = "=2.4.9"
 
 [features]
+# Local developer builds may use the full one-hour session for testing.
+development = []
 # Test builds only: F12 panics so the panic hook's terminal restoration can be
 # exercised for real. Off by default and never enabled for release artifacts.
 test-panic = []

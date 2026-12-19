@@ -13,7 +13,7 @@ struct OwnerFiles: Sendable {
         return try CredentialRecord(label: label, category: .secureNote,
             fields: ["value": attachment.name, "attachment": attachment.value()],
             fieldTypes: ["attachment": .attachment],
-            metadata: ["chain.app": .object(["kind": .string("file"), "fileType": .string("public.data")])],
+            metadata: ["chain": .object(["kind": .string("file"), "fileType": .string("public.data")])],
             storagePolicy: localOnly ? .localOnly : .iCloud)
     }
 

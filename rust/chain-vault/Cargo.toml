@@ -27,6 +27,10 @@ libc = "=0.2.191"
 [target.'cfg(target_vendor = "apple")'.dependencies]
 chain-audit = { path = "../chain-audit" }
 
+[target.'cfg(target_os = "macos")'.dependencies]
+keepass = { path = "../vendor/keepass", version = "=0.17.0", features = ["challenge_response"] }
+rusb = { version = "=0.9.4", features = ["vendored"] }
+
 
 [target.'cfg(windows)'.dependencies]
 windows = { version = "=0.62.2", features = ["Security_Credentials", "Security_Cryptography", "Storage_Streams"] }

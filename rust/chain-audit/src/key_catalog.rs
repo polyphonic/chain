@@ -38,6 +38,7 @@ pub fn open_document_history(
             #[derive(serde::Deserialize)]
             #[serde(deny_unknown_fields)]
             struct Generation {
+                version: u8,
                 pool: Uuid,
                 log: Uuid,
             }
@@ -48,6 +49,9 @@ pub fn open_document_history(
             let generation: Generation =
                 serde_json::from_slice(&fs::read(&pointer).map_err(io_error)?)
                     .map_err(|_| Error::Invalid)?;
+            if generation.version != 1 {
+                return Err(Error::Invalid);
+            }
             let pool = recovery.join(generation.pool.to_string());
             private(&pool, true)?;
             let branch = generation.log.to_string().to_uppercase();
@@ -86,7 +90,7 @@ pub fn open_document_history(
         },
     )?;
     if repaired {
-        db.legacy_gap(&marker, false)?;
+        db.repair_marker(&marker, false)?;
     }
     Ok(db)
 }
@@ -120,12 +124,12 @@ pub(super) fn access(
     let directory = fs::canonicalize(root)
         .map_err(io_error)?
         .join(format!("key-catalog-v1-{scope}"));
-    let _lock = locked_directory(&directory)?;
+    let lock = locked_directory(&directory)?;
     let path = directory.join("catalog.db");
     let mut root_state = Zeroizing::new([0; 33]);
     let has_key = read_root(&mut root_state)?;
     if !write && !has_key {
-        // A lookup for a missing legacy key must not enroll a new Keychain item.
+        // A lookup for a missing catalog key must not enroll a new Keychain item.
         return if database_exists(&path)? {
             Err(Error::WrongStore)
         } else {
@@ -133,6 +137,7 @@ pub(super) fn access(
         };
     }
     let db = enroll_database(
+        lock,
         &path,
         |out| {
             out.copy_from_slice(root_state.as_slice());
@@ -152,7 +157,6 @@ pub(super) fn access(
             }
             Ok(db)
         },
-        |_| Ok(()),
     )?;
     if write {
         save(&db, account, state)?;

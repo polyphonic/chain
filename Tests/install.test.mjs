@@ -61,7 +61,7 @@ test("synthetic bundle npm layout installs, reinstalls offline and retains audit
       "dist/Chain.app/Contents/CodeResources",
       "dist/Chain.app/Contents/Info.plist",
       "dist/Chain.app/Contents/MacOS/chain",
-      "dist/Chain.app/Contents/MacOS/chain-terminal",
+      "dist/Chain.app/Contents/MacOS/chain-tui",
       "dist/Chain.app/Contents/_CodeSignature/CodeResources",
       "dist/Chain.app/Contents/embedded.provisionprofile",
       "package.json",

@@ -27,10 +27,10 @@ func proof() throws {
         guard status == errSecSuccess, let rows = output as? [[String: Any]] else { throw ChainError.storageFailure }
         return rows
     }
-    let catalog = ".audit-catalog-key.v1", legacy = ".audit-key.v1"
-    guard try attributes(catalog).isEmpty, try attributes(legacy).isEmpty,
+    let catalog = ".audit-key"
+    guard try attributes(catalog).isEmpty,
           !FileManager.default.fileExists(atPath: root.path) else { throw ChainError.conflict }
-    print("Empty fixture: 0 catalog keys, 0 per-vault Keychain keys.")
+    print("Empty fixture: 0 catalog keys.")
     for (index, vault) in vaults.enumerated() {
         let db = try AppleAuditLocation.open(root: root, vaultID: vault, configuration: config)
         guard try db.events().isEmpty else { throw ChainError.storageFailure }
@@ -38,9 +38,9 @@ func proof() throws {
         let rows = try attributes(catalog)
         guard rows.count == 1, rows.first?[kSecAttrLabel as String] as? String == "Chain Access History (This Device)",
               rows.first?[kSecAttrDescription as String] as? String == "Chain Audit Key",
-              rows.first?[kSecAttrAccessible as String] as? String == kSecAttrAccessibleWhenUnlockedThisDeviceOnly as String,
-              try attributes(legacy).isEmpty else { throw ChainError.storageFailure }
-        print("After vault \(index + 1): 1 catalog key in Keychain, 0 per-vault Keychain keys.")
+              rows.first?[kSecAttrAccessible as String] as? String == kSecAttrAccessibleWhenUnlockedThisDeviceOnly as String
+        else { throw ChainError.storageFailure }
+        print("After vault \(index + 1): 1 catalog key in Keychain.")
     }
     let receipts = try vaults.map { try AppleAuditLocation.open(root: root, vaultID: $0, configuration: config).events() }
     guard receipts.allSatisfy({ $0.count == 2 }), receipts[0][0].requestID != receipts[1][0].requestID,

@@ -2,6 +2,31 @@ import XCTest
 @testable import ChainCore
 
 final class TOTPTests: XCTestCase {
+    func testOwnerCodesIncludeTypedLoginAndAuthenticatorOnly() throws {
+        let store = MemoryStore()
+        let access = AccessController(store: store, audit: MemoryAudit(), now: { Date(timeIntervalSince1970: 59) })
+        let seed = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"
+        let profile = try TOTPCredential(secret: seed, digits: 8, account: "synthetic")
+        let login = try SecretItem(label: "Mail", category: .password,
+            fields: ["password": "synthetic-password", "otp": profile.uri], fieldTypes: ["otp": .mfa])
+        let standalone = try profile.item(label: "Standalone")
+        let ordinary = try SecretItem(label: "Other", category: .password, fields: ["password": "synthetic-password"])
+        for item in [login, standalone, ordinary] { try store.insert(item) }
+        let rows = try access.codeItems(caller: .human)
+        XCTAssertEqual(Set(rows.map(\.id)), [login.summary.id, standalone.summary.id])
+        let output = String(decoding: try Codec.encode(rows), as: UTF8.self)
+        XCTAssertFalse(output.contains(seed))
+        XCTAssertFalse(output.contains("synthetic-password"))
+        for row in rows {
+            let receipt = try access.totp(row.id, caller: .human)
+            XCTAssertEqual(receipt.code, "94287082")
+            XCTAssertEqual(receipt.expiresAt.timeIntervalSince1970, 60)
+        }
+        XCTAssertThrowsError(try access.totp(ordinary.summary.id, caller: .human))
+        XCTAssertThrowsError(try access.codeItems(caller: .agent("test")))
+        XCTAssertThrowsError(try access.totp(login.summary.id, caller: .agent("test")))
+    }
+
     func testRFC6238SHA1Vectors() throws {
         let secret = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"
         for (seconds, expected) in [(59.0, "94287082"), (1111111109.0, "07081804"), (1111111111.0, "14050471"), (1234567890.0, "89005924"), (2000000000.0, "69279037"), (20000000000.0, "65353130")] {

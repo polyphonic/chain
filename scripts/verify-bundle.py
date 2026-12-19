@@ -25,23 +25,23 @@ def verify(bundle, *, storage_probe=False, release=False):
         raise ValueError('The bundle identifier does not match the requested CLI or test probe.')
     expected_info, expected = signing.configuration(profile, identifier, info['ChainKeychainAccessGroup'],
                                          info['ChainKeychainNamespace'], False, version=info['ChainVersion'])
-    for key in ('NSUbiquitousContainers', 'CFBundleIconFile', 'ChainAuditAppGroup'):
+    for key in ('CFBundleName', 'CFBundleDisplayName', 'NSUbiquitousContainers', 'CFBundleIconFile', 'ChainAuditAppGroup'):
         if info.get(key) != expected_info.get(key):
             raise ValueError('Container declaration differs from the signed account configuration.')
     if 'CFBundleIconFile' in expected_info and not (bundle / 'Contents/Resources' / expected_info['CFBundleIconFile']).is_file():
         raise ValueError('Missing Chain document-container app icon.')
     team = expected['com.apple.developer.team-identifier']
-    if release and 'iCloud.io.polyphonic.chain' not in expected_info.get('NSUbiquitousContainers', {}):
+    if release and signing.DOCUMENT_CONTAINER not in expected_info.get('NSUbiquitousContainers', {}):
         raise ValueError('Public releases require the shared Chain document container.')
     def requirement(bundle_id):
         return f'=anchor apple generic and identifier "{bundle_id}" and certificate leaf[subject.OU] = "{team}"'
     run(['/usr/bin/codesign', '--verify', '--strict', '-R', requirement(identifier), str(bundle)])
-    terminal = bundle / 'Contents/MacOS/chain-terminal'
+    terminal = bundle / 'Contents/MacOS' / signing.TUI_EXECUTABLE
     if storage_probe:
         if terminal.exists():
             raise ValueError('Expected a standalone storage proof bundle.')
     else:
-        run(['/usr/bin/codesign', '--verify', '--strict', '-R', requirement(identifier + '.terminal'), str(terminal)])
+        run(['/usr/bin/codesign', '--verify', '--strict', '--all-architectures', '-R', requirement(signing.TUI_IDENTIFIER), str(terminal)])
     actual = plistlib.loads(run(['/usr/bin/codesign', '--display', '--entitlements', ':-', str(bundle)]))
     # Standalone CLI only: reject debugging, sandbox inheritance, unexpected groups,
     # and all other entitlements rather than silently widening the release contract.

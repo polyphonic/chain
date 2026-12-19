@@ -92,17 +92,17 @@ struct Batch {
 impl AuditStore {
     /// This owner decision applies only to this database on this device.
     /// The receipt replicates; the local authorization marker does not.
-    pub fn legacy_gap(&self, source: &str, authorize: bool) -> Result<(), Error> {
+    pub fn repair_marker(&self, source: &str, authorize: bool) -> Result<(), Error> {
         if source.len() != 64 || !source.bytes().all(|b| b.is_ascii_hexdigit()) {
             return Err(Error::Invalid);
         }
         self.check_live_file()?;
         let tx = self.db.unchecked_transaction()?;
         tx.execute_batch(
-            "CREATE TABLE IF NOT EXISTS legacy_gaps(source TEXT PRIMARY KEY) STRICT, WITHOUT ROWID",
+            "CREATE TABLE IF NOT EXISTS repair_markers(source TEXT PRIMARY KEY) STRICT, WITHOUT ROWID",
         )?;
         let already: bool = tx.query_row(
-            "SELECT EXISTS(SELECT 1 FROM legacy_gaps WHERE source=?)",
+            "SELECT EXISTS(SELECT 1 FROM repair_markers WHERE source=?)",
             [source],
             |r| r.get(0),
         )?;
@@ -123,26 +123,7 @@ impl AuditStore {
                 item_id: None,
             };
             self.insert(&event, &Details::default())?;
-            tx.execute("INSERT INTO legacy_gaps VALUES(?)", [source])?;
-        }
-        tx.commit()?;
-        Ok(())
-    }
-    /// The legacy document writer committed complete, immutable JSON events. Never remove its evidence.
-    pub fn import_document_events(
-        &self,
-        load: impl FnOnce() -> Result<(), Error>,
-    ) -> Result<(), Error> {
-        self.check_live_file()?;
-        let tx = self.db.unchecked_transaction()?;
-        tx.execute_batch(
-            "CREATE TABLE IF NOT EXISTS kdbx_import(done INTEGER PRIMARY KEY CHECK(done=1)) STRICT",
-        )?;
-        if !tx.query_row("SELECT EXISTS(SELECT 1 FROM kdbx_import)", [], |row| {
-            row.get::<_, bool>(0)
-        })? {
-            load()?;
-            tx.execute("INSERT INTO kdbx_import VALUES(1)", [])?;
+            tx.execute("INSERT INTO repair_markers VALUES(?)", [source])?;
         }
         tx.commit()?;
         Ok(())

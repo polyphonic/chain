@@ -1,22 +1,89 @@
 import Foundation
 import Darwin
 import ChainCore
+import ChainApple
+
+struct ListedVault: Encodable {
+    let id: UUID
+    let name: String
+    let backend: String
+    let path: String?
+    var nativeOnly: Bool?
+    let createdAt: Date?
+    let schemaVersion: Int?
+
+    init(_ vault: VaultDescriptor) {
+        id = vault.id; name = vault.name; backend = "keychain"; path = nil
+        createdAt = vault.createdAt; schemaVersion = vault.schemaVersion
+    }
+    init(_ file: TerminalVaultIndex.File, alias: String? = nil) {
+        id = file.id; name = alias ?? file.name; backend = "keepass"; path = file.path
+        createdAt = nil; schemaVersion = nil
+    }
+}
 
 enum Vaults {
-    static func documentContainer() throws -> URL {
-        let manager = FileManager.default
-        guard let containers = Bundle.main.object(forInfoDictionaryKey: "NSUbiquitousContainers") as? [String: Any],
-              containers.count == 1, let identifier = containers.keys.first else { throw ChainError.unsupported }
-        guard let root = manager.url(forUbiquityContainerIdentifier: identifier) else { throw ChainError.syncUnavailable }
-        let directory = root.appendingPathComponent("Documents", isDirectory: true)
-        var coordination: NSError?
-        var creation: Error?
-        NSFileCoordinator().coordinate(writingItemAt: directory, options: [], error: &coordination) { url in
-            do { try manager.createDirectory(at: url, withIntermediateDirectories: true) }
-            catch { creation = error }
+    /// Only the terminal's exit-on-lock helper follows its private setting.
+    /// Regular stdio owners retain the five-minute default.
+    static func terminalIdleTimeout(environment: [String: String] = ProcessInfo.processInfo.environment) -> TimeInterval {
+        guard let home = environment["HOME"], home.hasPrefix("/") else { return 300 }
+        let base = environment["CHAIN_HOME"] ?? (home + "/Library/Application Support/Chain")
+        guard base.hasPrefix("/") else { return 300 }
+        let url = URL(filePath: base).appending(path: "terminal-idle.json")
+        #if DEBUG || CHAIN_DEVELOPMENT
+        var info = stat()
+        if lstat(url.path, &info) == -1 && errno == ENOENT { return 3600 }
+        #endif
+        guard let data = try? RegularInputFile.read(url, limit: 4, privateOnly: true) else { return 300 }
+        let raw = String(decoding: data, as: UTF8.self)
+        #if DEBUG || CHAIN_DEVELOPMENT
+        if raw == "3600" { return 3600 }
+        #endif
+        return [60, 120, 300, 600, 900, 1800].first { String($0) == raw }.map { TimeInterval($0) } ?? 300
+    }
+
+    static func terminalIndex() throws -> TerminalVaultIndex {
+        let env = ProcessInfo.processInfo.environment
+        guard let home = env["HOME"], home.hasPrefix("/") else { throw ChainError.invalidInput }
+        let base = env["CHAIN_HOME"] ?? (home + "/Library/Application Support/Chain")
+        guard base.hasPrefix("/") else { throw ChainError.invalidInput }
+        return try TerminalVaultIndex.read(at: URL(filePath: base))
+    }
+
+    @discardableResult static func registeredFiles() throws -> [ListedVault] {
+        let index = try terminalIndex()
+        let env = ProcessInfo.processInfo.environment
+        var native: [TerminalVaultIndex.File] = []
+        // An override (including a test catalog) must never populate the shared app group.
+        if env["CHAIN_HOME"] == nil, env["HOME"] == FileManager.default.homeDirectoryForCurrentUser.path,
+           AppleAuditLocation.hostHasKeychainEntitlement,
+           let group = Bundle.main.object(forInfoDictionaryKey: "ChainAuditAppGroup") as? String {
+            try? index.share(in: group)
+            native = (try? TerminalVaultIndex.nativeFiles(in: group)) ?? []
         }
-        if let error = coordination ?? creation as NSError? { throw error }
-        return directory
+        return listedFiles(index.files, native: native)
+    }
+
+    static func listedFiles(_ terminal: [TerminalVaultIndex.File], native: [TerminalVaultIndex.File]) -> [ListedVault] {
+        // A matching address shares a display name. History also requires an
+        // authenticated root; write review and permissions stay registration-local.
+        var rows = terminal.map { ListedVault($0) }
+        var paths = Set<String>()
+        for file in native where paths.insert(file.path).inserted {
+            if let i = terminal.firstIndex(where: { $0.path == file.path }) {
+                rows[i] = ListedVault(terminal[i], alias: file.name)
+                rows[i].nativeOnly = false
+            } else {
+                var row = ListedVault(file)
+                row.nativeOnly = true
+                rows.append(row)
+            }
+        }
+        return rows
+    }
+
+    static func documentContainer() throws -> URL {
+        try ChainDrive.documents(create: true)
     }
 
     static let webDAVMounter = "org.cryptomator.frontend.webdav.mount.FallbackMounter"

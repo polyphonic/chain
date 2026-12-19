@@ -18,7 +18,7 @@ func proof() throws {
     let fixture = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/password-edit.json")
     let contract = try JSONDecoder().decode(Contract.self, from: Data(contentsOf: fixture))
     let vaultID = UUID()
-    let namespace = "io.polyphonic.chain.synthetic." + vaultID.uuidString.lowercased()
+    let namespace = "chain.synthetic." + vaultID.uuidString.lowercased()
     func reopen() -> KeychainStore { KeychainStore(namespace: namespace, accessGroup: group, vaultID: vaultID) }
     let store = reopen(), vault = OwnedVault(store: store, audit: MemoryAudit(), recovery: AppleRecoveryEngine())
     _ = try vault.initialize(name: "Synthetic password edit", caller: .human)
@@ -80,19 +80,19 @@ func proof() throws {
     let file = try CredentialAttachment(name: ".env.production", data: Data("TOKEN=synthetic\r\n".utf8))
     let draft = try CredentialRecord(label: "Synthetic file", category: .secureNote,
         fields: ["value": file.name, "attachment": file.value()], fieldTypes: ["attachment": .attachment],
-        metadata: ["chain.app": .object(["kind": .string("file"), "fileType": .string("public.data")])])
+        metadata: ["chain": .object(["kind": .string("file"), "fileType": .string("public.data")])])
     let item = try vault.access.createRecord(draft, caller: .human).item.id
     defer { try? store.delete(item) }
     let grant = try Grant(agent: "synthetic", itemIDs: [item], fields: ["value"], expiresAt: Date().addingTimeInterval(60))
     try store.insertGrant(grant)
     defer { try? store.revokeGrant(grant.id) }
     _ = try vault.rename("Synthetic renamed", caller: .human)
-    for (kind, id, category) in [("item", item, "Chain File"), ("grant", grant.id, "Chain Permission")] {
+    for (kind, id, category) in [("record", item, "Chain File"), ("grant", grant.id, "Chain Permission")] {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword, kSecAttrAccessGroup as String: group,
             kSecUseDataProtectionKeychain as String: true, kSecReturnAttributes as String: true,
-            kSecAttrService as String: namespace + ".vault." + vaultID.uuidString.lowercased() + "." + kind,
-            kSecAttrAccount as String: id.uuidString.lowercased(), kSecAttrSynchronizable as String: kind == "item"
+            kSecAttrService as String: namespace + ".keychain." + vaultID.uuidString.lowercased() + "." + kind,
+            kSecAttrAccount as String: id.uuidString.lowercased(), kSecAttrSynchronizable as String: kind == "record"
         ]
         var result: CFTypeRef?
         guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,

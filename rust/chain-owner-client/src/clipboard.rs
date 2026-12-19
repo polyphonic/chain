@@ -32,6 +32,19 @@ impl Lease {
         expires: f64,
         cancel: &AtomicBool,
     ) -> Result<Self, Failure> {
+        Self::spawn(config, value, expires, cancel, false)
+    }
+    pub fn copy_once(config: &Config, value: String, expires: f64) -> Result<(), Failure> {
+        Self::spawn(config, value, expires, &AtomicBool::new(false), true).map(drop)
+    }
+    fn spawn(
+        config: &Config,
+        value: String,
+        expires: f64,
+        cancel: &AtomicBool,
+        standalone: bool,
+    ) -> Result<Self, Failure> {
+        let value = zeroize::Zeroizing::new(value);
         config.validate()?;
         let mut command = Command::new(&config.helper);
         command
@@ -64,8 +77,15 @@ impl Lease {
                 return Err(Failure::Unavailable);
             }
         }
-        let mut bytes = serde_json::to_vec(&json!({"value":value,"expiresAt":expires}))
-            .map_err(|_| Failure::Protocol)?;
+        let mut payload = json!({"value":value.as_str(),"expiresAt":expires});
+        if standalone {
+            payload["standalone"] = json!(true);
+        }
+        let mut bytes =
+            zeroize::Zeroizing::new(serde_json::to_vec(&payload).map_err(|_| Failure::Protocol)?);
+        if let Value::String(text) = &mut payload["value"] {
+            zeroize::Zeroize::zeroize(text);
+        }
         bytes.push(b'\n');
         let deadline = Instant::now() + Duration::from_secs(3);
         let check = || {

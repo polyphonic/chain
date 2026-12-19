@@ -71,8 +71,10 @@ fn tasks(name: &str) -> &'static str {
         "login list" => "saved passwords",
         "vault list" => "select switch choose change vaults multi-vault multivault uuid",
         "vault create" => "new vault",
-        "project create" => "new project folder",
-        "mcp" => "connect agent server tools chain_list chain_read chain_audit",
+        "folder create" => "new project folder",
+        "mcp" => "connect agent server tools --db chain_list chain_read chain_audit",
+        "agent config" => "setup configure client opencode hermes claude cursor vscode",
+        "agent monitor" => "review agent activity receipts",
         "grant list" => "agent permissions access",
         "grant revoke" => "remove access",
         "trash restore" => "undo delete recover item",
@@ -89,7 +91,8 @@ fn matches(edition: Edition, query: &str) -> Vec<&'static Command> {
     let mut found = Vec::new();
     for (group, cmd) in edition.commands() {
         if matches!(cmd.name, "menu" | "help")
-            || (query.is_empty() && cmd.name.starts_with("folder "))
+            || (query.is_empty()
+                && (cmd.name.starts_with("record ") || cmd.name.starts_with("secret ")))
         {
             continue;
         }
@@ -282,10 +285,13 @@ mod tests {
             ("get value", "item get"),
             ("switch vault", "vault list"),
             ("connect agent", "mcp"),
-            ("agent access", "grant list"),
+            ("setup hermes", "agent config"),
+            ("agent receipts", "agent monitor"),
+            ("agent access", "agent access"),
+            ("agent permissions", "grant list"),
             ("undo delete", "trash restore"),
             ("chain LIST", "item list"),
-            ("--kdbx-vault", "mcp"),
+            ("--db", "mcp"),
         ] {
             assert_eq!(matches(Edition::Mac, query)[0].name, name, "{query}");
         }

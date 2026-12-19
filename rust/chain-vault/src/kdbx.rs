@@ -25,7 +25,7 @@ use std::{
 use uuid::Uuid;
 pub use versions::{versions, Comparison};
 
-const REVISION_KEY: &str = "io.polyphonic.chain.revision";
+const REVISION_KEY: &str = "chain.v1.revision";
 const MAX_FILE: u64 = 32 * 1024 * 1024;
 // Deliberately no Debug implementation: neither keys nor decrypted records log.
 pub struct Session {
@@ -36,6 +36,17 @@ pub struct Session {
     portable: document::Portable,
     catalog_receipt: Option<String>,
     key: DatabaseKey,
+}
+
+/// List and copy must agree. A custom field named `otp` alone isn't a code.
+pub fn code_field(item: &Item) -> Option<&'static str> {
+    let name = match item.summary.category {
+        Category::Totp => "value",
+        Category::Password => "otp",
+        _ => return None,
+    };
+    (item.field(name).is_some() && item.field_type(name) == chain_engine::policy::FieldType::Mfa)
+        .then_some(name)
 }
 
 /// Read a user-selected inline attachment under the same bound as the shared record type.
@@ -77,7 +88,7 @@ pub fn file_record(path: &Path, label: &str) -> io::Result<Interchange> {
             "attachment".into(),
             chain_engine::policy::FieldType::Attachment,
         )]),
-        Map(vec![("chain.app".into(), app)]),
+        Map(vec![("chain".into(), app)]),
         StoragePolicy::ICloud,
     )
     .map_err(edit_error)
@@ -167,7 +178,7 @@ fn read_document(path: &Path) -> io::Result<Vec<u8>> {
         Ok(keepass::config::DatabaseVersion::KDB4(0 | 1))
     ) {
         return Err(invalid(
-            "This version cannot be edited. Open it in KeePassXC and save a KDBX 4.0 or 4.1 copy.",
+            "This version cannot be edited. Use a compatible editor to save a KDBX 4.0 or 4.1 copy.",
         ));
     }
     Ok(bytes)
@@ -270,7 +281,7 @@ impl Session {
     pub(crate) fn path(&self) -> &Path {
         &self.path
     }
-    pub(crate) fn root_id(&self) -> Uuid {
+    pub fn root_id(&self) -> Uuid {
         self.database.root().id().uuid()
     }
     pub fn fingerprint(&self) -> String {
@@ -385,7 +396,7 @@ impl Session {
                         }
                     }
                     return Err(invalid(
-                        "This entry is in the KeePass recycle bin. Restore it in KeePassXC.",
+                        "This entry is in the recycle bin. Restore it in the original editor.",
                     ));
                 }
                 group = self
@@ -465,6 +476,9 @@ impl Session {
             .collect())
     }
 
+    pub fn remove_attachment(&mut self, id: Uuid, expected: &str, name: &str) -> io::Result<()> {
+        self.edit_attachment(id, expected, name, None)
+    }
     pub fn attach(&mut self, id: Uuid, expected: &str, source: &Path) -> io::Result<()> {
         let name = source
             .file_name()
@@ -476,6 +490,15 @@ impl Session {
                     && !s.contains(['/', '\\'])
             })
             .ok_or_else(|| invalid("Choose a file with a portable name"))?;
+        self.edit_attachment(id, expected, name, Some(source))
+    }
+    fn edit_attachment(
+        &mut self,
+        id: Uuid,
+        expected: &str,
+        name: &str,
+        source: Option<&Path>,
+    ) -> io::Result<()> {
         let previous = self.record(id)?;
         record::require_user_record(&previous).map_err(edit_error)?;
         let next = record::edit::prepare(
@@ -486,19 +509,32 @@ impl Session {
             Times::now().and_utc().timestamp() as f64,
         )
         .map_err(edit_error)?;
-        let bytes = files::read(source, 16 * 1024 * 1024)?;
-        let hash = files::digest(&bytes);
         let mut candidate = self.portable.clone();
         candidate.change(id, &previous, &next)?;
-        candidate.attach(id, name, bytes)?;
+        let hash = if let Some(source) = source {
+            let bytes = files::read(source, 16 * 1024 * 1024)?;
+            let hash = files::digest(&bytes);
+            candidate.attach(id, name, bytes)?;
+            Some(hash)
+        } else {
+            if records::Image::new(&previous)?.binaries.contains_key(name) {
+                return Err(invalid(
+                    "This file belongs to an attachment field. Edit the record instead.",
+                ));
+            }
+            candidate.detach(id, name)?;
+            None
+        };
         let model = candidate.model()?;
         let entry = model
             .entry(EntryId::from_uuid(id))
             .ok_or_else(|| invalid("Entry missing"))?;
-        if !entry
-            .attachment_by_name(name)
-            .is_some_and(|a| a.data.is_protected() && files::digest(a.data.get()) == hash)
-        {
+        let verified = match (hash, entry.attachment_by_name(name)) {
+            (Some(hash), Some(a)) => a.data.is_protected() && files::digest(a.data.get()) == hash,
+            (None, None) => true,
+            _ => false,
+        };
+        if !verified {
             return Err(invalid("Attachment verification failed"));
         }
         self.install_document(candidate, std::iter::once(&next))

@@ -3,7 +3,7 @@ import Foundation
 public enum AuditOperation: String, Codable, Sendable {
     case list, read, create, update, delete, grant, revoke, grants, audit, auditRotate
     case environmentPlan, environmentEncrypt, environmentRun, vaultInspect, vaultUnlock
-    case vaultInitialize, vaultStatus, vaultRename, vaultDelete, vaultMigration
+    case vaultInitialize, vaultStatus, vaultRename, vaultDelete
     case authentication, generate, backup, restore, importPreview, credentialImport
     case historyRepair
 }
@@ -29,16 +29,20 @@ extension AuditEvent {
     }
 }
 public struct AuditLine: Codable, Sendable {
+    private let version: Int
     public let event: AuditEvent
     public let previousHash: String
     public let hash: String
     public init(event: AuditEvent, previousHash: String, hash: String) {
+        version = 1
         self.event = event; self.previousHash = previousHash; self.hash = hash
     }
-    enum CodingKeys: String, CodingKey { case event, previousHash, hash }
+    enum CodingKeys: String, CodingKey { case version, event, previousHash, hash }
     public init(from decoder: Decoder) throws {
-        try decoder.requireOnlyKeys(["event", "previousHash", "hash"])
+        try decoder.requireOnlyKeys(["version", "event", "previousHash", "hash"])
         let row = try decoder.container(keyedBy: CodingKeys.self)
+        version = try row.decode(Int.self, forKey: .version)
+        guard version == 1 else { throw ChainError.unsupported }
         event = try row.decode(AuditEvent.self, forKey: .event)
         previousHash = try row.decode(String.self, forKey: .previousHash); hash = try row.decode(String.self, forKey: .hash)
     }
@@ -282,11 +286,20 @@ public final class AccessController {
             ])))
         }
     }
-    /// A single human-selected clipboard value. Never returns an OTP seed or an
+    /// A single human-selected text value. Never returns an OTP seed or an
     /// attachment payload, and never expands MCP's existing grant authority.
     public func copyableValue(_ id: UUID, field: String, expectedRevision: String? = nil, caller: Caller) throws -> PresentedField {
         try withHumanRecord(id, expectedRevision: expectedRevision, caller: caller) { item in
-            try Codec.decode(PresentedField.self, RustRecord.request(RustRecord.Operation.presentation.rawValue, .object([
+            try FolderCatalog.requireUserRecord(item)
+            if item.summary.category == .recoveryCode {
+                // Only the reviewed owner flow can copy an already consumed code.
+                // One-shot get/clip cannot use this path to skip consumption.
+                guard expectedRevision != nil, field == "value", item.fields["state"] == "used" else {
+                    throw ChainError.unsupported
+                }
+                try RecoveryCode.validate(item)
+            }
+            return try Codec.decode(PresentedField.self, RustRecord.request(RustRecord.Operation.presentation.rawValue, .object([
                 "item": try .encoded(item), "field": .string(field), "time": .number(now().timeIntervalSince1970)
             ])))
         }
@@ -701,29 +714,6 @@ public final class AccessController {
         guard item.summary.category != .deleted else { throw ChainError.notFound }
         return item
     }
-    /// Copy the explicitly selected legacy Chain store; leave originals and grants untouched.
-    public func migrateLegacy(_ source: any SecretStore, apply: Bool, caller: Caller) throws -> RestorePlan {
-        try withRecoveryRestoreProgress { progress in
-            var before: [ItemSummary] = []
-            return try perform(caller, .vaultMigration, validateReturn: {
-                guard try before == self.recoverySummaries(source) else { throw ChainError.conflict }
-                try self.validateRestoreDestination(progress)
-            }) {
-                try human(caller)
-                let collected = try recoveryItems(source, caller: caller)
-                before = collected.summaries
-                let bundle = try RecoveryBundle(items: collected.items)
-                let plan = try apply ? restore(bundle, caller: caller, progress: progress) : restorePlan(bundle, caller: caller, progress: progress)
-                if apply {
-                    for item in bundle.items {
-                        try checkOperation()
-                        guard try Codec.encode(store.read(item.summary.id)) == Codec.encode(item) else { throw ChainError.storageFailure }
-                    }
-                }
-                return plan
-            }
-        }
-    }
     /// The owner-session dispatcher supplies the cancellation and lifetime checkpoint.
     func disclose(id: UUID, revision: String, field: String, purpose: OwnerDisclosurePurpose,
                   login: (UUID, String)?) throws -> JSONValue {
@@ -744,7 +734,13 @@ public final class AccessController {
     }
     public func totp(_ id: UUID, expectedRevision: String? = nil, caller: Caller) throws -> TOTPReceipt {
         try withHumanRecord(id, expectedRevision: expectedRevision, caller: caller) { item in
-            let credential = try TOTPCredential(item: item), time = now()
+            let credential: TOTPCredential
+            if item.hasInlineCode, let value = item.fields["otp"] {
+                credential = try value.hasPrefix("otpauth://") ? TOTPCredential(uri: value) : TOTPCredential(secret: value)
+            } else {
+                credential = try TOTPCredential(item: item)
+            }
+            let time = now()
             return TOTPReceipt(code: try credential.code(time: time), algorithm: credential.algorithm,
                                period: credential.period, digits: credential.digits,
                                expiresAt: Date(timeIntervalSince1970: (floor(time.timeIntervalSince1970 / Double(credential.period)) + 1) * Double(credential.period)))
@@ -774,9 +770,9 @@ public final class AccessController {
             } else { try store.delete(id) }
         }
     }
-    public func update(_ id: UUID, fields: [String: String], label: String? = nil, caller: Caller) throws -> ItemSummary {
+    public func update(_ id: UUID, fields: [String: String], label: String? = nil, expectedRevision: String? = nil, caller: Caller) throws -> ItemSummary {
         let patch: JSONValue = .object(["fields": .object(fields.mapValues(JSONValue.string)), "label": label.map(JSONValue.string) ?? .null])
-        return try editRecord(id, mutation: ["patch": patch], caller: caller).item
+        return try editRecord(id, mutation: ["patch": patch], expectedRevision: expectedRevision, caller: caller).item
     }
     public func grant(_ grant: Grant, caller: Caller) throws {
         var observed: [ItemSummary] = []
@@ -861,6 +857,10 @@ public final class AccessController {
                                  incomplete: pending.values.sorted { $0.time < $1.time })
         try record(caller, .audit, .succeeded, request: request)
         return report
+    }
+    func ownerActivityPage(before cursor: RustAuditStore.Cursor?) throws -> RustAuditStore.Page {
+        guard let encrypted = audit as? RustAuditStore else { throw ChainError.unsupported }
+        return try perform(.human, .audit) { try encrypted.ownerPage(before: cursor) }
     }
     public func events(caller: Caller, query: AuditQuery) throws -> [AuditEvent] {
         try events(caller: caller, query: query, checkpoint: {})
