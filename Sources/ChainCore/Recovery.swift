@@ -81,8 +81,7 @@ public struct RecoveryRestoreFailure: Error, Sendable, CustomStringConvertible {
     public var description: String { "Record restoration interrupted; inspect attempted IDs and preview again before retrying." }
 }
 
-/// Shared through archive/migration wrappers so even their final receipt failure
-/// cannot discard the identities of writes made by the nested restore.
+/// Keep attempted record IDs even if the archive's final receipt fails.
 final class RecoveryRestoreTracker {
     var attempts: [RecoveryRestoreAttempt] = []
     var plannedCount = 0
