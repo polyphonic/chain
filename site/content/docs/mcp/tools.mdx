@@ -29,7 +29,7 @@ With `includeFields: true`, select a returned item's `id` and one `fieldScopes[]
 {"name":"chain_read","arguments":{"id":"00000000-0000-0000-0000-000000000042","field":"value"}}
 ```
 
-Both arguments are required. Use the item UUID and exact field name (1 to 64 characters). Chain checks permission again and may ask the owner to approve. On success the decoded object contains `value`. The host now possesses the plaintext. Do not echo it into a response.
+Both arguments are required. Use the item UUID and exact field name (1 to 64 characters). Chain checks permission again and may ask the owner to approve. It must record the completion receipt before returning a value. On success the decoded object contains `value`. The host now possesses the plaintext. Keep it out of logs and chat.
 
 ## chain_audit
 

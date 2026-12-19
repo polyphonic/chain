@@ -26,7 +26,9 @@ Notifications have no reply. Correlate responses by ID. Use `ping` for liveness.
 When the client already knows the permitted item and field, replace the empty capabilities object in `initialize` with:
 
 ```json
-{"experimental":{"io.polyphonic.chain/scoped-read":{"version":"1"}}}
+{"experimental":{"chain/scoped-read":{"version":"1"}}}
 ```
 
-Check for the same profile in the server capabilities. `tools/list` now returns only `chain_read`. Skip the discovery call above. The profile narrows available tools and confers no permission. An unsupported profile version fails initialization. See [client errors](/docs/mcp/errors) and the [interoperability fixtures](https://github.com/polyphonic/chain/tree/main/Tests/mcp-interop).
+Check `result.capabilities.experimental["chain/scoped-read"]` for `{"version":"1"}` before sending an item reference. Stop if the profile is absent or different. The server rejects unsupported versions. After `notifications/initialized`, `tools/list` should contain only `chain_read`. Skip the `chain_list` example above.
+
+The owner still needs to [grant the field](/docs/mcp/grants). The host receives its plaintext on success. See [client errors](/docs/mcp/errors) and the [interoperability fixtures](https://github.com/polyphonic/chain/tree/main/Tests/mcp-interop).

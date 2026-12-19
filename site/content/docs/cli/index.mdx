@@ -31,6 +31,8 @@ chain --vault /absolute/path/Personal.kdbx show ID
 
 Your startup choice affects `chain` alone. Keychain commands without `--vault` still use the original default Keychain vault. Each [KeePass operation](/docs/guide/keepass) unlocks the file separately.
 
+Use `chain vault list --json` for scripts. For `backend: "keepass"`, use the `path` to work with entries and the terminal registration's `id` for [agent controls](/docs/mcp#check-access-on-mac). See [Mac clients](/docs/guide/mac) if a file appears only in the graphical app.
+
 ## Copy a field on Mac
 
 `show ID` lists field names without their values. Pick the matching name for the item. Use `--totp` for a current verification code.

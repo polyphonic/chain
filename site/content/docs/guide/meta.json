@@ -3,6 +3,7 @@
   "root": true,
   "pages": [
     "index",
+    "mac",
     "keepass",
     "security",
     "recovery",

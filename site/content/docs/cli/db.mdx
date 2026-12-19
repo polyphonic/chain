@@ -3,9 +3,9 @@ title: KeePass commands
 description: Work with KeePass files in the portable and signed Mac builds.
 ---
 
-Use an absolute path for `FILE`. Each command unlocks the database separately. `chain db list FILE` and `chain --vault FILE ls` both list entries. Clipboard access requires the signed Mac build.
+Use an absolute path for `FILE`. Each command unlocks the database separately. `chain db list FILE` and `chain --vault FILE ls` both list entries. The signed Mac CLI can copy to the clipboard with the graphical app closed.
 
-Use the private prompts or pipe one JSON object with `masterPassword` and an optional `keyFile` path using `--stdin-json`. Never pass a password as an argument. The [KeePass guide](/docs/guide/keepass) covers revisions and how to edit a single field.
+Use the private prompts or pipe one JSON object with `masterPassword` and an optional `keyFile` path using `--stdin-json`. `add` and `edit` require JSON input. Never pass a password as an argument. See [editing a field](/docs/guide/keepass#edit-one-field) and [local history](/docs/guide/security#local-history).
 
 ## chain db create
 
@@ -61,7 +61,7 @@ Copy one field or code on Mac.
 chain db clip FILE ID (--field FIELD | --totp) [--stdin-json]
 ```
 
-Copies to the local Mac clipboard for up to 30 seconds or until the code expires. Never prints the value. Requires the signed Mac app for KeePass.
+The signed Mac CLI copies the value without printing it. It clears its copy after 30 seconds or when the code expires, whichever comes first. See [Mac clients](/docs/guide/mac).
 
 ## chain db analyze
 

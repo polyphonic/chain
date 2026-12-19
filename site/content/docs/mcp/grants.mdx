@@ -13,7 +13,15 @@ chain --vault UUID inspect ID
 chain --vault UUID grant list --agent build
 ```
 
-Look for existing access, including shared grants. An overlapping automatic grant can already allow the same read without a prompt. KeePass owners use [Agent permissions](/docs/tui/keepass#share-one-field) instead of these commands.
+Check for existing access, including shared grants. An overlapping automatic grant can already allow the same read without a prompt. Choose an isolated test vault if other clients have access. KeePass owners use [Agent permissions](/docs/tui/keepass#share-one-field) instead of these commands.
+
+## Check the vault setting
+
+```sh
+chain agent access status --vault UUID
+```
+
+If the owner wants to share this test vault and `vaultEnabled` is false, run `chain agent access enable --vault UUID` and authenticate on the Mac. Check `active` again. If the device is paused, stop and review the [device setting](/docs/mcp#check-access-on-mac) with the owner. Resuming it can affect other vaults.
 
 ## Review and authorize
 
@@ -45,3 +53,5 @@ chain --vault UUID audit verify
 `monitor` shows a snapshot of this agent's Keychain activity. For KeePass use `chain db audit FILE`. Match the start and completion receipts by request ID. A successful read confirms delivery to the host. The receipt cannot tell you how the host used the value.
 
 Use the grant's ID, distinct from the item ID. To review bulk removal, run `chain --vault UUID grant revoke-agent --agent build`. After checking the plan, pass its revision with `--expected-revision TOKEN --yes`. Including shared grants with `--include-any-agent` affects other clients too. Review remaining access again. Rotate exposed secrets at their provider if necessary.
+
+If you enabled the vault just for this test, run `chain agent access disable --vault UUID` and confirm `active` is false. This stops future reads, including on existing connections. The host can still hold an earlier copy.

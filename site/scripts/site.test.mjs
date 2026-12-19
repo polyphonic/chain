@@ -52,12 +52,31 @@ test("the reference covers both vault types and scoped client setup", () => {
   const grants = routes.get("/docs/cli/grants");
   assert.ok(db.includes("## chain db edit"));
   assert.ok(db.includes("## chain db merge"));
+  assert.ok(grants.includes("## chain agent access"));
   assert.ok(grants.includes("## chain agent config"));
   assert.ok(grants.includes("## chain agent monitor"));
   assert.ok(routes.get("/docs/cli/portable").includes("chain mcp --db UUID"));
   assert.ok(
     !(routes.has("/docs/cli/files") || routes.has("/docs/cli/projects"))
   );
+});
+
+test("the MCP walkthrough checks access and negotiates the scoped profile", () => {
+  const setup = routes.get("/docs/mcp");
+  for (const selector of ["--device", "--vault UUID", "--db UUID"]) {
+    assert.ok(setup.includes(`chain agent access status ${selector}`));
+  }
+  const protocol = routes.get("/docs/mcp/protocol");
+  const jsonBlock = /^```json\n(?<block>[^`]+)\n```/gmu;
+  const frames = [...protocol.matchAll(jsonBlock)].flatMap(({ groups }) =>
+    groups.block.split("\n").map((line) => JSON.parse(line))
+  );
+  const initialize = frames.find((frame) => frame.method === "initialize");
+  assert.equal(initialize.params.protocolVersion, "2025-11-25");
+  const profile = frames.find((frame) => frame.experimental);
+  assert.deepEqual(profile, {
+    experimental: { "chain/scoped-read": { version: "1" } },
+  });
 });
 
 test("installation and the agent skill use the same package commands", () => {

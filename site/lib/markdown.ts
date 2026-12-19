@@ -12,10 +12,12 @@ export const overview = `# Chain
 
 Chain is in developer preview. The native macOS 15+ installers are pending publication. Check the setup guide before installing. The legacy npm package lacks the CLI. Once installed, check \`chain --version\` and use \`chain tui --demo\` for sample data. The reference covers the development build. Check \`chain help --all\` for commands in your version. Chain cannot read Apple Passwords.
 
-For agents, use the local stdio MCP server with a named launcher and an explicit, expiring grant. A successful read discloses plaintext to the host. Do not use this tool if a host must never receive the value. Never put credentials in a chat or search query.
+New vaults deny agent access by default. The owner controls access on the Mac and for each vault. Use a local stdio MCP server with a named launcher and an explicit, expiring grant. KeePass also needs an open sharing window. Clients that negotiate \`chain/scoped-read\` version \`1\` get only \`chain_read\`. A successful read discloses plaintext to the host. Never put credentials in a chat or search query.
 
 - [Setup](${address}/docs/guide.md)
 - [Agent access](${address}/docs/mcp.md)
+- [Mac clients](${address}/docs/guide/mac.md)
+- [Local history](${address}/docs/guide/security.md)
 - [Documentation index](${address}/llms.txt)
 - [Complete documentation](${address}/llms-full.txt)
 - [Source](${repo})

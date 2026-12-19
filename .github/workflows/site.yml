@@ -28,4 +28,4 @@ jobs:
           npx playwright install chromium --only-shell
           npm run test:browser
       - name: Check generated reference and release pages
-        run: git diff --exit-code -- site/content site/scripts/catalog.sha256
+        run: git diff --exit-code -- site/content

@@ -34,4 +34,6 @@ chain db recover BACKUP NEW_FILE
 
 Use new `.kdbx` paths for both destinations. `recover` verifies and registers the restored file. You can also choose **Settings → Import → Restore an encrypted copy** in Vault Manager. Open the copy and check a sample entry.
 
+An ordinary edit keeps the previous encrypted file beside the vault as `NAME.UUID.backup.kdbx`. A restored copy at a new path starts a separate [local history](/docs/guide/security#local-history). Review permissions for its new registration before connecting agents.
+
 `chain db status FILE` reports local history capacity and the provider's upload status. Confirm the file arrived on the other device separately. Preserve conflicting copies before using [Vault tools](/docs/tui/keepass) to compare them.

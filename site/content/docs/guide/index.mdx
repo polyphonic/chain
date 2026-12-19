@@ -1,9 +1,11 @@
 ---
 title: Installation
-description: Install the Chain CLI with npm, pnpm or Homebrew on macOS 15 or later.
+description: Check availability and requirements for the native CLI on macOS 15 or later.
 ---
 
-The native CLI is in developer preview. The `next` tag on npm is pending publication and the Homebrew tap is private. The current `latest` package lacks the native executable. Wait for your installer to be available before running its command.
+The native CLI is in developer preview. npm's `latest` tag points to `chain@0.4.2`, which has no native CLI. There is no `next` tag yet and the Homebrew tap is private. The commands below are for the upcoming preview. Wait for publication before installing.
+
+The signed CLI includes the terminal library. You can use it without the graphical app. [Chain Bar](/docs/guide/mac#copy-a-code-with-chain-bar) is a separate download planned for macOS 26 or later.
 
 ## npm
 
@@ -15,7 +17,7 @@ npm install -g chain@next
 
 ## pnpm
 
-With Node.js 22 or later, use the same `next` package through pnpm:
+With Node.js 22 or later, check the [npm package](/docs/guide#npm) first. Once available, install that same `next` package through pnpm:
 
 ```sh
 pnpm add -g chain@next

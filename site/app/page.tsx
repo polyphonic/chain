@@ -94,9 +94,9 @@ export default function Home() {
         <div>
           <h2>What can an agent read?</h2>
           <p>
-            Say your build agent needs a test API key for 15 minutes. Preview a
-            grant for the key’s <code>value</code> field. Nothing changes until
-            you add the grant.
+            New vaults start with agent access off. If your build needs a test
+            API key for 15 minutes, preview a grant for its <code>value</code>{" "}
+            field. The preview grants no access.
           </p>
           <p>
             The host receives the value when it reads the field. Revocation

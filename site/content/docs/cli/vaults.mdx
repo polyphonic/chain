@@ -3,7 +3,9 @@ title: Vaults
 description: Find a KeePass file or create and manage Chain vaults in Apple Keychain.
 ---
 
-Run `chain vault list` to find a Keychain UUID or a registered file path. The vault creation, rename and delete commands below apply to Keychain. For a new KeePass file, locate the Chain folder with `chain vault drive-folder` on Mac, then use [chain db create](./db#chain-db-create) with an absolute path.
+Run `chain vault list --json` to see each vault's `backend` and `id`. Use `--vault UUID` for `keychain`. For `keepass`, use `--vault FILE` with the absolute path for item commands. [Agent connections](/docs/mcp#keepass) use the terminal registration ID instead.
+
+The create, rename and delete commands here apply to Keychain. For a new KeePass file, use `chain vault drive-folder` to locate **iCloud Drive → Chain**, then [chain db create](./db#chain-db-create) with an unused path.
 
 ## chain vault list
 
@@ -76,13 +78,3 @@ Locate the Chain folder in iCloud Drive.
 ```text
 chain vault drive-folder
 ```
-
-## chain vault migrate-legacy
-
-Preview copying legacy Chain records.
-
-```text
-chain vault migrate-legacy [--apply]
-```
-
-Use --apply to copy the records. The originals stay in place.

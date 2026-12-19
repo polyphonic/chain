@@ -3,7 +3,7 @@ title: Agents and audit
 description: Preview a field grant, start a local server and review receipts.
 ---
 
-Follow the [grant walkthrough](/docs/mcp/grants) before adding access. Use an agent-specific grant and a short lifetime. Check the matching actor and item in the audit log after testing. Rotating a log preserves previous segments.
+Check [device and vault access](/docs/mcp#check-access-on-mac) before connecting a client. Use a [short-lived grant](/docs/mcp/grants) for one agent. The `grant` and `audit` commands below apply to Keychain. For KeePass, use [Agent permissions](/docs/tui/keepass#share-one-field) and `chain db audit FILE`.
 
 ## chain grant list
 
@@ -67,6 +67,20 @@ Print safe instructions for a Chain MCP client.
 
 ```text
 chain agent instructions
+```
+
+## chain agent access
+
+Manage agent access for one vault on this Mac.
+
+```text
+chain agent access status|enable|disable (--vault UUID | --db UUID)
+```
+
+Use --vault for Keychain or --db for a KeePass registration. Changes require Mac authentication. Existing grants still apply. To check or pause all vaults, use chain agent access status|pause|resume --device.
+
+```sh
+chain agent access enable --vault UUID
 ```
 
 ## chain agent config

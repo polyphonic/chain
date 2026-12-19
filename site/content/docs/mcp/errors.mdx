@@ -5,7 +5,9 @@ description: Tell a broken connection apart from a denied read, a missing grant 
 
 ## Check the connection
 
-If the host sees no tools, verify the executable and argument order, then inspect [initialization](/docs/mcp/protocol). A server waiting for input can appear silent in a terminal. For Keychain, check `chain doctor`, device policy and the selected vault. For KeePass, verify the registered UUID, exact launcher name and active sharing window.
+If the host sees no tools, verify the executable and argument order, then inspect [initialization](/docs/mcp/protocol). A server waiting for input can appear silent in a terminal. If the client negotiated `chain/scoped-read`, seeing only `chain_read` is expected.
+
+On the signed Mac CLI, run `chain doctor` and [check both access settings](/docs/mcp#check-access-on-mac). A paused Mac reports `deviceEnabled: false` even for an enabled vault. If `active` is true, check the agent name, field and expiry. For KeePass, verify the registration UUID against the command in the open sharing window.
 
 JSON-RPC errors include `-32700` for malformed JSON, `-32600` for invalid frames or missing initialization, `-32601` for an unknown method and `-32602` for invalid parameters or an unavailable tool. Correct the client before sending another request.
 
@@ -21,6 +23,6 @@ When `result.isError` is true, inspect `result.structuredContent.error`. It cont
 | `conflict`, `notFound` | Refresh allowed metadata. Recheck the item and field. |
 | `invalidInput` | Inspect the schema, reduce page size and check argument types. |
 | `cancelled` | Wait for a new explicit request. |
-| Audit or other failures | Stop sensitive work. Have the owner check storage and `chain audit verify` on the signed Mac CLI. |
+| `auditFailure` | Stop sensitive work. Have the owner check [local history](/docs/guide/security#local-history). Use `chain --vault UUID audit verify` for Keychain or `chain db status FILE` for KeePass. |
 
 If the connection drops after a request, check receipts before deciding what to do. Do not replay a sensitive read blindly.

@@ -3,25 +3,27 @@ title: Contributing
 description: Build the site locally and keep examples in sync with the CLI.
 ---
 
-The [core repository](https://github.com/polyphonic/chain) contains the CLI and these docs. The core license is [GPL-3.0-only](https://github.com/polyphonic/chain/blob/main/LICENSE). Read the [contribution guide](https://github.com/polyphonic/chain/blob/main/CONTRIBUTING.md) before opening a change.
+The [core repository](https://github.com/polyphonic/chain) is private during the preview. Contributors with access can find the developer site on the `preview` branch. Read the [contribution guide](https://github.com/polyphonic/chain/blob/main/CONTRIBUTING.md) and [GPL-3.0-only license](https://github.com/polyphonic/chain/blob/main/LICENSE) before opening a change.
 
 ## Edit a page
 
-Use Node.js 24 or newer. From the repository root:
+Use Node.js 24.2 or newer. From the root of the `preview` checkout:
 
 ```sh
 npm ci --prefix site
 npm run dev --prefix site
 ```
 
-Edit MDX in `site/content/docs`. Each directory's `meta.json` controls navigation. Use the **Open** menu on a page to find its source. For generated command pages, update the CLI catalog or the introductions in `site/scripts/catalog.rs`. Follow the [site README](https://github.com/polyphonic/chain/blob/preview/site/README.md) to regenerate the reference against the matching CLI revision.
+Edit MDX in `site/content/docs`. Each directory's `meta.json` controls navigation. For command pages, change the help table in `rust/chain-engine/src/cli/catalog.rs` or the introductions in `site/scripts/catalog.rs`. Use the pinned Rust toolchain to regenerate the reference. For release notes, edit the reviewed JSON in `site/releases`. The build regenerates the release page.
 
 ## Verify a change
 
 ```sh
+npm run catalog --prefix site
 npm run check --prefix site
 npm test --prefix site
 npm run build --prefix site
+npm run test:browser --prefix site
 ```
 
-Use synthetic records in examples and screenshots. Test a command against the matching build. Sign your commits and describe the change with a Conventional Commit. Report security issues through the [private reporting process](https://github.com/polyphonic/chain/blob/main/SECURITY.md).
+See the [site README](https://github.com/polyphonic/chain/blob/preview/site/README.md) for the Chromium setup. Review the generated changes and include them in your signed Conventional Commit. Use synthetic records in examples and screenshots. Test each command against the matching build. Report security issues through the [private reporting process](https://github.com/polyphonic/chain/blob/main/SECURITY.md).

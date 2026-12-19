@@ -23,10 +23,22 @@ With [a grant](/docs/mcp/grants), the host can discover permitted metadata and r
 
 The server has no tools for editing permissions, running a shell, reading recovery material or extracting OTP seeds. A compromised process running as you may still inspect memory or replace the launcher. Do not give the same client an unrestricted owner shell.
 
-## Audit and incident response
+## Local history
 
-Chain records the start and completion of sensitive operations. A failed receipt write blocks the read result. A failed write operation may already have changed a record. Reopen it and compare revisions before retrying.
+Chain records a start receipt before a sensitive operation and a completion receipt before returning the result. If either receipt fails, Chain withholds the value. A write may already have changed a record when its final receipt fails. Reopen the record and compare revisions before retrying.
 
-The signed Mac owner encrypts Keychain history on this device. The standalone KeePass terminal stores receipts as unencrypted JSON in a private directory. Use `chain db status FILE` to check remaining capacity before a long operation. A full history can block further reads.
+The [signed Mac clients](/docs/guide/mac) keep device-local history in encrypted SQLCipher databases. For KeePass, the authenticated root UUID and canonical file path together identify the history. Moving a file or opening a copy at another path starts a separate history. Replacing it at the same path with a copy that has the same root reuses that history. Each registration keeps its own grants and write approvals.
+
+`CHAIN_HOME` changes the terminal catalog. It cannot redirect the signed clients' encrypted history. Use a disposable Mac account for signed integration tests. If the signed client loses access to encrypted history, it stops returning sensitive values.
+
+The portable terminal stores unencrypted JSON receipts in private directories. Protect those directories when backing up or moving a device. The KeePass file itself contains neither those receipts nor Chain's grants.
+
+## Check capacity
+
+Use `chain db status FILE` or F2 → **Check history capacity** for KeePass. This check consumes no receipt space. Signed clients report the percentage used. Each encrypted receipt database has a growth limit of 512 MiB. Portable builds report remaining slots, with separate limits of 16,384 entries for access and edits. A normal read needs two slots.
+
+Full history can block even an activity query. If a writer is busy, close other sessions. If the disk is full, free unrelated space. Preserve the history and device keys. Never move or delete an enrolled SQLCipher database or its journal. Chain does not automatically discard old receipts.
+
+## Respond to a disclosure
 
 Receipts record operations and metadata. They cannot tell you how the recipient used a value. Keep secrets out of paths, titles, command arguments and labels. If a value leaked, revoke the grant, rotate the credential at its provider and review [activity](/docs/cli/grants). Keep any report private using the [security policy](https://github.com/polyphonic/chain/blob/main/SECURITY.md).

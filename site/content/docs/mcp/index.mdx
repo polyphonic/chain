@@ -11,6 +11,27 @@ Use a trusted host and a test record. A successful `chain_read` sends the secret
 
 Choose a launcher name of 1 to 64 ASCII characters. Start with a letter or digit. Subsequent characters can also include `.`, `_` and `-`. The name must match the grant exactly. Keep control of the launcher configuration: the name is a label, not verified identity.
 
+## Check access on Mac
+
+The signed CLI works with the Mac app closed. New vaults start with agent access off. Run `chain vault list --json` and find the entry for the vault you intend to share. Check the Mac first, then run the status command for your vault type:
+
+```sh
+chain agent access status --device
+```
+
+| Vault | Owner command |
+| --- | --- |
+| Apple Keychain | `chain agent access status --vault UUID` |
+| KeePass | `chain agent access status --db UUID` |
+
+For KeePass, use the terminal registration's `id`. If the entry has `nativeOnly: true`, open the file in [Vault Manager](/docs/tui/keepass#register-a-file) first and check the list again. The file path belongs in `chain db` commands.
+
+The vault response reports `deviceEnabled`, `vaultEnabled` and `active`. Both settings must be on for `active` to be true. A read still requires a matching grant. KeePass also requires an open sharing window.
+
+Only the owner should change these settings. Review existing grants first: enabling a vault makes any unexpired grants eligible again. Use `chain agent access enable --vault UUID` for Keychain or `chain agent access enable --db UUID` for KeePass. macOS asks you to authenticate each change. Enabling one vault leaves a device pause in place.
+
+To stop further reads on open connections, use `chain agent access disable --vault UUID` or `chain agent access disable --db UUID`. `chain agent access pause --device` stops reads across this Mac. `chain agent access resume --device` restores access for **all previously enabled vaults**. These actions preserve grants. [Revoke a grant](/docs/mcp/grants#review-and-revoke) to remove it.
+
 ## Preview a client configuration
 
 The signed Mac CLI can print the settings for your client. `chain agent instructions` explains how to use the connection. For OpenCode, choose the command that matches your vault:
@@ -21,6 +42,14 @@ chain agent config --client opencode --agent build --db UUID
 ```
 
 Use `--vault` with a Keychain UUID or `--db` with a KeePass registration UUID. Other client names are `hermes`, `claude`, `cursor` and `vscode`. Review the executable and arguments before adding the entry to your client. The preview writes no configuration files and grants no access.
+
+If you have a core checkout and `chain` on your `PATH`, the [setup helper](https://github.com/polyphonic/chain/tree/main/skills/chain) can also preview the destination file. From the repository root:
+
+```sh
+node skills/chain/scripts/setup.mjs --client opencode --agent build --vault UUID
+```
+
+After reviewing the path and configuration, add `--write` to create a new private file. If the file exists, the helper stops. Merge the entry into your settings yourself.
 
 ## Apple Keychain
 
@@ -62,7 +91,7 @@ chain agent reference ID --field value --vault UUID
 chain agent resolve URI --vault UUID
 ```
 
-For a KeePass file, use `--db UUID` on both commands. A reference such as `chain://keychain/UUID/ID/value` contains identifiers and the field name. Resolve it against the connection's known vault. If the vault differs, stop. Resolution returns `chain_read` arguments. The server still checks the grant on every read.
+For a KeePass file, use `--db UUID` on both commands. The reference starts with `chain://db/` for KeePass or `chain://keychain/` for Keychain. It contains the vault ID, item ID and field name. Resolve it against the connection's known vault. If the backend or vault differs, stop. Resolution returns `chain_read` arguments. The server still checks the grant on every read.
 
 ## Verify the connection
 

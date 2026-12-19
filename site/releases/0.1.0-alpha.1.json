@@ -1,11 +1,11 @@
 {
   "version": "0.1.0-alpha.1",
   "status": "preview",
-  "title": "Choose exactly what your build agent can read",
+  "title": "Control agent access from the Mac terminal",
   "paragraphs": [
-    "If a build needs one API key, you can let its agent read just that field for 15 minutes. Check existing grants first. You can require approval for each read and review the receipts in your local audit log. The MCP host receives the key in plain text.",
-    "You can browse and edit KeePass files in the terminal. Press / to search, then use the arrow keys to move between results and item details.",
-    "The signed Mac build also opens Chain vaults in Apple Keychain. Press p at unlock to use your Mac login password. Enter it only in the macOS dialog. Chain cannot read your Apple Passwords library.",
-    "To look up a command without opening a vault, run chain menu. Type inspect and press Enter to see how to use it."
+    "The signed CLI works with the Mac app closed. New vaults start with agent access off. Run chain agent access status --device to check this Mac. You can pause reads across the Mac or disable them for a single vault without deleting its grants.",
+    "If a build needs one API key, grant its agent the value field for 15 minutes. You can require approval on each read. A successful read gives the MCP host the key in plain text.",
+    "Run chain vault list to find Chain vaults in Apple Keychain and registered KeePass files. The signed clients share encrypted activity for the same KeePass file on this Mac. Each registration keeps its own permissions. Use chain db status with the file path to check history capacity.",
+    "Keep your earlier development build and verify your backups before switching. The new signing identities start with a fresh catalog. Earlier Keychain vaults, grants and history do not transfer. You can register an existing KeePass file again with its original unlock factors."
   ]
 }

@@ -44,4 +44,6 @@ On a login, press `m` to add an authenticator URI or `M` to import a QR image. R
 
 Shift-V returns to Vault Manager. Lowercase `v` opens the Keychain vault list. Enter switches vaults and locks the current session. Use `n` for a new vault, `r` to rename and `D` to delete an empty vault.
 
-`A` opens Agent access for the selection. Use `n` to grant fields to one client, Enter to review one grant for removal or `c` to review revocation for a client. Check whether the grant covers multiple items before confirming. Removing a grant affects its entire scope. Press `Y` to review recent activity. See [grants and revocation](/docs/mcp/grants).
+`A` opens Agent access for the selection. Use `n` to grant fields to one client, Enter to review one grant for removal or `c` to review revocation for a client. Check whether the grant covers multiple items before confirming. Removing a grant affects its entire scope. Press `Y` to review recent activity.
+
+The [Mac and vault settings](/docs/mcp#check-access-on-mac) can block a granted read. Check `chain agent access status --vault UUID` before testing a connection. See [grants and revocation](/docs/mcp/grants).
