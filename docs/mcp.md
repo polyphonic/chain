@@ -37,6 +37,8 @@ On Mac, run `chain agent config --client opencode --agent build --vault UUID` to
 
 Choose `opencode`, `hermes`, `claude`, `cursor` or `vscode` for `--client`. Review the output before adding it to your client settings. The command leaves your settings and grants unchanged.
 
+The [Chain skill](../skills/chain/SKILL.md) includes an optional setup script. With `chain` on your `PATH`, run `node skills/chain/scripts/setup.mjs --client opencode --agent build --vault UUID` from the repository root to preview the destination and configuration. Add `--write` to create a new private file. If the file already exists, merge the preview into it yourself. Setup creates no grants.
+
 `chain agent reference ITEM --field value --vault UUID` returns a `chain://keychain/UUID/ITEM/value` reference. `chain agent resolve URI --vault UUID` checks the backend and vault, then prints the exact `chain_read` arguments. For files, use `--db UUID` on both commands. References contain identifiers and a field name. They confer no permission. Only the MCP request reads a value.
 
 Run `chain agent instructions` for client guidance. `chain agent monitor --vault UUID --agent build --limit 20` shows one snapshot of the agent's Keychain activity. For files use `chain db audit FILE`. Match the start and completion by request ID. A successful read confirms delivery to the host only.
