@@ -23,17 +23,19 @@ test("a release page cannot write over the next setup prompt", async ({
   await expect
     .poll(clipboard)
     .toBe(await page.locator(".prompt p").textContent());
-  for (const [name, command] of [
-    ["npm", "npm install -g chain@next"],
-    ["pnpm", "pnpm add -g chain@next"],
-    ["Homebrew", "brew install polyphonic/chain/tap"],
+  for (const [name, command, availability] of [
+    ["npm", "npm install -g chain@next", "Unpublished."],
+    ["pnpm", "pnpm add -g chain@next", "Unpublished."],
+    ["Homebrew", "brew install polyphonic/chain/tap", "still private."],
   ]) {
     await page.getByRole("tab", { name, exact: true }).click();
+    await expect(page.getByRole("tabpanel")).toContainText(availability);
     await page.getByRole("button", { name: "Copy command" }).click();
     await expect.poll(clipboard).toBe(command);
     const prompt = await page.locator(".prompt p").textContent();
     expect(prompt).toContain(`I prefer ${name}`);
     expect(prompt).toContain(command);
+    expect(prompt).toContain("If the package is unavailable, stop");
     expect(prompt).toContain("chain --version");
     expect(prompt).not.toContain("Release notes");
     await promptButton.click();

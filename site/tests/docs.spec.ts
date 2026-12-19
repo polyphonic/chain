@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { expect, test } from "@playwright/test";
 
 test("the HTML and Markdown guides link to the same access controls", async ({
@@ -42,4 +43,75 @@ test("the Mac guide is discoverable through search and Markdown", async ({
   expect(await index.text()).toContain("/docs/guide/mac.md");
   expect(guide.headers()["content-type"]).toContain("text/markdown");
   expect(await guide.text()).toContain("chain vault drive-folder");
+});
+
+test("all guide links resolve to published pages and headings", async ({
+  page,
+}) => {
+  await page.goto("/docs");
+  // Resolve the canonical sitemap against the local build, including MDX slugs.
+  const broken = await page.evaluate(async () => {
+    const parser = new DOMParser();
+    const sitemap = parser.parseFromString(
+      await (await fetch("/sitemap.xml")).text(),
+      "application/xml"
+    );
+    const paths = Array.from(
+      sitemap.querySelectorAll("loc"),
+      (loc) => new URL(loc.textContent).pathname
+    ).filter((path) => path.startsWith("/docs"));
+    const pages = new Map<string, Document>();
+    await Promise.all(
+      paths.map(async (path) => {
+        const response = await fetch(path);
+        if (!response.ok) {
+          throw new Error(`${path}: ${response.status}`);
+        }
+        pages.set(
+          path,
+          parser.parseFromString(await response.text(), "text/html")
+        );
+      })
+    );
+    const failures: string[] = [];
+    if (!pages.has("/docs")) {
+      failures.push("Missing /docs in sitemap");
+    }
+    for (const [path, doc] of pages) {
+      for (const link of doc.querySelectorAll("article a[href]")) {
+        const href = link.getAttribute("href") ?? "";
+        const url = new URL(href, `https://chainpass.dev${path}`);
+        if (
+          url.hostname !== "chainpass.dev" ||
+          !url.pathname.startsWith("/docs")
+        ) {
+          continue;
+        }
+        const target = pages.get(url.pathname);
+        const id = decodeURIComponent(url.hash.slice(1));
+        if (!target || (id && !target.querySelector(`#${CSS.escape(id)}`))) {
+          failures.push(`${path} links to ${href}`);
+        }
+      }
+    }
+    return failures;
+  });
+  expect(broken).toEqual([]);
+});
+
+test("the setup skill download matches its discovery digest", async ({
+  request,
+}) => {
+  const index = await request.get("/.well-known/agent-skills/index.json");
+  const { skills } = await index.json();
+  const setup = skills.find(
+    (skill: { name: string }) => skill.name === "chain-setup"
+  );
+  expect(setup.url).toBe("/.well-known/agent-skills/chain-setup.tar.gz");
+  const download = await request.get(setup.url);
+  expect(download.ok()).toBe(true);
+  const digest = createHash("sha256")
+    .update(await download.body())
+    .digest("hex");
+  expect(setup.digest).toBe(`sha256:${digest}`);
 });

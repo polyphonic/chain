@@ -6,7 +6,7 @@ Use Node 24.2 or newer. From `site/`, run `npm ci` and `npm run dev`. Before com
 
 - Edit `content/docs` and the section `meta.json` files. Fumadocs indexes these pages and provides the Markdown behind Copy Markdown and Open. Each page has a `.md` URL. The homepage and docs also accept `Accept: text/markdown`.
 - Run `npm run catalog` with the Rust toolchain in `../rust-toolchain.toml`. It compiles the same command table as `chain help` from this checkout. Edit section introductions in `scripts/catalog.rs`, then commit the regenerated MDX. CI regenerates the reference and checks the diff. Both editions share the KeePass pages. The separate environment and file-mount integrations are outside this reference.
-- Run `npx playwright install chromium --only-shell` once, then `npm run test:browser` after the build to check command, setup and Markdown copying.
+- Run `npx playwright install chromium --only-shell` once, then `npm run test:browser` after the build. It checks links and headings, search, Markdown, package availability warnings, clipboard behavior and the setup archive digest.
 - Follow the [release workflow](../docs/releasing.md). The checked-in source for release notes is `releases/<version>.json`. The build never reads private drafts or contacts AI Gateway.
 - The CLI and tap are pending publication. Check the package binary, dist-tag and Homebrew install on a clean Mac before changing the planned methods in `components/install.tsx`. Update the installation guide, setup prompt, skill and `lib/markdown.ts` together.
 
