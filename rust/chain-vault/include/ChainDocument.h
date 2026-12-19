@@ -11,6 +11,10 @@ typedef struct ChainDocumentUnlock ChainDocumentUnlock;
 typedef struct ChainDocumentBinding ChainDocumentBinding;
 typedef struct ChainDocumentEdit ChainDocumentEdit;
 typedef void (*ChainReceiveJSON)(void *, const uint8_t *, size_t);
+#ifdef __APPLE__
+// Signed CLI only. Verify the terminal parent before supplying the App Group root.
+bool chain_document_serve_history(const char *root);
+#endif
 // Device-local Rust catalog. The provider path refers to the actual selected vault.
 ChainDocumentBinding *chain_document_bind(const ChainDocument *, const char *catalog_directory, const char *provider_path);
 ChainDocumentBinding *chain_document_bind_checked(const ChainDocument *, const char *catalog_directory, const char *provider_path, uint8_t failed_history[16]);

@@ -12,7 +12,7 @@ const RECEIPT_DATABASE_BYTES: i64 = 512 * 1024 * 1024;
 const RETAINED_JOURNAL_BYTES: i64 = 4 * 1024 * 1024;
 
 // SQLite enforces this across all write paths on the connection, including
-// imports. A database already over budget stays readable at its current size.
+// replication. A database already over budget stays readable at its current size.
 pub(super) fn limit_growth(db: &Connection, bytes: i64) -> Result<(), Error> {
     // SQLCipher returns the encrypted page size as text.
     let page = db
@@ -325,34 +325,24 @@ impl AuditStore {
         Ok(())
     }
 
-    /// Import a verified stream once. Both the rows and completion marker
-    /// commit together. An interrupted enrollment may safely call this again.
-    pub(super) fn import_history(
-        &self,
-        load: impl FnOnce() -> Result<(), Error>,
-    ) -> Result<(), Error> {
-        self.check_live_file()?;
-        let tx = self.db.unchecked_transaction()?;
-        tx.execute_batch("CREATE TABLE IF NOT EXISTS legacy_import (done INTEGER PRIMARY KEY CHECK(done=1)) STRICT")?;
-        if !tx.query_row("SELECT EXISTS(SELECT 1 FROM legacy_import)", [], |r| {
-            r.get::<_, bool>(0)
-        })? {
-            load()?;
-            tx.execute("INSERT INTO legacy_import VALUES(1)", [])?;
-        }
-        tx.commit()?;
-        Ok(())
-    }
-
     pub(super) fn checkpoint(&self) -> Result<(), Error> {
-        self.check_live_file()?;
-        let busy: i32 = self
-            .db
-            .query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |r| r.get(0))?;
-        if busy != 0 {
-            return Err(Error::Unavailable);
+        // SQLite skips its busy handler when a second checkpoint already
+        // holds the WAL checkpoint lock. Retry only this maintenance request,
+        // never a receipt write whose commit status could be uncertain.
+        let start = std::time::Instant::now();
+        loop {
+            self.check_live_file()?;
+            let busy: i32 = self
+                .db
+                .query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |r| r.get(0))?;
+            if busy == 0 {
+                return Ok(());
+            }
+            if start.elapsed() >= Duration::from_secs(1) {
+                return Err(Error::Unavailable);
+            }
+            std::thread::sleep(Duration::from_millis(10));
         }
-        Ok(())
     }
 
     /// The MCP host supplies the authenticated client name, never an actor

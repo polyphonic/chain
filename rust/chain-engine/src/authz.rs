@@ -546,7 +546,7 @@ pub fn lock_reason(reason: &str) -> &'static str {
         .unwrap_or("client")
 }
 
-pub const AUDIT_OPERATIONS: [&str; 27] = [
+pub const AUDIT_OPERATIONS: [&str; 26] = [
     "list",
     "read",
     "create",
@@ -566,7 +566,6 @@ pub const AUDIT_OPERATIONS: [&str; 27] = [
     "vaultStatus",
     "vaultRename",
     "vaultDelete",
-    "vaultMigration",
     "historyRepair",
     "authentication",
     "generate",
@@ -654,8 +653,7 @@ pub fn verify_audit_chain(lines: &[&[u8]], start: &str) -> Result<String> {
     Ok(previous)
 }
 
-/// Decode a legacy receipt only after checking its link to the preceding row.
-pub fn verify_audit_line(line: &[u8], previous: &mut String) -> Result<AuditEvent> {
+fn verify_audit_line(line: &[u8], previous: &mut String) -> Result<()> {
     let json = json::parse(line)?;
     json.only_keys(&["event", "previousHash", "hash"])?;
     let event = AuditEvent::from_json(json.get("event").ok_or(Code::InvalidInput)?)?;
@@ -666,7 +664,7 @@ pub fn verify_audit_line(line: &[u8], previous: &mut String) -> Result<AuditEven
     }
     previous.clear();
     previous.push_str(hash);
-    Ok(event)
+    Ok(())
 }
 
 /// `AuditQuery` validation and matching.

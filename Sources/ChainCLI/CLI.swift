@@ -90,10 +90,11 @@ struct Arguments {
             directory = URL(fileURLWithPath: path)
             return try AppleAuditLocation.openDevelopment(root: directory, vaultID: vaultID,
                 configuration: storageConfiguration)
-        } else if let group = Bundle.main.object(forInfoDictionaryKey: "ChainAuditAppGroup") as? String {
+        } else if let group = Bundle.main.object(forInfoDictionaryKey: "ChainAuditAppGroup") as? String,
+                  group == "group.chain.hub" {
             directory = try AppleAuditLocation.sharedRoot(group: group, configuration: storageConfiguration)
         } else {
-            directory = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/Chain")
+            throw ChainError.auditFailure
         }
         return try AppleAuditLocation.open(root: directory, vaultID: vaultID, configuration: storageConfiguration)
     }
@@ -143,6 +144,10 @@ struct Arguments {
         }
     }
     @MainActor static func run(_ input: [String]) async throws {
+        if input == ["--mac-keepass-history"] {
+            try KeePassPolicy.serveHistory()
+            return
+        }
         if input == ["--mac-keepass-policy"] {
             try KeePassPolicy.serveTerminal()
             return

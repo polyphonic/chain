@@ -58,6 +58,14 @@ private final class IdentifiedStore: VaultStore, ConditionalSecretStore {
         do { try await run() } catch { exit(1) }
     }
     @MainActor static func run() async throws {
+        #if CHAIN_SIGNED_SELECTOR_FIXTURE
+        // The opt-in signed fixture links the CLI's actual parent check and
+        // history service. The ordinary stdio fixture never opens this store.
+        if CommandLine.arguments.dropFirst().elementsEqual(["--mac-keepass-history"]) {
+            try KeePassPolicy.serveHistory()
+            return
+        }
+        #endif
         if CommandLine.arguments.dropFirst().elementsEqual(["vault", "list"]) {
             let vault = try VaultDescriptor(id: VaultDefaults.defaultID, name: "Synthetic packaged vault")
             try FileHandle.standardOutput.write(contentsOf: Codec.encode([vault]) + Data([10]))

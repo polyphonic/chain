@@ -3,7 +3,7 @@ import Foundation
 public enum AuditOperation: String, Codable, Sendable {
     case list, read, create, update, delete, grant, revoke, grants, audit, auditRotate
     case environmentPlan, environmentEncrypt, environmentRun, vaultInspect, vaultUnlock
-    case vaultInitialize, vaultStatus, vaultRename, vaultDelete, vaultMigration
+    case vaultInitialize, vaultStatus, vaultRename, vaultDelete
     case authentication, generate, backup, restore, importPreview, credentialImport
     case historyRepair
 }
@@ -709,29 +709,6 @@ public final class AccessController {
         let item = try store.read(id)
         guard item.summary.category != .deleted else { throw ChainError.notFound }
         return item
-    }
-    /// Copy the explicitly selected legacy Chain store; leave originals and grants untouched.
-    public func migrateLegacy(_ source: any SecretStore, apply: Bool, caller: Caller) throws -> RestorePlan {
-        try withRecoveryRestoreProgress { progress in
-            var before: [ItemSummary] = []
-            return try perform(caller, .vaultMigration, validateReturn: {
-                guard try before == self.recoverySummaries(source) else { throw ChainError.conflict }
-                try self.validateRestoreDestination(progress)
-            }) {
-                try human(caller)
-                let collected = try recoveryItems(source, caller: caller)
-                before = collected.summaries
-                let bundle = try RecoveryBundle(items: collected.items)
-                let plan = try apply ? restore(bundle, caller: caller, progress: progress) : restorePlan(bundle, caller: caller, progress: progress)
-                if apply {
-                    for item in bundle.items {
-                        try checkOperation()
-                        guard try Codec.encode(store.read(item.summary.id)) == Codec.encode(item) else { throw ChainError.storageFailure }
-                    }
-                }
-                return plan
-            }
-        }
     }
     /// The owner-session dispatcher supplies the cancellation and lifetime checkpoint.
     func disclose(id: UUID, revision: String, field: String, purpose: OwnerDisclosurePurpose,

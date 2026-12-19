@@ -1,5 +1,6 @@
 import ChainApple
 import ChainCore
+import ChainDocument
 import Darwin
 import Foundation
 import Security
@@ -8,6 +9,18 @@ import Security
 /// user-selected paths, grants or vault contents travel over this channel.
 enum KeePassPolicy {
     static func serveTerminal() throws {
+        try requireTerminal()
+        try serve(input: .standardInput, output: .standardOutput, check: MacAgentAccess.keepassPolicy())
+    }
+
+    static func serveHistory() throws {
+        try requireTerminal()
+        let configuration = try KeychainConfiguration(accessGroup: KeychainConfiguration.sharedAccessGroup)
+        let root = try AppleAuditLocation.sharedRoot(group: "group.chain.hub", configuration: configuration)
+        guard chain_document_serve_history(root.path) else { throw ChainError.auditFailure }
+    }
+
+    private static func requireTerminal() throws {
         let parent = getppid()
         let attributes = [kSecGuestAttributePid as String: parent] as CFDictionary
         var guest: SecCode?, rule: SecRequirement?
@@ -17,7 +30,6 @@ enum KeePassPolicy {
               SecRequirementCreateWithString(requirement as CFString, [], &rule) == errSecSuccess, let rule,
               SecCodeCheckValidity(guest, [], rule) == errSecSuccess, getppid() == parent
         else { throw ChainError.denied }
-        try serve(input: .standardInput, output: .standardOutput, check: MacAgentAccess.keepassPolicy())
     }
 
     static func serve(input: FileHandle, output: FileHandle, check: (UUID) throws -> Void) throws {

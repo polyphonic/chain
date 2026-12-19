@@ -6,9 +6,8 @@ import ChainCore
 /// Credentials default to iCloud; explicit localOnly records use the same native
 /// data-protection Keychain with WhenUnlockedThisDeviceOnly accessibility.
 /// Authorization grants are deliberately device-local security state, not credentials.
-/// Legacy mode exists only for explicit migration and disposable native fixtures.
 public final class KeychainStore: VaultStore, VaultCatalog, ConditionalSecretStore {
-    public enum Storage: Sendable { case iCloud, legacy }
+    private enum Storage { case iCloud, disposableFixture }
     public static let defaultNamespace = KeychainNaming.namespace
     public static let defaultVaultID = VaultDefaults.defaultID
     public let identity: UUID?
@@ -18,9 +17,16 @@ public final class KeychainStore: VaultStore, VaultCatalog, ConditionalSecretSto
     public private(set) var lastStatus: OSStatus = errSecSuccess
 
     public init(namespace: String = KeychainStore.defaultNamespace, accessGroup: String? = nil,
-                vaultID: UUID = KeychainStore.defaultVaultID, storage: Storage = .iCloud) {
-        self.namespace = namespace; self.accessGroup = accessGroup; self.storage = storage
-        identity = storage == .iCloud ? vaultID : nil
+                vaultID: UUID = KeychainStore.defaultVaultID) {
+        self.namespace = namespace; self.accessGroup = accessGroup; storage = .iCloud
+        identity = vaultID
+    }
+
+    /// Only the isolated CI keychain uses file-based storage.
+    package init(disposableFixture namespace: String) {
+        precondition(namespace.hasPrefix("chain.fixture."))
+        self.namespace = namespace; accessGroup = nil; storage = .disposableFixture
+        identity = nil
     }
 
     // Internal query construction is tested without weakening the production adapter.
@@ -65,7 +71,7 @@ public final class KeychainStore: VaultStore, VaultCatalog, ConditionalSecretSto
          kSecAttrComment as String: "vault:\(vaultName) category:\(summary.category.rawValue) id:\(summary.id.uuidString.lowercased()) schema:1"]
     }
     func storageAttributes(_ policy: RecordStoragePolicy) throws -> [String: Any] {
-        if storage == .legacy {
+        if storage == .disposableFixture {
             guard policy == .iCloud else { throw ChainError.unsupported }
             return [:]
         }
@@ -232,12 +238,12 @@ public final class KeychainStore: VaultStore, VaultCatalog, ConditionalSecretSto
          kSecAttrDescription as String: "Chain Permission"]
     }
     public func insertGrant(_ grant: Grant) throws {
-        let name = storage == .legacy ? "Personal" : try vaultDescriptor().name
+        let name = storage == .disposableFixture ? "Personal" : try vaultDescriptor().name
         try add(grant, "grant", grant.id, attributes: grantAttributes(grant, vaultName: name))
     }
     public func revokeGrant(_ id: UUID) throws { try check(SecItemDelete(query("grant", id) as CFDictionary)) }
 
-    // The legacy account is read only by explicit migration/fixture adapters.
+    // Descriptor account for the isolated CI keychain.
     private static let descriptorAccount = UUID(uuidString: "00000000-0000-0000-0000-000000000001")!
     public func vaultDescriptor() throws -> VaultDescriptor {
         var q = query("vault", identity ?? Self.descriptorAccount)
@@ -324,7 +330,7 @@ public final class KeychainStore: VaultStore, VaultCatalog, ConditionalSecretSto
     }
     /// Metadata-only catalog of this exact Chain namespace, never arbitrary Keychain items.
     public func vaults() throws -> [VaultDescriptor] {
-        if storage == .legacy {
+        if storage == .disposableFixture {
             do { return [try vaultDescriptor()] } catch ChainError.notFound { return [] }
         }
         var q = query("vault"); q[kSecReturnAttributes as String] = true; q[kSecMatchLimit as String] = kSecMatchLimitAll

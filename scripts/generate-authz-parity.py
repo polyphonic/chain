@@ -121,7 +121,7 @@ for reason in ["client", "idle", "lifetime", "sleep", "displaySleep", "sessionIn
 # Audit events, hash links and queries.
 operations = ["list", "read", "create", "update", "delete", "grant", "revoke", "grants", "audit", "auditRotate", "environmentPlan",
               "environmentEncrypt", "environmentRun", "vaultInspect", "vaultUnlock", "vaultInitialize", "vaultStatus", "vaultRename",
-              "vaultDelete", "vaultMigration", "authentication", "generate", "backup", "restore", "importPreview", "credentialImport"]
+              "vaultDelete", "historyRepair", "authentication", "generate", "backup", "restore", "importPreview", "credentialImport"]
 events = []
 for i in range(60):
     event = {"id": f"{i:08X}-1111-4111-8111-111111111111", "time": iso(T + i * 37), "actor": rng.choice(["human", "agent:synthetic-agent", "agent:other-agent"]),
@@ -168,6 +168,9 @@ for i in range(400):
             row[key] = value
     add("grant", f"fuzz-{i}", input=json.dumps(row, ensure_ascii=False), times=times, agents=agents)
 
+# Keep the frozen case numbers and query results. The original Swift engine
+# never recorded a digest for historyRepair, which now occupies the retired slot.
+cases = [c for c in cases if c["op"] != "auditDigest" or json.loads(c["event"])["operation"] != "historyRepair"]
 OUT.parent.mkdir(parents=True, exist_ok=True)
 OUT.write_text(json.dumps({"version": 1, "cases": cases}, indent=1, ensure_ascii=False) + "\n")
 print(f"Wrote {len(cases)} synthetic cases to {OUT.relative_to(ROOT)}")

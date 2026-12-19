@@ -19,6 +19,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 BINARY = Path(os.environ.get('CHAIN_TERMINAL_BINARY', ROOT / 'rust/target/release/chain-tui'))
+SIGNED = os.environ.get('CHAIN_EXPECT_ENCRYPTED_HISTORY') == '1'
 FILE_VAULT = 'Synthetic KeePass'
 PASSWORD = b'synthetic-master-terminal-only'
 SECRET = b'synthetic-entry-terminal-only'
@@ -549,7 +550,7 @@ exec {fixture} --tui-fixture {flags} "$@"
                 t.answer('File path', str(backup))
                 t.notice('Encrypted backup saved')
                 t.menu('Check history capacity'); t.factors()
-                t.notice('receipt slots left in this vault')
+                t.notice('Encrypted history on this Mac' if SIGNED else 'receipt slots left in this vault')
                 t.exit_tools(catalog=False)
                 self.assertEqual(t.wait_exit(), 0)
             finally:
@@ -608,8 +609,14 @@ exec {fixture} --tui-fixture {flags} "$@"
                 t.notice('Saved locally; encrypted predecessor retained.')
                 self.assertNotIn(b'synthetic-reviewed-edit', t.output)
                 receipts = [json.loads(p.read_text()) for p in (home / 'edit-audit').glob('*.json')]
-                self.assertCountEqual([r['operation'] for r in receipts], ['record.create', 'record.password.edit'])
-                self.assertEqual(len({r['record'] for r in receipts}), 1)
+                if SIGNED:
+                    self.assertFalse((home / 'edit-audit').exists())
+                    self.assertFalse(list(home.glob('permissions/*/audit')))
+                    t.menu('Recent access activity'); t.factors()
+                    t.notice('human  update  succeeded')
+                else:
+                    self.assertCountEqual([r['operation'] for r in receipts], ['record.create', 'record.password.edit'])
+                    self.assertEqual(len({r['record'] for r in receipts}), 1)
                 for evidence in receipts:
                     self.assertIn(evidence['record'].encode(), t.output)
                     self.assertEqual(evidence['vault'], catalog['selected'])
@@ -760,7 +767,9 @@ exec {fixture} --tui-fixture {flags} "$@"
                 os.write(owner.master,b'q')
                 self.assertTrue(tool('chain_read',dict(id=item,field='username'),6)['isError'])
                 owner.menu('Recent access activity'); owner.factors()
-                begin = len(owner.output)
+                # The key-file prompt also contains "Enter Continue".
+                owner.expect('Recent access activity')
+                begin = len(owner.output) - len(owner.buffer)
                 owner.expect('Enter Continue')
                 activity = owner.output[begin:]
                 self.assertIn(b'human  grant  succeeded', activity)

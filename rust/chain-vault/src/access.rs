@@ -179,22 +179,36 @@ fn native_attachment_receipts_distinguish_sharing_without_filenames() {
 pub struct HistorySpace {
     /// None when access events go to the native encrypted store.
     pub access_remaining: Option<usize>,
-    pub edits_remaining: usize,
+    pub edits_remaining: Option<usize>,
+    /// Percentage of the encrypted database page limit in use.
+    pub capacity_percent: Option<u8>,
 }
 
 impl Access {
     pub(crate) fn open(catalog: PathBuf, vault: Uuid, session: &Session) -> io::Result<Self> {
         let access = Self::prepare(catalog, vault, session)?;
+        // Verify the actual registration before opening history. Other windows
+        // may change the selected vault without invalidating this editor.
+        access.check(session)?;
         #[cfg(target_vendor = "apple")]
         let access = Self {
-            history: access.open_history()?,
+            history: crate::document_audit::open(
+                &access.catalog,
+                crate::document_audit::identity(&access.vault_path, access.root, vault)?,
+            )?,
             ..access
         };
         Ok(access)
     }
-    #[cfg(target_vendor = "apple")]
-    fn open_history(&self) -> io::Result<Option<crate::document_audit::History>> {
-        crate::document_audit::open(&self.catalog, self.vault)
+    pub(crate) fn encrypted_history(&self) -> bool {
+        #[cfg(target_vendor = "apple")]
+        {
+            self.history.is_some()
+        }
+        #[cfg(not(target_vendor = "apple"))]
+        {
+            false
+        }
     }
     fn prepare(catalog: PathBuf, vault: Uuid, session: &Session) -> io::Result<Self> {
         let directory = catalog
@@ -698,15 +712,22 @@ impl Access {
     /// cannot be recorded. Never return event metadata through this path.
     pub fn history_space(&self, session: &Session) -> io::Result<HistorySpace> {
         self.check(session)?;
-        #[cfg(target_vendor = "apple")]
-        let portable = self.history.is_none();
-        #[cfg(not(target_vendor = "apple"))]
-        let portable = true;
+        let portable = !self.encrypted_history();
         Ok(HistorySpace {
+            #[cfg(target_vendor = "apple")]
+            capacity_percent: self
+                .history
+                .as_ref()
+                .map(|db| db.capacity_percent())
+                .transpose()?,
+            #[cfg(not(target_vendor = "apple"))]
+            capacity_percent: None,
             access_remaining: portable
                 .then(|| files::receipt_space(&self.directory.join("audit")))
                 .transpose()?,
-            edits_remaining: files::receipt_space(&self.catalog.with_file_name("edit-audit"))?,
+            edits_remaining: portable
+                .then(|| files::receipt_space(&self.catalog.with_file_name("edit-audit")))
+                .transpose()?,
         })
     }
 
@@ -756,7 +777,7 @@ impl Access {
         })
     }
 
-    fn receipt(
+    pub(crate) fn receipt(
         &self,
         actor: &str,
         operation: &str,
@@ -795,11 +816,7 @@ impl Access {
         #[cfg(target_vendor = "apple")]
         if let Some(history) = &self.history {
             let details = context.details(&event)?;
-            return history
-                .lock()
-                .map_err(|_| crate::document_audit::unavailable())?
-                .append(&event, &details)
-                .map_err(|_| crate::document_audit::unavailable());
+            return history.append(&event, &details);
         }
         PortableReceipt::write(&self.directory.join("audit"), &event, context)
     }
@@ -869,8 +886,7 @@ impl DocumentBinding {
                 .history
                 .as_ref()
                 .ok_or_else(crate::document_audit::unavailable)?
-                .lock()
-                .map_err(|_| crate::document_audit::unavailable())?;
+                .local()?;
             db.query(
                 &authz::AuditQuery {
                     limit: 100,
@@ -896,8 +912,7 @@ impl DocumentBinding {
             .history
             .as_ref()
             .ok_or_else(crate::document_audit::unavailable)?
-            .lock()
-            .map_err(|_| crate::document_audit::unavailable())?;
+            .local()?;
         let (_, bytes) = db
             .export_batch(after, end)
             .map_err(|_| crate::document_audit::unavailable())?;
@@ -945,11 +960,12 @@ impl DocumentBinding {
             }
         };
         let catalog = directory.join("vault-catalog.json");
+        #[cfg(target_vendor = "apple")]
+        let history_id = crate::document_audit::identity(&source, session.root_id(), vault)?;
         Ok(Self {
             #[cfg(target_vendor = "apple")]
-            history: Access::prepare(catalog.clone(), vault, session)?
-                .open_history()
-                .inspect_err(|_| _history_failed(vault))?,
+            history: crate::document_audit::open(&catalog, history_id)
+                .inspect_err(|_| _history_failed(history_id))?,
             catalog,
             vault,
             source,
@@ -1116,28 +1132,12 @@ impl Access {
     fn events(&self, actor: Option<&str>) -> io::Result<Vec<(AuditEvent, json::Json)>> {
         #[cfg(target_vendor = "apple")]
         if let Some(history) = &self.history {
-            let db = history
-                .lock()
-                .map_err(|_| crate::document_audit::unavailable())?;
-            let page = match actor {
-                Some(actor) => {
-                    db.agent_page(actor.strip_prefix("agent:").ok_or_else(denied)?, 100, None)
-                }
-                None => db.query(
-                    &authz::AuditQuery {
-                        limit: 100,
-                        ..Default::default()
-                    },
-                    None,
-                ),
-            }
-            .map_err(|_| crate::document_audit::unavailable())?;
-            return page
-                .rows
+            return history
+                .events(actor)?
                 .into_iter()
-                .map(|row| {
-                    let value = json::parse(row.event.encode().as_bytes()).map_err(|_| denied())?;
-                    Ok((row.event, value))
+                .map(|event| {
+                    let value = json::parse(event.encode().as_bytes()).map_err(|_| denied())?;
+                    Ok((event, value))
                 })
                 .collect();
         }

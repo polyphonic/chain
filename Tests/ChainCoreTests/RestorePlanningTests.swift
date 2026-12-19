@@ -35,10 +35,9 @@ final class RestorePlanningTests: XCTestCase {
     private func item(_ label: String = "Synthetic") throws -> SecretItem {
         try SecretItem(label: label, category: .password, fields: ["password": "synthetic-secret"])
     }
-    private func invoke(_ route: String, _ bundle: RecoveryBundle, access: AccessController, source: Store, apply: Bool) throws -> RestorePlan {
+    private func invoke(_ route: String, _ bundle: RecoveryBundle, access: AccessController, apply: Bool) throws -> RestorePlan {
         switch route {
         case "archive": return try access.restoreArchive(from: URL(fileURLWithPath: "/unused-synthetic.aea"), password: "synthetic", apply: apply, caller: .human)
-        case "migration": return try access.migrateLegacy(source, apply: apply, caller: .human)
         default: return try apply ? access.restore(bundle, caller: .human) : access.restorePlan(bundle, caller: .human)
         }
     }
@@ -115,17 +114,16 @@ final class RestorePlanningTests: XCTestCase {
     }
     func testFinalReceiptChangesAreRejectedAcrossPreviewAndRestoreWrappers() throws {
         let items = try (0..<3).map { try item("Synthetic \($0)") }, bundle = try RecoveryBundle(items: items)
-        for route in ["direct", "archive", "migration"] {
+        for route in ["direct", "archive"] {
             for apply in [false, true] {
                 for mutateGrant in [false, true] {
-                    let store = Store(), source = Store(), audit = Audit()
-                    for item in items { try source.base.insert(item) }
+                    let store = Store(), audit = Audit()
                     if !apply { try store.base.insert(items[0]) }
                     let engine = PlatformTests.RecoverySpy(); engine.bytes = try Codec.encode(bundle)
                     let access = AccessController(store: store, audit: audit, recovery: engine)
                     var completions = 0
                     audit.onEvent = { event in
-                        let operation: AuditOperation = route == "migration" ? .vaultMigration : apply ? .restore : .importPreview
+                        let operation: AuditOperation = apply ? .restore : .importPreview
                         if event.operation == operation && event.outcome == .succeeded {
                             completions += 1
                             if completions == (route == "archive" ? 2 : 1) {
@@ -139,7 +137,7 @@ final class RestorePlanningTests: XCTestCase {
                             }
                         }
                     }
-                    XCTAssertThrowsError(try invoke(route, bundle, access: access, source: source, apply: apply)) {
+                    XCTAssertThrowsError(try invoke(route, bundle, access: access, apply: apply)) {
                         let problem = MachineError($0)
                         XCTAssertEqual(problem.code, "conflict", "\(route), apply=\(apply), grant=\(mutateGrant)")
                         if apply {

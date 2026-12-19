@@ -86,7 +86,7 @@ pub fn open_document_history(
         },
     )?;
     if repaired {
-        db.legacy_gap(&marker, false)?;
+        db.repair_marker(&marker, false)?;
     }
     Ok(db)
 }
@@ -125,7 +125,7 @@ pub(super) fn access(
     let mut root_state = Zeroizing::new([0; 33]);
     let has_key = read_root(&mut root_state)?;
     if !write && !has_key {
-        // A lookup for a missing legacy key must not enroll a new Keychain item.
+        // A lookup for a missing catalog key must not enroll a new Keychain item.
         return if database_exists(&path)? {
             Err(Error::WrongStore)
         } else {
@@ -153,7 +153,6 @@ pub(super) fn access(
             }
             Ok(db)
         },
-        |_| Ok(()),
     )?;
     if write {
         save(&db, account, state)?;

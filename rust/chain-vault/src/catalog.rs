@@ -445,7 +445,7 @@ impl Store {
         })
     }
 
-    /// Keep edit evidence beside this device's catalog. An unfinished attempt
+    /// Keep edit evidence in this device's history. An unfinished attempt
     /// needs reconciliation if the file or catalog write was interrupted.
     pub fn edit_password(
         &mut self,
@@ -558,9 +558,27 @@ impl Store {
         new_key: Option<crate::kdbx::DatabaseKey>,
         change: impl FnOnce(&mut crate::kdbx::Session) -> io::Result<T>,
     ) -> io::Result<T> {
-        let audit = self.path.with_file_name("edit-audit");
-        let path = audit.join(format!("{}.json", Uuid::new_v4()));
+        let access = crate::access::Access::open(self.path.clone(), vault, &session)?;
+        let request = Uuid::new_v4();
+        let path = self
+            .path
+            .with_file_name("edit-audit")
+            .join(format!("{request}.json"));
         let receipt = |status: &str| {
+            if access.encrypted_history() {
+                let action = match operation {
+                    "record.create" | "group.create" => "create",
+                    "group.delete" | "trash.purge" => "delete",
+                    "credentialImport" | "database.import" => "credentialImport",
+                    _ => "update",
+                };
+                let outcome = match status {
+                    "started" => "started",
+                    "saved" => "succeeded",
+                    _ => "failed",
+                };
+                return access.receipt("human", action, Some(record), outcome, request);
+            }
             let time = std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .map_err(io::Error::other)?
@@ -584,7 +602,8 @@ impl Store {
                 return Err(error);
             }
         };
-        self.save_kdbx(vault, &mut session, new_key)?;
+        // Leave an unfinished attempt if the save outcome is uncertain.
+        self.save_with_access(vault, &mut session, new_key, &access)?;
         receipt("saved").map_err(|_| {
             io::Error::other(
                 "Vault saved locally but audit completion failed. Inspect before another edit.",
@@ -600,6 +619,17 @@ impl Store {
         id: Uuid,
         session: &mut crate::kdbx::Session,
         new_key: Option<crate::kdbx::DatabaseKey>,
+    ) -> io::Result<()> {
+        let access = crate::access::Access::open(self.path.clone(), id, session)?;
+        self.save_with_access(id, session, new_key, &access)
+    }
+
+    fn save_with_access(
+        &mut self,
+        id: Uuid,
+        session: &mut crate::kdbx::Session,
+        new_key: Option<crate::kdbx::DatabaseKey>,
+        access: &crate::access::Access,
     ) -> io::Result<()> {
         let _guard = files::lock(&self.path.with_extension("lock"))?;
         let mut latest = Self::open(
@@ -625,8 +655,7 @@ impl Store {
                 "Vault changed in another session. Reopen it before editing",
             ));
         }
-        crate::access::Access::open(self.path.clone(), id, session)?
-            .persist_edit(session, new_key)?;
+        access.persist_edit(session, new_key)?;
         *writable_digest = session.catalog_receipt().map(str::to_owned);
         latest.persist().map_err(|_| io::Error::other("Vault saved locally, but its catalog receipt could not be confirmed. Reopen the file and check the record before editing again."))?;
         *self = latest;

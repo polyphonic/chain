@@ -46,6 +46,40 @@ fn query(limit: i64) -> AuditQuery {
 }
 
 #[test]
+fn concurrent_checkpoints_keep_the_original_receipt() {
+    let dir = root();
+    let a = create(dir.path());
+    let b = open(dir.path());
+    let reader = open(dir.path());
+    reader
+        .db
+        .execute_batch("BEGIN; SELECT * FROM scope;")
+        .unwrap();
+    let row = event("human", 1.0);
+    a.append(&row, &Details::default()).unwrap();
+    let start = std::sync::Barrier::new(3);
+    std::thread::scope(|scope| {
+        for writer in [a, b] {
+            let start = &start;
+            scope.spawn(move || {
+                start.wait();
+                writer.checkpoint().unwrap();
+            });
+        }
+        start.wait();
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        reader.db.execute_batch("COMMIT").unwrap();
+    });
+    let rows = reader.query(&query(10), None).unwrap().rows;
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].event.id, row.id.to_ascii_uppercase());
+    assert_eq!(
+        rows[0].event.request_id,
+        row.request_id.to_ascii_uppercase()
+    );
+}
+
+#[test]
 fn capacity_failure_keeps_committed_history_readable() {
     let dir = root();
     let db = create(dir.path());
@@ -130,14 +164,14 @@ fn gap_authorization_is_local_even_after_replicating_the_repair_receipt() {
     let key = "01".repeat(32);
     let source = create(src.path());
     assert!(matches!(
-        source.legacy_gap(&key, false),
+        source.repair_marker(&key, false),
         Err(Error::Missing)
     ));
-    source.legacy_gap(&key, true).unwrap();
+    source.repair_marker(&key, true).unwrap();
     drop(source);
     let reopened = open(src.path());
-    reopened.legacy_gap(&key, true).unwrap();
-    reopened.legacy_gap(&key, false).unwrap();
+    reopened.repair_marker(&key, true).unwrap();
+    reopened.repair_marker(&key, false).unwrap();
     let (through, bytes) = reopened.export_batch(0, i64::MAX).unwrap();
     assert_eq!(through, 1);
     let destination = create(dst.path());
@@ -145,7 +179,7 @@ fn gap_authorization_is_local_even_after_replicating_the_repair_receipt() {
     let rows = destination.query(&query(10), None).unwrap().rows;
     assert_eq!(rows[0].event.operation, "historyRepair");
     assert!(matches!(
-        destination.legacy_gap(&key, false),
+        destination.repair_marker(&key, false),
         Err(Error::Missing)
     ));
 }
@@ -217,7 +251,7 @@ fn keepass_reopens_the_owner_repair_and_never_enrolls_from_a_pointer_alone() {
         .unwrap();
     // Even an enrolled database cannot stand in for an authorized repair.
     assert!(open_file().is_err());
-    db.legacy_gap(&apple_key_account(&format!("{base}/keepass"), VAULT), true)
+    db.repair_marker(&apple_key_account(&format!("{base}/keepass"), VAULT), true)
         .unwrap();
     drop(db);
     let reopened = open_file().unwrap();
@@ -385,14 +419,6 @@ fn only_pending_enrollment_holds_the_directory_lock_during_open() {
                     observer.try_lock().unwrap();
                     observer.unlock().unwrap();
                 }
-                Ok(())
-            },
-            |_| {
-                assert_eq!(phase, 0);
-                assert!(matches!(
-                    observer.try_lock(),
-                    Err(fs::TryLockError::WouldBlock)
-                ));
                 Ok(())
             },
         )

@@ -34,7 +34,7 @@ test('oversized CLI selectors fail before authentication without normalizing arg
   } finally { rmSync(home, { recursive: true, force: true }); }
 });
 
-test('CLI preserves partial audit receipts; a new vault denies MCP before audit access', () => {
+test('fresh enrollment ignores file receipts; a new vault denies MCP before audit access', () => {
   const home = mkdtempSync(join(tmpdir(), 'chain-partial-audit-'));
   const env = { ...process.env, CHAIN_HOME: home };
   const file = join(home, 'audit.jsonl');
@@ -43,9 +43,9 @@ test('CLI preserves partial audit receipts; a new vault denies MCP before audit 
     writeFileSync(file, partial, { mode: 0o600 });
     const cli = spawnSync(binary, ['audit'], { env, encoding: 'utf8', timeout: 5000 });
     assert.equal(cli.error, undefined);
-    assert.equal(cli.status, 1);
-    assert.equal(cli.stdout, '');
-    assert.match(cli.stderr, /auditFailure/);
+    assert.equal(cli.status, 0, cli.stderr);
+    assert.ok(JSON.parse(cli.stdout).every(row => row.operation === 'audit'));
+    assert.ok(!cli.stdout.includes('private-test-marker'));
     assert.ok(!cli.stderr.includes('private-test-marker'));
     assert.ok(!cli.stderr.includes(home));
     assert.deepEqual(readFileSync(file), partial);
@@ -312,8 +312,7 @@ test('independent CLI processes serialize audit writes and rotations without los
     const report = await run(['audit', 'verify']);
     assert.equal(report.eventCount, workers * operations * 2);
     assert.deepEqual(report.incomplete, []);
-    // SQLCipher checkpoints the WAL in place; only the legacy JSONL writer
-    // produces archive segments. The verified history survives every checkpoint.
+    // SQLCipher checkpoints the WAL in place. The history survives every checkpoint.
     assert.equal(readdirSync(home).filter(name => name.endsWith('.jsonl')).length, 0);
     const rows = await run(['audit', '--limit', '1000']);
     assert.equal(new Set(rows.map(row => row.id)).size, rows.length);

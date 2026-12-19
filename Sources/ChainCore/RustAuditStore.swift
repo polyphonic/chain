@@ -72,27 +72,6 @@ public final class RustAuditStore: RotatingAuditSink {
         guard status == 0 else { throw ChainError.auditFailure }
     }
 
-    public func importHistory(_ legacy: any AuditSink) throws {
-        final class Source { let audit: any AuditSink; init(_ audit: any AuditSink) { self.audit = audit } }
-        let source = Source(legacy)
-        try lock.withLock {
-            let status = withExtendedLifetime(source) {
-                chain_audit_import_history(handle, Unmanaged.passUnretained(source).toOpaque()) { context, target, insert in
-                    guard let context, let target, let insert else { return 1 }
-                    do {
-                        try Unmanaged<Source>.fromOpaque(context).takeUnretainedValue().audit.forEachEvent { event in
-                            let row = try Codec.encode(event)
-                            guard row.withUnsafeBytes({ insert(target, $0.bindMemory(to: UInt8.self).baseAddress, $0.count) }) == 0
-                            else { throw ChainError.auditFailure }
-                        }
-                        return 0
-                    } catch { return 2 }
-                }
-            }
-            guard status == 0 else { throw ChainError.auditFailure }
-        }
-    }
-
     public struct Cursor: Codable, Sendable, Equatable {
         public let time: Double
         public let sequence: Int64
@@ -199,10 +178,10 @@ public final class RustAuditStore: RotatingAuditSink {
             return AuditRotation(rotated: false, archivedSegments: 0)
         }
     }
-    package func legacyGap(source: String, authorize: Bool) throws -> Bool {
+    package func repairMarker(source: String, authorize: Bool) throws -> Bool {
         try lock.withLock {
             let bytes = Array(source.utf8)
-            switch chain_audit_legacy_gap(handle, bytes, bytes.count, authorize) {
+            switch chain_audit_repair_marker(handle, bytes, bytes.count, authorize) {
             case 0: return true
             case 3 where !authorize: return false
             default: throw ChainError.auditFailure

@@ -431,7 +431,8 @@ fn execute(request: Request) -> io::Result<Value> {
                 "upload": chain_vault::provider::status(&file).description(),
                 "history": {
                     "accessSlotsRemaining": space.access_remaining,
-                    "editSlotsRemaining": space.edits_remaining
+                    "editSlotsRemaining": space.edits_remaining,
+                    "capacityPercent": space.capacity_percent
                 }
             }))
         }

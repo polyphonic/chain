@@ -11595,12 +11595,6 @@
    "previous": "0000000000000000000000000000000000000000000000000000000000000000"
   },
   {
-   "id": "auditDigest/0475-digest-8",
-   "op": "auditDigest",
-   "event": "{\"id\": \"00000008-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:09:01Z\", \"actor\": \"agent:synthetic-agent\", \"operation\": \"vaultMigration\", \"outcome\": \"failed\", \"requestID\": \"00000008-2222-4222-8222-222222222222\", \"itemID\": \"0A0B0C0D-0E0F-4010-8111-121314151617\"}",
-   "previous": "0000000000000000000000000000000000000000000000000000000000000000"
-  },
-  {
    "id": "auditDigest/0476-digest-9",
    "op": "auditDigest",
    "event": "{\"id\": \"00000009-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:09:38Z\", \"actor\": \"agent:other-agent\", \"operation\": \"update\", \"outcome\": \"succeeded\", \"requestID\": \"00000009-2222-4222-8222-222222222222\"}",
@@ -11695,12 +11689,6 @@
    "op": "auditDigest",
    "event": "{\"id\": \"00000018-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:18:53Z\", \"actor\": \"human\", \"operation\": \"credentialImport\", \"outcome\": \"started\", \"requestID\": \"00000018-2222-4222-8222-222222222222\"}",
    "previous": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
-  },
-  {
-   "id": "auditDigest/0492-digest-25",
-   "op": "auditDigest",
-   "event": "{\"id\": \"00000019-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:19:30Z\", \"actor\": \"agent:other-agent\", \"operation\": \"vaultMigration\", \"outcome\": \"started\", \"requestID\": \"00000019-2222-4222-8222-222222222222\", \"itemID\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\"}",
-   "previous": "0000000000000000000000000000000000000000000000000000000000000000"
   },
   {
    "id": "auditDigest/0493-digest-26",
@@ -11865,12 +11853,6 @@
    "previous": "0000000000000000000000000000000000000000000000000000000000000000"
   },
   {
-   "id": "auditDigest/0520-digest-53",
-   "op": "auditDigest",
-   "event": "{\"id\": \"00000035-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:36:46Z\", \"actor\": \"agent:other-agent\", \"operation\": \"vaultMigration\", \"outcome\": \"failed\", \"requestID\": \"00000035-2222-4222-8222-222222222222\", \"itemID\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\"}",
-   "previous": "0000000000000000000000000000000000000000000000000000000000000000"
-  },
-  {
    "id": "auditDigest/0521-digest-54",
    "op": "auditDigest",
    "event": "{\"id\": \"00000036-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:37:23Z\", \"actor\": \"agent:synthetic-agent\", \"operation\": \"environmentPlan\", \"outcome\": \"succeeded\", \"requestID\": \"00000036-2222-4222-8222-222222222222\"}",
@@ -12003,7 +11985,7 @@
     "since": 1767323966
    },
    "events": [
-    "{\"id\": \"00000035-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:36:46Z\", \"actor\": \"agent:other-agent\", \"operation\": \"vaultMigration\", \"outcome\": \"failed\", \"requestID\": \"00000035-2222-4222-8222-222222222222\", \"itemID\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\"}",
+    "{\"id\": \"00000035-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:36:46Z\", \"actor\": \"agent:other-agent\", \"operation\": \"historyRepair\", \"outcome\": \"failed\", \"requestID\": \"00000035-2222-4222-8222-222222222222\", \"itemID\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\"}",
     "{\"id\": \"00000004-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:06:33Z\", \"actor\": \"human\", \"operation\": \"delete\", \"outcome\": \"succeeded\", \"requestID\": \"00000004-2222-4222-8222-222222222222\", \"itemID\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\"}",
     "{\"id\": \"00000020-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:23:49Z\", \"actor\": \"human\", \"operation\": \"auditRotate\", \"outcome\": \"failed\", \"requestID\": \"00000020-2222-4222-8222-222222222222\"}",
     "{\"id\": \"0000001A-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:20:07Z\", \"actor\": \"agent:synthetic-agent\", \"operation\": \"update\", \"outcome\": \"failed\", \"requestID\": \"0000001A-2222-4222-8222-222222222222\", \"itemID\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\"}",
@@ -12054,7 +12036,7 @@
     "{\"id\": \"00000017-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:18:16Z\", \"actor\": \"agent:synthetic-agent\", \"operation\": \"grants\", \"outcome\": \"denied\", \"requestID\": \"00000017-2222-4222-8222-222222222222\", \"itemID\": \"0A0B0C0D-0E0F-4010-8111-121314151617\"}",
     "{\"id\": \"00000011-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:14:34Z\", \"actor\": \"human\", \"operation\": \"vaultRename\", \"outcome\": \"started\", \"requestID\": \"00000011-2222-4222-8222-222222222222\", \"itemID\": \"0A0B0C0D-0E0F-4010-8111-121314151617\"}",
     "{\"id\": \"00000029-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:29:22Z\", \"actor\": \"human\", \"operation\": \"authentication\", \"outcome\": \"failed\", \"requestID\": \"00000029-2222-4222-8222-222222222222\", \"itemID\": \"0A0B0C0D-0E0F-4010-8111-121314151617\"}",
-    "{\"id\": \"00000008-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:09:01Z\", \"actor\": \"agent:synthetic-agent\", \"operation\": \"vaultMigration\", \"outcome\": \"failed\", \"requestID\": \"00000008-2222-4222-8222-222222222222\", \"itemID\": \"0A0B0C0D-0E0F-4010-8111-121314151617\"}",
+    "{\"id\": \"00000008-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:09:01Z\", \"actor\": \"agent:synthetic-agent\", \"operation\": \"historyRepair\", \"outcome\": \"failed\", \"requestID\": \"00000008-2222-4222-8222-222222222222\", \"itemID\": \"0A0B0C0D-0E0F-4010-8111-121314151617\"}",
     "{\"id\": \"00000034-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:36:09Z\", \"actor\": \"agent:synthetic-agent\", \"operation\": \"backup\", \"outcome\": \"denied\", \"requestID\": \"00000034-2222-4222-8222-222222222222\"}",
     "{\"id\": \"00000014-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:16:25Z\", \"actor\": \"agent:other-agent\", \"operation\": \"vaultDelete\", \"outcome\": \"failed\", \"requestID\": \"00000014-2222-4222-8222-222222222222\"}",
     "{\"id\": \"00000021-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:24:26Z\", \"actor\": \"agent:other-agent\", \"operation\": \"restore\", \"outcome\": \"denied\", \"requestID\": \"00000021-2222-4222-8222-222222222222\", \"itemID\": \"0A0B0C0D-0E0F-4010-8111-121314151617\"}",
@@ -12076,7 +12058,7 @@
     "{\"id\": \"0000002D-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:31:50Z\", \"actor\": \"agent:other-agent\", \"operation\": \"vaultUnlock\", \"outcome\": \"denied\", \"requestID\": \"0000002D-2222-4222-8222-222222222222\"}",
     "{\"id\": \"0000000B-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:10:52Z\", \"actor\": \"agent:synthetic-agent\", \"operation\": \"vaultDelete\", \"outcome\": \"started\", \"requestID\": \"0000000B-2222-4222-8222-222222222222\"}",
     "{\"id\": \"00000014-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:16:25Z\", \"actor\": \"agent:other-agent\", \"operation\": \"vaultDelete\", \"outcome\": \"failed\", \"requestID\": \"00000014-2222-4222-8222-222222222222\"}",
-    "{\"id\": \"00000035-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:36:46Z\", \"actor\": \"agent:other-agent\", \"operation\": \"vaultMigration\", \"outcome\": \"failed\", \"requestID\": \"00000035-2222-4222-8222-222222222222\", \"itemID\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\"}",
+    "{\"id\": \"00000035-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:36:46Z\", \"actor\": \"agent:other-agent\", \"operation\": \"historyRepair\", \"outcome\": \"failed\", \"requestID\": \"00000035-2222-4222-8222-222222222222\", \"itemID\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\"}",
     "{\"id\": \"0000000A-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:10:15Z\", \"actor\": \"agent:other-agent\", \"operation\": \"environmentEncrypt\", \"outcome\": \"started\", \"requestID\": \"0000000A-2222-4222-8222-222222222222\", \"itemID\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\"}",
     "{\"id\": \"00000012-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:15:11Z\", \"actor\": \"agent:other-agent\", \"operation\": \"backup\", \"outcome\": \"succeeded\", \"requestID\": \"00000012-2222-4222-8222-222222222222\", \"itemID\": \"0A0B0C0D-0E0F-4010-8111-121314151617\"}",
     "{\"id\": \"0000001E-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:22:35Z\", \"actor\": \"human\", \"operation\": \"read\", \"outcome\": \"denied\", \"requestID\": \"0000001E-2222-4222-8222-222222222222\", \"itemID\": \"0A0B0C0D-0E0F-4010-8111-121314151617\"}",
@@ -12098,8 +12080,8 @@
     "{\"id\": \"00000024-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:26:17Z\", \"actor\": \"agent:other-agent\", \"operation\": \"read\", \"outcome\": \"failed\", \"requestID\": \"00000024-2222-4222-8222-222222222222\", \"itemID\": \"0A0B0C0D-0E0F-4010-8111-121314151617\"}",
     "{\"id\": \"0000001A-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:20:07Z\", \"actor\": \"agent:synthetic-agent\", \"operation\": \"update\", \"outcome\": \"failed\", \"requestID\": \"0000001A-2222-4222-8222-222222222222\", \"itemID\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\"}",
     "{\"id\": \"00000030-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:33:41Z\", \"actor\": \"human\", \"operation\": \"create\", \"outcome\": \"denied\", \"requestID\": \"00000030-2222-4222-8222-222222222222\", \"itemID\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\"}",
-    "{\"id\": \"00000008-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:09:01Z\", \"actor\": \"agent:synthetic-agent\", \"operation\": \"vaultMigration\", \"outcome\": \"failed\", \"requestID\": \"00000008-2222-4222-8222-222222222222\", \"itemID\": \"0A0B0C0D-0E0F-4010-8111-121314151617\"}",
-    "{\"id\": \"00000035-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:36:46Z\", \"actor\": \"agent:other-agent\", \"operation\": \"vaultMigration\", \"outcome\": \"failed\", \"requestID\": \"00000035-2222-4222-8222-222222222222\", \"itemID\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\"}",
+    "{\"id\": \"00000008-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:09:01Z\", \"actor\": \"agent:synthetic-agent\", \"operation\": \"historyRepair\", \"outcome\": \"failed\", \"requestID\": \"00000008-2222-4222-8222-222222222222\", \"itemID\": \"0A0B0C0D-0E0F-4010-8111-121314151617\"}",
+    "{\"id\": \"00000035-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:36:46Z\", \"actor\": \"agent:other-agent\", \"operation\": \"historyRepair\", \"outcome\": \"failed\", \"requestID\": \"00000035-2222-4222-8222-222222222222\", \"itemID\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\"}",
     "{\"id\": \"00000023-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:25:40Z\", \"actor\": \"agent:synthetic-agent\", \"operation\": \"vaultRename\", \"outcome\": \"succeeded\", \"requestID\": \"00000023-2222-4222-8222-222222222222\", \"itemID\": \"0A0B0C0D-0E0F-4010-8111-121314151617\"}",
     "{\"id\": \"0000002E-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:32:27Z\", \"actor\": \"human\", \"operation\": \"create\", \"outcome\": \"succeeded\", \"requestID\": \"0000002E-2222-4222-8222-222222222222\", \"itemID\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\"}",
     "{\"id\": \"00000015-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:17:02Z\", \"actor\": \"agent:synthetic-agent\", \"operation\": \"auditRotate\", \"outcome\": \"failed\", \"requestID\": \"00000015-2222-4222-8222-222222222222\"}",
@@ -12121,13 +12103,13 @@
     "{\"id\": \"0000001F-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:23:12Z\", \"actor\": \"agent:other-agent\", \"operation\": \"audit\", \"outcome\": \"denied\", \"requestID\": \"0000001F-2222-4222-8222-222222222222\"}",
     "{\"id\": \"00000015-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:17:02Z\", \"actor\": \"agent:synthetic-agent\", \"operation\": \"auditRotate\", \"outcome\": \"failed\", \"requestID\": \"00000015-2222-4222-8222-222222222222\"}",
     "{\"id\": \"00000007-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:08:24Z\", \"actor\": \"human\", \"operation\": \"create\", \"outcome\": \"failed\", \"requestID\": \"00000007-2222-4222-8222-222222222222\", \"itemID\": \"0A0B0C0D-0E0F-4010-8111-121314151617\"}",
-    "{\"id\": \"00000035-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:36:46Z\", \"actor\": \"agent:other-agent\", \"operation\": \"vaultMigration\", \"outcome\": \"failed\", \"requestID\": \"00000035-2222-4222-8222-222222222222\", \"itemID\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\"}",
+    "{\"id\": \"00000035-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:36:46Z\", \"actor\": \"agent:other-agent\", \"operation\": \"historyRepair\", \"outcome\": \"failed\", \"requestID\": \"00000035-2222-4222-8222-222222222222\", \"itemID\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\"}",
     "{\"id\": \"00000031-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:34:18Z\", \"actor\": \"human\", \"operation\": \"read\", \"outcome\": \"denied\", \"requestID\": \"00000031-2222-4222-8222-222222222222\", \"itemID\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\"}",
     "{\"id\": \"00000038-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:38:37Z\", \"actor\": \"human\", \"operation\": \"generate\", \"outcome\": \"denied\", \"requestID\": \"00000038-2222-4222-8222-222222222222\"}",
     "{\"id\": \"0000000F-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:13:20Z\", \"actor\": \"agent:other-agent\", \"operation\": \"vaultInitialize\", \"outcome\": \"succeeded\", \"requestID\": \"0000000F-2222-4222-8222-222222222222\", \"itemID\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\"}",
     "{\"id\": \"0000002E-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:32:27Z\", \"actor\": \"human\", \"operation\": \"create\", \"outcome\": \"succeeded\", \"requestID\": \"0000002E-2222-4222-8222-222222222222\", \"itemID\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\"}",
     "{\"id\": \"00000027-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:28:08Z\", \"actor\": \"agent:other-agent\", \"operation\": \"audit\", \"outcome\": \"failed\", \"requestID\": \"00000027-2222-4222-8222-222222222222\", \"itemID\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\"}",
-    "{\"id\": \"00000008-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:09:01Z\", \"actor\": \"agent:synthetic-agent\", \"operation\": \"vaultMigration\", \"outcome\": \"failed\", \"requestID\": \"00000008-2222-4222-8222-222222222222\", \"itemID\": \"0A0B0C0D-0E0F-4010-8111-121314151617\"}"
+    "{\"id\": \"00000008-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:09:01Z\", \"actor\": \"agent:synthetic-agent\", \"operation\": \"historyRepair\", \"outcome\": \"failed\", \"requestID\": \"00000008-2222-4222-8222-222222222222\", \"itemID\": \"0A0B0C0D-0E0F-4010-8111-121314151617\"}"
    ]
   },
   {
@@ -12240,7 +12222,7 @@
     "{\"id\": \"0000001B-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:20:44Z\", \"actor\": \"agent:other-agent\", \"operation\": \"read\", \"outcome\": \"started\", \"requestID\": \"0000001B-2222-4222-8222-222222222222\", \"itemID\": \"0A0B0C0D-0E0F-4010-8111-121314151617\"}",
     "{\"id\": \"00000015-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:17:02Z\", \"actor\": \"agent:synthetic-agent\", \"operation\": \"auditRotate\", \"outcome\": \"failed\", \"requestID\": \"00000015-2222-4222-8222-222222222222\"}",
     "{\"id\": \"00000018-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:18:53Z\", \"actor\": \"human\", \"operation\": \"credentialImport\", \"outcome\": \"started\", \"requestID\": \"00000018-2222-4222-8222-222222222222\"}",
-    "{\"id\": \"00000019-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:19:30Z\", \"actor\": \"agent:other-agent\", \"operation\": \"vaultMigration\", \"outcome\": \"started\", \"requestID\": \"00000019-2222-4222-8222-222222222222\", \"itemID\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\"}",
+    "{\"id\": \"00000019-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:19:30Z\", \"actor\": \"agent:other-agent\", \"operation\": \"historyRepair\", \"outcome\": \"started\", \"requestID\": \"00000019-2222-4222-8222-222222222222\", \"itemID\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\"}",
     "{\"id\": \"0000001A-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:20:07Z\", \"actor\": \"agent:synthetic-agent\", \"operation\": \"update\", \"outcome\": \"failed\", \"requestID\": \"0000001A-2222-4222-8222-222222222222\", \"itemID\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\"}",
     "{\"id\": \"00000028-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:28:45Z\", \"actor\": \"agent:synthetic-agent\", \"operation\": \"environmentEncrypt\", \"outcome\": \"succeeded\", \"requestID\": \"00000028-2222-4222-8222-222222222222\", \"itemID\": \"0A0B0C0D-0E0F-4010-8111-121314151617\"}",
     "{\"id\": \"00000036-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:37:23Z\", \"actor\": \"agent:synthetic-agent\", \"operation\": \"environmentPlan\", \"outcome\": \"succeeded\", \"requestID\": \"00000036-2222-4222-8222-222222222222\"}"
@@ -12258,7 +12240,7 @@
     "{\"id\": \"00000000-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:04:05Z\", \"actor\": \"agent:other-agent\", \"operation\": \"restore\", \"outcome\": \"denied\", \"requestID\": \"00000000-2222-4222-8222-222222222222\"}",
     "{\"id\": \"0000002F-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:33:04Z\", \"actor\": \"agent:synthetic-agent\", \"operation\": \"credentialImport\", \"outcome\": \"denied\", \"requestID\": \"0000002F-2222-4222-8222-222222222222\"}",
     "{\"id\": \"0000002E-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:32:27Z\", \"actor\": \"human\", \"operation\": \"create\", \"outcome\": \"succeeded\", \"requestID\": \"0000002E-2222-4222-8222-222222222222\", \"itemID\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\"}",
-    "{\"id\": \"00000019-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:19:30Z\", \"actor\": \"agent:other-agent\", \"operation\": \"vaultMigration\", \"outcome\": \"started\", \"requestID\": \"00000019-2222-4222-8222-222222222222\", \"itemID\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\"}",
+    "{\"id\": \"00000019-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:19:30Z\", \"actor\": \"agent:other-agent\", \"operation\": \"historyRepair\", \"outcome\": \"started\", \"requestID\": \"00000019-2222-4222-8222-222222222222\", \"itemID\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\"}",
     "{\"id\": \"00000026-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:27:31Z\", \"actor\": \"agent:synthetic-agent\", \"operation\": \"revoke\", \"outcome\": \"succeeded\", \"requestID\": \"00000026-2222-4222-8222-222222222222\"}",
     "{\"id\": \"00000020-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:23:49Z\", \"actor\": \"human\", \"operation\": \"auditRotate\", \"outcome\": \"failed\", \"requestID\": \"00000020-2222-4222-8222-222222222222\"}",
     "{\"id\": \"00000022-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:25:03Z\", \"actor\": \"human\", \"operation\": \"audit\", \"outcome\": \"denied\", \"requestID\": \"00000022-2222-4222-8222-222222222222\", \"itemID\": \"0A0B0C0D-0E0F-4010-8111-121314151617\"}",
@@ -12377,7 +12359,7 @@
     "{\"id\": \"00000009-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:09:38Z\", \"actor\": \"agent:other-agent\", \"operation\": \"update\", \"outcome\": \"succeeded\", \"requestID\": \"00000009-2222-4222-8222-222222222222\"}",
     "{\"id\": \"00000028-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:28:45Z\", \"actor\": \"agent:synthetic-agent\", \"operation\": \"environmentEncrypt\", \"outcome\": \"succeeded\", \"requestID\": \"00000028-2222-4222-8222-222222222222\", \"itemID\": \"0A0B0C0D-0E0F-4010-8111-121314151617\"}",
     "{\"id\": \"0000002B-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:30:36Z\", \"actor\": \"agent:other-agent\", \"operation\": \"grants\", \"outcome\": \"denied\", \"requestID\": \"0000002B-2222-4222-8222-222222222222\", \"itemID\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\"}",
-    "{\"id\": \"00000008-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:09:01Z\", \"actor\": \"agent:synthetic-agent\", \"operation\": \"vaultMigration\", \"outcome\": \"failed\", \"requestID\": \"00000008-2222-4222-8222-222222222222\", \"itemID\": \"0A0B0C0D-0E0F-4010-8111-121314151617\"}",
+    "{\"id\": \"00000008-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:09:01Z\", \"actor\": \"agent:synthetic-agent\", \"operation\": \"historyRepair\", \"outcome\": \"failed\", \"requestID\": \"00000008-2222-4222-8222-222222222222\", \"itemID\": \"0A0B0C0D-0E0F-4010-8111-121314151617\"}",
     "{\"id\": \"0000000A-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:10:15Z\", \"actor\": \"agent:other-agent\", \"operation\": \"environmentEncrypt\", \"outcome\": \"started\", \"requestID\": \"0000000A-2222-4222-8222-222222222222\", \"itemID\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\"}",
     "{\"id\": \"00000005-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:07:10Z\", \"actor\": \"agent:synthetic-agent\", \"operation\": \"read\", \"outcome\": \"denied\", \"requestID\": \"00000005-2222-4222-8222-222222222222\", \"itemID\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\"}",
     "{\"id\": \"0000001A-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:20:07Z\", \"actor\": \"agent:synthetic-agent\", \"operation\": \"update\", \"outcome\": \"failed\", \"requestID\": \"0000001A-2222-4222-8222-222222222222\", \"itemID\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\"}",
@@ -12451,7 +12433,7 @@
     "{\"id\": \"00000004-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:06:33Z\", \"actor\": \"human\", \"operation\": \"delete\", \"outcome\": \"succeeded\", \"requestID\": \"00000004-2222-4222-8222-222222222222\", \"itemID\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\"}",
     "{\"id\": \"0000000D-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:12:06Z\", \"actor\": \"human\", \"operation\": \"generate\", \"outcome\": \"started\", \"requestID\": \"0000000D-2222-4222-8222-222222222222\"}",
     "{\"id\": \"0000002D-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:31:50Z\", \"actor\": \"agent:other-agent\", \"operation\": \"vaultUnlock\", \"outcome\": \"denied\", \"requestID\": \"0000002D-2222-4222-8222-222222222222\"}",
-    "{\"id\": \"00000008-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:09:01Z\", \"actor\": \"agent:synthetic-agent\", \"operation\": \"vaultMigration\", \"outcome\": \"failed\", \"requestID\": \"00000008-2222-4222-8222-222222222222\", \"itemID\": \"0A0B0C0D-0E0F-4010-8111-121314151617\"}",
+    "{\"id\": \"00000008-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:09:01Z\", \"actor\": \"agent:synthetic-agent\", \"operation\": \"historyRepair\", \"outcome\": \"failed\", \"requestID\": \"00000008-2222-4222-8222-222222222222\", \"itemID\": \"0A0B0C0D-0E0F-4010-8111-121314151617\"}",
     "{\"id\": \"0000000C-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:11:29Z\", \"actor\": \"human\", \"operation\": \"list\", \"outcome\": \"denied\", \"requestID\": \"0000000C-2222-4222-8222-222222222222\"}",
     "{\"id\": \"0000001C-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:21:21Z\", \"actor\": \"human\", \"operation\": \"authentication\", \"outcome\": \"failed\", \"requestID\": \"0000001C-2222-4222-8222-222222222222\"}"
    ]
@@ -12474,7 +12456,7 @@
     "{\"id\": \"0000001B-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:20:44Z\", \"actor\": \"agent:other-agent\", \"operation\": \"read\", \"outcome\": \"started\", \"requestID\": \"0000001B-2222-4222-8222-222222222222\", \"itemID\": \"0A0B0C0D-0E0F-4010-8111-121314151617\"}",
     "{\"id\": \"00000029-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:29:22Z\", \"actor\": \"human\", \"operation\": \"authentication\", \"outcome\": \"failed\", \"requestID\": \"00000029-2222-4222-8222-222222222222\", \"itemID\": \"0A0B0C0D-0E0F-4010-8111-121314151617\"}",
     "{\"id\": \"00000020-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:23:49Z\", \"actor\": \"human\", \"operation\": \"auditRotate\", \"outcome\": \"failed\", \"requestID\": \"00000020-2222-4222-8222-222222222222\"}",
-    "{\"id\": \"00000035-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:36:46Z\", \"actor\": \"agent:other-agent\", \"operation\": \"vaultMigration\", \"outcome\": \"failed\", \"requestID\": \"00000035-2222-4222-8222-222222222222\", \"itemID\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\"}"
+    "{\"id\": \"00000035-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:36:46Z\", \"actor\": \"agent:other-agent\", \"operation\": \"historyRepair\", \"outcome\": \"failed\", \"requestID\": \"00000035-2222-4222-8222-222222222222\", \"itemID\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\"}"
    ]
   },
   {
@@ -12485,9 +12467,9 @@
    },
    "events": [
     "{\"id\": \"0000002A-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:29:59Z\", \"actor\": \"agent:synthetic-agent\", \"operation\": \"vaultDelete\", \"outcome\": \"failed\", \"requestID\": \"0000002A-2222-4222-8222-222222222222\"}",
-    "{\"id\": \"00000035-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:36:46Z\", \"actor\": \"agent:other-agent\", \"operation\": \"vaultMigration\", \"outcome\": \"failed\", \"requestID\": \"00000035-2222-4222-8222-222222222222\", \"itemID\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\"}",
+    "{\"id\": \"00000035-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:36:46Z\", \"actor\": \"agent:other-agent\", \"operation\": \"historyRepair\", \"outcome\": \"failed\", \"requestID\": \"00000035-2222-4222-8222-222222222222\", \"itemID\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\"}",
     "{\"id\": \"00000013-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:15:48Z\", \"actor\": \"agent:synthetic-agent\", \"operation\": \"vaultRename\", \"outcome\": \"failed\", \"requestID\": \"00000013-2222-4222-8222-222222222222\"}",
-    "{\"id\": \"00000019-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:19:30Z\", \"actor\": \"agent:other-agent\", \"operation\": \"vaultMigration\", \"outcome\": \"started\", \"requestID\": \"00000019-2222-4222-8222-222222222222\", \"itemID\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\"}",
+    "{\"id\": \"00000019-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:19:30Z\", \"actor\": \"agent:other-agent\", \"operation\": \"historyRepair\", \"outcome\": \"started\", \"requestID\": \"00000019-2222-4222-8222-222222222222\", \"itemID\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\"}",
     "{\"id\": \"00000031-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:34:18Z\", \"actor\": \"human\", \"operation\": \"read\", \"outcome\": \"denied\", \"requestID\": \"00000031-2222-4222-8222-222222222222\", \"itemID\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\"}",
     "{\"id\": \"00000020-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:23:49Z\", \"actor\": \"human\", \"operation\": \"auditRotate\", \"outcome\": \"failed\", \"requestID\": \"00000020-2222-4222-8222-222222222222\"}",
     "{\"id\": \"00000038-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:38:37Z\", \"actor\": \"human\", \"operation\": \"generate\", \"outcome\": \"denied\", \"requestID\": \"00000038-2222-4222-8222-222222222222\"}",
@@ -12605,9 +12587,9 @@
     "{\"id\": \"00000038-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:38:37Z\", \"actor\": \"human\", \"operation\": \"generate\", \"outcome\": \"denied\", \"requestID\": \"00000038-2222-4222-8222-222222222222\"}",
     "{\"id\": \"00000034-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:36:09Z\", \"actor\": \"agent:synthetic-agent\", \"operation\": \"backup\", \"outcome\": \"denied\", \"requestID\": \"00000034-2222-4222-8222-222222222222\"}",
     "{\"id\": \"0000002B-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:30:36Z\", \"actor\": \"agent:other-agent\", \"operation\": \"grants\", \"outcome\": \"denied\", \"requestID\": \"0000002B-2222-4222-8222-222222222222\", \"itemID\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\"}",
-    "{\"id\": \"00000035-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:36:46Z\", \"actor\": \"agent:other-agent\", \"operation\": \"vaultMigration\", \"outcome\": \"failed\", \"requestID\": \"00000035-2222-4222-8222-222222222222\", \"itemID\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\"}",
+    "{\"id\": \"00000035-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:36:46Z\", \"actor\": \"agent:other-agent\", \"operation\": \"historyRepair\", \"outcome\": \"failed\", \"requestID\": \"00000035-2222-4222-8222-222222222222\", \"itemID\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\"}",
     "{\"id\": \"0000001D-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:21:58Z\", \"actor\": \"human\", \"operation\": \"environmentPlan\", \"outcome\": \"failed\", \"requestID\": \"0000001D-2222-4222-8222-222222222222\"}",
-    "{\"id\": \"00000008-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:09:01Z\", \"actor\": \"agent:synthetic-agent\", \"operation\": \"vaultMigration\", \"outcome\": \"failed\", \"requestID\": \"00000008-2222-4222-8222-222222222222\", \"itemID\": \"0A0B0C0D-0E0F-4010-8111-121314151617\"}"
+    "{\"id\": \"00000008-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:09:01Z\", \"actor\": \"agent:synthetic-agent\", \"operation\": \"historyRepair\", \"outcome\": \"failed\", \"requestID\": \"00000008-2222-4222-8222-222222222222\", \"itemID\": \"0A0B0C0D-0E0F-4010-8111-121314151617\"}"
    ]
   },
   {
@@ -12626,7 +12608,7 @@
     "{\"id\": \"0000000F-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:13:20Z\", \"actor\": \"agent:other-agent\", \"operation\": \"vaultInitialize\", \"outcome\": \"succeeded\", \"requestID\": \"0000000F-2222-4222-8222-222222222222\", \"itemID\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\"}",
     "{\"id\": \"00000027-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:28:08Z\", \"actor\": \"agent:other-agent\", \"operation\": \"audit\", \"outcome\": \"failed\", \"requestID\": \"00000027-2222-4222-8222-222222222222\", \"itemID\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\"}",
     "{\"id\": \"00000017-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:18:16Z\", \"actor\": \"agent:synthetic-agent\", \"operation\": \"grants\", \"outcome\": \"denied\", \"requestID\": \"00000017-2222-4222-8222-222222222222\", \"itemID\": \"0A0B0C0D-0E0F-4010-8111-121314151617\"}",
-    "{\"id\": \"00000019-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:19:30Z\", \"actor\": \"agent:other-agent\", \"operation\": \"vaultMigration\", \"outcome\": \"started\", \"requestID\": \"00000019-2222-4222-8222-222222222222\", \"itemID\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\"}",
+    "{\"id\": \"00000019-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:19:30Z\", \"actor\": \"agent:other-agent\", \"operation\": \"historyRepair\", \"outcome\": \"started\", \"requestID\": \"00000019-2222-4222-8222-222222222222\", \"itemID\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\"}",
     "{\"id\": \"00000034-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:36:09Z\", \"actor\": \"agent:synthetic-agent\", \"operation\": \"backup\", \"outcome\": \"denied\", \"requestID\": \"00000034-2222-4222-8222-222222222222\"}",
     "{\"id\": \"00000000-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:04:05Z\", \"actor\": \"agent:other-agent\", \"operation\": \"restore\", \"outcome\": \"denied\", \"requestID\": \"00000000-2222-4222-8222-222222222222\"}",
     "{\"id\": \"00000014-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:16:25Z\", \"actor\": \"agent:other-agent\", \"operation\": \"vaultDelete\", \"outcome\": \"failed\", \"requestID\": \"00000014-2222-4222-8222-222222222222\"}",
@@ -12690,7 +12672,7 @@
     "{\"id\": \"0000002C-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:31:13Z\", \"actor\": \"human\", \"operation\": \"grants\", \"outcome\": \"failed\", \"requestID\": \"0000002C-2222-4222-8222-222222222222\", \"itemID\": \"0A0B0C0D-0E0F-4010-8111-121314151617\"}",
     "{\"id\": \"00000004-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:06:33Z\", \"actor\": \"human\", \"operation\": \"delete\", \"outcome\": \"succeeded\", \"requestID\": \"00000004-2222-4222-8222-222222222222\", \"itemID\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\"}",
     "{\"id\": \"00000000-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:04:05Z\", \"actor\": \"agent:other-agent\", \"operation\": \"restore\", \"outcome\": \"denied\", \"requestID\": \"00000000-2222-4222-8222-222222222222\"}",
-    "{\"id\": \"00000035-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:36:46Z\", \"actor\": \"agent:other-agent\", \"operation\": \"vaultMigration\", \"outcome\": \"failed\", \"requestID\": \"00000035-2222-4222-8222-222222222222\", \"itemID\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\"}",
+    "{\"id\": \"00000035-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:36:46Z\", \"actor\": \"agent:other-agent\", \"operation\": \"historyRepair\", \"outcome\": \"failed\", \"requestID\": \"00000035-2222-4222-8222-222222222222\", \"itemID\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\"}",
     "{\"id\": \"00000034-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:36:09Z\", \"actor\": \"agent:synthetic-agent\", \"operation\": \"backup\", \"outcome\": \"denied\", \"requestID\": \"00000034-2222-4222-8222-222222222222\"}",
     "{\"id\": \"00000002-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:05:19Z\", \"actor\": \"agent:synthetic-agent\", \"operation\": \"restore\", \"outcome\": \"failed\", \"requestID\": \"00000002-2222-4222-8222-222222222222\"}",
     "{\"id\": \"00000005-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:07:10Z\", \"actor\": \"agent:synthetic-agent\", \"operation\": \"read\", \"outcome\": \"denied\", \"requestID\": \"00000005-2222-4222-8222-222222222222\", \"itemID\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\"}",
@@ -12713,7 +12695,7 @@
    "events": [
     "{\"id\": \"0000001E-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:22:35Z\", \"actor\": \"human\", \"operation\": \"read\", \"outcome\": \"denied\", \"requestID\": \"0000001E-2222-4222-8222-222222222222\", \"itemID\": \"0A0B0C0D-0E0F-4010-8111-121314151617\"}",
     "{\"id\": \"00000009-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:09:38Z\", \"actor\": \"agent:other-agent\", \"operation\": \"update\", \"outcome\": \"succeeded\", \"requestID\": \"00000009-2222-4222-8222-222222222222\"}",
-    "{\"id\": \"00000008-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:09:01Z\", \"actor\": \"agent:synthetic-agent\", \"operation\": \"vaultMigration\", \"outcome\": \"failed\", \"requestID\": \"00000008-2222-4222-8222-222222222222\", \"itemID\": \"0A0B0C0D-0E0F-4010-8111-121314151617\"}",
+    "{\"id\": \"00000008-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:09:01Z\", \"actor\": \"agent:synthetic-agent\", \"operation\": \"historyRepair\", \"outcome\": \"failed\", \"requestID\": \"00000008-2222-4222-8222-222222222222\", \"itemID\": \"0A0B0C0D-0E0F-4010-8111-121314151617\"}",
     "{\"id\": \"0000000B-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:10:52Z\", \"actor\": \"agent:synthetic-agent\", \"operation\": \"vaultDelete\", \"outcome\": \"started\", \"requestID\": \"0000000B-2222-4222-8222-222222222222\"}",
     "{\"id\": \"0000002F-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:33:04Z\", \"actor\": \"agent:synthetic-agent\", \"operation\": \"credentialImport\", \"outcome\": \"denied\", \"requestID\": \"0000002F-2222-4222-8222-222222222222\"}",
     "{\"id\": \"00000001-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:04:42Z\", \"actor\": \"human\", \"operation\": \"environmentPlan\", \"outcome\": \"started\", \"requestID\": \"00000001-2222-4222-8222-222222222222\", \"itemID\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\"}",
@@ -12781,7 +12763,7 @@
    "events": [
     "{\"id\": \"0000002F-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:33:04Z\", \"actor\": \"agent:synthetic-agent\", \"operation\": \"credentialImport\", \"outcome\": \"denied\", \"requestID\": \"0000002F-2222-4222-8222-222222222222\"}",
     "{\"id\": \"0000001C-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:21:21Z\", \"actor\": \"human\", \"operation\": \"authentication\", \"outcome\": \"failed\", \"requestID\": \"0000001C-2222-4222-8222-222222222222\"}",
-    "{\"id\": \"00000035-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:36:46Z\", \"actor\": \"agent:other-agent\", \"operation\": \"vaultMigration\", \"outcome\": \"failed\", \"requestID\": \"00000035-2222-4222-8222-222222222222\", \"itemID\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\"}",
+    "{\"id\": \"00000035-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:36:46Z\", \"actor\": \"agent:other-agent\", \"operation\": \"historyRepair\", \"outcome\": \"failed\", \"requestID\": \"00000035-2222-4222-8222-222222222222\", \"itemID\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\"}",
     "{\"id\": \"00000010-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:13:57Z\", \"actor\": \"human\", \"operation\": \"importPreview\", \"outcome\": \"started\", \"requestID\": \"00000010-2222-4222-8222-222222222222\", \"itemID\": \"0A0B0C0D-0E0F-4010-8111-121314151617\"}",
     "{\"id\": \"00000034-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:36:09Z\", \"actor\": \"agent:synthetic-agent\", \"operation\": \"backup\", \"outcome\": \"denied\", \"requestID\": \"00000034-2222-4222-8222-222222222222\"}",
     "{\"id\": \"00000005-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:07:10Z\", \"actor\": \"agent:synthetic-agent\", \"operation\": \"read\", \"outcome\": \"denied\", \"requestID\": \"00000005-2222-4222-8222-222222222222\", \"itemID\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\"}",
@@ -12826,7 +12808,7 @@
     "since": 1767323668
    },
    "events": [
-    "{\"id\": \"00000035-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:36:46Z\", \"actor\": \"agent:other-agent\", \"operation\": \"vaultMigration\", \"outcome\": \"failed\", \"requestID\": \"00000035-2222-4222-8222-222222222222\", \"itemID\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\"}",
+    "{\"id\": \"00000035-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:36:46Z\", \"actor\": \"agent:other-agent\", \"operation\": \"historyRepair\", \"outcome\": \"failed\", \"requestID\": \"00000035-2222-4222-8222-222222222222\", \"itemID\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\"}",
     "{\"id\": \"00000003-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:05:56Z\", \"actor\": \"human\", \"operation\": \"vaultStatus\", \"outcome\": \"started\", \"requestID\": \"00000003-2222-4222-8222-222222222222\"}",
     "{\"id\": \"00000004-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:06:33Z\", \"actor\": \"human\", \"operation\": \"delete\", \"outcome\": \"succeeded\", \"requestID\": \"00000004-2222-4222-8222-222222222222\", \"itemID\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\"}",
     "{\"id\": \"00000016-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:17:39Z\", \"actor\": \"agent:other-agent\", \"operation\": \"environmentEncrypt\", \"outcome\": \"succeeded\", \"requestID\": \"00000016-2222-4222-8222-222222222222\"}",
@@ -12836,7 +12818,7 @@
     "{\"id\": \"00000015-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:17:02Z\", \"actor\": \"agent:synthetic-agent\", \"operation\": \"auditRotate\", \"outcome\": \"failed\", \"requestID\": \"00000015-2222-4222-8222-222222222222\"}",
     "{\"id\": \"00000006-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:07:47Z\", \"actor\": \"agent:synthetic-agent\", \"operation\": \"create\", \"outcome\": \"failed\", \"requestID\": \"00000006-2222-4222-8222-222222222222\"}",
     "{\"id\": \"0000003A-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:39:51Z\", \"actor\": \"agent:synthetic-agent\", \"operation\": \"generate\", \"outcome\": \"started\", \"requestID\": \"0000003A-2222-4222-8222-222222222222\", \"itemID\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\"}",
-    "{\"id\": \"00000019-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:19:30Z\", \"actor\": \"agent:other-agent\", \"operation\": \"vaultMigration\", \"outcome\": \"started\", \"requestID\": \"00000019-2222-4222-8222-222222222222\", \"itemID\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\"}",
+    "{\"id\": \"00000019-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:19:30Z\", \"actor\": \"agent:other-agent\", \"operation\": \"historyRepair\", \"outcome\": \"started\", \"requestID\": \"00000019-2222-4222-8222-222222222222\", \"itemID\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\"}",
     "{\"id\": \"00000034-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:36:09Z\", \"actor\": \"agent:synthetic-agent\", \"operation\": \"backup\", \"outcome\": \"denied\", \"requestID\": \"00000034-2222-4222-8222-222222222222\"}"
    ]
   },
@@ -12882,8 +12864,8 @@
     "{\"id\": \"00000039-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:39:14Z\", \"actor\": \"agent:other-agent\", \"operation\": \"restore\", \"outcome\": \"started\", \"requestID\": \"00000039-2222-4222-8222-222222222222\", \"itemID\": \"0A0B0C0D-0E0F-4010-8111-121314151617\"}",
     "{\"id\": \"00000028-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:28:45Z\", \"actor\": \"agent:synthetic-agent\", \"operation\": \"environmentEncrypt\", \"outcome\": \"succeeded\", \"requestID\": \"00000028-2222-4222-8222-222222222222\", \"itemID\": \"0A0B0C0D-0E0F-4010-8111-121314151617\"}",
     "{\"id\": \"00000025-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:26:54Z\", \"actor\": \"human\", \"operation\": \"environmentEncrypt\", \"outcome\": \"started\", \"requestID\": \"00000025-2222-4222-8222-222222222222\"}",
-    "{\"id\": \"00000008-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:09:01Z\", \"actor\": \"agent:synthetic-agent\", \"operation\": \"vaultMigration\", \"outcome\": \"failed\", \"requestID\": \"00000008-2222-4222-8222-222222222222\", \"itemID\": \"0A0B0C0D-0E0F-4010-8111-121314151617\"}",
-    "{\"id\": \"00000019-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:19:30Z\", \"actor\": \"agent:other-agent\", \"operation\": \"vaultMigration\", \"outcome\": \"started\", \"requestID\": \"00000019-2222-4222-8222-222222222222\", \"itemID\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\"}"
+    "{\"id\": \"00000008-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:09:01Z\", \"actor\": \"agent:synthetic-agent\", \"operation\": \"historyRepair\", \"outcome\": \"failed\", \"requestID\": \"00000008-2222-4222-8222-222222222222\", \"itemID\": \"0A0B0C0D-0E0F-4010-8111-121314151617\"}",
+    "{\"id\": \"00000019-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:19:30Z\", \"actor\": \"agent:other-agent\", \"operation\": \"historyRepair\", \"outcome\": \"started\", \"requestID\": \"00000019-2222-4222-8222-222222222222\", \"itemID\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\"}"
    ]
   },
   {
@@ -13045,7 +13027,7 @@
     "{\"id\": \"0000001F-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:23:12Z\", \"actor\": \"agent:other-agent\", \"operation\": \"audit\", \"outcome\": \"denied\", \"requestID\": \"0000001F-2222-4222-8222-222222222222\"}",
     "{\"id\": \"00000009-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:09:38Z\", \"actor\": \"agent:other-agent\", \"operation\": \"update\", \"outcome\": \"succeeded\", \"requestID\": \"00000009-2222-4222-8222-222222222222\"}",
     "{\"id\": \"0000002E-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:32:27Z\", \"actor\": \"human\", \"operation\": \"create\", \"outcome\": \"succeeded\", \"requestID\": \"0000002E-2222-4222-8222-222222222222\", \"itemID\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\"}",
-    "{\"id\": \"00000008-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:09:01Z\", \"actor\": \"agent:synthetic-agent\", \"operation\": \"vaultMigration\", \"outcome\": \"failed\", \"requestID\": \"00000008-2222-4222-8222-222222222222\", \"itemID\": \"0A0B0C0D-0E0F-4010-8111-121314151617\"}"
+    "{\"id\": \"00000008-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:09:01Z\", \"actor\": \"agent:synthetic-agent\", \"operation\": \"historyRepair\", \"outcome\": \"failed\", \"requestID\": \"00000008-2222-4222-8222-222222222222\", \"itemID\": \"0A0B0C0D-0E0F-4010-8111-121314151617\"}"
    ]
   },
   {
@@ -13065,7 +13047,7 @@
     "{\"id\": \"0000002B-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:30:36Z\", \"actor\": \"agent:other-agent\", \"operation\": \"grants\", \"outcome\": \"denied\", \"requestID\": \"0000002B-2222-4222-8222-222222222222\", \"itemID\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\"}",
     "{\"id\": \"00000011-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:14:34Z\", \"actor\": \"human\", \"operation\": \"vaultRename\", \"outcome\": \"started\", \"requestID\": \"00000011-2222-4222-8222-222222222222\", \"itemID\": \"0A0B0C0D-0E0F-4010-8111-121314151617\"}",
     "{\"id\": \"00000036-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:37:23Z\", \"actor\": \"agent:synthetic-agent\", \"operation\": \"environmentPlan\", \"outcome\": \"succeeded\", \"requestID\": \"00000036-2222-4222-8222-222222222222\"}",
-    "{\"id\": \"00000008-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:09:01Z\", \"actor\": \"agent:synthetic-agent\", \"operation\": \"vaultMigration\", \"outcome\": \"failed\", \"requestID\": \"00000008-2222-4222-8222-222222222222\", \"itemID\": \"0A0B0C0D-0E0F-4010-8111-121314151617\"}",
+    "{\"id\": \"00000008-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:09:01Z\", \"actor\": \"agent:synthetic-agent\", \"operation\": \"historyRepair\", \"outcome\": \"failed\", \"requestID\": \"00000008-2222-4222-8222-222222222222\", \"itemID\": \"0A0B0C0D-0E0F-4010-8111-121314151617\"}",
     "{\"id\": \"0000000E-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:12:43Z\", \"actor\": \"human\", \"operation\": \"update\", \"outcome\": \"failed\", \"requestID\": \"0000000E-2222-4222-8222-222222222222\", \"itemID\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\"}",
     "{\"id\": \"00000028-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:28:45Z\", \"actor\": \"agent:synthetic-agent\", \"operation\": \"environmentEncrypt\", \"outcome\": \"succeeded\", \"requestID\": \"00000028-2222-4222-8222-222222222222\", \"itemID\": \"0A0B0C0D-0E0F-4010-8111-121314151617\"}",
     "{\"id\": \"00000007-1111-4111-8111-111111111111\", \"time\": \"2026-01-02T03:08:24Z\", \"actor\": \"human\", \"operation\": \"create\", \"outcome\": \"failed\", \"requestID\": \"00000007-2222-4222-8222-222222222222\", \"itemID\": \"0A0B0C0D-0E0F-4010-8111-121314151617\"}"

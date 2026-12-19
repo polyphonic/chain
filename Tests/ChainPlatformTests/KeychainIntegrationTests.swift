@@ -9,7 +9,7 @@ final class KeychainIntegrationTests: XCTestCase {
             throw XCTSkip("Set CHAIN_KEYCHAIN_INTEGRATION=1 on an unlocked macOS test account")
         }
         let namespace = "chain.fixture.test." + UUID().uuidString
-        let store = KeychainStore(namespace: namespace, storage: .legacy)
+        let store = KeychainStore(disposableFixture: namespace)
         defer {
             // Delete only this test's descriptor, never any user vault.
             SecItemDelete([kSecClass as String: kSecClassGenericPassword,
@@ -33,7 +33,7 @@ final class KeychainIntegrationTests: XCTestCase {
         let second = try Grant(agent: "another", itemIDs: [item.summary.id], fields: ["value"], expiresAt: Date().addingTimeInterval(60))
         try store.insertGrant(second)
         defer { try? store.revokeGrant(second.id) }
-        let reopened = OwnedVault(store: KeychainStore(namespace: namespace, storage: .legacy), audit: MemoryAudit())
+        let reopened = OwnedVault(store: KeychainStore(disposableFixture: namespace), audit: MemoryAudit())
         XCTAssertEqual(try reopened.status(caller: .human).descriptor?.id, identity.id)
         XCTAssertEqual(Set(try reopened.grants().map(\.id)), [grant.id, second.id])
         XCTAssertEqual(try reopened.access.read(item.summary.id, field: "value", caller: .agent("test")), "synthetic-noncredential")
@@ -78,7 +78,7 @@ final class KeychainIntegrationTests: XCTestCase {
         XCTAssertThrowsError(try reopened.access.editPassword(receipt.item.id, password: contract.original, expectedRevision: revision, caller: .human)) {
             XCTAssertEqual($0 as? ChainError, .conflict)
         }
-        let after = try KeychainStore(namespace: namespace, storage: .legacy).read(receipt.item.id)
+        let after = try KeychainStore(disposableFixture: namespace).read(receipt.item.id)
         XCTAssertEqual(try Codec.encode(after.summary), try Codec.encode(saved))
         XCTAssertEqual(after.fields.mapValues { Array($0.utf8) }, before.fields.merging(["password": contract.replacement]) { _, new in new }.mapValues { Array($0.utf8) })
     }

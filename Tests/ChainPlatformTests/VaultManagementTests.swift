@@ -26,7 +26,7 @@ final class VaultManagementTests: XCTestCase {
         XCTAssertNotEqual(query[kSecAttrService as String] as? String, other[kSecAttrService as String] as? String)
         XCTAssertEqual(first.query("vault")[kSecAttrSynchronizable as String] as? Bool, true)
         XCTAssertEqual(first.query("grant")[kSecAttrSynchronizable as String] as? Bool, false)
-        XCTAssertNil(KeychainStore(namespace: "chain.fixture.v1", storage: .legacy).query("item")[kSecAttrSynchronizable as String])
+        XCTAssertNil(KeychainStore(disposableFixture: "chain.fixture.v1").query("item")[kSecAttrSynchronizable as String])
     }
     func testSearchableNamesContainNoPayloadFields() throws {
         let item = try SecretItem(label: "Synthetic Card", category: .creditCard, fields: ["value": "synthetic-secret"])

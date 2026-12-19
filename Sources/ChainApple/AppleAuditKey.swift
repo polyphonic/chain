@@ -17,42 +17,15 @@ extension AppleAuditLocation {
     public static func isKeyService(_ service: String) -> Bool {
         service.hasSuffix(keyServiceSuffix) || service.hasSuffix(catalogKeySuffix)
     }
-    /// Backfill the Kind column even for logs no longer registered on this device.
-    /// Neither the lookup nor the update requests the value of a key.
-    @discardableResult public static func refreshAuditKeyKinds(_ configuration: KeychainConfiguration) throws -> Int {
-        guard configuration.accessGroup != nil else { throw ChainError.invalidInput }
-        var updated = 0
-        for catalog in [false, true] {
-            let template = AppleAuditKey(configuration: configuration, account: "", isCatalogKey: catalog)
-            var query = template.selector
-            query.removeValue(forKey: kSecAttrAccount as String)
-            query[kSecReturnAttributes as String] = true
-            query[kSecMatchLimit as String] = kSecMatchLimitAll
-            var result: CFTypeRef?
-            let status = SecItemCopyMatching(query as CFDictionary, &result)
-            if status == errSecItemNotFound { continue }
-            guard status == errSecSuccess, let rows = result as? [[String: Any]] else { throw ChainError.auditFailure }
-            for row in rows where row[kSecAttrDescription as String] as? String != "Chain Audit Key" {
-                guard let account = row[kSecAttrAccount as String] as? String else { throw ChainError.auditFailure }
-                let key = AppleAuditKey(configuration: configuration, account: account, isCatalogKey: catalog)
-                let status = SecItemUpdate(key.selector as CFDictionary, [kSecAttrDescription as String: "Chain Audit Key"] as CFDictionary)
-                if status == errSecItemNotFound { continue }
-                guard status == errSecSuccess else { throw ChainError.auditFailure }
-                updated += 1
-            }
-        }
-        return updated
-    }
 }
 
 struct AppleAuditKey: AuditKeyCustody {
     let configuration: KeychainConfiguration
     let account: String
-    var isCatalogKey = false
 
     fileprivate var selector: [String: Any] {
         var q: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: configuration.namespace + (isCatalogKey ? AppleAuditLocation.catalogKeySuffix : AppleAuditLocation.keyServiceSuffix),
+            kSecAttrService as String: configuration.namespace + AppleAuditLocation.catalogKeySuffix,
             kSecAttrAccount as String: account, kSecAttrSynchronizable as String: false,
             kSecUseDataProtectionKeychain as String: true]
         if let group = configuration.accessGroup { q[kSecAttrAccessGroup as String] = group }
@@ -76,7 +49,7 @@ struct AppleAuditKey: AuditKeyCustody {
     }
     func add(_ state: Data) throws {
         var q = selector
-        q[kSecAttrLabel as String] = isCatalogKey ? "Chain Access History (This Device)" : "Chain Vault Access History"
+        q[kSecAttrLabel as String] = "Chain Access History (This Device)"
         q[kSecAttrDescription as String] = "Chain Audit Key"
         q[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
         q[kSecValueData as String] = state
@@ -118,35 +91,25 @@ func saveAuditKey(_ context: UnsafeMutableRawPointer?, _ bytes: UnsafePointer<UI
 }
 
 /// One instance per enrollment, with read/add/activate serialized by Rust's vault lock.
-/// Earlier versions own their existing keys; never shadow or replace one on read failure.
 final class CatalogAuditKey: AuditKeyCustody {
     let root: URL
     let scope: String
     let account: String
-    let legacy: any AuditKeyCustody
     let catalogKey: any AuditKeyCustody
-    private var usesLegacy = false
 
-    init(root: URL, scope: String, account: String, legacy: any AuditKeyCustody, catalogKey: any AuditKeyCustody) {
+    init(root: URL, scope: String, account: String, catalogKey: any AuditKeyCustody) {
         self.root = root; self.scope = scope; self.account = account
-        self.legacy = legacy; self.catalogKey = catalogKey
+        self.catalogKey = catalogKey
     }
 
     func read() throws -> Data? {
-        if let existing = try legacy.read() {
-            usesLegacy = true
-            return existing
-        }
         var state = Data(count: 33)
         defer { state.resetBytes(in: state.indices) }
         return try access(&state, write: false) ? state : nil
     }
 
     func add(_ state: Data) throws { try store(state) }
-    func activate(_ state: Data) throws {
-        if usesLegacy { try legacy.activate(state) }
-        else { try store(state) }
-    }
+    func activate(_ state: Data) throws { try store(state) }
     private func store(_ value: Data) throws {
         var state = value
         defer { state.resetBytes(in: state.indices) }
