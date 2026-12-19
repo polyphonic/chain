@@ -72,30 +72,15 @@ public final class RustAuditStore: RotatingAuditSink {
         guard status == 0 else { throw ChainError.auditFailure }
     }
 
-    public func importHistory(_ legacy: any AuditSink) throws {
-        final class Source { let audit: any AuditSink; init(_ audit: any AuditSink) { self.audit = audit } }
-        let source = Source(legacy)
-        try lock.withLock {
-            let status = withExtendedLifetime(source) {
-                chain_audit_import_history(handle, Unmanaged.passUnretained(source).toOpaque()) { context, target, insert in
-                    guard let context, let target, let insert else { return 1 }
-                    do {
-                        try Unmanaged<Source>.fromOpaque(context).takeUnretainedValue().audit.forEachEvent { event in
-                            let row = try Codec.encode(event)
-                            guard row.withUnsafeBytes({ insert(target, $0.bindMemory(to: UInt8.self).baseAddress, $0.count) }) == 0
-                            else { throw ChainError.auditFailure }
-                        }
-                        return 0
-                    } catch { return 2 }
-                }
-            }
-            guard status == 0 else { throw ChainError.auditFailure }
-        }
+    public struct Cursor: Codable, Sendable, Equatable {
+        public let time: Double
+        public let sequence: Int64
+        public let portableID: String?
     }
-
-    private struct Cursor: Codable { let time: Double; let sequence: Int64 }
-    private struct Page: Decodable {
-        let rows: [AccessReceipt]; let next: Cursor?
+    public struct Page: Decodable, Sendable {
+        public let rows: [AccessReceipt]
+        public let next: Cursor?
+        public let capacityPercent: Int?
     }
     private struct Request: Encodable {
         var limit: Int; let actor: String?; let itemID: UUID?; let outcome: AuditOutcome?
@@ -113,6 +98,14 @@ public final class RustAuditStore: RotatingAuditSink {
         }
         guard status == 0, let output = buffer.data else { throw ChainError.auditFailure }
         return try Codec.decode(Page.self, output)
+    }
+    func ownerPage(before cursor: Cursor? = nil) throws -> Page {
+        try lock.withLock {
+            try Task.checkCancellation()
+            guard cursor?.portableID == nil else { throw ChainError.invalidInput }
+            return try page(Request(limit: 100, actor: nil, itemID: nil, outcome: nil, since: nil, until: nil,
+                                    before: cursor, ascending: false))
+        }
     }
     public func recentReceipts(matching verified: Set<UUID>? = nil) throws -> [AccessReceipt] {
         try lock.withLock {
@@ -185,10 +178,10 @@ public final class RustAuditStore: RotatingAuditSink {
             return AuditRotation(rotated: false, archivedSegments: 0)
         }
     }
-    package func legacyGap(source: String, authorize: Bool) throws -> Bool {
+    package func repairMarker(source: String, authorize: Bool) throws -> Bool {
         try lock.withLock {
             let bytes = Array(source.utf8)
-            switch chain_audit_legacy_gap(handle, bytes, bytes.count, authorize) {
+            switch chain_audit_repair_marker(handle, bytes, bytes.count, authorize) {
             case 0: return true
             case 3 where !authorize: return false
             default: throw ChainError.auditFailure

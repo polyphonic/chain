@@ -70,7 +70,11 @@ pub fn candidates(item: &Item) -> Vec<String> {
 
 /// `MetadataSearch.matches`.
 pub fn matches(item: &Item, query: &str) -> Result<bool> {
+    matches_candidates(&candidates(item), query)
+}
+
+pub fn matches_candidates(values: &[String], query: &str) -> Result<bool> {
     validate(query)?;
     let needle = fold(query);
-    Ok(candidates(item).iter().any(|c| fold(c).contains(&needle)))
+    Ok(values.iter().any(|c| fold(c).contains(&needle)))
 }

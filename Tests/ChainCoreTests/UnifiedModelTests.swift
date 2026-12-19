@@ -10,7 +10,6 @@ final class UnifiedModelTests: XCTestCase {
         XCTAssertEqual(Category.wifi.keychainKind, "Chain Wi-Fi Password")
         for category in Category.allCases {
             XCTAssertTrue(category.keychainKind.hasPrefix("Chain "))
-            XCTAssertFalse(category.keychainCategory.contains("io.polyphonic"))
         }
     }
     func testPasskeyRoundTripAndAgentDenial() throws {

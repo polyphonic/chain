@@ -27,7 +27,7 @@ enum FolderCommand {
             let folderID = try id(args.positional()), name = try args.require("--name")
             _ = try VaultFolder(id: folderID, name: name)
             self = .rename(folderID, name, try revision(args.require("--expected-revision")))
-        case "delete":
+        case "delete", "rm", "remove":
             let folderID = try id(args.positional())
             guard args.flag("--yes") else { throw ChainError.invalidInput }
             self = .delete(folderID, try revision(args.require("--expected-revision")))

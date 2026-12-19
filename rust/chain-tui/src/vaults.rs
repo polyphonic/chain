@@ -5,8 +5,10 @@ macro_rules! notice {
     };
 }
 mod breach;
+pub(crate) mod command;
 mod draft;
 mod groups;
+mod home;
 mod library;
 mod permissions;
 mod picker;
@@ -24,9 +26,6 @@ use std::{
     path::{Path, PathBuf},
 };
 use uuid::Uuid;
-
-const CHOICES: &str = "KeePass compatible: an encrypted .kdbx file for Chain and compatible apps. Keep it locally or in a synced folder, including iCloud Drive. A local save does not confirm sync.\nOpen a KDBX 4.0 or 4.1 database to view or edit records, change unlock factors or restore an encrypted backup.";
-const APPLE: &str = "Apple Keychain: for Apple-only use. Eligible Chain items can sync through iCloud Keychain. Inline attachments up to 8 KiB each are supported. These are Chain items, separate from Apple Passwords. iCloud Keychain is separate from iCloud Drive.";
 
 pub fn run(args: &[OsString]) -> io::Result<Option<Vec<OsString>>> {
     if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
@@ -63,27 +62,140 @@ pub fn run(args: &[OsString]) -> io::Result<Option<Vec<OsString>>> {
     } else {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
-            "Usage: --vaults [--helper /absolute/signed/chain] or --kdbx /path/file.kdbx",
+            "Usage: chain tui or chain /path/file.kdbx",
         ));
     };
     let directory = catalog::default_directory()?;
     let mut store = Store::open(&directory)?;
+    let mut native_files = Vec::<(String, String)>::new();
+    let mut startup = (args[0] == "--startup")
+        .then_some(store.catalog.startup)
+        .flatten();
     #[cfg(target_os = "macos")]
     if let Some(path) = &helper {
-        if let Err(error) = discover_apple(&mut store, path) {
-            notice!("{error} Choose Refresh to retry.");
-            store = Store::open(&directory)?;
+        let file = store
+            .catalog
+            .entries
+            .iter()
+            .any(|e| Some(e.id) == startup && matches!(e.location, Location::Kdbx { .. }));
+        if !file {
+            match discover_apple(&mut store, path, false, &mut native_files) {
+                Ok(found) if startup.is_some_and(|id| !found.contains(&id)) => {
+                    startup = None;
+                    notice!(
+                        "Your default Keychain vault is unavailable. Choose a vault or refresh."
+                    );
+                }
+                Ok(_) => {}
+                Err(error) => {
+                    startup = None;
+                    notice!("{error} Choose Refresh to retry.");
+                    store = Store::open(&directory)?;
+                }
+            }
         }
     }
     loop {
+        #[cfg(target_os = "macos")]
+        let previous_files = file_addresses(&store);
         let result = (|| -> io::Result<Option<Vec<OsString>>> {
-            let action = catalog_choice(&store, helper.is_some())?;
+            let automatic = startup.take();
+            let action = match automatic
+                .and_then(|id| store.catalog.entries.iter().position(|e| e.id == id))
+            {
+                Some(i) => (i + 1).to_string(),
+                None => {
+                    let Some(action) = home::preferences(
+                        home::choose(&store, helper.is_some(), &native_files)?,
+                        helper.is_some(),
+                    )?
+                    else {
+                        return Ok(None);
+                    };
+                    action
+                }
+            };
             match action.as_str() {
+                name if name.starts_with("native:") => {
+                    let index = name[7..]
+                        .parse::<usize>()
+                        .map_err(|_| io::Error::other("Choose a vault"))?;
+                    let (title, path) = native_files
+                        .get(index)
+                        .ok_or_else(|| io::Error::other("Choose a vault"))?;
+                    let path = Path::new(path).canonicalize()?;
+                    let fingerprint = kdbx::check_format(&path)?;
+                    let id = store.catalog.add(
+                        title.clone(),
+                        Location::Kdbx {
+                            path,
+                            writable_digest: Some(fingerprint),
+                        },
+                    )?;
+                    store.save()?;
+                    native_files.remove(index);
+                    manage(&mut store, id, false)?;
+                }
                 "q" => return Ok(Some(vec![])),
+                "appearance" => home::appearance()?,
+                "default" => {
+                    let mut rows = vec![("Vault manager".into(), "Choose on each launch".into())];
+                    rows.extend(
+                        store
+                            .catalog
+                            .entries
+                            .iter()
+                            .map(|e| (e.label(), e.location_label())),
+                    );
+                    let current = store
+                        .catalog
+                        .entries
+                        .iter()
+                        .position(|e| Some(e.id) == store.catalog.startup)
+                        .map_or(0, |i| i + 1);
+                    if let Some(i) = crate::workspace::menu("Opening vault", &rows, current)? {
+                        store.catalog.startup = i
+                            .checked_sub(1)
+                            .map(|index| store.catalog.entries[index].id);
+                        store.save()?;
+                    }
+                }
+                _ if action.starts_with("default:") || action.starts_with("remove:") => {
+                    let (verb, raw) = action.split_once(':').unwrap();
+                    let id = parse_id(raw)?;
+                    let entry = store
+                        .catalog
+                        .entries
+                        .iter()
+                        .find(|entry| entry.id == id)
+                        .ok_or_else(|| io::Error::other("Choose a registered vault"))?;
+                    if verb == "default" {
+                        store.catalog.startup = (store.catalog.startup != Some(id)).then_some(id);
+                        store.catalog.selected = Some(id);
+                    } else {
+                        let title = format!("Remove {} from this list?", entry.label());
+                        let choices = [
+                            ("Keep in list".into(), entry.location_label()),
+                            (
+                                "Remove from list".into(),
+                                "Keeps the vault, its contents and all backups.".into(),
+                            ),
+                        ];
+                        if crate::workspace::menu(&title, &choices, 0)? != Some(1) {
+                            return Ok(None);
+                        }
+                        store.catalog.forget(id)?;
+                    }
+                    store.save()?;
+                }
                 "x" => transfer::run(&mut store, helper.as_deref())?,
                 "c" | "o" | "i" => {
                     let create = action != "o";
-                    let name = prompt("Vault name: ")?;
+                    let mut name = if create {
+                        prompt("Vault name: ")?
+                    } else {
+                        String::new()
+                    };
                     let path = if action == "i" {
                         #[cfg(target_os = "macos")]
                         {
@@ -92,21 +204,53 @@ pub fn run(args: &[OsString]) -> io::Result<Option<Vec<OsString>>> {
                                     "Select a signed helper to use the Chain iCloud Drive folder",
                                 )
                             })?;
-                            let directory = chain_owner_client::document_folder(helper).map_err(|_| io::Error::other(
-                                "Chain’s iCloud Drive folder is unavailable. Check iCloud Drive and the signed container entitlement, or choose Create for a local or provider folder."))?;
-                            let filename = prompt("Vault filename (including .kdbx): ")?;
-                            if filename.is_empty()
-                                || Path::new(&filename).file_name() != Some(filename.as_ref())
-                            {
-                                return Err(io::Error::other(
-                                    "Enter a filename in the Chain folder",
-                                ));
+                            let directory = chain_owner_client::document_folder(helper).ok();
+                            let filename = cloud_filename(&name)?;
+                            let mut choices = vec![
+                                (
+                                    "Choose another location".into(),
+                                    "Open the Mac save dialog".into(),
+                                ),
+                                ("Enter a path".into(), "Tab completes folder names".into()),
+                            ];
+                            if directory.is_some() {
+                                choices.insert(
+                                    0,
+                                    ("Save in Chain on iCloud Drive".into(), filename.clone()),
+                                );
                             }
-                            directory.join(filename)
+                            let title = if directory.is_some() {
+                                "Save KeePass vault"
+                            } else {
+                                "iCloud Drive unavailable · Save KeePass vault"
+                            };
+                            let Some(i) = crate::workspace::menu(title, &choices, 0)? else {
+                                return Ok(None);
+                            };
+                            if let (Some(dir), 0) = (directory, i) {
+                                dir.join(filename)
+                            } else if i + 1 == choices.len() {
+                                choose_path(true)?
+                            } else {
+                                picker::save_as(&filename)?
+                            }
                         }
                         #[cfg(not(target_os = "macos"))]
                         {
                             return Err(io::Error::other("Choose Create and select a folder"));
+                        }
+                    } else if !create {
+                        match crate::workspace::menu(
+                            "Open KeePass",
+                            &[
+                                ("Choose a file".into(), "Open the file picker".into()),
+                                ("Enter a path".into(), "Tab completes folder names".into()),
+                            ],
+                            0,
+                        )? {
+                            Some(0) => picker::choose(false)?,
+                            Some(_) => choose_path(false)?,
+                            None => return Ok(None),
                         }
                     } else {
                         choose_path(create)?
@@ -122,7 +266,7 @@ pub fn run(args: &[OsString]) -> io::Result<Option<Vec<OsString>>> {
                         .iter()
                         .any(|e| matches!(&e.location,Location::Kdbx {path:p,..} if *p==path))
                     {
-                        notice!("Already in the catalog. Select its number.");
+                        notice!("Already registered. Choose this vault in My vaults.");
                         return Ok(None);
                     }
                     if create {
@@ -130,6 +274,11 @@ pub fn run(args: &[OsString]) -> io::Result<Option<Vec<OsString>>> {
                         notice!("Saved locally. Sync has not been confirmed.");
                     } else {
                         let fingerprint = kdbx::check_format(&path)?;
+                        name = path
+                            .file_stem()
+                            .unwrap_or_default()
+                            .to_string_lossy()
+                            .into_owned();
                         store.catalog.add(
                             name,
                             Location::Kdbx {
@@ -142,40 +291,30 @@ pub fn run(args: &[OsString]) -> io::Result<Option<Vec<OsString>>> {
                     }
                 }
                 #[cfg(target_os = "macos")]
-                "d" if helper.is_some() => discover_apple(&mut store, helper.as_ref().unwrap())?,
+                "d" if helper.is_some() => {
+                    discover_apple(
+                        &mut store,
+                        helper.as_ref().unwrap(),
+                        true,
+                        &mut native_files,
+                    )?;
+                }
                 "a" if cfg!(target_os = "macos") && helper.is_some() => {
                     let name = prompt("Vault name: ")?;
-                    let existing = prompt(
-                        "Existing vault UUID, or Enter to create after native authentication: ",
-                    )?;
-                    let vault = if existing.is_empty() {
-                        Uuid::new_v4()
-                    } else {
-                        parse_id(&existing)?
-                    };
+                    let vault = Uuid::new_v4();
                     let helper = helper.as_ref().unwrap().clone();
-                    let location = Location::apple(vault, &helper)?;
-                    if let Some(known) = store
-                        .catalog
-                        .entries
-                        .iter()
-                        .find(|entry| entry.location.same_vault(&location))
-                    {
-                        store.catalog.selected = Some(known.id);
-                    } else {
-                        store.catalog.add(name.clone(), location)?;
-                    }
-                    store.save()?;
-                    let mut launch = vec![
+                    Location::apple(vault, &helper)?;
+                    // Register on discovery after successful native creation. A
+                    // cancelled prompt must not leave a phantom registration.
+                    let launch = vec![
                         "--live".into(),
                         "--helper".into(),
                         helper.into_os_string(),
                         "--vault".into(),
                         vault.to_string().into(),
+                        "--create-vault".into(),
+                        name.into(),
                     ];
-                    if existing.is_empty() {
-                        launch.extend(["--create-vault".into(), name.into()]);
-                    }
                     return Ok(Some(launch));
                 }
                 "r" => {
@@ -209,8 +348,10 @@ pub fn run(args: &[OsString]) -> io::Result<Option<Vec<OsString>>> {
                         .find(|e| e.id == id)
                         .unwrap()
                         .clone();
-                    store.catalog.selected = Some(id);
-                    store.save()?;
+                    if store.catalog.selected != Some(id) {
+                        store.catalog.selected = Some(id);
+                        store.save()?;
+                    }
                     match entry.location {
                         Location::AppleKeychain { vault, .. } => {
                             let trusted = helper.as_ref().ok_or_else(|| {
@@ -225,22 +366,30 @@ pub fn run(args: &[OsString]) -> io::Result<Option<Vec<OsString>>> {
                                     "This vault registration does not match the signed Chain CLI",
                                 ));
                             }
-                            return Ok(Some(vec![
+                            let mut launch = vec![
                                 "--live".into(),
                                 "--helper".into(),
                                 trusted.clone().into_os_string(),
                                 "--vault".into(),
                                 vault.to_string().into(),
-                            ]));
+                            ];
+                            if automatic.is_some() {
+                                launch.insert(0, "--auto-unlock".into());
+                            }
+                            return Ok(Some(launch));
                         }
                         Location::Kdbx { .. } => {
-                            manage(&mut store, id)?;
+                            manage(&mut store, id, automatic.is_some())?;
                         }
                     }
                 }
             }
             Ok(None)
         })();
+        #[cfg(target_os = "macos")]
+        if previous_files != file_addresses(&store) {
+            refresh_shared_files();
+        }
         match result {
             Ok(Some(args)) if args.is_empty() => return Ok(None),
             Ok(Some(args)) => return Ok(Some(args)),
@@ -260,7 +409,38 @@ pub fn run(args: &[OsString]) -> io::Result<Option<Vec<OsString>>> {
 }
 
 #[cfg(target_os = "macos")]
-fn discover_apple(store: &mut Store, helper: &Path) -> io::Result<()> {
+fn file_addresses(store: &Store) -> Vec<(Uuid, std::path::PathBuf)> {
+    store
+        .catalog
+        .entries
+        .iter()
+        .filter_map(|e| match &e.location {
+            Location::Kdbx { path, .. } => Some((e.id, path.clone())),
+            _ => None,
+        })
+        .collect()
+}
+
+#[cfg(target_os = "macos")]
+fn refresh_shared_files() {
+    if std::env::var_os("CHAIN_HOME").is_some() {
+        return;
+    }
+    if let Some(helper) = std::env::current_exe()
+        .ok()
+        .and_then(|exe| catalog::bundled_apple_helper(&exe).ok().flatten())
+    {
+        let _ = chain_owner_client::list_vaults(&helper);
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn discover_apple(
+    store: &mut Store,
+    helper: &Path,
+    restore_hidden: bool,
+    native_files: &mut Vec<(String, String)>,
+) -> io::Result<Vec<Uuid>> {
     let verified = Location::apple(Uuid::nil(), helper)?;
     let descriptors = chain_owner_client::list_vaults(helper).map_err(|error| {
         io::Error::other(format!(
@@ -271,11 +451,20 @@ fn discover_apple(store: &mut Store, helper: &Path) -> io::Result<()> {
     // A partial response never replaces the catalog. Keep offline or renamed
     // registrations and preserve the owner's selection, including an empty one.
     let mut candidate = store.catalog.clone();
+    let mut found = vec![];
     let selected = candidate.selected;
-    for (uuid, name) in descriptors {
+    for (uuid, name) in descriptors.keychain {
         let mut location = verified.clone();
         if let Location::AppleKeychain { vault, .. } = &mut location {
             *vault = parse_id(&uuid)?;
+        }
+        if !restore_hidden
+            && candidate
+                .hidden_apple
+                .iter()
+                .any(|v| v.same_vault(&location))
+        {
+            continue;
         }
         if let Some(entry) = candidate
             .entries
@@ -283,8 +472,17 @@ fn discover_apple(store: &mut Store, helper: &Path) -> io::Result<()> {
             .find(|entry| entry.location.same_vault(&location))
         {
             entry.location = location;
+            entry.name = name;
+            found.push(entry.id);
         } else {
-            candidate.add(name, location)?;
+            found.push(candidate.add(name, location)?);
+        }
+    }
+    for (alias, path) in descriptors.aliases {
+        if let Some(entry) = candidate.entries.iter_mut().find(|entry| {
+            matches!(&entry.location, Location::Kdbx { path: registered, .. } if registered == Path::new(&path))
+        }) {
+            entry.name = alias;
         }
     }
     candidate.selected = selected;
@@ -292,10 +490,11 @@ fn discover_apple(store: &mut Store, helper: &Path) -> io::Result<()> {
         store.catalog = candidate;
         store.save()?;
     }
-    Ok(())
+    *native_files = descriptors.files;
+    Ok(found)
 }
 
-pub fn explicit(path: &Path) -> io::Result<()> {
+pub fn explicit(path: &Path) -> io::Result<bool> {
     if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
         return Err(io::Error::new(
             io::ErrorKind::Unsupported,
@@ -328,10 +527,12 @@ pub fn explicit(path: &Path) -> io::Result<()> {
     };
     store.catalog.selected = Some(id);
     store.save()?;
-    manage(&mut store, id)
+    #[cfg(target_os = "macos")]
+    refresh_shared_files();
+    manage(&mut store, id, false)
 }
 
-fn manage(store: &mut Store, id: Uuid) -> io::Result<()> {
+fn manage(store: &mut Store, id: Uuid, automatic: bool) -> io::Result<bool> {
     if let Some(Location::Kdbx { path, .. }) = store
         .catalog
         .entries
@@ -341,60 +542,101 @@ fn manage(store: &mut Store, id: Uuid) -> io::Result<()> {
     {
         kdbx::check_location(path)?;
     }
-    library::run(store, id)
+    library::run(store, id, automatic)
 }
 
-fn catalog_choice(store: &Store, helper: bool) -> io::Result<String> {
-    let mut rows: Vec<_> = store
-        .catalog
-        .entries
-        .iter()
-        .map(|e| (e.label(), e.location_label()))
-        .collect();
-    let mut actions: Vec<_> = (1..=rows.len()).map(|n| n.to_string()).collect();
-    let mut add = |key: &str, name: &str, detail: &str| {
-        actions.push(key.into());
-        rows.push((name.into(), detail.into()));
-    };
-    add(
-        "o",
-        "Open a KeePass file",
-        "Choose an existing .kdbx database",
-    );
-    add("c", "Create a KeePass vault", CHOICES);
-    if cfg!(target_os = "macos") && helper {
-        add("a", "Add Apple Keychain vault", APPLE);
-        add(
-            "d",
-            "Refresh Apple vaults",
-            "Find vaults available to the signed owner",
-        );
-        add(
-            "i",
-            "Create in iCloud Drive",
-            "Choose a filename for the new vault",
-        );
+#[cfg(target_os = "macos")]
+fn cloud_filename(name: &str) -> io::Result<String> {
+    let stem = name.trim();
+    if stem.is_empty()
+        || stem.starts_with('.')
+        || stem.contains(['/', '\\', ':'])
+        || chain_vault::display(stem) != stem
+        || stem.len() > 128
+    {
+        return Err(io::Error::other(
+            "Use a visible vault name without path separators.",
+        ));
     }
-    add("l", "Locate a moved file", "Reconnect a vault to its file");
-    add("r", "Restore an encrypted copy", "Restore to a new file");
-    add(
-        "x",
-        "Copy between vaults",
-        "Review the source and destination",
-    );
-    let selected = store
-        .catalog
-        .entries
-        .iter()
-        .position(|e| Some(e.id) == store.catalog.selected)
-        .unwrap_or(0);
-    Ok(crate::workspace::menu("Vaults", &rows, selected)?
-        .map(|i| actions[i].clone())
-        .unwrap_or_else(|| "q".into()))
+    if stem.to_ascii_lowercase().ends_with(".kdbx") {
+        Ok(stem.into())
+    } else {
+        Ok(format!("{stem}.kdbx"))
+    }
 }
 
-fn tools(store: &mut Store, id: Uuid) -> io::Result<()> {
-    let mut quick: Option<chain_vault::quick_unlock::QuickUnlock> = None;
+type Quick = Option<chain_vault::quick_unlock::QuickUnlock>;
+
+#[cfg(target_os = "macos")]
+fn clipboard_expiry(expires_at: Option<f64>) -> io::Result<(f64, std::time::Duration)> {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_err(io::Error::other)?
+        .as_secs_f64();
+    let expiry = expires_at.unwrap_or(now + 30.).min(now + 30.);
+    if expiry <= now {
+        return Err(io::Error::other("Code expired"));
+    }
+    Ok((expiry, std::time::Duration::from_secs_f64(expiry - now)))
+}
+
+fn unlock_password(id: Uuid, quick: &mut Quick) -> io::Result<zeroize::Zeroizing<String>> {
+    if quick.as_ref().is_some_and(|handle| handle.password_due()) {
+        *quick = None;
+    }
+    if let Some(handle) = quick {
+        match prompt("Use device quick unlock? [Y/n] ")?
+            .trim()
+            .to_ascii_lowercase()
+            .as_str()
+        {
+            "" | "y" => match handle.password(id) {
+                Err(e) if e.kind() == io::ErrorKind::Unsupported => {}
+                result => return result,
+            },
+            "n" => {}
+            _ => return Err(crate::workspace::lifecycle::relock()),
+        }
+    }
+    hidden_password("Master password (hidden): ")
+}
+
+fn create_record(
+    store: &mut Store,
+    id: Uuid,
+    session: kdbx::Session,
+    record: &chain_engine::record::Interchange,
+) -> io::Result<Uuid> {
+    let duplicate = session.has_duplicate(record)?;
+    if duplicate
+        && prompt("An item of this type has the same title. Type DUPLICATE to add another: ")?
+            != "DUPLICATE"
+    {
+        return Err(crate::workspace::lifecycle::relock());
+    }
+    store.create_record(id, session, record, duplicate)
+}
+
+fn activity(access: &chain_vault::access::Access, session: &kdbx::Session) -> io::Result<()> {
+    let rows = access.recent_activity(session)?;
+    let report = rows
+        .into_iter()
+        .map(|row| {
+            format!(
+                "{}  {}  {}  {}  {}",
+                chain_engine::record::date::encode(row.time),
+                chain_vault::display(&row.actor),
+                row.operation,
+                row.outcome,
+                row.item_id.as_deref().unwrap_or("")
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    crate::workspace::dialog::message("Recent access activity", &report, false)
+}
+
+fn tools(store: &mut Store, id: Uuid, quick: &mut Quick) -> io::Result<()> {
     loop {
         let entry = store
             .catalog
@@ -416,6 +658,7 @@ fn tools(store: &mut Store, id: Uuid) -> io::Result<()> {
             ("a", "Add login"),
             ("G", "Add generated login"),
             ("r", "Add typed record"),
+            ("file", "Import a small file"),
             ("O", "Import authenticator URI"),
             ("I", "Import CSV"),
             ("s", "Inspect field names"),
@@ -427,7 +670,7 @@ fn tools(store: &mut Store, id: Uuid) -> io::Result<()> {
             ("e", "Edit field"),
             ("n", "Rename item"),
             ("/", "Search metadata"),
-            ("m", "Manage projects (KeePass groups)"),
+            ("m", "Manage folders"),
             ("#", "Edit tags"),
             ("favorites", "List favorites"),
             ("B", "Add attachment"),
@@ -440,12 +683,14 @@ fn tools(store: &mut Store, id: Uuid) -> io::Result<()> {
             ("D", "Purge trashed item"),
             ("x", "Consume recovery code"),
             ("k", "Link authenticator"),
-            ("g", "Show verification code"),
+            ("g", "Show code"),
             ("c", "Compare backup or conflict copy"),
+            ("backup", "Save encrypted backup"),
             ("S", "Check cloud upload"),
             ("i", "Agent permissions"),
             ("j", "Open agent sharing window"),
             ("audit", "Recent access activity"),
+            ("space", "Check history capacity"),
             ("b", "Enable device quick unlock"),
             ("z", "Forget quick unlock"),
             ("f", "Change master password or key file"),
@@ -474,7 +719,7 @@ fn tools(store: &mut Store, id: Uuid) -> io::Result<()> {
                 continue;
             }
             "z" => {
-                quick = None;
+                *quick = None;
                 notice!("Quick unlock cleared for this terminal session.");
                 continue;
             }
@@ -485,7 +730,8 @@ fn tools(store: &mut Store, id: Uuid) -> io::Result<()> {
                 })?;
                 search = Some(query);
             }
-            "favorites" | "l" | "t" | "b" | "h" | "H" | "i" | "j" | "c" | "m" | "I" | "audit" => {}
+            "favorites" | "l" | "t" | "b" | "h" | "H" | "i" | "j" | "c" | "m" | "I" | "audit"
+            | "backup" | "file" | "space" => {}
             "a" | "G" => {
                 login = Some((
                     prompt("Title: ")?,
@@ -518,24 +764,13 @@ fn tools(store: &mut Store, id: Uuid) -> io::Result<()> {
         {
             continue;
         }
-        let password =
-            if let Some(enrollment) = quick.as_ref().filter(|_| action != "b" && action != "f") {
-                if prompt("Use device quick unlock? [y/N] ")? == "y" {
-                    match enrollment.password(id) {
-                        Ok(password) => password,
-                        Err(error) => {
-                            notice!("{error}");
-                            continue;
-                        }
-                    }
-                } else {
-                    hidden_password("Master password (hidden): ")?
-                }
-            } else {
-                hidden_password("Master password (hidden): ")?
-            };
+        let password = if matches!(action.as_str(), "b" | "f") {
+            hidden_password("Master password (hidden): ")?
+        } else {
+            unlock_password(id, quick)?
+        };
         let key = with_key_file(&password)?;
-        let mut session = kdbx::Session::open(&path, key, writable_digest.as_deref())?;
+        let session = kdbx::Session::open(&path, key, writable_digest.as_deref())?;
         if action == "b" {
             drop(session);
             #[cfg(target_os = "linux")]
@@ -546,7 +781,7 @@ fn tools(store: &mut Store, id: Uuid) -> io::Result<()> {
             let device: Option<PathBuf> = None;
             match chain_vault::quick_unlock::QuickUnlock::enroll(id, &password, device.as_deref()) {
                 Ok(handle) => {
-                    quick = Some(handle);
+                    *quick = Some(handle);
                     notice!("Quick unlock enabled until you leave this vault. Any key file is still required.");
                 }
                 Err(error) => notice!("{error}"),
@@ -554,8 +789,29 @@ fn tools(store: &mut Store, id: Uuid) -> io::Result<()> {
             continue;
         }
         drop(password);
+        if action == "space" {
+            let space = store.access(id, &session)?.history_space(&session)?;
+            if let (Some(access), Some(edits)) = (space.access_remaining, space.edits_remaining) {
+                notice!(
+                    "Access: {access} receipt slots left in this vault\nEdits: {edits} receipt slots left in this catalog\nA read needs two receipts. Chain keeps existing history when full."
+                );
+            } else if let Some(used) = space.capacity_percent {
+                notice!("Encrypted history on this Mac: {used}% used.\nAccess and edits share this limit.");
+            }
+            continue;
+        }
+        if action == "backup" {
+            let destination = absolute_destination(&choose_path(true)?)?;
+            store.access(id, &session)?.backup(&session, &destination)?;
+            notice!("Encrypted backup saved. Keep its original master factors.");
+            continue;
+        }
+        if action == "file" {
+            let source = prompt("File to store (up to 8 KiB): ")?;
+            record = Some(kdbx::file_record(Path::new(&source), &prompt("Title: ")?)?);
+        }
         if action == "f" {
-            quick = None;
+            *quick = None;
         }
         if action == "I" {
             let Some(name) = crate::workspace::csv_format()? else {
@@ -564,17 +820,21 @@ fn tools(store: &mut Store, id: Uuid) -> io::Result<()> {
             let format = chain_engine::record::csv::Format::parse(name)
                 .ok_or_else(|| io::Error::other("Choose a listed CSV format"))?;
             let source = prompt("Path to the exported CSV: ")?;
-            let preview = session.preview_csv(Path::new(&source), format)?;
+            let preview = store
+                .access(id, &session)?
+                .owner_metadata(&session, None, || {
+                    session.csv_review(Path::new(&source), format)
+                })?;
             let report = preview
-                .rows()
+                .rows
                 .iter()
                 .map(|(row, status)| format!("Row {row}  {status}"))
                 .collect::<Vec<_>>()
                 .join("\n");
             crate::workspace::dialog::message("Import preview", &report, false)?;
-            if preview.can_apply() && prompt("Type IMPORT to save these rows: ")? == "IMPORT" {
-                let count = preview.apply()?;
-                store.save_kdbx(id, &mut session, None)?;
+            if preview.can_apply && prompt("Type IMPORT to save these rows: ")? == "IMPORT" {
+                let count =
+                    store.import_csv(id, session, Path::new(&source), format, &preview.revision)?;
                 notice!("Imported {count} records locally.");
             }
             continue;
@@ -584,14 +844,18 @@ fn tools(store: &mut Store, id: Uuid) -> io::Result<()> {
             continue;
         }
         if action == "c" {
-            compare_version(&session, &path)?;
+            compare_version(&store.access(id, &session)?, &session, &path)?;
             continue;
         }
         if action == "j" {
             let agent = prompt("Exact agent launcher name: ")?;
-            let share = store.access(id, &session)?.share(&session, &agent)?;
+            let access = store.access(id, &session)?;
+            #[cfg(target_os = "macos")]
+            let share = access.share(&session, &agent, sharing::agent_policy()?)?;
+            #[cfg(not(target_os = "macos"))]
+            let share = access.share(&session, &agent)?;
             drop(session);
-            sharing::window(id, &agent, share, || match &quick {
+            sharing::window(id, &agent, share, || match quick.as_ref() {
                 Some(handle) => handle.confirm_presence(id).is_ok(),
                 None => {
                     // No device enrollment can approve this request.
@@ -601,22 +865,7 @@ fn tools(store: &mut Store, id: Uuid) -> io::Result<()> {
             continue;
         }
         if action == "audit" {
-            let rows = store.access(id, &session)?.recent_activity(&session)?;
-            let report = rows
-                .into_iter()
-                .map(|row| {
-                    format!(
-                        "{}  {}  {}  {}  {}",
-                        chain_engine::record::date::encode(row.time),
-                        chain_vault::display(&row.actor),
-                        row.operation,
-                        row.outcome,
-                        row.item_id.as_deref().unwrap_or("")
-                    )
-                })
-                .collect::<Vec<_>>()
-                .join("\n");
-            crate::workspace::dialog::message("Recent access activity", &report, false)?;
+            activity(&store.access(id, &session)?, &session)?;
             continue;
         }
         if action == "i" {
@@ -624,15 +873,18 @@ fn tools(store: &mut Store, id: Uuid) -> io::Result<()> {
             continue;
         }
         if action == "h" || action == "H" {
-            records::health(session, &path, action == "H")?;
+            records::health(&store.access(id, &session)?, session, &path, action == "H")?;
             continue;
         }
         if matches!(action.as_str(), "l" | "t" | "/" | "favorites") {
-            records::pick(&session, &action, search.as_deref(), "Records")?;
+            let access = store.access(id, &session)?;
+            records::pick(&access, &session, &action, search.as_deref(), "Records")?;
             continue;
         }
         if login.is_none() && record.is_none() && new_key.is_none() {
-            let Some((id, revision)) = records::pick(&session, &action, None, actions[index].1)?
+            let access = store.access(id, &session)?;
+            let Some((id, revision)) =
+                records::pick(&access, &session, &action, None, actions[index].1)?
             else {
                 continue;
             };
@@ -647,12 +899,7 @@ fn tools(store: &mut Store, id: Uuid) -> io::Result<()> {
                     } else {
                         None
                     };
-                    let value = store.access(entry.id, &session)?.owner_field(
-                        &session,
-                        id,
-                        &revision,
-                        field.as_deref(),
-                    )?;
+                    let value = access.owner_field(&session, id, &revision, field.as_deref())?;
                     drop(session);
                     records::show_field(value)?;
                     continue;
@@ -682,19 +929,21 @@ fn tools(store: &mut Store, id: Uuid) -> io::Result<()> {
             {
                 continue;
             }
-            let change = records::Change::prompt(&action, &session, &item)?;
+            let change = records::Change::prompt(&action, &access, &session, &item)?;
             change.save(store, entry.id, session, id, &revision)?;
         } else {
-            let added = if let Some((title, user, password)) = login {
-                Some(session.add_login(&title, &user, &password)?)
-            } else if let Some(record) = record {
-                Some(session.add_record(&record)?)
+            if let Some((title, user, password)) = login {
+                record = Some(kdbx::Session::login_record(&title, &user, &password)?);
+            }
+            if let Some(record) = record {
+                let added = create_record(store, id, session, &record)?;
+                notice!("Entry {added}");
             } else {
-                None
-            };
-            store.save_kdbx(id, &mut session, new_key)?;
-            if let Some(id) = added {
-                notice!("Entry {id}");
+                store.change_factors(
+                    id,
+                    session,
+                    new_key.ok_or_else(|| io::Error::other("Missing new factors"))?,
+                )?;
             }
         }
         notice!(
@@ -728,7 +977,11 @@ fn export_attachment(
     Ok(())
 }
 
-fn compare_version(session: &kdbx::Session, path: &Path) -> io::Result<()> {
+fn compare_version(
+    access: &chain_vault::access::Access,
+    session: &kdbx::Session,
+    path: &Path,
+) -> io::Result<()> {
     let copies = kdbx::versions(path)?;
     let mut choices = copies
         .iter()
@@ -756,13 +1009,13 @@ fn compare_version(session: &kdbx::Session, path: &Path) -> io::Result<()> {
     }
     notice!("Unlock the other copy with its own factors.");
     let copy = kdbx::Session::open(&other, factors(false)?, None)?;
-    let differences = session.compare(&copy)?;
+    let differences = access.owner_metadata(session, None, || session.compare(&copy))?;
     let mut report = Vec::new();
     for (label, ids) in [
         ("Only in the selected vault", &differences.selected_only),
         ("Only in the other copy", &differences.other_only),
         (
-            "Changed entry, history, attachment or group location",
+            "Changed entry, history, attachment or folder location",
             &differences.changed,
         ),
     ] {
@@ -770,7 +1023,7 @@ fn compare_version(session: &kdbx::Session, path: &Path) -> io::Result<()> {
         report.extend(ids.iter().map(|id| format!("  {id}")));
     }
     if differences.structure_changed {
-        report.push("Group, deletion or other document metadata differs.".into());
+        report.push("Folder, deletion or other document metadata differs.".into());
     }
     if differences.binary_pool_changed {
         report.push("The database binary pool differs.".into());
@@ -786,7 +1039,7 @@ fn compare_version(session: &kdbx::Session, path: &Path) -> io::Result<()> {
         let base = kdbx::Session::open(&ancestor,factors(false)?,None)?;
         notice!("Choose a new .kdbx file. The result uses the selected vault’s unlock factors.");
         let destination = absolute_destination(&choose_path(true)?)?;
-        session.merge_copy(&base,&copy,&destination)?;
+        access.merge_copy(session,&base,&copy,&destination)?;
         notice!("Merged file saved locally at {}. Choose Open to add it to your catalog.", chain_vault::display(&destination.to_string_lossy()));
     }
     Ok(())
@@ -798,6 +1051,11 @@ fn factors(create: bool) -> io::Result<kdbx::DatabaseKey> {
     } else {
         "Master password (hidden): "
     })?;
+    if create && password.len() < 12 {
+        return Err(io::Error::other(
+            "Use at least 12 bytes for a new master password",
+        ));
+    }
     if create
         && hidden_password("Confirm master password (hidden): ")?.as_str() != password.as_str()
     {

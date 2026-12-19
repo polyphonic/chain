@@ -52,6 +52,37 @@ pub fn versions(path: &Path) -> io::Result<Vec<PathBuf>> {
 }
 
 impl Session {
+    pub fn preview_merge(
+        &self,
+        base: &Session,
+        other: &Session,
+        destination: &Path,
+    ) -> io::Result<String> {
+        if destination.try_exists()? {
+            return Err(invalid("Choose a new file for the merged vault"));
+        }
+        if self.root_id() != base.root_id() || self.root_id() != other.root_id() {
+            return Err(invalid(
+                "Choose three versions of the same KeePass database",
+            ));
+        }
+        self.portable.merge(&base.portable, &other.portable)?;
+        for source in [self, base, other] {
+            source.unchanged()?;
+        }
+        let output = destination
+            .to_str()
+            .ok_or_else(|| invalid("Use a Unicode destination"))?;
+        Ok(crate::digest(
+            format!(
+                "merge-v1:{}:{}:{}:{output}",
+                self.fingerprint(),
+                base.fingerprint(),
+                other.fingerprint()
+            )
+            .as_bytes(),
+        ))
+    }
     pub fn merge_copy(
         &self,
         base: &Session,

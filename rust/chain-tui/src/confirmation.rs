@@ -27,7 +27,7 @@ impl Review {
     pub fn heading(&self) -> &'static str {
         match self.operation {
             Operation::UseRecoveryCode => "Use this recovery code?",
-            Operation::Trash(TrashOperation::Move) => "Move to Recently Deleted?",
+            Operation::Trash(TrashOperation::Move) => "Move to Trash?",
             Operation::Trash(TrashOperation::Restore(_)) => "Restore this entry?",
             Operation::Trash(TrashOperation::Purge) => "Permanently delete this entry?",
         }

@@ -44,7 +44,7 @@ impl From<rusqlite::Error> for Error {
 }
 
 /// Metadata for an observed Chain action. Only names/identifiers enter the store.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum Action {
     #[default]
     Operation,
@@ -85,12 +85,13 @@ impl Action {
     }
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum Approval {
     Automatic,
     OnUse,
 }
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Debug, Default, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Details {
     pub action: Action,
     pub fields: Vec<String>,

@@ -5,6 +5,7 @@ use std::sync::atomic::AtomicBool;
 pub struct FileJob {
     pub format: &'static str,
     pub path: String,
+    pub label: Option<String>,
     pub receipt: Option<String>,
 }
 
@@ -16,6 +17,14 @@ pub struct FileReview {
 }
 
 impl FileJob {
+    pub fn attachment_policy(&self) -> Option<&'static str> {
+        match self.format {
+            "attachment" => Some("iCloud"),
+            "attachment-local" => Some("localOnly"),
+            _ => None,
+        }
+    }
+
     pub fn writes(&self) -> bool {
         self.format == "backup" || self.receipt.is_some()
     }
@@ -28,6 +37,9 @@ impl FileJob {
         cancel: &AtomicBool,
     ) -> Result<Event, Failure> {
         let mut params = json!({"path": self.path});
+        if let Some(label) = &self.label {
+            params["label"] = json!(label);
+        }
         if let Some(secret) = password {
             params["password"] = Value::String(secret);
         }
@@ -61,7 +73,23 @@ impl FileJob {
         let mut lines = Vec::new();
         let mut insert = 0;
         let plan = &reply["plan"];
-        if self.format == "chain-archive" {
+        if let Some(policy) = self.attachment_policy() {
+            let label = self.label.as_deref().ok_or(Failure::Protocol)?;
+            let bytes = plan["bytes"]
+                .as_u64()
+                .filter(|n| *n <= 8192)
+                .ok_or(Failure::Protocol)?;
+            if plan["label"] != label || plan["storagePolicy"] != policy {
+                return Err(Failure::Protocol);
+            }
+            insert = 1;
+            lines.push(format!("{label} · {bytes} bytes"));
+            lines.push(if policy == "localOnly" {
+                "This Mac only. Manual backups include this file.".into()
+            } else {
+                "Eligible for iCloud Keychain sync.".into()
+            });
+        } else if self.format == "chain-archive" {
             for kind in ["insert", "unchanged", "conflicts"] {
                 let ids = plan[kind]
                     .as_array()

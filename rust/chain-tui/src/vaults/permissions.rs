@@ -50,7 +50,9 @@ pub(super) fn manage(access: &Access, session: &Session) -> io::Result<()> {
             if !valid_agent(agent.as_bytes()) {
                 return Err(io::Error::other("Invalid agent name"));
             }
-            let Some((id, _)) = super::records::pick(session, "l", None, "Choose a record")? else {
+            let Some((id, _)) =
+                super::records::pick(access, session, "l", None, "Choose a record")?
+            else {
                 return Ok(());
             };
             let item = session.record(id)?;

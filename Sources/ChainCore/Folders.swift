@@ -5,7 +5,7 @@ public struct VaultFolder: Codable, Equatable, Sendable {
     public var name: String
     public var symbol: String
     public var color: String
-    public init(id: UUID = UUID(), name: String, symbol: String = "folder.fill", color: String = "purple") throws {
+    public init(id: UUID = UUID(), name: String, symbol: String = "folder.fill", color: String = "graphite") throws {
         self.id = id; self.name = name; self.symbol = symbol; self.color = color; try validate()
     }
     public func validate() throws {

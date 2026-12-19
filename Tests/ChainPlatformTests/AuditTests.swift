@@ -182,9 +182,9 @@ final class AuditTests: XCTestCase {
         XCTAssertEqual(try FileAudit(directory: root).events().map(\.id), [expected.id])
     }
     func testExistingCanonicalReceiptStillVerifiesAndCanBeExtended() throws {
-        // Fixed legacy wire shape with an independently computed SHA-256 link.
+        // Fixed v1 receipt with an independently computed SHA-256 link.
         let root = try directory(), file = root.appendingPathComponent("audit.jsonl")
-        let original = Data(#"{"event":{"actor":"human","id":"00000000-0000-0000-0000-000000000001","operation":"list","outcome":"succeeded","requestID":"00000000-0000-0000-0000-000000000002","time":"1970-01-01T00:00:00Z"},"hash":"64d693468f69f257c8febe5003f3199cc780680da4838c0fc1ba6e5061db8e81","previousHash":"0000000000000000000000000000000000000000000000000000000000000000"}"#.utf8) + Data([10])
+        let original = Data(#"{"version":1,"event":{"actor":"human","id":"00000000-0000-0000-0000-000000000001","operation":"list","outcome":"succeeded","requestID":"00000000-0000-0000-0000-000000000002","time":"1970-01-01T00:00:00Z"},"hash":"64d693468f69f257c8febe5003f3199cc780680da4838c0fc1ba6e5061db8e81","previousHash":"0000000000000000000000000000000000000000000000000000000000000000"}"#.utf8) + Data([10])
         try original.write(to: file); XCTAssertEqual(chmod(file.path, 0o600), 0)
         let audit = try FileAudit(directory: root)
         XCTAssertEqual(try audit.events().first?.id, UUID(uuidString: "00000000-0000-0000-0000-000000000001"))
@@ -251,7 +251,7 @@ final class AuditTests: XCTestCase {
             }
         }
         let first = try root("team.one", "fixture"), named = UUID()
-        // Preserve existing enrollments, including the uppercase UUID spelling.
+        // Swift and Rust must derive the same account for the same vault.
         XCTAssertEqual(first.lastPathComponent, "177c09018b279cdbb68bfc9cd353458b4ecc0ac32a2b3611d7c7b774c4c27f47")
         let enrolledVault = try XCTUnwrap(UUID(uuidString: "79d1da3f-018e-4ae1-9b2d-496fe9db3d06"))
         XCTAssertEqual(try AppleAuditLocation.keyAccount("group/" + first.lastPathComponent, enrolledVault),
@@ -264,9 +264,6 @@ final class AuditTests: XCTestCase {
             let custody = keys[name] ?? Keys(); keys[name] = custody
             return try AppleAuditLocation.open(root: url, vaultID: id, scope: "synthetic", custody: custody)
         }
-        let receipt = event(0)
-        let legacy = first.appendingPathComponent("vault-" + named.uuidString.lowercased())
-        try FileAudit(directory: legacy).append(receipt)
         let keyName = first.path + named.uuidString
         let custody = Keys()
         keys[keyName] = custody
@@ -280,7 +277,8 @@ final class AuditTests: XCTestCase {
         XCTAssertThrowsError(try open(first, named))
         XCTAssertNil(custody.data)
         custody.data = enrolled
-        XCTAssertEqual(try store.events(), [receipt])
+        XCTAssertTrue(try store.events().isEmpty)
+        try store.append(event(0))
         try store.append(event(1))
         XCTAssertEqual(try open(first, named).events().count, 2)
         for isolated in [try root("team.two", "fixture"), try root("team.one", "other")] {
@@ -290,7 +288,8 @@ final class AuditTests: XCTestCase {
         let alias = container.appendingPathComponent("alias")
         try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: first)
         XCTAssertThrowsError(try open(alias, named))
-        let db = legacy.appendingPathComponent("receipts-synthetic/audit-" + named.uuidString.lowercased() + ".db")
+        let id = named.uuidString.lowercased()
+        let db = first.appendingPathComponent("vault-\(id)/receipts-synthetic/audit-\(id).db")
         try FileManager.default.moveItem(at: db, to: db.appendingPathExtension("moved"))
         XCTAssertThrowsError(try open(first, named))
         XCTAssertFalse(FileManager.default.fileExists(atPath: db.path))
@@ -302,13 +301,10 @@ final class AuditTests: XCTestCase {
         XCTAssertEqual(custody.data?.first, 0)
         XCTAssertFalse(FileManager.default.fileExists(atPath: db.path))
     }
-    func testCatalogSharesOneRootKeyAndPreservesOldEnrollment() throws {
+    func testCatalogSharesOneRootKeyAndRefusesOrphanedDatabases() throws {
         final class Keys: AuditKeyCustody {
-            var data: Data?, adds = 0, unavailable = false, interrupt = false
-            func read() throws -> Data? {
-                guard !unavailable else { throw ChainError.auditFailure }
-                return data
-            }
+            var data: Data?, adds = 0, interrupt = false
+            func read() throws -> Data? { data }
             func add(_ state: Data) throws {
                 guard data == nil else { throw ChainError.auditFailure }
                 data = state; adds += 1
@@ -319,36 +315,27 @@ final class AuditTests: XCTestCase {
             }
         }
         let root = try directory(), scope = String(repeating: "a", count: 64)
-        let rootKey = Keys(), missingLegacy = Keys(), existing = Keys()
-        func open(_ id: UUID, legacy: Keys) throws -> RustAuditStore {
+        let rootKey = Keys(), existing = Keys()
+        func open(_ id: UUID) throws -> RustAuditStore {
             let custody = CatalogAuditKey(root: root, scope: scope, account: try AppleAuditLocation.keyAccount(root.path, id),
-                                         legacy: legacy, catalogKey: rootKey)
+                                         catalogKey: rootKey)
             return try AppleAuditLocation.open(root: root, vaultID: id, scope: scope, custody: custody)
         }
 
         let old = UUID(), oldReceipt = event(0)
         try AppleAuditLocation.open(root: root, vaultID: old, scope: scope, custody: existing).append(oldReceipt)
-        let original = existing.data
-        XCTAssertEqual(try open(old, legacy: existing).events(), [oldReceipt])
-        XCTAssertEqual(existing.data, original)
-        XCTAssertNil(rootKey.data)
-        existing.unavailable = true
-        XCTAssertThrowsError(try open(old, legacy: existing))
-        XCTAssertNil(rootKey.data)
-        existing.unavailable = false
-        XCTAssertThrowsError(try open(old, legacy: missingLegacy))
-        XCTAssertNil(rootKey.data, "an orphaned legacy log must not create a Keychain item")
+        XCTAssertThrowsError(try open(old))
+        XCTAssertNil(rootKey.data, "an orphaned log must not create a Keychain item")
 
         let first = UUID(), second = UUID(), receipt = event(1)
         rootKey.interrupt = true
-        XCTAssertThrowsError(try open(first, legacy: missingLegacy))
+        XCTAssertThrowsError(try open(first))
         XCTAssertEqual(rootKey.data?.first, 0)
         rootKey.interrupt = false
-        try open(first, legacy: missingLegacy).append(receipt)
-        XCTAssertTrue(try open(second, legacy: missingLegacy).events().isEmpty)
-        XCTAssertEqual(try open(first, legacy: missingLegacy).events(), [receipt])
+        try open(first).append(receipt)
+        XCTAssertTrue(try open(second).events().isEmpty)
+        XCTAssertEqual(try open(first).events(), [receipt])
         XCTAssertEqual(rootKey.adds, 1)
-        XCTAssertEqual(missingLegacy.adds, 0)
         XCTAssertEqual(rootKey.data?.first, 1)
 
         let file = root.appendingPathComponent("key-catalog-v1-\(scope)/catalog.db")
@@ -356,16 +343,15 @@ final class AuditTests: XCTestCase {
         XCTAssertFalse(ciphertext.starts(with: Data("SQLite format 3".utf8)))
         let goodKey = rootKey.data
         rootKey.data = nil
-        XCTAssertThrowsError(try open(first, legacy: missingLegacy))
+        XCTAssertThrowsError(try open(first))
         rootKey.data = Data(repeating: 1, count: 33)
-        XCTAssertThrowsError(try open(first, legacy: missingLegacy))
+        XCTAssertThrowsError(try open(first))
         XCTAssertEqual(try Data(contentsOf: file), ciphertext)
         rootKey.data = goodKey
-        XCTAssertEqual(try open(first, legacy: missingLegacy).events(), [receipt])
+        XCTAssertEqual(try open(first).events(), [receipt])
         try FileManager.default.moveItem(at: file, to: file.appendingPathExtension("moved"))
-        XCTAssertThrowsError(try open(second, legacy: missingLegacy))
+        XCTAssertThrowsError(try open(second))
         XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
-        XCTAssertEqual(try open(old, legacy: existing).events(), [oldReceipt])
     }
     func testUnsignedDevelopmentAuditKeyIsPrivateAndRefusedToEntitledHosts() throws {
         let root = try directory(), id = UUID(), configuration = try KeychainConfiguration(namespace: "fixture")

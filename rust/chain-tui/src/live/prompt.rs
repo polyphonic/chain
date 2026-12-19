@@ -28,6 +28,7 @@ pub enum Purpose {
     VaultRename,
     Project(chain_owner_client::ProjectCatalog, Option<usize>, bool),
     FilePath(&'static str),
+    FileLabel(FileJob),
     FilePassword(FileJob, Option<zeroize::Zeroizing<String>>),
     FileConfirm(FileJob, usize),
     GrantAgent(Summary, Vec<String>),
@@ -110,15 +111,22 @@ impl Prompt {
             Purpose::VaultRename => "New name for this vault:".into(),
             Purpose::Project(catalog, Some(i), delete) => {
                 let name = display_safe(catalog.folders[*i]["name"].as_str().unwrap_or_default());
-                if *delete {format!("Remove project {name}? Items stay in the vault as Unfiled. Type DELETE:")}
-                else {format!("New name for project {name}:")}
+                if *delete {format!("Remove folder {name}? Items stay in the vault as Unfiled. Type DELETE:")}
+                else {format!("New name for folder {name}:")}
             }
-            Purpose::Project(_, None, _) => "Name for the new project:".into(),
+            Purpose::Project(_, None, _) => "Name for the new folder:".into(),
             Purpose::FilePath("backup") => "New absolute path for the encrypted backup (never overwrites):".into(),
             Purpose::FilePath("chain-archive") => "Absolute path of the encrypted recovery archive:".into(),
+            Purpose::FilePath("attachment" | "attachment-local") => "Absolute path of the file to store (up to 8 KiB):".into(),
+            Purpose::FileLabel(_) => "Title for this file in the vault:".into(),
             Purpose::FilePath(_) => "Absolute path of your private CSV export:".into(),
             Purpose::FilePassword(job, confirmation) => format!("{} for {} (hidden, 16–512 bytes):",
                 if confirmation.is_some() { "Confirm new recovery password" } else { "Recovery password" }, display_safe(&job.path)),
+            Purpose::FileConfirm(job, _) if job.attachment_policy().is_some() => {
+                let location = if job.attachment_policy() == Some("localOnly") { "this Mac only" } else { "iCloud Keychain" };
+                format!("Save {} as {} ({location})? Type IMPORT:", display_safe(&job.path),
+                    display_safe(job.label.as_deref().unwrap_or_default()))
+            }
             Purpose::FileConfirm(job, count) => format!("Add {count} records from {} to this vault? Type {}:",
                 display_safe(&job.path), self.purpose.typed_word().unwrap_or_default()),
             Purpose::GrantAgent(..) => {
@@ -237,7 +245,7 @@ impl Prompt {
         } else if let Purpose::VaultDelete(_) = &self.purpose {
             lines.push(String::new());
             lines.extend(wrap(
-                "Only an empty vault can be deleted: no entries, Recently Deleted items or agent grants. This cannot be undone.",
+                "Only an empty vault can be deleted: no entries, Trash items or agent grants. This cannot be undone.",
                 width,
             ));
             lines.push("The session locks; the default vault opens next.".into());
@@ -425,13 +433,23 @@ impl App {
                         let job = FileJob {
                             format,
                             path: value,
+                            label: None,
                             receipt: None,
                         };
-                        if matches!(format, "backup" | "chain-archive") {
+                        if job.attachment_policy().is_some() {
+                            next_prompt(Prompt::new(Purpose::FileLabel(job), ""))
+                        } else if matches!(format, "backup" | "chain-archive") {
                             next_prompt(Prompt::new(Purpose::FilePassword(job, None), ""))
                         } else {
                             Next::Submit(Box::new(Action::File(serial, job, None)))
                         }
+                    }
+                    Purpose::FileLabel(mut job) => {
+                        if value.is_empty() {
+                            return Next::Close("Choose a title for the file.");
+                        }
+                        job.label = Some(value);
+                        Next::Submit(Box::new(Action::File(serial, job, None)))
                     }
                     Purpose::FilePassword(job, first) => {
                         let password = std::mem::take(&mut prompt.value);
@@ -468,7 +486,7 @@ impl App {
                     Purpose::Project(mut catalog, index, delete) => {
                         if delete {
                             let Some(i) = index else {
-                                return Next::Close("Choose a project.");
+                                return Next::Close("Choose a folder.");
                             };
                             catalog.folders.remove(i);
                         } else {
@@ -481,13 +499,13 @@ impl App {
                                         })
                                 })
                             {
-                                return Next::Close("Choose a unique project name of 1–128 bytes.");
+                                return Next::Close("Choose a unique folder name of 1–128 bytes.");
                             }
                             if let Some(i) = index {
                                 catalog.folders[i]["name"] = serde_json::json!(value);
                             } else {
                                 let id = uuid::Uuid::new_v4().to_string().to_uppercase();
-                                catalog.folders.push(serde_json::json!({"id":id,"name":value,"symbol":"folder.fill","color":"purple"}));
+                                catalog.folders.push(serde_json::json!({"id":id,"name":value,"symbol":"folder.fill","color":"graphite"}));
                             }
                         }
                         Next::Submit(Box::new(Action::SaveProjects(serial, catalog)))

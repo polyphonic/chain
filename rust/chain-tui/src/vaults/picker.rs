@@ -23,6 +23,13 @@ fn selected_path(output: std::process::Output) -> io::Result<PathBuf> {
 }
 
 #[cfg(target_os = "macos")]
+pub(super) fn save_as(filename: &str) -> io::Result<PathBuf> {
+    selected_path(std::process::Command::new("/usr/bin/osascript")
+        .args(["-e", "on run argv", "-e", r#"return POSIX path of (choose file name with prompt "Create Chain vault" default name (item 1 of argv))"#, "-e", "end run", "--", filename])
+        .output()?)
+}
+
+#[cfg(target_os = "macos")]
 pub(super) fn choose(create: bool) -> io::Result<PathBuf> {
     let script = if create {
         r#"POSIX path of (choose file name with prompt "Create Chain vault" default name "Personal.kdbx")"#

@@ -3,29 +3,28 @@
 #import <TargetConditionals.h>
 #include <string.h>
 
-// App and extension use the OS-resolved shared container; the CLI can join
-// the same catalog. A standalone portable CLI catalog retains its own format.
+// Native clients require the shared catalog. The signed CLI may open the same
+// history with its own catalog, but never accepts a caller-supplied history root.
 int32_t chain_kdbx_history_root(const char *catalog, const char *scope, char *output, size_t capacity) {
     @autoreleasepool {
         NSFileManager *fm = NSFileManager.defaultManager;
         NSURL *location = [NSURL fileURLWithFileSystemRepresentation:catalog isDirectory:YES relativeToURL:nil];
         NSString *bundle = NSBundle.mainBundle.bundleIdentifier;
-        BOOL app = [bundle isEqual:@"io.polyphonic.chain"] || [bundle isEqual:@"io.polyphonic.chain.autofill"];
-        if (!app && ![location.lastPathComponent isEqual:@"KeePass Access"]) return 3;
+        BOOL app = [bundle isEqual:@"chain.gui"] || [bundle isEqual:@"chain.gui.autofill"];
+        BOOL cli = [bundle isEqual:@"chain.cli"];
+        if (!app && !cli && ![location.lastPathComponent isEqual:@"KeePass Access"]) return 3;
+        NSString *group = @"group.chain.hub";
 #if TARGET_OS_OSX
-        NSString *group = @"492532F47M.io.polyphonic.chain.audit";
         SecTaskRef task = SecTaskCreateFromSelf(NULL);
         if (!task) return 1;
         id groups = CFBridgingRelease(SecTaskCopyValueForEntitlement(task, CFSTR("com.apple.security.application-groups"), NULL));
         CFRelease(task);
         if (![groups isKindOfClass:NSArray.class] || ![groups containsObject:group]) return 1;
-#else
-        NSString *group = @"group.io.polyphonic.chain.audit";
 #endif
         NSURL *container = [fm containerURLForSecurityApplicationGroupIdentifier:group];
         if (!container) return 1;
         NSURL *expected = [container URLByAppendingPathComponent:@"KeePass Access"];
-        if (![location.URLByResolvingSymlinksInPath.path isEqual:expected.URLByResolvingSymlinksInPath.path]) return 1;
+        if (!cli && ![location.URLByResolvingSymlinksInPath.path isEqual:expected.URLByResolvingSymlinksInPath.path]) return 1;
         NSURL *base = [container URLByAppendingPathComponent:@"Library/Application Support/Chain/Audit"];
         NSURL *root = [base URLByAppendingPathComponent:[NSString stringWithUTF8String:scope]];
         if (![fm createDirectoryAtURL:root withIntermediateDirectories:YES attributes:@{NSFilePosixPermissions:@0700} error:nil] ||
@@ -38,8 +37,8 @@ int32_t chain_kdbx_catalog_key(const char *account, uint8_t *state, bool write) 
     @autoreleasepool {
         NSMutableDictionary *query = [@{
             (__bridge id)kSecClass:(__bridge id)kSecClassGenericPassword,
-            (__bridge id)kSecAttrAccessGroup:@"492532F47M.io.polyphonic.chain",
-            (__bridge id)kSecAttrService:@"io.polyphonic.chain.v1.audit-catalog-key.v1",
+            (__bridge id)kSecAttrAccessGroup:@"492532F47M.chain.key",
+            (__bridge id)kSecAttrService:@"chain.v1.audit-key",
             (__bridge id)kSecAttrAccount:[NSString stringWithUTF8String:account],
             (__bridge id)kSecAttrSynchronizable:@NO, (__bridge id)kSecUseDataProtectionKeychain:@YES
         } mutableCopy];

@@ -30,7 +30,7 @@ impl Handle {
         if !supported {
             return Err(unavailable());
         }
-        let name = HSTRING::from(format!("io.polyphonic.chain.vault.{vault}"));
+        let name = HSTRING::from(format!("chain.vault.{vault}"));
         let result = Manager::RequestCreateAsync(&name, KeyCredentialCreationOption::FailIfExists)
             .and_then(|a| a.join())
             .map_err(|_| unavailable())?;

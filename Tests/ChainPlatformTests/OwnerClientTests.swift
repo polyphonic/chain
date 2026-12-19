@@ -36,6 +36,58 @@ import ChainCore
         do { try await connection.revokeGrant(reviewed); XCTFail("Stale policy accepted") }
         catch let error as OwnerOperationFailure { XCTAssertEqual(error.problem.code, "conflict") }
     }
+    func testRecoveryCopyRequiresConsumedValueAndCurrentRevisionAcrossHelperBoundary() async throws {
+        let client = try client(); defer { client.disconnect() }
+        try await client.unlock()
+        let id = UUID()
+        let code = try await client.create(CredentialRecord(label: "Synthetic code", category: .recoveryCode,
+            fields: ["value": "synthetic-once"]), id: id)
+        func copy(_ revision: String, field: String = "value") async throws -> JSONValue {
+            try await client.request("field.copy", params: ["id": .string(id.uuidString),
+                "expectedRevision": .string(revision), "field": .string(field)])
+        }
+        do { _ = try await copy(code.revision); XCTFail("Unused code returned") }
+        catch let error as OwnerClientFailure { XCTAssertEqual(error.problem.code, "unsupported") }
+        _ = try await client.consumeRecoveryCode(id, expectedRevision: code.revision)
+        let used = try await client.request("record.inspect", params: ["id": .string(id.uuidString)])
+        let revision = try XCTUnwrap(used.object?["revision"]?.string)
+        do { _ = try await copy(code.revision); XCTFail("Stale copy succeeded") }
+        catch let error as OwnerClientFailure { XCTAssertEqual(error.problem.code, "conflict") }
+        do { _ = try await copy(revision, field: "state"); XCTFail("Wrong field returned") }
+        catch let error as OwnerClientFailure { XCTAssertEqual(error.problem.code, "unsupported") }
+        let copied = try await copy(revision)
+        XCTAssertEqual(copied.object?["value"]?.string, "synthetic-once")
+    }
+
+    func testLibraryClassifiesFilesAndSecretsWithoutSendingPrivateFields() async throws {
+        let client = try client(); defer { client.disconnect() }
+        try await client.unlock()
+        XCTAssertTrue(client.supportedMethods.contains("library.list"))
+        let data = Data("synthetic-private-file".utf8)
+        for (label, name) in [("Environment", ".env.test"), ("Document", "synthetic-private.txt")] {
+            let file = try CredentialAttachment(name: name, data: data)
+            _ = try await client.create(CredentialRecord(label: label, category: .secureNote,
+                fields: ["value": name, "attachment": file.value()], fieldTypes: ["attachment": .attachment],
+                metadata: ["chain": .object(["kind": .string("file")])]), id: UUID())
+        }
+        _ = try await client.create(CredentialRecord(label: "Token", category: .apiKey,
+            fields: ["value": "synthetic-private-key"],
+            metadata: ["chain": .object(["kind": .string("secret"), "favorite": .bool(true)])]), id: UUID())
+        let response = try await client.request("library.list")
+        let rows = try XCTUnwrap(response.array)
+        XCTAssertEqual(rows.count, 3)
+        var collections: [String: String] = [:]
+        for row in rows {
+            let label = try XCTUnwrap(row.object?["item"]?.object?["label"]?.string)
+            collections[label] = row.object?["collection"]?.string
+            XCTAssertEqual(row.object?["favorite"]?.bool, label == "Token")
+        }
+        XCTAssertEqual(collections, ["Document": "file", "Environment": "environment", "Token": "secret"])
+        let wire = String(decoding: try JSONEncoder().encode(response), as: UTF8.self)
+        for marker in [data.base64EncodedString(), ".env.test", "synthetic-private"] {
+            XCTAssertFalse(wire.contains(marker))
+        }
+    }
     func testTypedAutoFillMetadataUsesOnlyPublicFieldsAndSiteOrigins() async throws {
         let client = try client(); defer { client.disconnect() }
         try await client.unlock()
@@ -128,7 +180,7 @@ import ChainCore
         XCTAssertTrue(client.supportedMethods.contains("grant.revokeAgent"))
         let id = UUID(), record = try CredentialRecord(label: "Synthetic account", category: .password,
             fields: ["username": "synthetic-user", "password": "synthetic-password", "url": "https://example.test/private-path"],
-            tags: ["integration"], metadata: ["chain.app": .object(["favorite": .bool(true)])])
+            tags: ["integration"], metadata: ["chain": .object(["favorite": .bool(true)])])
         let created = try await client.create(record, id: id)
         let found = try await client.search("example.test", category: .password)
         XCTAssertEqual(found.map(\.id), [id])
@@ -139,7 +191,7 @@ import ChainCore
         let catalog = try await client.replaceFolders([folder], expectedRevision: initial.revision)
         let assigned = try await client.assignFolder(folder.id, to: id, expectedRevision: created.revision)
         XCTAssertEqual(assigned.item.metadata[FolderCatalog.itemMetadataKey]?.string, folder.id.uuidString.lowercased())
-        XCTAssertEqual(assigned.item.metadata["chain.app"], record.metadata["chain.app"])
+        XCTAssertEqual(assigned.item.metadata["chain"], record.metadata["chain"])
         do { _ = try await client.replaceFolders([], expectedRevision: nil); XCTFail("Stale catalog changed") }
         catch let failure as OwnerClientFailure { XCTAssertEqual(failure.problem.code, "conflict") }
         _ = try await client.replaceFolders([], expectedRevision: catalog.revision)

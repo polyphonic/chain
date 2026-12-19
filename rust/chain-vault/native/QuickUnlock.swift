@@ -22,10 +22,15 @@ private final class VaultUnlockHandle {
         defer { context.invalidate() }
         context.localizedReason = "Unlock your Chain vault"
         context.touchIDAuthenticationAllowableReuseDuration = 0
+        // No prompt has been presented yet. A closed lid can report systemCancel
+        // here; only cancellations during the actual key operation are user-facing.
+        guard context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil) else {
+            throw LAError(.biometryNotAvailable)
+        }
         let key = try SecureEnclave.P256.KeyAgreement.PrivateKey(dataRepresentation: wrappedKey, authenticationContext: context)
         let shared = try key.sharedSecretFromKeyAgreement(with: peer)
         let wrapping = shared.hkdfDerivedSymmetricKey(using: SHA256.self, salt: Data(),
-            sharedInfo: Data("io.polyphonic.chain.kdbx.quick-unlock".utf8), outputByteCount: 32)
+            sharedInfo: Data("chain.kdbx.quick-unlock".utf8), outputByteCount: 32)
         wrapping.withUnsafeBytes { bytes in
             target.update(from: bytes.bindMemory(to: UInt8.self).baseAddress!, count: 32)
         }

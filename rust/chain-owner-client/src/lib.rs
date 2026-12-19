@@ -269,6 +269,7 @@ pub enum Action {
     Search(u64, String),
     /// Local password check: no network lookup, no values in the result.
     Health(u64),
+    Activity(u64),
     /// Preview every grant one client label holds in this vault on this device.
     RevocationPlan(u64, String),
     /// Revoke exactly the reviewed plan; shared grants only when reviewed.
@@ -638,6 +639,7 @@ pub enum Event {
     /// Metadata matches for exactly this query.
     Searched(u64, String, Vec<Summary>),
     Health(u64, Health),
+    Activity(u64, Vec<String>),
     RevocationPlan(u64, RevocationPlan),
     AgentRevoked(u64, RevocationReceipt),
     /// Terminal rows of a Wi-Fi QR symbol (block characters only).
@@ -1021,17 +1023,23 @@ fn status(value: &Value) -> Result<(Duration, Duration), Failure> {
         }
         Ok(Duration::from_secs_f64(n))
     };
-    Ok((
-        seconds("idleTimeoutSeconds", 300.)?,
-        seconds("maximumSessionSeconds", 3600.)?,
-    ))
+    let idle = seconds("idleTimeoutSeconds", 3600.)?;
+    let lifetime = seconds("maximumSessionSeconds", 3600.)?;
+    if !chain_engine::authz::session_limits_valid(idle.as_secs_f64(), lifetime.as_secs_f64()) {
+        return Err(Failure::Protocol);
+    }
+    Ok((idle, lifetime))
 }
 fn list_rows(
     pipe: &mut Pipe,
     methods: &[Value],
     cancel: &AtomicBool,
 ) -> Result<Vec<Summary>, Failure> {
-    let mut rows = wire::summaries(pipe.request("record.list", json!({}), cancel)?)?;
+    let mut rows = if methods.contains(&json!("library.list")) {
+        wire::library_rows(pipe.request("library.list", json!({}), cancel)?)?
+    } else {
+        wire::summaries(pipe.request("record.list", json!({}), cancel)?)?
+    };
     if rows
         .iter()
         .any(|r| r.category == chain_engine::policy::Category::Deleted)
@@ -1056,6 +1064,23 @@ fn list_rows(
     Ok(rows)
 }
 /// Revision-checked replacement that verifies every preserved property.
+// A write returns an ordinary record, without the library.list presentation
+// hint. Recalculate the login's membership from the verified saved fields.
+fn saved_summary(record: wire::Record) -> Summary {
+    use chain_engine::policy::{Category, FieldType};
+    let inline = record.summary.category == Category::Password
+        && record.fields.contains_key("otp")
+        && record.field_type("otp") == FieldType::Mfa;
+    let mut summary = record.summary;
+    if summary.category == Category::Password {
+        summary.library = Some(wire::LibraryInfo {
+            collection: inline.then_some(wire::Collection::LoginWithCode),
+            favorite: false,
+        });
+    }
+    summary
+}
+
 fn save(pipe: &mut Pipe, envelope: &Envelope, cancel: &AtomicBool) -> Result<Summary, Failure> {
     let original = &envelope.item;
     let value=pipe.request("record.replace", json!({"id":original.summary.id,"record":original.replacement(),"expectedRevision":envelope.revision}), cancel)?;
@@ -1081,7 +1106,7 @@ fn save(pipe: &mut Pipe, envelope: &Envelope, cancel: &AtomicBool) -> Result<Sum
     {
         return Err(Failure::Protocol);
     }
-    Ok(updated)
+    Ok(saved_summary(saved.item))
 }
 
 /// A bounded QR symbol: equal-width block-character rows plus a PNG.
@@ -1258,7 +1283,12 @@ fn serve(
         .ok_or(Failure::Protocol)?
         .to_owned();
     let rows = list_rows(&mut pipe, methods, cancel)?;
-    let favorites = if methods.contains(&json!("favorite.list")) {
+    let favorites = if methods.contains(&json!("library.list")) {
+        rows.iter()
+            .filter(|r| r.library.is_some_and(|i| i.favorite))
+            .map(|r| r.id.to_ascii_lowercase())
+            .collect()
+    } else if methods.contains(&json!("favorite.list")) {
         let value = pipe.request("favorite.list", json!({}), cancel)?;
         let list = value.as_array().ok_or(Failure::Protocol)?;
         if list.len() > 1000 {
@@ -1339,6 +1369,7 @@ fn serve(
                     | Action::RenameVault(t, _)
                     | Action::Search(t, _)
                     | Action::Health(t)
+                    | Action::Activity(t)
                     | Action::RevocationPlan(t, _)
                     | Action::RevokeAgent(t, _)
                     | Action::WifiQr(t, _, _)
@@ -1418,7 +1449,7 @@ fn serve(
                             {
                                 return Err(Failure::Protocol);
                             }
-                            Event::Saved(token, summary)
+                            Event::Saved(token, saved_summary(saved.item))
                         }
                         Action::ParseOtp(token, uri) => {
                             if !methods.contains(&json!("totp.parse")) {
@@ -1768,6 +1799,36 @@ fn serve(
                                 None => Event::WifiQr(token, summary, lines),
                             }
                         }
+                        Action::Activity(token) => {
+                            if !methods.contains(&json!("audit.list")) {
+                                return Err(Failure::Unsupported);
+                            }
+                            let response =
+                                pipe.request("audit.list", json!({"limit": 100}), cancel)?;
+                            let rows = response
+                                .as_array()
+                                .filter(|r| r.len() <= 100)
+                                .ok_or(Failure::Protocol)?;
+                            let lines = rows
+                                .iter()
+                                .map(|row| {
+                                    let text = |key| {
+                                        row.get(key)
+                                            .and_then(Value::as_str)
+                                            .filter(|s| s.len() <= 256)
+                                            .ok_or(Failure::Protocol)
+                                    };
+                                    Ok(format!(
+                                        "{}  {}  {}  {}",
+                                        text("time")?,
+                                        text("actor")?,
+                                        text("operation")?,
+                                        text("outcome")?
+                                    ))
+                                })
+                                .collect::<Result<Vec<_>, Failure>>()?;
+                            Event::Activity(token, lines)
+                        }
                         Action::Health(token) => {
                             if !methods.contains(&json!("security.check")) {
                                 return Err(Failure::Unsupported);
@@ -1915,7 +1976,14 @@ fn serve(
                             }
                             let result =
                                 pipe.request("record.get", json!({"id":summary.id}), cancel)?;
-                            Event::Record(token, Envelope::parse(result, &summary)?)
+                            let envelope = Envelope::parse(result, &summary)?;
+                            if summary.category == chain_engine::policy::Category::RecoveryCode
+                                && envelope.item.fields.get("state").map(String::as_str)
+                                    != Some("used")
+                            {
+                                return Err(Failure::Unsupported);
+                            }
+                            Event::Record(token, envelope)
                         }
                         Action::Present(token, summary) => {
                             if !methods.contains(&json!("record.present")) {
@@ -2423,14 +2491,18 @@ mod tests {
     }
     #[test]
     fn session_limits_cannot_extend_native_policy() {
-        assert!(status(
-            &json!({"locked":false,"idleTimeoutSeconds":300,"maximumSessionSeconds":3600})
-        )
-        .is_ok());
+        for idle in [60, 120, 300, 600, 900, 1800, 3600] {
+            assert!(status(
+                &json!({"locked":false,"idleTimeoutSeconds":idle,"maximumSessionSeconds":3600})
+            )
+            .is_ok());
+        }
         for value in [
             json!({"locked":true}),
             json!({"locked":false}),
             json!({"locked":false,"idleTimeoutSeconds":301,"maximumSessionSeconds":3600}),
+            json!({"locked":false,"idleTimeoutSeconds":1801,"maximumSessionSeconds":3600}),
+            json!({"locked":false,"idleTimeoutSeconds":3600,"maximumSessionSeconds":3601}),
             json!({"locked":false,"idleTimeoutSeconds":0,"maximumSessionSeconds":3600}),
         ] {
             assert!(status(&value).is_err());

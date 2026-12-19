@@ -214,7 +214,13 @@ impl<M: Model + 'static> Workspace<M> {
         ] {
             configure(list, area, nav.theme, !nav.searching && nav.focus == pane);
         }
-        self.rail.options(nav.sections).select(nav.section);
+        self.rail
+            .options(super::rail_rows(&nav.sections, nav.rail.height));
+        self.rail.select(super::rail_index(
+            nav.section,
+            self.rail.option_count(),
+            nav.sections.len(),
+        ));
         self.items.options(nav.rows).select(nav.selected);
         place(&self.input, nav.search);
         self.input
@@ -329,6 +335,7 @@ pub fn run<M: Model + 'static>(model: Rc<RefCell<M>>) -> io::Result<bool> {
         shortcuts: std::cell::Cell::new(&[]),
         quit: std::cell::Cell::new(false),
     });
+    super::style_rail(&ui.rail, crate::theme::Theme::load());
     app.root()
         .add(&ui.surface)
         .add(&ui.rail)
@@ -377,6 +384,15 @@ pub fn run<M: Model + 'static>(model: Rc<RefCell<M>>) -> io::Result<bool> {
         let weak = Rc::downgrade(&ui);
         list.on_change(move |cx, index, _| {
             if let Some(ui) = weak.upgrade().filter(|ui| ui.widget_ready(cx)) {
+                let index = if pane == Focus::Categories {
+                    let model = ui.model.borrow();
+                    let Some(nav) = model.navigation() else {
+                        return;
+                    };
+                    super::rail_section(index, nav.section, nav.sections.len())
+                } else {
+                    index
+                };
                 ui.model.borrow_mut().select_row(pane, index);
                 ui.paint(cx.app());
             }
@@ -384,6 +400,11 @@ pub fn run<M: Model + 'static>(model: Rc<RefCell<M>>) -> io::Result<bool> {
         let weak = Rc::downgrade(&ui);
         list.on_select(move |cx, index, _| {
             if let Some(ui) = weak.upgrade().filter(|ui| ui.widget_ready(cx)) {
+                let index = if pane == Focus::Categories {
+                    ui.model.borrow().navigation().map_or(0, |nav| nav.section)
+                } else {
+                    index
+                };
                 ui.model.borrow_mut().select_row(pane, index);
                 ui.dispatch(cx, term::Event::Key(term::KeyCode::Enter.into()));
             }

@@ -4,7 +4,7 @@ use super::{json::Json, uuid, Code, Result};
 use std::collections::HashSet;
 
 pub(super) fn validate(row: &Json) -> Result<String> {
-    if row.get("format").and_then(|v| v.str().ok()) != Some("polyphonic.chain.records")
+    if row.get("format").and_then(|v| v.str().ok()) != Some("chain.records")
         || row.get("version").and_then(|v| v.int().ok()) != Some(1)
     {
         return Err(Code::Unsupported);

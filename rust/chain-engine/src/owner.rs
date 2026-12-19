@@ -7,7 +7,7 @@ pub const VERSION: u32 = 1;
 
 /// Protocol v1 vocabulary. Each host negotiates the subset it can actually
 /// serve; membership in this table is not a grant or a capability assertion.
-pub const SESSION_METHODS: [&str; 36] = [
+pub const SESSION_METHODS: [&str; 37] = [
     "audit.list",
     "autofill.code",
     "autofill.identities",
@@ -21,6 +21,7 @@ pub const SESSION_METHODS: [&str; 36] = [
     "grant.revocationPlan",
     "import.preview",
     "initialize",
+    "library.list",
     "record.get",
     "record.disclose",
     "record.inspect",

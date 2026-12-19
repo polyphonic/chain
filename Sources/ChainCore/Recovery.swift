@@ -5,12 +5,12 @@ extension SecretItem {
     /// metadata. Only the item's user-defined variable name belongs in a copy.
     func cloudCopy() throws -> Self {
         guard storagePolicy == .iCloud else { throw ChainError.invalidInput }
-        guard var app = metadata["chain.app"]?.object, let access = app.removeValue(forKey: "agentAccess") else { return self }
+        guard var app = metadata["chain"]?.object, let access = app.removeValue(forKey: "agentAccess") else { return self }
         if let name = access.object?["variableName"]?.string, !name.isEmpty {
             app["agentAccess"] = .object(["variableName": .string(name)])
         }
         var copy = self
-        copy.metadata["chain.app"] = .object(app)
+        copy.metadata["chain"] = .object(app)
         return copy
     }
 }
@@ -24,7 +24,7 @@ public struct RecoveryBundle: Codable, Sendable, CustomStringConvertible {
     public let items: [SecretItem]
     public var description: String { "RecoveryBundle(redacted)" }
     public init(items: [SecretItem], now: Date = Date()) throws {
-        format = "polyphonic.chain.records"; version = 1; createdAt = now; self.items = items
+        format = "chain.records"; version = 1; createdAt = now; self.items = items
         try validate()
     }
     enum CodingKeys: String, CodingKey { case format, version, createdAt, items }
@@ -81,8 +81,7 @@ public struct RecoveryRestoreFailure: Error, Sendable, CustomStringConvertible {
     public var description: String { "Record restoration interrupted; inspect attempted IDs and preview again before retrying." }
 }
 
-/// Shared through archive/migration wrappers so even their final receipt failure
-/// cannot discard the identities of writes made by the nested restore.
+/// Keep attempted record IDs even if the archive's final receipt fails.
 final class RecoveryRestoreTracker {
     var attempts: [RecoveryRestoreAttempt] = []
     var plannedCount = 0

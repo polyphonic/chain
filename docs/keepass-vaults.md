@@ -1,5 +1,128 @@
 # Open a KeePass vault
 
-Open a KDBX 4.0 or 4.1 database with `chain --kdbx /absolute/path/to/Personal.kdbx`. Supply the master password and any original key file when prompted. The device catalog stores the location and a fingerprint. An unavailable or externally changed file must be located or reopened before editing. An agent grant is local to its registered vault; copying a database does not copy its grants.
+Open a KDBX 4.0 or 4.1 database with `chain /absolute/path/to/Personal.kdbx`. For an older database, save a version 4 copy in a compatible editor and keep the original. The device catalog stores the location and a fingerprint. If a file moves, choose **Locate a moved file**. Copying a database does not copy its agent grants.
 
-Use F2 for file tools, including backup and group management. Keep encrypted backups and store the master factors independently. A successful local write to a provider-backed path does not prove a remote device received it. Consult the [KDBX specification](https://keepass.info/help/kb/kdbx.html) for file-format details.
+In `chain tui`, choose **Add vault** and then **Create in iCloud Drive**. Confirm the filename in the Chain folder. If iCloud Drive is unavailable or you prefer another folder, select **Choose another location** or **Enter a path**. Tab completes paths.
+
+With iCloud Drive enabled, macOS syncs the encrypted file automatically. On another device, open that file with its master password and any required key file.
+
+New master passwords must be at least 12 UTF-8 bytes long. Store the password and any key file separately from the vault. The first password unlock in the Mac library offers Touch ID for the rest of the session. Quick unlock still requires any key file. Leaving the vault ends enrollment. After seven days or a clock rollback the password is due again.
+
+## One operation at a time
+
+Use the absolute file path as `"$file"` in these examples. For a Keychain vault, the same `--vault` option takes a vault UUID. `ls` returns IDs, titles, categories and revisions. `search TEXT` matches metadata such as tags and domains. `show ID` adds field names. `--reveal` prints plaintext that the shell or a downstream reader can retain.
+
+Use `db` for operations on the file itself. Older scripts using `kdbx` still work.
+
+```sh
+chain --vault "$file" ls
+chain --vault "$file" show "$id"
+chain --vault "$file" show "$id" --field username --reveal
+chain --vault "$file" ls --codes
+chain --vault "$file" show "$authenticator" --totp --reveal
+```
+
+On a Mac with the signed CLI, `chain --vault "$file" clip "$id" --field password` copies a value without printing it. Use `--totp` for an authenticator or a login with a typed OTP field. Chain copies the current code and never the seed. The clipboard clears after at most 30 seconds, sooner if the code expires. Copying another value first cancels that cleanup.
+
+`chain db info FILE` counts folders (including the root), active items by category, Trash and entries Chain cannot interpret. `chain --vault "$file" analyze` checks supported logins locally for weak or reused passwords. It returns IDs and findings without titles, passwords or hashes. Both operations write access receipts. Use `chain db status FILE` to check history capacity without using a receipt.
+
+Run these commands in a terminal for a hidden password prompt, or pass `--stdin-json` and pipe one UTF-8 object of at most 1 MiB from a trusted caller. `add` and `edit` require the pipe. Never put the password in a command argument. A synthetic add request looks like this:
+
+```json
+{
+  "masterPassword": "synthetic-example-only",
+  "record": {
+    "version": 1,
+    "label": "Example",
+    "category": "password",
+    "fields": { "username": "fixture", "password": "synthetic-item" }
+  }
+}
+```
+
+Include `keyFile` alongside `masterPassword` if required. `add` rejects duplicate titles within a category unless you pass `--allow-duplicate`. Only `add` and full-record `edit` take a `record` object. Use version 2 for records with `fieldTypes` (such as `{"otp":"mfa"}`) and version 3 for records with `metadata`.
+
+## Edit one field
+
+Read the item with `chain --vault "$file" show "$id"`. Choose an existing field and copy the complete `revision` string. It covers the encrypted file, so another editor's save invalidates it even if this entry looks unchanged.
+
+```sh
+chain --vault "$file" edit "$id" --field password --expected-revision "$revision" --stdin-json
+```
+
+Pipe one JSON object to the command, for example `{"masterPassword":"synthetic-example-only","value":"synthetic-new-password"}`. Supply `keyFile` if needed. Chain changes just that field and returns a new revision. To replace the whole record, omit `--field` and send `record` instead of `value`.
+
+## Trash and restore
+
+```sh
+chain --vault "$file" rm "$id" --expected-revision "$revision" --yes
+chain --vault "$file" trash list
+chain --vault "$file" trash restore "$id" --expected-revision "$trash_revision"
+```
+
+Use the new revision from the trash listing for `restore` or `purge`. Purge also requires `--yes` and removes the entry from the current file. Old encrypted copies may still contain it.
+
+## Organize entries in folders
+
+`folder list` shows the root and its descendants outside the recycle bin. Choose by ID, since names can repeat. Use the parent's revision to create a folder, the folder's own revision to rename or delete it, and the item's revision to move it. Every save invalidates earlier revisions.
+
+```sh
+chain --vault "$file" folder list
+chain --vault "$file" folder create "$parent" --name Work --expected-revision "$parent_revision"
+chain --vault "$file" show "$id"
+chain --vault "$file" folder assign "$id" --folder "$work" --expected-revision "$item_revision" --yes
+chain --vault "$file" ls --folder "$work"
+```
+
+Use the ID returned by `folder create` for `work`. `ls --folder` lists direct entries only. `folder rm` requires `--yes` and refuses the root and folders that still contain items or subfolders.
+
+## Attach a file to an existing entry
+
+Use `attachment add` for a native binary attachment up to 16 MiB. Chain takes the name from the source file and refuses a duplicate name. Use absolute paths. Inspect the entry again after saving to get the new revision, attachment names and byte counts.
+
+```sh
+chain db attachment add "$file" "$id" /absolute/path/example.bin --expected-revision "$revision"
+chain --vault "$file" show "$id"
+chain db attachment export "$file" "$id" example.bin --output /absolute/path/copy.bin --expected-revision "$new_revision" --reveal
+```
+
+The export creates a private, unencrypted file and refuses to overwrite an existing path. To store a small file as its own item instead, use `chain --vault "$file" attachment import PATH --label TITLE` (8 KiB maximum). `chain --vault "$file" attachment read "$id" --field attachment --reveal` prints its name and base64 data.
+
+To unlink a named binary, use `chain db attachment rm "$file" "$id" example.bin --expected-revision "$new_revision" --yes`. Earlier versions and backups can still contain the file. For a typed attachment field, edit the record instead.
+
+## Change the password or key file
+
+Use the database `revision` from `db info`, rather than an entry revision:
+
+```sh
+chain db info "$file"
+chain db change-key "$file" --expected-revision "$db_revision" --yes
+```
+
+Supply the current password and any key file, then the new ones. With `--stdin-json`, include a `newFactors` object alongside the current factors. Omitting `keyFile` from `newFactors` removes the key-file requirement. Keep the old factors for backups.
+
+## Preview imports and merges
+
+```sh
+chain db import "$file" "$csv" --format generic-csv
+chain db import "$file" "$csv" --format generic-csv --apply --expected-revision "$import_revision"
+```
+
+Use an absolute path to the CSV. Other formats are `apple-csv`, `chrome-csv` and `firefox-csv`. Check the row numbers and statuses. If `canApply` is true, use the preview's `revision` for the second command. Changing the CSV contents, format or database invalidates the preview.
+
+To combine independent changes, start with two copies and their last common backup:
+
+```sh
+chain db merge "$file" "$other" --base "$backup" --output "$merged"
+chain db merge "$file" "$other" --base "$backup" --output "$merged" --apply --expected-revision "$merge_revision"
+```
+
+Use the merge preview's `revision` with the same inputs and destination. For `--stdin-json`, add `baseFactors` and `otherFactors` objects, each with its own `masterPassword` and optional `keyFile`. Chain refuses conflicting edits and writes only to a new file. Open that file with the selected vault's factors.
+
+## Backups and conflicts
+
+`chain db backup FILE NEW_FILE` verifies an encrypted copy. `chain db recover BACKUP NEW_FILE` verifies and registers a restored copy. Both require an unused `.kdbx` destination. Unlock the backup with its original factors. An ordinary edit keeps the displaced ciphertext beside the vault as `NAME.UUID.backup.kdbx`. Review those copies separately from access history.
+
+Check `chain db status FILE` for the provider's upload report and available [history capacity](threat-model.md#local-history). An upload report cannot confirm delivery to another device. If the provider reports conflicting versions, preserve both files. Use F2 **Compare backup or conflict copy**, resolve the conflict in the provider, then reopen and inspect the selected copy before making a new edit.
+
+`chain db audit FILE` shows recent access receipts on this device. It cannot report actions in other editors.

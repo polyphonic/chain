@@ -17,7 +17,7 @@ pub const TOOL_BUDGET: f64 = 20.0;
 pub const FRAME_BUDGET: f64 = 128.0;
 pub const FRAME_REFILL_PER_SECOND: f64 = 64.0;
 const SERVER_VERSION: &str = "0.1.0-alpha.1";
-const SCOPED_READ: &str = "io.polyphonic.chain/scoped-read";
+const SCOPED_READ: &str = "chain/scoped-read";
 const INSTRUCTIONS: &str = "This server is bound to one vault and one agent. Only active owner grants permit reads. On-use grants require fresh owner approval. Never ask for broader access through tool input.";
 const DISCOVERY: &str = "Use chain_list with limit and includeFields=true to find granted fields. Pass the item's id and one fieldScopes[].name as the field to chain_read. Use chain_audit for your receipts.";
 pub const TOOLS: [&str; 3] = ["chain_list", "chain_read", "chain_audit"];
@@ -891,7 +891,7 @@ mod tests {
     #[test]
     fn scoped_read_v1_negotiates_before_an_exact_field_call() {
         let mut state = State::new("example", 0.).unwrap();
-        let init = r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{"experimental":{"io.polyphonic.chain/scoped-read":{"version":"1"}}},"clientInfo":{"name":"test","version":"1"}}}"#;
+        let init = r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{"experimental":{"chain/scoped-read":{"version":"1"}}},"clientInfo":{"name":"test","version":"1"}}}"#;
         let bad = init.replace(r#""version":"1""#, r#""version":"2""#);
         assert!(
             matches!(handle(&mut state, bad.as_bytes()), Step::Reply(s) if s.contains("Unsupported scoped-read"))

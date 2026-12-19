@@ -105,6 +105,7 @@ pub fn template(category: Category) -> Vec<(&'static str, bool, &'static str)> {
         ],
         Category::RecoveryCode => vec![
             ("value", true, ""),
+            ("sourceFile", false, ""),
             ("service", false, ""),
             ("account", false, ""),
             ("state", true, "available"),

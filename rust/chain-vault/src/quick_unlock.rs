@@ -5,7 +5,10 @@ use aes_gcm::{
     Aes256Gcm, Nonce,
 };
 use sha2::{Digest, Sha256};
-use std::io;
+use std::{
+    io,
+    time::{Duration, Instant, SystemTime},
+};
 use uuid::Uuid;
 use zeroize::Zeroizing;
 
@@ -25,6 +28,7 @@ pub struct QuickUnlock {
     nonce: [u8; 12],
     sealed: Vec<u8>,
     enrolled_key_id: [u8; 32],
+    enrolled: (SystemTime, Instant),
 }
 
 fn unavailable() -> io::Error {
@@ -67,28 +71,38 @@ impl QuickUnlock {
             vault,
             nonce,
             sealed,
+            enrolled: (SystemTime::now(), Instant::now()),
         })
+    }
+
+    pub fn password_due(&self) -> bool {
+        const WEEK: Duration = Duration::from_secs(7 * 24 * 3600);
+        self.enrolled.1.elapsed() >= WEEK
+            || !matches!(self.enrolled.0.elapsed(), Ok(elapsed) if elapsed < WEEK)
     }
 
     /// Ask the device to release its protected key for this review. Approval
     /// never needs to decrypt or copy the portable vault password.
     pub fn confirm_presence(&self, vault: Uuid) -> io::Result<()> {
-        if vault != self.vault {
+        if vault != self.vault || self.password_due() {
             return Err(unavailable());
         }
         let key = self.native.key()?;
         let id: [u8; 32] = Sha256::digest(key.as_ref()).into();
-        if id != self.enrolled_key_id {
+        if id != self.enrolled_key_id || self.password_due() {
             return Err(unavailable());
         }
         Ok(())
     }
 
     pub fn password(&self, vault: Uuid) -> io::Result<Zeroizing<String>> {
-        if vault != self.vault {
+        if vault != self.vault || self.password_due() {
             return Err(unavailable());
         }
         let key = self.native.key()?;
+        if self.password_due() {
+            return Err(unavailable());
+        }
         let cipher = Aes256Gcm::new_from_slice(key.as_ref()).map_err(|_| unavailable())?;
         let clear = Zeroizing::new(
             cipher

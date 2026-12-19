@@ -18,6 +18,7 @@ use crate::record::{
 
 pub mod catalog;
 pub mod help;
+pub mod kdbx;
 use catalog::Edition;
 pub const VERSION: &str = "0.1.0-alpha.1\n";
 
@@ -120,6 +121,63 @@ fn item_id(value: &str) -> Result<String> {
     check(id != FOLDER_CATALOG_ID)?;
     Ok(id)
 }
+
+// Both owners inspect by default. A disclosure must select exactly one value.
+enum Show {
+    Inspect(String),
+    Read(String, Option<String>),
+}
+
+fn show(args: &mut Args) -> Result<Show> {
+    let id = item_id(&args.positional()?)?;
+    let result = if args.flag("--reveal") {
+        let field = args.option("--field")?;
+        check(field.is_some() != args.flag("--totp") && field.as_deref().map_or(true, field_name))?;
+        Show::Read(id, field)
+    } else {
+        Show::Inspect(id)
+    };
+    args.finish()?;
+    Ok(result)
+}
+
+fn clip(args: &mut Args) -> Result<(String, Option<String>)> {
+    let id = item_id(&args.positional()?)?;
+    let field = args.option("--field")?;
+    check(field.is_some() != args.flag("--totp") && field.as_deref().map_or(true, field_name))?;
+    args.finish()?;
+    Ok((id, field))
+}
+
+pub fn generate_credential(values: &[String]) -> Result<String> {
+    let mut args = Args {
+        values: values.to_vec(),
+    };
+    check(args.flag("--reveal"))?;
+    let kind = args.option("--kind")?;
+    let length = args.option("--length")?;
+    let words = args.option("--words")?;
+    let separator = args.option("--separator")?;
+    let symbols = !args.flag("--no-symbols");
+    let digits = !args.flag("--no-digits");
+    args.finish()?;
+    let size = |value: Option<&str>, default: &str| {
+        swift_int(value.unwrap_or(default)).ok_or(Code::InvalidInput)
+    };
+    match kind.as_deref().unwrap_or("password") {
+        "password" if words.is_none() && separator.is_none() => {
+            crate::generate::password(size(length.as_deref(), "24")?, symbols, digits)
+        }
+        "pin" if words.is_none() && separator.is_none() && symbols && digits => {
+            crate::generate::pin(size(length.as_deref(), "6")?)
+        }
+        "passphrase" if length.is_none() && symbols && digits => crate::generate::passphrase(
+            size(words.as_deref(), "6")?,
+            separator.as_deref().unwrap_or("-"),
+        ),
+        _ => Err(Code::InvalidInput),
+    }
+}
 /// A record revision token: a UUID or `legacy-` and 64 hex digits.
 fn revision(value: &str) -> Result<()> {
     let legacy = value
@@ -182,6 +240,71 @@ pub fn swift_double(value: &str) -> Option<f64> {
         return None;
     }
     body.parse::<f64>().ok().map(|v| sign * v)
+}
+
+fn agent(args: &mut Args, vault: Option<&str>) -> Result<Stage> {
+    let verb = args.positional()?;
+    let db = args.option("--db")?.map(|s| uuid(&s)).transpose()?;
+    if verb == "access" {
+        let action = args.positional()?;
+        let device = args.flag("--device");
+        check(match (device, vault, db) {
+            (true, None, None) => matches!(action.as_str(), "status" | "pause" | "resume"),
+            (false, Some(_), None) | (false, None, Some(_)) => {
+                matches!(action.as_str(), "status" | "enable" | "disable")
+            }
+            _ => false,
+        })?;
+        args.finish()?;
+        return Ok(Stage::Early);
+    }
+    let scope = match (vault, db.as_deref()) {
+        (Some(id), None) => format!("chain://keychain/{}/", id.to_ascii_lowercase()),
+        (None, Some(id)) => format!("chain://db/{}/", id.to_ascii_lowercase()),
+        (None, None) if verb == "instructions" => {
+            args.finish()?;
+            return Ok(Stage::Early);
+        }
+        _ => return Err(Code::InvalidInput),
+    };
+    let field_ok = |s: &str| {
+        (1..=64).contains(&s.len())
+            && !matches!(s, "." | "..")
+            && s.bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+    };
+    match verb.as_str() {
+        "config" => {
+            check(valid_agent(args.require("--agent")?.as_bytes()))?;
+            check(matches!(
+                args.require("--client")?.as_str(),
+                "opencode" | "hermes" | "claude" | "cursor" | "vscode"
+            ))?;
+            args.flag("--no-prompt");
+        }
+        "reference" => {
+            item_id(&args.positional()?)?;
+            check(field_ok(&args.require("--field")?))?;
+        }
+        "resolve" => {
+            let uri = args.positional()?;
+            let (id, field) = uri
+                .strip_prefix(&scope)
+                .and_then(|s| s.split_once('/'))
+                .ok_or(Code::InvalidInput)?;
+            item_id(id)?;
+            check(field_ok(field))?;
+        }
+        "monitor" => {
+            check(vault.is_some() && valid_agent(args.require("--agent")?.as_bytes()))?;
+            if let Some(limit) = args.option("--limit")? {
+                check(limit.parse::<u32>().is_ok_and(|n| (1..=100).contains(&n)))?;
+            }
+        }
+        _ => return Err(Code::InvalidInput),
+    }
+    args.finish()?;
+    Ok(Stage::Early)
 }
 
 /// Grammar for one command after global options; mirrors the Swift `switch`.
@@ -279,7 +402,7 @@ fn command(name: &str, args: &mut Args, after_scan: &mut bool) -> Result<Stage> 
         "favorite" => {
             let action = args.positional()?;
             if action != "list" {
-                check(["get", "add", "remove"].contains(&action.as_str()))?;
+                check(["get", "add", "rm", "delete", "remove"].contains(&action.as_str()))?;
                 item_id(&args.positional()?)?;
                 if action != "get" {
                     revision(&args.require("--expected-revision")?)?;
@@ -292,7 +415,7 @@ fn command(name: &str, args: &mut Args, after_scan: &mut bool) -> Result<Stage> 
                 id: "00000000-0000-0000-0000-000000000000".into(),
                 name,
                 symbol: "folder.fill".into(),
-                color: "purple".into(),
+                color: "graphite".into(),
             };
             match args.positional()?.as_str() {
                 "list" => {}
@@ -302,7 +425,7 @@ fn command(name: &str, args: &mut Args, after_scan: &mut bool) -> Result<Stage> 
                     folder(args.require("--name")?).validate()?;
                     revision(&args.require("--expected-revision")?)?;
                 }
-                "delete" => {
+                "delete" | "rm" | "remove" => {
                     item_id(&args.positional()?)?;
                     check(args.flag("--yes"))?;
                     revision(&args.require("--expected-revision")?)?;
@@ -337,16 +460,22 @@ fn command(name: &str, args: &mut Args, after_scan: &mut bool) -> Result<Stage> 
             args.finish()?;
         }
         "attachment" => {
-            check(args.positional()? == "export")?;
-            uuid(&args.positional()?)?;
-            let field = args.require("--field")?;
-            let path = args.require("--output")?;
-            check(
-                args.flag("--reveal")
-                    && !field.is_empty()
-                    && !path.is_empty()
-                    && !path.contains('\0'),
-            )?;
+            let verb = args.positional()?;
+            if verb == "import" {
+                let path = args.positional()?;
+                check(!path.is_empty() && !path.contains('\0'))?;
+                label(&args.require("--label")?)?;
+                args.flag("--local-only");
+            } else {
+                check(matches!(verb.as_str(), "export" | "read"))?;
+                uuid(&args.positional()?)?;
+                let field = args.require("--field")?;
+                if verb == "export" {
+                    let path = args.require("--output")?;
+                    check(!path.is_empty() && !path.contains('\0'))?;
+                }
+                check(args.flag("--reveal") && !field.is_empty())?;
+            }
             args.finish()?;
         }
         "export" => {
@@ -417,17 +546,16 @@ fn command(name: &str, args: &mut Args, after_scan: &mut bool) -> Result<Stage> 
                     args.require("--name")?;
                 }
                 "delete" => check(args.flag("--yes"))?,
-                "migrate-legacy" => {
-                    args.flag("--apply");
-                }
                 _ => return Err(Code::InvalidInput),
             }
             args.finish()?;
         }
         "secret" => match args.positional()?.as_str() {
             "list" => {
+                let codes = args.flag("--codes");
                 let query = args.option("--search")?;
                 let category = args.option("--category")?;
+                check(!codes || category.is_none())?;
                 check(category.is_none_or_valid() && query.as_ref().map_or(0, |q| q.len()) <= 256)?;
                 args.finish()?;
             }
@@ -448,6 +576,9 @@ fn command(name: &str, args: &mut Args, after_scan: &mut bool) -> Result<Stage> 
                 uuid(&args.positional()?)?;
                 args.require("--field")?;
                 args.option("--label")?;
+                if let Some(expected) = args.option("--expected-revision")? {
+                    revision(&expected)?;
+                }
                 check(args.flag("--stdin"))?;
                 args.finish()?;
             }
@@ -592,6 +723,9 @@ fn command(name: &str, args: &mut Args, after_scan: &mut bool) -> Result<Stage> 
             args.flag("--breaches");
             args.finish()?;
         }
+        "clip" => {
+            clip(args)?;
+        }
         "generate" => {
             // Kind/length validation happens inside the audited operation.
             check(args.flag("--reveal"))?;
@@ -656,7 +790,10 @@ fn command(name: &str, args: &mut Args, after_scan: &mut bool) -> Result<Stage> 
         "mcp" => {
             let agent = args.require("--agent")?;
             args.flag("--no-prompt");
-            if let Some(id) = args.option("--kdbx-vault")? {
+            let database = args.option("--db")?;
+            let legacy = args.option("--kdbx-vault")?;
+            check(database.is_none() || legacy.is_none())?;
+            if let Some(id) = database.or(legacy) {
                 uuid(&id)?;
                 check(valid_agent(agent.as_bytes()))?;
             }
@@ -793,6 +930,34 @@ fn plan_for(argv: &[String], interactive: bool) -> Plan {
     {
         return reject(Stage::Global, Code::InvalidInput);
     }
+    if let Some(file) = kdbx::file_args(&args.values) {
+        let discovery = args
+            .values
+            .iter()
+            .any(|s| matches!(s.as_str(), "-h" | "--help"))
+            || interactive
+                && (args.values.len() == 1
+                    || args.values.len() == 2 && Edition::Mac.is_group(&args.values.join(" ")));
+        if !discovery {
+            if json_errors || kdbx::Request::parse(&file).is_err() {
+                return reject(Stage::Early, Code::InvalidInput);
+            }
+            return Plan::Command {
+                stage: Stage::Early,
+                path: "db".into(),
+                json_errors,
+                vault: None,
+                shortcut: None,
+                readable: false,
+            };
+        }
+        if args.values[0] == "--vault" {
+            return match Edition::Mac.help(&args.values, interactive) {
+                Ok(Some(page)) => Plan::Help(page),
+                _ => reject(Stage::Global, Code::InvalidInput),
+            };
+        }
+    }
     let vault = match args
         .option("--vault")
         .and_then(|v| v.map(|v| uuid(&v)).transpose())
@@ -813,8 +978,43 @@ fn plan_for(argv: &[String], interactive: bool) -> Plan {
             Err(code) => return reject(Stage::Global, code),
         }
     };
+    if name == "agent" {
+        return match agent(&mut args, vault.as_deref()) {
+            Ok(stage) => Plan::Command {
+                stage,
+                path: name,
+                json_errors,
+                vault,
+                shortcut: None,
+                readable: false,
+            },
+            Err(code) => reject(Stage::Early, code),
+        };
+    }
+    if name == "show" {
+        let (path, route) = match show(&mut args) {
+            Ok(Show::Inspect(_)) => ("record", "record inspect"),
+            Ok(Show::Read(_, Some(_))) => ("secret", "secret get"),
+            Ok(Show::Read(_, None)) => ("secret", "secret totp"),
+            Err(code) => return reject(Stage::Early, code),
+        };
+        return Plan::Command {
+            stage: Stage::Command,
+            path: path.into(),
+            json_errors,
+            vault,
+            shortcut: Some(route),
+            readable: false,
+        };
+    }
     let entry = Edition::Mac.find(&name);
-    let shortcut = entry.filter(|c| c.shortcut == Some(&name)).map(|c| c.name);
+    let shortcut = if name == "edit" && args.values.iter().any(|s| s == "--field") {
+        Some("secret update")
+    } else if name == "delete" {
+        Some("item delete")
+    } else {
+        entry.filter(|c| c.shortcut == Some(&name)).map(|c| c.name)
+    };
     if let Some((noun, verb)) = shortcut.and_then(|path| path.split_once(' ')) {
         name = noun.to_owned();
         args.values.insert(0, verb.to_owned());
@@ -1000,7 +1200,7 @@ pub fn human_error(code: &str, sync_message: &str, invalid_rows: Option<&[i64]>)
         "operationFailed"
     };
     let suffix = match code {
-        "localCustodyUnsupported" => "; dotenvx native custody is local-only; this operation is disabled by the iCloud-only storage policy".to_owned(),
+        "localCustodyUnsupported" => "; this operation requires a device-only key and cannot meet the sync policy".to_owned(),
         "syncUnavailable" => format!("; {sync_message}. No local-only fallback was used"),
         "vaultNotInitialized" => "; run chain setup first".into(),
         "terminalRequired" => "; run in an interactive terminal, or use --stdin-json for login add".into(),
@@ -1169,6 +1369,44 @@ mod tests {
                 .collect::<Vec<_>>(),
         )
     }
+    #[test]
+    fn agent_setup_never_uses_an_implicit_or_mismatched_vault() {
+        let id = "6f9619ff-8b86-d011-b42d-00c04fc964ff";
+        let uri = format!("chain://db/{id}/{id}/value");
+        for line in [
+            "agent instructions".into(),
+            "agent access pause --device".into(),
+            "agent access resume --device".into(),
+            format!("agent access status --vault {id}"),
+            format!("agent access enable --db {id}"),
+            format!("agent access disable --vault {id}"),
+            format!("agent config --db {id} --client opencode --agent fixture"),
+            format!("agent reference {id} --vault {id} --field value"),
+            format!("agent resolve {uri} --db {id}"),
+            format!("agent monitor --vault {id} --agent fixture"),
+        ] {
+            assert!(matches!(p(&line), Plan::Command { .. }), "{line}");
+        }
+        for line in [
+            "agent config --client hermes --agent fixture".into(),
+            "agent access enable".into(),
+            "agent access enable --device".into(),
+            "agent access resume --device --no-prompt".into(),
+            format!("agent access resume --db {id}"),
+            format!("agent access enable --vault {id} --db {id}"),
+            format!("agent access disable --device --vault {id}"),
+            format!("agent access enable --db {id} --yes"),
+            format!("agent config --vault {id} --db {id} --client cursor --agent fixture"),
+            format!("agent config --db {id} --client hermes --agent ../fixture"),
+            format!("agent resolve {uri} --vault {id}"),
+            format!("agent resolve {uri}/more --db {id}"),
+            format!("agent resolve {uri}?other --db {id}"),
+            format!("agent monitor --db {id} --agent fixture"),
+        ] {
+            assert!(rejected(&p(&line)).is_some(), "{line}");
+        }
+    }
+
     fn rejected(plan: &Plan) -> Option<(Stage, Code)> {
         match plan {
             Plan::Reject { stage, code, .. } => Some((*stage, *code)),
@@ -1351,11 +1589,53 @@ mod tests {
     }
 
     #[test]
+    fn file_scope_cannot_fall_through_to_keychain() {
+        for line in [
+            "--vault /tmp/Test.kdbx ls --stdin-json",
+            "--vault /tmp/Test.kdbx folder list",
+            "--vault /tmp/Test.kdbx trash list",
+            "db info /tmp/Test.kdbx",
+            "kdbx db-info /tmp/Test.kdbx",
+        ] {
+            assert!(
+                matches!(p(line), Plan::Command { path, vault: None, .. } if path == "db"),
+                "{line}"
+            );
+        }
+        for line in [
+            "--vault /tmp/Test.kdbx mcp --agent test",
+            "--vault /tmp/Test.kdbx setup",
+            "--vault /tmp/Test.kdbx ls --vault 00000000-0000-0000-0000-000000000002",
+            "--vault relative.kdbx ls",
+            "db info /tmp/Test.kdbx --vault 00000000-0000-0000-0000-000000000002",
+        ] {
+            assert!(rejected(&p(line)).is_some(), "{line}");
+        }
+        for (line, route) in [
+            ("add --stdin-json", "item create"),
+            (
+                "edit 00000000-0000-0000-0000-000000000042 --field password --stdin",
+                "secret update",
+            ),
+            (
+                "rm 00000000-0000-0000-0000-000000000042 --yes",
+                "item delete",
+            ),
+        ] {
+            assert!(
+                matches!(p(line), Plan::Command { shortcut: Some(actual), .. } if actual == route),
+                "{line}"
+            );
+        }
+    }
+
+    #[test]
     fn metadata_shortcuts_preserve_vault_and_disclosure_grammar() {
         let id = "6F9619FF-8B86-D011-B42D-00C04FC964FF";
         for (alias, path, args) in [
             ("status", "vault status", ""),
             ("list", "item list", "--category api-key"),
+            ("ls", "secret list", "--category api-key"),
             ("inspect", "item inspect", id),
         ] {
             let cmd = p(&format!("--vault {id} {alias} {args} --json"));
@@ -1368,6 +1648,71 @@ mod tests {
         assert!(rejected(&p("export --reveal --output file")).is_some());
         assert!(rejected(&p(&format!("item get {id} --field value --json"))).is_some());
         assert!(rejected(&p("mcp --agent test --json")).is_some());
+    }
+
+    #[test]
+    fn show_requires_one_explicit_selector_on_both_backends() {
+        let vault = "6F9619FF-8B86-D011-B42D-00C04FC964FF";
+        let item = "00000000-0000-4000-8000-000000000042";
+        for (args, route) in [
+            ("", "record inspect"),
+            ("--field password --reveal", "secret get"),
+            ("--totp --reveal", "secret totp"),
+        ] {
+            let mac = p(&format!("--vault {vault} show {item} {args}"));
+            assert!(
+                matches!(mac, Plan::Command { shortcut: Some(s), vault: Some(id), .. }
+                if s == route && id.eq_ignore_ascii_case(vault))
+            );
+            let file = p(&format!("kdbx show /tmp/example.kdbx {item} {args}"));
+            assert!(matches!(file, Plan::Command { vault: None, .. }));
+        }
+        for bad in [
+            "--field password",
+            "--totp",
+            "--reveal",
+            "--totp --field password --reveal",
+            "--field password --field value --reveal",
+            "--totp --reveal --reveal",
+            "--all --reveal",
+        ] {
+            for prefix in ["show", "kdbx show /tmp/example.kdbx"] {
+                assert!(rejected(&p(&format!("{prefix} {item} {bad}"))).is_some());
+            }
+        }
+        assert!(matches!(
+            p("analyze"),
+            Plan::Command {
+                shortcut: Some("security check"),
+                ..
+            }
+        ));
+    }
+
+    #[test]
+    fn field_edits_validate_the_review_before_reading_input() {
+        let id = "00000000-0000-4000-8000-000000000042";
+        let apple = format!("secret update {id} --field password --stdin");
+        let file = format!("kdbx edit /tmp/example.kdbx {id} --field password --stdin-json");
+        let token = format!("{id}@{}", "a".repeat(64));
+        assert!(matches!(p(&apple), Plan::Command { .. }));
+        assert!(matches!(
+            p(&format!("{apple} --expected-revision {id}")),
+            Plan::Command { .. }
+        ));
+        assert!(matches!(
+            p(&format!("{file} --expected-revision {token}")),
+            Plan::Command { .. }
+        ));
+        for bad in [
+            format!("{apple} --expected-revision {token}"),
+            format!("{file} --expected-revision {id}"),
+            format!("{file} --expected-revision {token} --field username"),
+            format!("{file} --expected-revision {token} --value synthetic"),
+            file,
+        ] {
+            assert!(rejected(&p(&bad)).is_some());
+        }
     }
 
     #[test]

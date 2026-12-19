@@ -24,14 +24,17 @@ const DEFAULT_VAULT: &str = "00000000-0000-0000-0000-000000000002";
 /// (lowercase id, revision, updated) of a metadata match; never values.
 type MatchKey = (String, Option<String>, String);
 
-const LIBRARY_HINT: &str = "← Library   ↑↓ Select   → Item details   Enter Open";
+const LIBRARY_HINT: &str =
+    "← Library   ↑↓ Select   → Item details   Enter Open   Y Activity   A Agents";
+// All eight clickable actions, including Lock, fit the 78-column toolbar.
 const ACTION_BAR: &[crate::workspace::session::Shortcut] = &[
-    ("Ctrl-F Find", KeyCode::Char('/')),
+    ("/ Find", KeyCode::Char('/')),
     ("N New", KeyCode::Char('n')),
     ("E Edit", KeyCode::Char('e')),
     ("C Copy", KeyCode::Char('c')),
-    ("* Favorite", KeyCode::Char('*')),
+    ("* Fav", KeyCode::Char('*')),
     ("F2 Actions", KeyCode::F(2)),
+    ("V Vaults", KeyCode::Char('V')),
     ("Ctrl-L Lock", KeyCode::Char('l')),
 ];
 
@@ -170,6 +173,7 @@ impl crate::workspace::session::Model for App {
 
 pub struct App {
     library_requested: bool,
+    pub(super) manager_requested: bool,
     config: Config,
     client: Option<Client>,
     active: bool,
@@ -185,7 +189,6 @@ pub struct App {
     list_area: Rect,
     serial: u64,
     pending: Option<u64>,
-    confirmation: bool,
     lines: Vec<String>,
     reveal_until: Option<Instant>,
     code_expires: Option<f64>,
@@ -204,6 +207,7 @@ pub struct App {
     clipboard: Option<(chain_owner_client::Lease, f64)>,
     saving: bool,
     section: Section,
+    kind_filter: Option<String>,
     focus: Focus,
     sidebar_area: Rect,
     detail_area: Rect,
@@ -245,6 +249,7 @@ impl App {
     pub fn new(config: Config) -> Self {
         Self {
             library_requested: false,
+            manager_requested: false,
             config,
             client: None,
             active: false,
@@ -260,7 +265,6 @@ impl App {
             list_area: Rect::default(),
             serial: 0,
             pending: None,
-            confirmation: false,
             lines: Vec::new(),
             reveal_until: None,
             code_expires: None,
@@ -279,6 +283,7 @@ impl App {
             clipboard: None,
             saving: false,
             section: Section::Search,
+            kind_filter: None,
             focus: Focus::Items,
             sidebar_area: Rect::default(),
             detail_area: Rect::default(),
@@ -325,7 +330,6 @@ impl App {
         self.reveal_until = None;
         self.code_expires = None;
         self.scroll = 0;
-        self.confirmation = false;
         self.change_review = None;
         self.copy_menu = None;
         self.panel = None;
@@ -333,6 +337,7 @@ impl App {
         self.wifi_qr = None;
     }
     pub fn lock(&mut self, status: &'static str) {
+        self.kind_filter = None;
         self.library_requested = false;
         self.hide();
         self.draft = None;
@@ -374,17 +379,41 @@ impl App {
         self.rows = rows;
         self.filter();
     }
-    fn filter(&mut self) {
-        let linked = self
-            .rows
+    fn linked_logins(&self) -> std::collections::HashSet<String> {
+        self.rows
             .iter()
             .filter_map(|r| r.linked_login_id.as_ref().map(|s| s.to_ascii_lowercase()))
-            .collect();
+            .collect()
+    }
+    fn filter_label(
+        &self,
+        row: &Summary,
+        linked: &std::collections::HashSet<String>,
+    ) -> &'static str {
+        if self.section == Section::Otp && row.category == Category::Password {
+            return "Authenticator";
+        }
+        if self.section == Section::Files && row.category == Category::RecoveryCode {
+            return "Text";
+        }
+        browser::filter_label(
+            row.category,
+            row.library.and_then(|info| info.collection),
+            linked.contains(&row.id.to_ascii_lowercase()),
+        )
+    }
+    fn filter(&mut self) {
+        let linked = self.linked_logins();
         let mut scored: Vec<_> = self
             .rows
             .iter()
             .enumerate()
             .filter(|(_, r)| self.section.matches(r, &linked))
+            .filter(|(_, r)| {
+                self.kind_filter
+                    .as_deref()
+                    .is_none_or(|k| k == self.filter_label(r, &linked))
+            })
             .filter(|(_, r)| {
                 self.section != Section::Favorites
                     || self.favorites.contains(&r.id.to_ascii_lowercase())
@@ -423,6 +452,7 @@ impl App {
     fn section(&mut self, section: Section) {
         self.hide();
         self.section = section;
+        self.kind_filter = None;
         self.query.clear();
         self.matches = None;
         self.filter();
@@ -447,7 +477,6 @@ impl App {
             && self.copy_menu.is_none()
             && self.used_recovery.is_none()
             && !self.help
-            && !self.confirmation
             && self.linking.is_none()
             && self.change_review.is_none()
             && self.appearance.is_none()
@@ -481,7 +510,10 @@ impl App {
             self.config.vault = id;
         }
     }
-    fn start(&mut self, use_password: bool) {
+    pub(crate) fn startup_error(&self) -> Option<&'static str> {
+        (!self.active && !self.unlocked).then_some(self.status)
+    }
+    pub(crate) fn start(&mut self, use_password: bool) {
         if self.client.is_some() {
             self.status = "Previous session is closing. Press Enter again shortly.";
             return;
@@ -537,7 +569,9 @@ impl App {
         };
         self.hide();
         self.reveal_until = Some(now + Duration::from_secs(10));
-        let action = if row.category == Category::Totp {
+        let action = if row.category == Category::Totp
+            || (self.section == Section::Otp && row.category == Category::Password)
+        {
             Action::Code(self.serial, row)
         } else {
             Action::Reveal(self.serial, row)
@@ -570,7 +604,6 @@ impl App {
             && self.copy_menu.is_none()
             && self.used_recovery.is_none()
             && !self.help
-            && !self.confirmation
             && self.linking.is_none()
             && self.change_review.is_none()
             && self.appearance.is_none()
@@ -709,7 +742,7 @@ impl App {
                 self.library_requested = true;
                 self.began = Some(started);
                 self.last_activity = started;
-                self.idle = idle;
+                self.idle = idle.min(crate::theme::idle_timeout());
                 self.lifetime = lifetime;
                 self.searching = false;
                 self.focus = Focus::Items;
@@ -796,9 +829,7 @@ impl App {
                     self.deleted = None;
                     self.set_rows(rows);
                     self.status = match operation {
-                        TrashOperation::Move => {
-                            "Moved to Recently Deleted. Recoverable for 30 days."
-                        }
+                        TrashOperation::Move => "Moved to Trash. Recoverable for 30 days.",
                         TrashOperation::Restore(_) => {
                             "Restored. Permissions and OTP links must be set up again."
                         }
@@ -833,7 +864,7 @@ impl App {
                 self.saving = false;
                 if self.unlocked && token == self.serial && self.usable() {
                     self.panel = Some(panel::Panel::new(panel::Kind::Projects(catalog)));
-                    self.status = "Projects · n new · r rename · D delete";
+                    self.status = "Folders · n new · r rename · D delete";
                 }
             }
             OwnerEvent::FileReview(token, review) => {
@@ -1103,6 +1134,15 @@ impl App {
                         "Wi-Fi QR exported to a new private PNG. It contains the network password.";
                 }
             }
+            OwnerEvent::Activity(token, rows) => {
+                if self.pending == Some(token) {
+                    self.pending = None;
+                }
+                if self.unlocked && token == self.serial && self.usable() {
+                    self.panel = Some(panel::Panel::new(panel::Kind::Activity(rows)));
+                    self.status = "Recent activity on this Mac.";
+                }
+            }
             OwnerEvent::Health(token, report) => {
                 if self.pending == Some(token) {
                     self.pending = None;
@@ -1166,7 +1206,7 @@ impl App {
                     };
                 }
             }
-            OwnerEvent::Saved(token, summary) => {
+            OwnerEvent::Saved(token, mut summary) => {
                 if self.pending == Some(token) {
                     self.pending = None;
                 }
@@ -1185,6 +1225,11 @@ impl App {
                         .iter_mut()
                         .find(|r| r.id.eq_ignore_ascii_case(&summary.id))
                     {
+                        if let Some(info) = &mut summary.library {
+                            info.favorite = row.library.is_some_and(|old| old.favorite);
+                        } else {
+                            summary.library = row.library;
+                        }
                         *row = summary.clone();
                     } else {
                         self.rows.push(summary.clone());
@@ -1241,9 +1286,7 @@ impl App {
                 for (key, value) in &record.fields {
                     let kind = record.field_type(key);
                     let shown = match kind {
-                        FieldType::Mfa => {
-                            "MFA seed hidden. Use the verification-code entry.".into()
-                        }
+                        FieldType::Mfa => "Seed hidden. Open Codes for the current code.".into(),
                         FieldType::Attachment => {
                             "Stored attachment. Use the existing Chain export workflow.".into()
                         }
@@ -1340,7 +1383,6 @@ impl App {
                 || self.prompt.is_some()
                 || self.copy_menu.is_some()
                 || self.change_review.is_some()
-                || self.confirmation
                 || self.linking.is_some()
                 || !self.lines.is_empty()
                 || !self.codes.is_empty()
@@ -1532,6 +1574,16 @@ impl App {
             if !self.searching && key.code == KeyCode::Char('q') {
                 return true;
             }
+            // Reviews own their typed input, including the V in REVOKE.
+            if key.code == KeyCode::Char('V')
+                && !self.searching
+                && self.pending.is_none()
+                && (self.browsing() || (!self.unlocked && !self.active))
+            {
+                self.lock("Switching vaults.");
+                self.manager_requested = true;
+                return true;
+            }
             if !self.searching && key.code == KeyCode::Char('l') {
                 self.lock("Locked. Enter to unlock.");
                 return false;
@@ -1657,9 +1709,9 @@ impl App {
                         self.theme.preset = (self.theme.preset + PRESETS.len() - 1) % PRESETS.len()
                     }
                     KeyCode::Down => self.theme.preset = (self.theme.preset + 1) % PRESETS.len(),
-                    KeyCode::Char('m') | KeyCode::Left | KeyCode::Right => {
-                        self.theme.light = !self.theme.light
-                    }
+                    KeyCode::Char('m') | KeyCode::Left | KeyCode::Right => self.theme.set_mode(
+                        (self.theme.mode() + if key.code == KeyCode::Left { 2 } else { 1 }) % 3,
+                    ),
                     KeyCode::Enter => {
                         self.appearance = None;
                         self.status = if self.theme.save() {
@@ -1696,8 +1748,8 @@ impl App {
             }
             if key.modifiers.contains(KeyModifiers::ALT) {
                 if let KeyCode::Char(c) = key.code {
-                    if let Some(section) = SECTIONS.iter().find(|s| s.shortcut() == c) {
-                        self.section(*section);
+                    if let Some(section) = browser::shortcut(c) {
+                        self.section(section);
                     }
                 }
                 return false;
@@ -1770,15 +1822,6 @@ impl App {
                 }
                 return false;
             }
-            if self.confirmation {
-                if key.code == KeyCode::Char('y') && self.review_fits() {
-                    self.confirmation = false;
-                    self.reveal(now);
-                } else if matches!(key.code, KeyCode::Char('n') | KeyCode::Enter) {
-                    self.confirmation = false;
-                }
-                return false;
-            }
             if self.searching {
                 match key.code {
                     KeyCode::Enter
@@ -1820,12 +1863,23 @@ impl App {
                 return false;
             }
             if let KeyCode::Char(c) = key.code {
-                if let Some(section) = SECTIONS.iter().find(|s| s.shortcut() == c) {
-                    self.section(*section);
+                if let Some(section) = browser::shortcut(c) {
+                    self.section(section);
                     return false;
                 }
             }
             match key.code {
+                KeyCode::Enter | KeyCode::Right
+                    if self.focus == Focus::Categories
+                        && matches!(self.section, Section::Folders | Section::Review) =>
+                {
+                    let key = if self.section == Section::Folders {
+                        'J'
+                    } else {
+                        'h'
+                    };
+                    return self.event(Event::Key(KeyCode::Char(key).into()), now);
+                }
                 KeyCode::Right if self.focus == Focus::Details => {}
                 KeyCode::Left if self.focus == Focus::Categories => {}
                 KeyCode::Tab | KeyCode::Right => self.move_focus(false),
@@ -1867,6 +1921,20 @@ impl App {
                 KeyCode::Char(',') => {
                     self.hide();
                     self.appearance = Some(self.theme);
+                }
+                KeyCode::Char(']') if self.pending.is_none() => {
+                    self.hide();
+                    let previous = self.kind_filter.take();
+                    self.filter();
+                    let linked = self.linked_logins();
+                    self.kind_filter = browser::next_filter(
+                        self.visible
+                            .iter()
+                            .map(|&i| self.filter_label(&self.rows[i], &linked)),
+                        previous.as_deref(),
+                    );
+                    self.filter();
+                    self.status = LIBRARY_HINT;
                 }
                 KeyCode::Char('J') if self.pending.is_none() => {
                     self.hide();
@@ -1919,6 +1987,10 @@ impl App {
                             None => self.status = "This entry has no attachments.",
                         }
                     }
+                }
+                KeyCode::Char('Y') if self.pending.is_none() => {
+                    self.hide();
+                    self.submit(Action::Activity(self.serial));
                 }
                 KeyCode::Char('v') if self.pending.is_none() => {
                     self.hide();
@@ -1985,7 +2057,10 @@ impl App {
                     if self.pending.is_none() || self.pending == self.presentation_request =>
                 {
                     self.hide();
-                    if matches!(self.section, Section::Search | Section::Favorites) {
+                    if matches!(
+                        self.section,
+                        Section::Search | Section::Favorites | Section::Folders | Section::Review
+                    ) {
                         self.panel = Some(panel::Panel::new(panel::Kind::New(
                             crate::workspace::categories(false),
                         )));
@@ -1997,7 +2072,7 @@ impl App {
                         self.focus = Focus::Details;
                         self.status = "New entry stays local until validated and explicitly saved.";
                     } else {
-                        // Recently Deleted holds no new entries.
+                        // Trash holds no new entries.
                         self.status = "Choose a category first (1–9 or C) to add an entry here.";
                     }
                 }
@@ -2030,30 +2105,37 @@ impl App {
                         self.focus = Focus::Details;
                     }
                 }
-                KeyCode::Char('U') if self.pending.is_none() => {
-                    if let Some(row) = self
-                        .selected()
-                        .filter(|r| r.category == Category::RecoveryCode)
-                        .cloned()
-                    {
-                        if self.recovery_is_used(&row) {
-                            self.status = "This code is already used. r reviews it; c copies without using again.";
-                        } else {
-                            self.hide();
-                            self.submit(Action::PrepareRecoveryUse(self.serial, row));
-                        }
-                    }
-                }
-                KeyCode::Char('c') if self.pending.is_none() && self.used_recovery.is_some() => {
-                    let used = self.used_recovery.take().unwrap();
+                KeyCode::Char('r') if self.reveal_until.is_some() => {
+                    // Invalidate a slow helper response as well as a visible value.
                     self.hide();
-                    self.clipboard = None;
-                    self.submit(Action::Copy(
-                        self.serial,
-                        used.item,
-                        "value".into(),
-                        used.revision,
-                    ));
+                    self.status = LIBRARY_HINT;
+                }
+                KeyCode::Char(action @ ('U' | 'r' | 'c'))
+                    if self.pending.is_none()
+                        && self
+                            .selected()
+                            .is_some_and(|r| r.category == Category::RecoveryCode) =>
+                {
+                    let row = self.selected().unwrap().clone();
+                    if let Some(revision) = self.used_revision(&row).map(str::to_owned) {
+                        match action {
+                            'r' => self.reveal(now),
+                            'c' => {
+                                self.hide();
+                                self.clipboard = None;
+                                self.submit(Action::Copy(
+                                    self.serial,
+                                    row,
+                                    "value".into(),
+                                    revision,
+                                ));
+                            }
+                            _ => self.status = "Already used. Press r to reveal or c to copy.",
+                        }
+                    } else {
+                        self.hide();
+                        self.submit(Action::PrepareRecoveryUse(self.serial, row));
+                    }
                 }
                 KeyCode::Char('e')
                     if self.pending.is_none()
@@ -2083,11 +2165,7 @@ impl App {
                         .is_some_and(|r| r.category != Category::Deleted)
                         && self.pending.is_none() =>
                 {
-                    if self.reveal_until.is_some() {
-                        self.hide();
-                    } else {
-                        self.confirmation = true;
-                    }
+                    self.reveal(now);
                 }
                 KeyCode::Char(action @ ('d' | 'u')) if self.pending.is_none() => {
                     if let Some(row) = self.selected().cloned() {
@@ -2187,7 +2265,6 @@ impl App {
             if self.usable()
                 && self.unlocked
                 && self.draft.is_none()
-                && !self.confirmation
                 && self.linking.is_none()
                 && self.change_review.is_none()
                 && !self.help
@@ -2241,7 +2318,6 @@ impl App {
             }
             if self.usable()
                 && self.unlocked
-                && !self.confirmation
                 && self.linking.is_none()
                 && self.change_review.is_none()
                 && !self.help
@@ -2277,9 +2353,17 @@ impl App {
                 "Titles are filtered as you type.",
                 "Press / then Enter to also search usernames, domains and tags.",
             ]
+        } else if self.section == Section::Folders {
+            vec!["Manage folders", "", "Press Enter to organize entries."]
+        } else if self.section == Section::Review {
+            vec![
+                "Password health",
+                "",
+                "Press Enter to check for weak or reused passwords locally.",
+            ]
         } else if self.section == Section::Deleted {
             vec![
-                "Nothing in Recently Deleted",
+                "Nothing in Trash",
                 "",
                 "Deleted entries stay here for 30 days.",
             ]
@@ -2333,16 +2417,28 @@ impl App {
                     "Edit selected item",
                     "Edit locally; Ctrl-S validates and asks before saving.",
                 ));
-                actions.push((
-                    'c',
-                    "Copy a field",
-                    "Choose one field; the clipboard clears within 30 seconds or on lock.",
-                ));
-                actions.push((
-                    'r',
-                    "Reveal selected item",
-                    "Show values for up to 10 seconds after a visible confirmation.",
-                ));
+                if row.category == Category::RecoveryCode && self.used_revision(row).is_none() {
+                    actions.push((
+                        'U',
+                        "Use recovery code once…",
+                        "Mark this code used, then show it for 20 seconds.",
+                    ));
+                } else {
+                    actions.push((
+                        'c',
+                        if row.category == Category::RecoveryCode {
+                            "Copy used code"
+                        } else {
+                            "Copy a field"
+                        },
+                        "The clipboard clears within 30 seconds or on lock.",
+                    ));
+                    actions.push((
+                        'r',
+                        "Reveal selected item",
+                        "Show values for up to 10 seconds. Press r again to hide.",
+                    ));
+                }
                 let linked = self.rows.iter().any(|r| {
                     r.linked_login_id
                         .as_ref()
@@ -2392,13 +2488,6 @@ impl App {
                         "Save one original file to a new private path; never overwrites.",
                     ));
                 }
-                if row.category == Category::RecoveryCode {
-                    actions.push((
-                        'U',
-                        "Use recovery code once…",
-                        "Mark this code used, then show it for 20 seconds.",
-                    ));
-                }
                 actions.push((
                     '*',
                     "Toggle favorite",
@@ -2421,7 +2510,7 @@ impl App {
                 ));
                 actions.push((
                     'd',
-                    "Move to Recently Deleted…",
+                    "Move to Trash…",
                     "Recoverable for 30 days after a typed review.",
                 ));
             }
@@ -2440,20 +2529,30 @@ impl App {
             "Local weak and reused checks; no network request.",
         ));
         actions.push((
+            'Y',
+            "Access activity",
+            "Review recent access in this vault.",
+        ));
+        actions.push((
+            'V',
+            "Vault Manager and Settings",
+            "Lock and choose a Keychain or KeePass vault.",
+        ));
+        actions.push((
             'v',
-            "Vaults",
+            "Keychain vaults",
             "Switch, create, rename or delete an empty vault.",
         ));
         actions.push(('R', "Refresh", "Reload entry titles from the helper."));
         actions.push((
             'J',
-            "Manage projects",
-            "Create, rename or delete projects in this vault.",
+            "Manage folders",
+            "Create, rename or delete folders in this vault.",
         ));
         actions.push((
             'I',
             "Import and recovery",
-            "Preview a password CSV, back up this vault or restore an encrypted archive.",
+            "Import a small file or password CSV, back up this vault or restore an archive.",
         ));
         actions.push((
             ',',
@@ -2468,18 +2567,21 @@ impl App {
         ));
         actions
     }
-    fn recovery_is_used(&self, row: &Summary) -> bool {
-        self.used_recovery
-            .as_ref()
-            .is_some_and(|used| used.item.id == row.id)
-            || self.presentation.as_ref().is_some_and(|p| {
-                p.item.id == row.id
-                    && p.item.revision == row.revision
-                    && p.item.updated_at == row.updated_at
-                    && p.fields.iter().any(|f| {
-                        f.key == "state" && !f.concealed && f.value.as_deref() == Some("used")
-                    })
-            })
+    fn used_revision(&self, row: &Summary) -> Option<&str> {
+        let current = |item: &Summary| {
+            item.id.eq_ignore_ascii_case(&row.id)
+                && item.category == Category::RecoveryCode
+                && item.revision == row.revision
+                && item.updated_at == row.updated_at
+        };
+        if let Some(used) = self.used_recovery.as_ref().filter(|u| current(&u.item)) {
+            return Some(&used.revision);
+        }
+        let p = self.presentation.as_ref().filter(|p| current(&p.item))?;
+        p.fields
+            .iter()
+            .any(|f| f.key == "state" && !f.concealed && f.value.as_deref() == Some("used"))
+            .then_some(&p.revision)
     }
     fn link_review(&self) -> Vec<String> {
         let Some((row, index)) = &self.linking else {
@@ -2606,6 +2708,28 @@ mod tests {
         );
     }
     #[test]
+    fn file_import_review_requires_typing_and_shows_the_storage_policy() {
+        let mut app = app();
+        opened(&mut app, Instant::now());
+        render(&mut app, 120, 36);
+        app.searching = false;
+        let job = chain_owner_client::FileJob {
+            format: "attachment-local",
+            path: "/synthetic/.env".into(),
+            label: Some("Synthetic config".into()),
+            receipt: Some("test".into()),
+        };
+        app.open_prompt(prompt::Purpose::FileConfirm(job, 1), "");
+        let screen = render(&mut app, 120, 36);
+        assert!(screen.contains("this Mac only"));
+        assert!(screen.contains("Synthetic config"));
+        app.event(Event::Paste("IMPORT".into()), Instant::now());
+        press(&mut app, KeyCode::Enter);
+        assert!(app.prompt.as_ref().is_some_and(|p| p.value.is_empty()));
+        press(&mut app, KeyCode::Esc);
+        assert!(app.prompt.is_none() && !app.saving);
+    }
+    #[test]
     fn new_in_recently_deleted_explains_instead_of_claiming_a_draft() {
         let mut app = app();
         let now = Instant::now();
@@ -2714,7 +2838,7 @@ mod tests {
         app.section(Section::Notes);
         assert!(screen(&mut app).contains("No entries in this category"));
         app.section(Section::Deleted);
-        assert!(screen(&mut app).contains("Nothing in Recently Deleted"));
+        assert!(screen(&mut app).contains("Nothing in Trash"));
         app.section(Section::Search);
         app.search_text("zzzz");
         let text = screen(&mut app);
@@ -2879,14 +3003,13 @@ mod tests {
         let now = Instant::now();
         opened(&mut app, now);
         render(&mut app, 100, 30);
-        app.confirmation = true;
         app.reveal_until = Some(now + Duration::from_secs(10));
         let token = app.serial;
         app.pending = Some(token);
         app.event(Event::Resize(20, 5), now);
         render(&mut app, 100, 30);
         app.receive(OwnerEvent::Record(token, envelope()), now);
-        assert!(app.lines.is_empty() && !app.confirmation && app.pending.is_none());
+        assert!(app.lines.is_empty() && app.pending.is_none());
         let token = app.serial;
         app.reveal_until = Some(now);
         app.receive(OwnerEvent::Record(token, envelope()), now);

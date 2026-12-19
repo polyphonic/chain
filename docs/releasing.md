@@ -26,6 +26,8 @@ When ready for the first release, add a [GitHub Actions trusted publisher](https
 
 Provide recipients with the complete corresponding source for that binary, including build scripts, at no additional charge. Link it from the package listing and release alongside the binary. Check the Swift, Rust and native dependency notices in the packed archive before approval.
 
+The macOS build statically links libusb under LGPL 2.1 or later. Include the exact libusb source from the locked `libusb1-sys` crate, any patches and the source or object files needed to relink the executable. Verify that the release instructions let a recipient rebuild with a modified libusb without access to Polyphonic signing keys.
+
 Dispatch `publish.yml` with the SHA-256 of the reviewed tarball. It checks the package against the checkout, verifies both architectures, Developer ID signing, Gatekeeper and the stapled ticket, then stages the verified bytes for `next` using OIDC. The runner needs npm 11.15.0 or newer. npm provenance requires a public source repository.
 
 In npm’s [Staged Packages](https://docs.npmjs.com/staged-publishing/) tab, check the version and `next` tag. Download the staged tarball and compare its SHA-256 with the reviewed digest. **Approve** with 2FA publishes the package. Keep `latest` until a maintainer separately authorizes promotion.

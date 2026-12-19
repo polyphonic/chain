@@ -1,0 +1,47 @@
+{
+  "fill-specializations": [
+    {
+      "value": {
+        "solid": "srgb:0.966,0.966,0.966,1"
+      }
+    },
+    {
+      "appearance": "dark",
+      "value": {
+        "solid": "srgb:0.055,0.055,0.060,1"
+      }
+    }
+  ],
+  "groups": [
+    {
+      "name": "Polished link",
+      "layers": [
+        {
+          "name": "Chain",
+          "image-name-specializations": [
+            {
+              "value": "Gold.png"
+            },
+            {
+              "appearance": "tinted",
+              "value": "Silver.png"
+            }
+          ],
+          "glass": false,
+          "position": {
+            "scale": 1.41,
+            "translation-in-points": [0, 0]
+          }
+        }
+      ],
+      "specular": false,
+      "translucency": {
+        "enabled": false,
+        "value": 0.5
+      }
+    }
+  ],
+  "supported-platforms": {
+    "squares": "shared"
+  }
+}

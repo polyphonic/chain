@@ -28,7 +28,7 @@ def launch(saved_vault=None, vault=None):
     return decorate
 
 # Test-only build with the off-by-default `test-panic` feature (F12 panics).
-PANIC_BINARY = harness.ROOT / '.build/rust-panic/release/chain'
+PANIC_BINARY = harness.ROOT / '.build/rust-panic/release/chain-tui'
 
 def panic_build(method):
     method.binary = PANIC_BINARY
@@ -56,7 +56,7 @@ class RustOwnerTerminalTests(harness.TerminalHarness):
         environment = dict(os.environ, CARGO_TARGET_DIR=str(harness.ROOT / '.build/rust-panic'))
         environment['PATH'] = os.path.expanduser('~/.cargo/bin') + os.pathsep + environment.get('PATH', '')
         harness.subprocess.run(['cargo', 'build', '--locked', '--release', '--quiet', '--manifest-path',
-                                str(harness.ROOT / 'rust/Cargo.toml'), '-p', 'chain-terminal', '--features', 'test-panic'],
+                                str(harness.ROOT / 'rust/Cargo.toml'), '-p', 'chain-tui', '--features', 'test-panic'],
                                check=True, env=environment)
 
     def setUp(self):
@@ -120,7 +120,7 @@ class RustOwnerTerminalTests(harness.TerminalHarness):
         self.assertFalse(self.pid_file.exists())
         self.unlock()
         self.assertNotIn('synthetic-live-secret', self.text())
-        self.send(b'r'); self.until('y reveal'); self.send(b'y'); self.until('synthetic-live-secret')
+        self.send(b'r'); self.until('synthetic-live-secret')
         self.send(b'\x1b'); self.until('Fields hidden')
         self.send(b'R'); self.until('Vault titles refreshed')
         self.send(b'l'); self.until('Locked. Enter to unlock')
@@ -129,9 +129,9 @@ class RustOwnerTerminalTests(harness.TerminalHarness):
         self.send(b'l'); self.helper_stopped(); self.finish()
 
     def test_helper_death_while_revealed_locks_and_clears_the_screen(self):
-        self.unlock(); self.send(b'r'); self.until('y reveal'); self.send(b'y'); self.until('synthetic-live-secret')
+        self.unlock(); self.send(b'r'); self.until('synthetic-live-secret')
         self.send(b'c'); self.until('Copy field'); self.send(b'\r'); self.until('Copied locally'); self.clipboard_state('copied')
-        self.send(b'r'); self.until('y reveal'); self.send(b'y'); self.until('synthetic-live-secret')
+        self.send(b'r'); self.until('synthetic-live-secret')
         self.helper_started(); os.kill(int(self.pid_file.read_text()), signal.SIGKILL)
         self.until('The owner helper stopped. Locked; Enter reconnects.'); self.assertNotIn('synthetic-live-secret', self.text())
         self.assertNotIn('Choose a current signed', self.text())
@@ -145,7 +145,7 @@ class RustOwnerTerminalTests(harness.TerminalHarness):
         self.assertIn(b'synthetic test-only panic', PANIC_BINARY.read_bytes())
         self.unlock(); self.send(b'c'); self.until('Copy field'); self.send(b'\r'); self.until('Copied locally')
         self.clipboard_state('copied')
-        self.send(b'r'); self.until('y reveal'); self.send(b'y'); self.until('synthetic-live-secret')
+        self.send(b'r'); self.until('synthetic-live-secret')
         self.send(b'\x1b[24~')
         self.reap(5); self.drain()
         self.assertNotEqual(self.process.returncode, 0)
@@ -164,10 +164,10 @@ class RustOwnerTerminalTests(harness.TerminalHarness):
                     b'\x1b[1;1H\x1b[2Kforged', b'\x1b[8mhidden', b'\x1b[5m', b'\x1b[31mred', b'\x07']
         self.unlock(); self.send(b'/Hostile'); self.until('Hostile')
         self.send(b'\r'); self.send(b'\x1b'); self.send(b'7'); self.until('Hostile')
-        self.send(b'r'); self.until('y reveal'); self.send(b'y'); self.until('hidden')
+        self.send(b'r'); self.until('hidden')
         self.send(b'\x1b'); self.send(b'2'); self.until('Hostile Login')
         self.send(b'j'); self.send(b'k'); self.drain(0.5); self.until('forged')
-        self.send(b'r'); self.until('y reveal'); self.send(b'y'); self.until('synthetic-hostile-pass'); self.send(b'\x1b')
+        self.send(b'r'); self.until('synthetic-hostile-pass'); self.send(b'\x1b')
         self.send(b'#'); self.drain(0.5); self.send(b'\x1b')
         # OpenTUI terminates its own color queries and fixed title/cursor
         # updates with BEL. Strip only these exact commands, keeping any BEL
@@ -179,15 +179,15 @@ class RustOwnerTerminalTests(harness.TerminalHarness):
 
     def test_otp_requests_code_without_seed_and_expires(self):
         self.unlock(); self.send(b'/OTP\r')
-        self.send(b'r'); self.until('y reveal'); self.send(b'y'); self.until('Code:')
+        self.send(b'r'); self.until('Code:')
         self.assertRegex(self.text(), r'Code: \d{6}')
         self.assertIn('Expires in', self.text())
         self.assertNotIn('GEZDGNBV', self.output.decode('utf-8', 'replace'))
         self.drain(10.2); self.assertNotRegex(self.text(), r'Code: \d{6}')
         self.send(b'l'); self.helper_stopped(); self.finish()
 
-    def test_resize_cancels_real_disclosure_confirmation(self):
-        self.unlock(); self.send(b'r'); self.until('y reveal')
+    def test_resize_conceals_disclosure(self):
+        self.unlock(); self.send(b'r'); self.until('synthetic-live-secret')
         os.kill(self.process.pid, signal.SIGSTOP); os.waitpid(self.process.pid, os.WUNTRACED)
         try:
             self.resize(20, 5); os.write(self.master, b'y')
@@ -197,9 +197,8 @@ class RustOwnerTerminalTests(harness.TerminalHarness):
         self.send(b'l'); self.helper_stopped(); self.finish()
 
     def test_paste_cannot_approve_and_focus_loss_hides(self):
-        self.unlock(); self.send(b'r'); self.until('y reveal')
-        self.send(b'\x1b[200~y\n\x1b[201~'); self.assertNotIn('synthetic-live-secret', self.text())
-        self.send(b'y'); self.until('synthetic-live-secret')
+        self.unlock(); self.send(b'\x1b[200~r\n\x1b[201~'); self.assertNotIn('synthetic-live-secret', self.text())
+        self.send(b'r'); self.until('synthetic-live-secret')
         self.send(b'\x1b[O'); self.until('Fields hidden while away')
         self.assertNotIn('synthetic-live-secret', self.text()); self.send(b'l'); self.helper_stopped(); self.finish()
 
@@ -270,8 +269,16 @@ class RustOwnerTerminalTests(harness.TerminalHarness):
         self.assertLess(time.monotonic() - before, 1); self.helper_stopped(); self.finish()
 
     @fault_mode('late-read')
+    def test_second_reveal_key_cancels_inflight_disclosure(self):
+        self.unlock(); self.send(b'rr')
+        self.drain(1.2)
+        self.assertNotIn(b'synthetic-live-secret', self.output)
+        self.assertEqual(self.method_log.read_text().splitlines().count('session.unlock'), 1)
+        self.send(b'l'); self.helper_stopped(); self.finish()
+
+    @fault_mode('late-read')
     def test_resize_discards_late_read_without_extra_unlock(self):
-        self.unlock(); self.send(b'r'); self.until('y reveal'); self.send(b'y')
+        self.unlock(); self.send(b'r')
         self.resize(20, 5); self.until('Resize to'); self.resize(100, 30)
         self.drain(1); self.assertNotIn('synthetic-live-secret', self.text())
         self.send(b'R'); self.until('Vault titles refreshed')
@@ -280,14 +287,14 @@ class RustOwnerTerminalTests(harness.TerminalHarness):
 
     @fault_mode('bad-id-record')
     def test_mismatched_secret_response_is_never_displayed(self):
-        self.unlock(); self.send(b'r'); self.until('y reveal'); self.send(b'y')
+        self.unlock(); self.send(b'r')
         self.until('Incompatible owner response')
         self.assertNotIn(b'synthetic-live-secret', self.output); self.helper_stopped(); self.finish()
 
     @fault_mode('expired-otp')
     def test_expired_code_does_not_force_another_authentication(self):
         self.send(b'\r'); self.until('Synthetic OTP'); self.send(b'\r')
-        self.send(b'r'); self.until('y reveal'); self.send(b'y'); self.until('record changed')
+        self.send(b'r'); self.until('record changed')
         self.assertNotIn('Code: 123456', self.text())
         self.send(b'R'); self.until('Vault titles refreshed')
         self.assertEqual(self.method_log.read_text().splitlines().count('session.unlock'), 1)
@@ -299,13 +306,13 @@ class RustOwnerTerminalTests(harness.TerminalHarness):
         self.assertNotIn('synthetic-live-secret', self.text())
         self.send(b'\t\t\x15synthetic-replacement'); self.assertNotIn('synthetic-replacement', self.text())
         self.send(b'\x13'); self.until('Save these changes?'); self.send(b'y'); self.until('Saved and verified')
-        self.send(b'r'); self.until('y reveal'); self.send(b'y'); self.until('synthetic-replacement')
+        self.send(b'r'); self.until('synthetic-replacement')
         self.send(b'l'); self.helper_stopped(); self.finish()
 
     def test_cancelled_edit_does_not_change_stored_fields(self):
         self.unlock(); self.send(b'e'); self.until('Edit entry')
         self.send(b'\t\t\x15synthetic-discarded'); self.send(b'\x1b'); self.send(b'\x1b'); self.until('Discard unsaved changes?'); self.send(b'\r'); self.until('Draft discarded')
-        self.send(b'r'); self.until('y reveal'); self.send(b'y'); self.until('synthetic-live-secret')
+        self.send(b'r'); self.until('synthetic-live-secret')
         self.assertNotIn('synthetic-discarded', self.text()); self.send(b'l'); self.helper_stopped(); self.finish()
 
     def clipboard_state(self, state):
@@ -330,7 +337,7 @@ class RustOwnerTerminalTests(harness.TerminalHarness):
         self.unlock(); self.send(b'e'); self.until('Edit entry'); self.send(b'\t\t\x15synthetic-discarded\x13'); self.until('Save these changes?')
         self.resize(20,5); self.until('Resize to'); self.send(b'y'); self.resize(110,30); self.until('Edit entry')
         self.assertNotIn('Save these changes?', self.text()); self.send(b'\x1b'); self.until('Discard unsaved changes?'); self.send(b'\r'); self.until('Draft discarded')
-        self.send(b'r'); self.until('y reveal'); self.send(b'y'); self.until('synthetic-live-secret')
+        self.send(b'r'); self.until('synthetic-live-secret')
         self.send(b'l'); self.helper_stopped(); self.finish()
 
 
@@ -357,7 +364,7 @@ class RustOwnerTerminalTests(harness.TerminalHarness):
     def test_legacy_revision_records_copy_and_save_without_recreation(self):
         self.unlock(); self.send(b'c'); self.until('Copy field'); self.send(b'\r'); self.until('Copied locally'); self.clipboard_state('copied')
         self.send(b'e'); self.until('Edit entry'); self.send(b'\t\t\x15synthetic-legacy-update\x13'); self.until('Save these changes?')
-        self.send(b'y'); self.until('Saved and verified'); self.send(b'r'); self.until('y reveal'); self.send(b'y'); self.until('synthetic-legacy-update')
+        self.send(b'y'); self.until('Saved and verified'); self.send(b'r'); self.until('synthetic-legacy-update')
         self.send(b'l'); self.clipboard_state('cleared'); self.helper_stopped(); self.finish()
 
     def test_copy_field_mouse_target_uses_field_under_pointer(self):
@@ -422,10 +429,9 @@ class RustOwnerTerminalTests(harness.TerminalHarness):
         self.send(b'\x1b'); self.drain(0.3); self.assertNotIn('ACTIONS', self.text())
         self.send(b'\x1bOQ'); self.until('ACTIONS'); self.resize(90, 28); self.drain(0.3); self.assertNotIn('ACTIONS', self.text())
         self.resize(100, 30); self.drain(0.3)
-        # Reveal is the fifth action: it still needs its visible y confirmation.
+        # Choosing Reveal is the explicit gesture.
         self.send(b'\x1bOQ'); self.until('ACTIONS'); self.send(b'jjjj'); self.until('Show values for up to 10 seconds')
-        self.send(b'\r'); self.until('y reveal'); self.assertNotIn('synthetic-live-secret', self.text())
-        self.send(b'y'); self.until('synthetic-live-secret'); self.send(b'\x1b')
+        self.send(b'\r'); self.until('synthetic-live-secret'); self.send(b'\x1b')
         self.send(b'\x1bOQ'); self.until('ACTIONS'); self.send(b'e'); self.drain(0.3)
         self.assertIn('ACTIONS', self.text()); self.assertNotIn('Edit entry', self.text())  # only Enter runs
         self.send(b'l'); self.until('Locked'); self.assertNotIn('ACTIONS', self.text())  # lock always wins
@@ -446,7 +452,7 @@ class RustOwnerTerminalTests(harness.TerminalHarness):
         self.assertNotIn('Tags for', self.text()); self.until('All items ·')
         self.send(b'A'); self.until('AGENT ACCESS'); self.until('synthetic-agent'); self.send(b'\x1b'); self.drain(0.3)
         self.send(b'\x1bOQ'); self.until('ACTIONS'); self.until('Filter titles'); self.send(b'\x1b'); self.drain(0.3)
-        self.send(b'r'); self.until('y reveal'); self.send(b'y'); self.until('synthetic-live-secret')
+        self.send(b'r'); self.until('synthetic-live-secret')
         self.send(b'\x1b'); self.drain(0.3); self.assertNotIn('synthetic-live-secret', self.text()); self.until('All items ·')
         self.send(b'l'); self.helper_stopped(); self.finish()
 
@@ -461,6 +467,7 @@ class RustOwnerTerminalTests(harness.TerminalHarness):
     def test_panels_and_prompts_work_in_an_80_by_24_terminal(self):
         self.resize(80, 24); self.unlock(); self.assertNotIn('loc\n', self.text())
         self.assertIn('Ctrl-L Lock', self.text()); self.assertIn('F1 Help', self.text())
+        self.assertIn('V Vaults', self.text()); self.assertIn('q Quit', self.text())
         self.send(b'F'); self.until('Synthetic Work'); self.assertNotIn('Resize to review', self.text()); self.send(b'\x1b')
         self.send(b'h'); self.until('logins checked'); self.send(b'\x1b')
         self.send(b'\x1bOQ'); self.until('Filter titles'); self.send(b'\x1b')
@@ -511,21 +518,22 @@ class RustOwnerTerminalTests(harness.TerminalHarness):
         def check_surfaces():
             for row in self.screen.buffer.values():
                 for cell in row.values():
-                    if cell.bg in ('e5c45b', 'c8c8c8'):
+                    if cell.bg in ('e5c45b', 'c3c8d0', '735819', '505864'):
                         if cell.data.strip():
-                            self.assertEqual(cell.fg, '000000')
+                            self.assertEqual(cell.fg, '000000' if cell.bg in ('e5c45b','c3c8d0') else 'ffffff')
                     else:
-                        self.assertRegex(cell.bg, r'^([0-9a-f]{2})\1\1$')
+                        self.assertIn(cell.bg, ('08090b','151619','444444','d7d7d7','fafafa','ffffff'))
 
         self.unlock(); self.until('synthetic-user')
-        for metal in ('e5c45b', 'c8c8c8'):
+        initial = self.screen.buffer[0][0].bg
+        for metal in (('e5c45b' if initial == '08090b' else '735819'), '505864'):
             y, line = next((i, line) for i, line in enumerate(self.screen.display) if '▶ Synthetic Login' in line)
             self.assertEqual(self.screen.buffer[y][line.index('Synthetic Login')].bg, metal)
             check_surfaces()
             self.send(b'\r'); self.until('Enter Actions'); check_surfaces()
             self.send(b'\x05'); self.until('Edit entry'); check_surfaces()
             self.send(b'\x1b'); self.send(b'\x1b')
-            if metal == 'e5c45b':
+            if metal != '505864':
                 self.send(b',\x1b[A\x1b[C\r')
                 self.until('Appearance saved')
                 self.assertEqual(self.screen.buffer[0][0].bg, 'fafafa')
@@ -540,7 +548,7 @@ class RustOwnerTerminalTests(harness.TerminalHarness):
         self.send(b'\x0c'); self.helper_stopped(); self.clipboard_state('cleared'); self.finish()
 
     def test_appearance_and_help_never_reveal_or_change_records(self):
-        self.unlock(); self.send(b','); self.until('APPEARANCE'); self.until('Iris')
+        self.unlock(); self.send(b','); self.until('APPEARANCE'); self.until('999')
         self.send(b'\x1b[Bm\r'); self.until('Appearance saved for future sessions')
         self.send(b'?'); self.until('KEYBOARD HELP'); self.send(b'\x1b')
         self.until('synthetic-user'); self.assertNotIn(b'synthetic-live-secret',self.output)
@@ -548,22 +556,22 @@ class RustOwnerTerminalTests(harness.TerminalHarness):
 
     def test_delete_restore_and_purge_preserve_data_without_resurrecting_links(self):
         self.unlock(); self.send(b'd'); self.until('Type DELETE:')
-        self.send(b'DELETE\r'); self.until('Moved to Recently Deleted')
+        self.send(b'DELETE\r'); self.until('Moved to Trash')
         self.assertNotIn('Synthetic Login',self.text())
         self.send(b'T'); self.until('Recovery ends:')
         self.assertNotIn(b'synthetic-live-secret',self.output)
         self.send(b'u'); self.until('Type RESTORE:'); self.send(b'RESTORE\r'); self.until('Restored.')
         self.send(b'3'); self.until('No entries in this category')
-        self.send(b'2'); self.until('synthetic-user'); self.send(b'r'); self.until('y reveal'); self.send(b'y'); self.until('synthetic-live-secret')
-        self.send(b'd'); self.until('Type DELETE:'); self.send(b'DELETE\r'); self.until('Moved to Recently Deleted')
+        self.send(b'2'); self.until('synthetic-user'); self.send(b'r'); self.until('synthetic-live-secret')
+        self.send(b'd'); self.until('Type DELETE:'); self.send(b'DELETE\r'); self.until('Moved to Trash')
         self.send(b'T'); self.until('Recovery ends:'); self.send(b'd'); self.until('This cannot be undone.')
-        self.send(b'DELETE\r'); self.until('Permanently deleted and verified'); self.until('Nothing in Recently Deleted')
+        self.send(b'DELETE\r'); self.until('Permanently deleted and verified'); self.until('Nothing in Trash')
         self.send(b'l'); self.helper_stopped(); self.finish()
 
     def test_delete_confirmation_rejects_paste_and_resize_cancels_typed_approval(self):
         self.unlock(); self.send(b'd'); self.until('Type DELETE:')
         self.send(b'\x1b[200~DELETE\r\x1b[201~'); self.send(b'\r')
-        self.assertIn('Type DELETE:',self.text()); self.assertNotIn('Moved to Recently Deleted',self.text())
+        self.assertIn('Type DELETE:',self.text()); self.assertNotIn('Moved to Trash',self.text())
         self.send(b'DELETE'); self.resize(20,5); self.until('Resize to'); self.send(b'\r'); self.resize(100,30)
         self.until('Synthetic Login'); self.assertNotIn('Type DELETE:',self.text()); self.send(b'g'); self.until('Vault titles refreshed')
         self.assertIn('Synthetic Login',self.text()); self.send(b'l'); self.helper_stopped(); self.finish()
@@ -595,7 +603,7 @@ class RustOwnerTerminalTests(harness.TerminalHarness):
         self.unlock(); self.send(b'2n'); self.until('New entry'); self.send(b'\x13'); self.until('Title is required')
         self.send(b'\x15Synthetic New Login\t\t\x15synthetic-new-password'); self.save_draft()
         self.assertNotIn(b'synthetic-new-password',self.output)
-        self.send(b'r'); self.until('y reveal'); self.send(b'y'); self.until('synthetic-new-password')
+        self.send(b'r'); self.until('synthetic-new-password')
         self.send(b'l');self.helper_stopped();self.finish()
 
     def test_multiline_note_and_custom_secret_field_round_trip(self):
@@ -604,7 +612,7 @@ class RustOwnerTerminalTests(harness.TerminalHarness):
         self.send(b'\ta');self.until('New field name:');self.send(b'customSecret\r');self.until('Field type:')
         self.send(b'\x1b[B\r');self.send(b'\x15synthetic-custom-secret');self.save_draft()
         self.assertNotIn(b'synthetic-custom-secret',self.output)
-        self.send(b'r');self.until('y reveal');self.send(b'y');self.until('synthetic-custom-secret');self.until('first line')
+        self.send(b'r');self.until('synthetic-custom-secret');self.until('first line')
         self.send(b'l');self.helper_stopped();self.finish()
 
     def test_generator_populates_concealed_form_without_saving_automatically(self):
@@ -705,7 +713,14 @@ class RustOwnerTerminalTests(harness.TerminalHarness):
         # Codes correctly hide at expiry; ask inside a 30-second period with time to spare.
         while time.time() % 30 > 22: self.drain(0.25)
         self.send(b'o');self.until('Code:');self.assertRegex(self.text(),r'Code: \d{6}');self.assertNotIn(b'JBSWY',self.output)
-        self.assertIn('Synthetic OTP',self.text());self.send(b'l');self.helper_stopped();self.finish()
+        self.assertIn('Synthetic OTP',self.text())
+        self.send(b'6');self.until('Codes · 2')
+        self.until('▶ Synthetic Login')
+        self.send(b'r');self.until('Code:')
+        self.assertRegex(self.text(),r'Code: \d{6}')
+        self.assertNotIn(b'synthetic-live-secret',self.output)
+        self.assertNotIn(b'JBSWY',self.output)
+        self.send(b'l');self.helper_stopped();self.finish()
 
     def test_named_field_rejection_moves_the_cursor_to_that_field(self):
         # The owner names only the field; the value typed there is never echoed back.
@@ -734,12 +749,29 @@ class RustOwnerTerminalTests(harness.TerminalHarness):
     def consume_recovery(self):
         self.review_recovery(); self.send(b'USE\r'); self.until('Recovery code marked used'); self.until('synthetic-once-only')
 
+    def test_unused_recovery_requires_review_for_reveal_copy_and_edit(self):
+        self.new_recovery()
+        for key in (b'r', b'c'):
+            self.send(key)
+            self.assertNotIn(b'synthetic-once-only', self.output)
+            self.until('Use this recovery code?')
+            self.send(b'\x1b'); self.until('U use recovery code')
+        self.send(b'e'); self.until('Edit entry')
+        self.send(b'\x1b[Br'); self.until('Use the recovery code from the library')
+        self.assertNotIn(b'synthetic-once-only', self.output)
+        self.assertFalse(self.clipboard_log.exists())
+        self.send(b'\x1b'); self.until('U use recovery code')
+        self.consume_recovery()
+        self.send(b'r'); self.until('Already used')
+        self.assertNotIn('synthetic-once-only', self.text())
+        self.send(b'l'); self.helper_stopped(); self.finish()
+
     def test_recovery_use_marks_used_then_reveals_and_copies_without_using_again(self):
         self.new_recovery(); self.consume_recovery(); self.until('Recovery code · USED')
-        self.send(b'U'); self.until('already used'); self.send(b'c'); self.until('Copied locally'); self.clipboard_state('copied')
+        self.send(b'U'); self.until('Already used. Press r'); self.send(b'c'); self.until('Copied locally'); self.clipboard_state('copied')
         self.assertNotIn('synthetic-once-only',self.text());self.until('Already used')
-        self.send(b'U');self.until('already used');self.send(b'e');self.until('Edit entry')
-        self.send(b'\x15Synthetic Renamed Recovery');self.save_draft();self.send(b'r');self.until('y reveal');self.send(b'y')
+        self.send(b'U');self.until('Already used. Press r');self.send(b'e');self.until('Edit entry')
+        self.send(b'\x15Synthetic Renamed Recovery');self.save_draft();self.send(b'r')
         self.until('synthetic-once-only');self.until('synthetic-account');self.until('Synthetic Service')
         self.send(b'l');self.clipboard_state('cleared');self.helper_stopped();self.finish()
 
@@ -756,14 +788,16 @@ class RustOwnerTerminalTests(harness.TerminalHarness):
     def test_recovery_reveal_expires_and_used_code_remains_reviewable(self):
         self.new_recovery();self.consume_recovery();self.drain(20.1)
         self.assertNotIn('synthetic-once-only',self.text());self.until('Already used')
-        self.send(b'r');self.until('y reveal');self.send(b'y');self.until('synthetic-once-only')
-        self.send(b'\x1b');self.until('Already used');self.assertNotIn('synthetic-once-only',self.text());self.send(b'c');self.until('Copy field')
-        # Existing field picker still permits explicitly copying a used value.
-        self.send(b'\x1b');self.send(b'l');self.helper_stopped();self.finish()
+        self.send(b'r');self.until('synthetic-once-only')
+        self.send(b'\x1b');self.until('Already used');self.assertNotIn('synthetic-once-only',self.text())
+        self.send(b'c');self.until('Copied locally');self.clipboard_state('copied')
+        self.send(b'l');self.clipboard_state('cleared');self.helper_stopped();self.finish()
 
     def test_recovery_click_copy_uses_the_consumed_value(self):
         self.new_recovery();self.consume_recovery()
-        self.send(b'\x1b[<0;55;9M');self.until('Copied locally');self.clipboard_state('copied')
+        y, line = next((i, line) for i, line in enumerate(self.screen.display, 1) if 'synthetic-once-only' in line)
+        self.send(f'\x1b[<0;{line.index("synthetic-once-only")+1};{y}M'.encode())
+        self.until('Copied locally');self.clipboard_state('copied')
         self.send(b'l');self.clipboard_state('cleared');self.helper_stopped();self.finish()
 
     def fault_recovery(self):
@@ -829,7 +863,7 @@ class RustOwnerTerminalTests(harness.TerminalHarness):
         self.send(b'j\r'); self.until('Folder updated and verified. Credentials unchanged.')
         self.send(b'F'); self.until('Synthetic Work')
         self.send(b'\r'); self.until('Folder updated and verified. Credentials unchanged.')
-        self.send(b'r'); self.until('y reveal'); self.send(b'y'); self.until('synthetic-live-secret')
+        self.send(b'r'); self.until('synthetic-live-secret')
         self.finish()
 
     @fixture_flags('--access-fixture')
@@ -928,7 +962,7 @@ class RustOwnerTerminalTests(harness.TerminalHarness):
         self.send(b','); self.until('Enter saves for future sessions')
         self.send(b'\x1b[Bm\r'); self.until('Appearance saved for future sessions.')
         saved = Path(self.directory.name) / 'terminal-appearance.json'
-        self.assertEqual(json.loads(saved.read_text()), {'version': 1, 'accent': 'Iris', 'light': True})
+        self.assertEqual(json.loads(saved.read_text()), {'version': 1, 'accent': '999', 'light': True})
         self.assertEqual(saved.stat().st_mode & 0o777, 0o600)
         self.finish()
 
@@ -939,7 +973,7 @@ class RustOwnerTerminalTests(harness.TerminalHarness):
         self.send(b'work, synthetic-tag\r'); self.until('Saved and verified')
         self.drain(0.5); self.send(b'#'); self.until('> work, synthetic-tag')
         self.send(b'\x1b'); self.until('Cancelled. Nothing changed.')
-        self.send(b'r'); self.until('y reveal'); self.send(b'y'); self.until('synthetic-live-secret')
+        self.send(b'r'); self.until('synthetic-live-secret')
         self.send(b'#'); self.until('Tags for Synthetic Login'); self.send(b'\x0c'); self.until('Locked')
         self.assertNotIn('Tags for Synthetic Login', self.text()); self.helper_stopped()
         self.finish()
@@ -1060,7 +1094,7 @@ class RustOwnerTerminalTests(harness.TerminalHarness):
         self.until('Type a title'); self.assertNotIn('/ n', self.text())
         self.send(b'Example Mail\tsynthetic.user\tsynthetic-pass-123'); self.save_draft()
         self.until('Example Mail'); self.send(b'/mail'); self.until('All items · 1')
-        self.send(b'\r'); self.send(b'r'); self.until('y reveal'); self.send(b'y'); self.until('synthetic-pass-123')
+        self.send(b'\r'); self.send(b'r'); self.until('synthetic-pass-123')
         self.send(b'\x1b'); self.send(b'c'); self.until('Copy field'); self.send(b'\r'); self.until('Copied locally')
         self.send(b'l'); self.until('Locked'); self.clipboard_state('cleared'); self.helper_stopped(); self.finish()
 

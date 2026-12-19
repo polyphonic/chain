@@ -125,7 +125,7 @@ impl Portable {
         let (config, attachments, mut stream, xml) = keepass::read_envelope(bytes, key)
             .map_err(|e| match e {
                 keepass::db::DatabaseOpenError::Key(_) => invalid("Cannot unlock. Check the password and original key file. Hardware challenge-response and account-bound factors are unsupported."),
-                _ => invalid("Unsupported KDBX header, resource settings, or damaged file. Open the original in KeePassXC."),
+                _ => invalid("Unsupported KDBX header, resource settings, or damaged file. Check the file in its original editor."),
             })?;
         let xml = rotate(
             std::str::from_utf8(&xml).map_err(|_| structure())?,
@@ -234,6 +234,15 @@ impl Portable {
         );
         self.xml = apply(&self.xml, vec![(entry.range(), append(entry, &binary)?)])?;
         self.attachments.push(Value::protected(bytes));
+        Ok(())
+    }
+    /// Called after change() has captured the previous entry in History. Only
+    /// unlink the live node; other entries and history may share the pool index.
+    pub(super) fn detach(&mut self, id: Uuid, name: &str) -> io::Result<()> {
+        let doc = parse(&self.xml)?;
+        let node = keyed(find_entry(&doc, id)?, "Binary", name)?
+            .ok_or_else(|| invalid("Attachment not found"))?;
+        self.xml = apply(&self.xml, vec![(node.range(), String::new())])?;
         Ok(())
     }
     pub(super) fn change(&mut self, id: Uuid, previous: &Item, next: &Item) -> io::Result<()> {

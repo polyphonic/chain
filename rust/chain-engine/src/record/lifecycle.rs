@@ -47,12 +47,12 @@ pub fn prepare(
             }
             let mut app = previous
                 .metadata
-                .get("chain.app")
+                .get("chain")
                 .and_then(Value::as_object)
                 .cloned()
                 .unwrap_or_default();
             app.insert("favorite", Value::Bool(value));
-            next.metadata.insert("chain.app", Value::Object(app));
+            next.metadata.insert("chain", Value::Object(app));
             next.schema_version = next.schema_version.max(3);
             validate::metadata(&next.metadata)?;
         }

@@ -4,6 +4,7 @@ final class FolderTests: XCTestCase {
     func testCatalogSnapshotConditionalReplaceAndAssignment() throws {
         let access = AccessController(store: MemoryStore(), audit: MemoryAudit())
         let folder = try VaultFolder(name: "Synthetic work")
+        XCTAssertEqual(folder.color, "graphite")
         let first = try access.replaceFolders([folder], expectedRevision: nil, caller: .human)
         XCTAssertThrowsError(try access.replaceFolders([folder], expectedRevision: nil, caller: .human))
         let item = try access.createRecord(CredentialRecord(label: "Synthetic", category: .apiKey, fields: ["value": "synthetic"]), caller: .human)

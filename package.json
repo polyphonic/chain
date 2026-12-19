@@ -7,7 +7,6 @@
     "keychain",
     "password-manager",
     "mcp",
-    "dotenvx",
     "secrets",
     "agents"
   ],
@@ -59,9 +58,6 @@
   },
   "lint-staged": {
     "*.{js,cjs,mjs,jsx,ts,tsx,json,jsonc,css,scss,md,mdx}": "biome check --write --no-errors-on-unmatched"
-  },
-  "dependencies": {
-    "@dotenvx/dotenvx": "2.38.2"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",
