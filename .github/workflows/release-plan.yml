@@ -36,7 +36,9 @@ jobs:
             --output "$archive"
           echo "fa21e2fc70046fcfd0e43e5e4613873ab799aff3d9dc8559c00d31b270e417d0  $archive" | sha256sum --check
           tar -xzf "$archive" -C "$RUNNER_TEMP" git-cliff-2.14.2/git-cliff
-          proposal=$("$RUNNER_TEMP/git-cliff-2.14.2/git-cliff" --config cliff.toml --unreleased --bumped-version)
+          cliff="$RUNNER_TEMP/git-cliff-2.14.2/git-cliff"
+          python3 Tests/release-plan.test.py "$cliff"
+          proposal=$("$cliff" --config cliff.toml --no-exec --unreleased --bumped-version)
           echo "Proposed next version: $proposal. Current package: $(node -p 'require("./package.json").version')." >> "$GITHUB_STEP_SUMMARY"
       - run: npm ci --prefix site --ignore-scripts --no-audit --no-fund
       - name: Draft reader-facing notes with Vercel AI Gateway
