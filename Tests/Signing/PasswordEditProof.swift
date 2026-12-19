@@ -87,12 +87,12 @@ func proof() throws {
     try store.insertGrant(grant)
     defer { try? store.revokeGrant(grant.id) }
     _ = try vault.rename("Synthetic renamed", caller: .human)
-    for (kind, id, category) in [("item", item, "Chain File"), ("grant", grant.id, "Chain Permission")] {
+    for (kind, id, category) in [("record", item, "Chain File"), ("grant", grant.id, "Chain Permission")] {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword, kSecAttrAccessGroup as String: group,
             kSecUseDataProtectionKeychain as String: true, kSecReturnAttributes as String: true,
-            kSecAttrService as String: namespace + ".vault." + vaultID.uuidString.lowercased() + "." + kind,
-            kSecAttrAccount as String: id.uuidString.lowercased(), kSecAttrSynchronizable as String: kind == "item"
+            kSecAttrService as String: namespace + ".keychain." + vaultID.uuidString.lowercased() + "." + kind,
+            kSecAttrAccount as String: id.uuidString.lowercased(), kSecAttrSynchronizable as String: kind == "record"
         ]
         var result: CFTypeRef?
         guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,

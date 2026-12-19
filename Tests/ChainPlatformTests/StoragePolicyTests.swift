@@ -6,8 +6,8 @@ import ChainCore
 final class NativeStoragePolicyTests: XCTestCase {
     func testLocalNativeQueriesNeverSilentlyEnableSync() throws {
         let store = KeychainStore()
-        XCTAssertEqual(store.query("item", policy: .localOnly)[kSecAttrSynchronizable as String] as? Bool, false)
-        XCTAssertEqual(store.query("item", policy: nil)[kSecAttrSynchronizable as String] as? String, kSecAttrSynchronizableAny as String)
+        XCTAssertEqual(store.query("record", policy: .localOnly)[kSecAttrSynchronizable as String] as? Bool, false)
+        XCTAssertEqual(store.query("record", policy: nil)[kSecAttrSynchronizable as String] as? String, kSecAttrSynchronizableAny as String)
         let local = try store.storageAttributes(.localOnly)
         XCTAssertEqual(local[kSecAttrSynchronizable as String] as? Bool, false)
         XCTAssertEqual(local[kSecAttrAccessible as String] as? String, kSecAttrAccessibleWhenUnlockedThisDeviceOnly as String)

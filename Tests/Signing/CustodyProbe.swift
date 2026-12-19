@@ -12,8 +12,8 @@ let context = LAContext()
 context.interactionNotAllowed = true
 guard context.interactionNotAllowed else { exit(3) }
 var result: [[String: Any]] = []
-for kind in ["vault", "item", "grant"] {
-    let service = kind == "vault" ? "chain.v1.vault" : "chain.v1.vault.\(vault.uuidString.lowercased()).\(kind)"
+for kind in ["vault", "record", "grant"] {
+    let service = kind == "vault" ? "chain.v1.keychain" : "chain.v1.keychain.\(vault.uuidString.lowercased()).\(kind)"
     var query: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
         kSecUseDataProtectionKeychain as String: true, kSecUseAuthenticationContext as String: context,
         kSecAttrAccessGroup as String: group, kSecAttrService as String: service,
