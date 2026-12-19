@@ -115,7 +115,8 @@ final class CodesSession {
     func configure(timeout: Duration?) {
         guard self.timeout != timeout else { return }
         self.timeout = timeout
-        lock()
+        guard !expired else { lock(); return }
+        startTimer()
     }
 
     func activity() {

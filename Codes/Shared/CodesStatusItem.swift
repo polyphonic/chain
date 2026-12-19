@@ -8,21 +8,39 @@ import SwiftUI
     private let popover = NSPopover()
     private var content: (() -> AnyView)?
     private var onLock: (() -> Void)?
-    private var onHide: (() -> Void)?
+    private var fullApp = false
+    private var onIdle: ((Int) -> Void)?
+    private var onRevealChange: (() -> Void)?
+    private var visibility: NSKeyValueObservation?
+    private var monitor: Any?
     private var onDismiss: (() -> Void)?
     private var onOpen: (() -> Void)?
 
-    func install<Panel: View>(lock: @escaping () -> Void, hide: (() -> Void)? = nil,
+    func install<Panel: View>(fullApp: Bool = false, lock: @escaping () -> Void,
+                              idle: @escaping (Int) -> Void, activity: @escaping () -> Void,
+                              revealChanged: (() -> Void)? = nil,
                               open: @escaping () -> Void, dismiss: @escaping () -> Void,
                               @ViewBuilder panel: @escaping () -> Panel) {
         guard item == nil else { return }
-        onLock = lock; onHide = hide; onOpen = open; onDismiss = dismiss
+        self.fullApp = fullApp
+        onLock = lock; onIdle = idle; onOpen = open; onDismiss = dismiss
+        onRevealChange = revealChanged
         content = { AnyView(panel()) }
         popover.behavior = .transient
         popover.animates = false
         popover.delegate = self
         let status = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         item = status
+        status.behavior = [.removalAllowed]
+        status.autosaveName = "Chain Codes"
+        visibility = status.observe(\.isVisible, options: [.new]) { [weak self] _, change in
+            guard change.newValue == false else { return }
+            Task { @MainActor in self?.secure() }
+        }
+        monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .leftMouseDown, .scrollWheel]) { [weak self] event in
+            if self?.contains(event.window) == true { activity() }
+            return event
+        }
         if let button = status.button {
             button.image = MenuBarIcon.mark
             button.setAccessibilityLabel("Chain Codes")
@@ -44,13 +62,17 @@ import SwiftUI
 
     func remove() {
         secure()
+        visibility = nil
+        if let monitor { NSEvent.removeMonitor(monitor); self.monitor = nil }
         if let item { NSStatusBar.system.removeStatusItem(item) }
         item = nil
         NSWorkspace.shared.notificationCenter.removeObserver(self)
         NotificationCenter.default.removeObserver(self)
         DistributedNotificationCenter.default().removeObserver(self)
-        content = nil; onLock = nil; onHide = nil; onOpen = nil; onDismiss = nil
+        content = nil; onLock = nil; onIdle = nil; onRevealChange = nil; onOpen = nil; onDismiss = nil
     }
+
+    func show() { item?.isVisible = true }
 
     func contains(_ window: NSWindow?) -> Bool {
         guard let window, let item else { return false }
@@ -62,17 +84,37 @@ import SwiftUI
         popover.close()
     }
 
-    @objc private func hide() { secure(); onHide?() }
     @objc private func quit() { secure(); NSApp.terminate(nil) }
+
+    @objc private func setIdle(_ sender: NSMenuItem) {
+        UserDefaults.standard.set(sender.tag, forKey: CodesIdle.key)
+        onIdle?(sender.tag)
+    }
+
+    @objc private func setReveal(_ sender: NSMenuItem) {
+        UserDefaults.standard.set(sender.tag, forKey: CodesIdle.revealKey)
+        onRevealChange?()
+    }
 
     func actions() -> NSMenu {
         let menu = NSMenu()
         menu.addItem(withTitle: "Lock Chain Codes", action: #selector(secure), keyEquivalent: "").target = self
-        if onHide != nil {
-            menu.addItem(withTitle: "Hide Chain Codes from Menu Bar", action: #selector(hide), keyEquivalent: "").target = self
+        func durations(_ title: String, choices: [Int], current: Int, action: Selector) {
+            let submenu = NSMenu(title: title)
+            for minutes in choices {
+                let option = submenu.addItem(withTitle: CodesIdle.label(minutes), action: action, keyEquivalent: "")
+                option.target = self
+                option.tag = minutes
+                option.state = current == minutes ? .on : .off
+            }
+            menu.addItem(withTitle: title, action: nil, keyEquivalent: "").submenu = submenu
+        }
+        durations("Lock After", choices: CodesIdle.choices, current: CodesIdle.saved, action: #selector(setIdle(_:)))
+        if onRevealChange != nil {
+            durations("Show Codes For", choices: CodesIdle.revealChoices, current: CodesIdle.revealMinutes, action: #selector(setReveal(_:)))
         }
         menu.addItem(.separator())
-        let title = onHide == nil ? "Quit Chain Codes" : "Quit Chain"
+        let title = fullApp ? "Quit Chain" : "Quit Chain Codes"
         menu.addItem(withTitle: title, action: #selector(quit), keyEquivalent: "q").target = self
         return menu
     }
@@ -103,20 +145,20 @@ import SwiftUI
 
 enum CodesIdle {
     static let key = "codes.idleMinutes"
+    static let revealKey = "codes.revealMinutes"
+    static let revealChoices = [1, 5, 15, 30]
+    static var saved: Int { minutes(UserDefaults.standard.object(forKey: key) as? Int ?? 1) }
+    static var revealMinutes: Int {
+        let value = UserDefaults.standard.integer(forKey: revealKey)
+        return revealChoices.contains(value) ? value : 1
+    }
     static let choices = [1, 2, 5, 10, 15, 30, 60, 0]
     static func minutes(_ saved: Int) -> Int { choices.contains(saved) ? saved : 1 }
     static func duration(_ saved: Int) -> Duration? {
         let value = minutes(saved)
         return value == 0 ? nil : .seconds(60 * value)
     }
-}
-
-struct CodesIdlePicker: View {
-    var inline = false
-    @State private var expanded = false
-    @AppStorage(CodesIdle.key) private var saved = 1
-
-    private func label(_ minutes: Int) -> String {
+    static func label(_ minutes: Int) -> String {
         switch minutes {
         case 0: "Never"
         case 1: "1 minute"
@@ -124,38 +166,16 @@ struct CodesIdlePicker: View {
         default: "\(minutes) minutes"
         }
     }
+}
 
+struct CodesIdlePicker: View {
+    @AppStorage(CodesIdle.key) private var saved = 1
     var body: some View {
-        if inline {
-            Button {
-                expanded.toggle()
-            } label: {
-                HStack {
-                    Text("Lock Codes after inactivity")
-                    Spacer()
-                    Text(label(CodesIdle.minutes(saved))).foregroundStyle(.secondary)
-                    Image(systemName: expanded ? "chevron.up" : "chevron.down")
-                }.contentShape(.rect)
-            }.buttonStyle(.plain)
-            if expanded {
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 4)) {
-                    ForEach(CodesIdle.choices, id: \.self) { minutes in
-                        Button(minutes == 0 || minutes == 60 ? label(minutes) : "\(minutes) min") {
-                            saved = minutes
-                            expanded = false
-                        }
-                        .accessibilityLabel(label(minutes))
-                        .accessibilityAddTraits(minutes == saved ? .isSelected : [])
-                    }
-                }
-            }
-        } else {
-            Picker("Lock Codes after inactivity", selection: Binding(
-                get: { CodesIdle.minutes(saved) }, set: { saved = $0 }
-            )) {
-                ForEach(CodesIdle.choices, id: \.self) { minutes in
-                    Text(label(minutes)).tag(minutes)
-                }
+        Picker("Lock Codes after inactivity", selection: Binding(
+            get: { CodesIdle.minutes(saved) }, set: { saved = $0 }
+        )) {
+            ForEach(CodesIdle.choices, id: \.self) { minutes in
+                Text(CodesIdle.label(minutes)).tag(minutes)
             }
         }
     }
@@ -164,10 +184,10 @@ struct CodesIdlePicker: View {
 struct CodesHeader: View {
     let name: String?
     @Binding var choosing: Bool
+    var detail: String?
+    var lock: (() -> Void)?
     var body: some View {
         HStack(spacing: 12) {
-            Text("Chain Codes").font(.title3.bold()).fixedSize()
-            Spacer(minLength: 0)
             Button { choosing.toggle() } label: {
                 HStack(spacing: 6) {
                     Text(name ?? "Select Vault").lineLimit(1).truncationMode(.middle)
@@ -175,8 +195,30 @@ struct CodesHeader: View {
                 }.contentShape(.rect)
             }
             .accessibilityLabel("Switch Vault").accessibilityValue(name ?? "Select Vault")
-            .help("Switch Vault")
+            .help(detail.map { "Switch Vault\n\($0)" } ?? "Switch Vault")
+            Spacer(minLength: 0)
+            if let lock {
+                Button("Lock", systemImage: "lock", action: lock)
+                    .buttonStyle(.borderless).help("Lock Chain Codes")
+            }
         }
+    }
+}
+
+struct CodesSearch: View {
+    @Binding var text: String
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
+            TextField("Search Codes", text: $text).textFieldStyle(.plain)
+                .help("Filter codes by name")
+            if !text.isEmpty {
+                Button("Clear Search", systemImage: "xmark.circle.fill") { text = "" }
+                    .buttonStyle(.plain).labelStyle(.iconOnly).help("Clear Search")
+            }
+        }
+        .padding(.horizontal, 9).frame(height: 30)
+        .background(.quaternary.opacity(0.55), in: .rect(cornerRadius: 8))
     }
 }
 

@@ -61,8 +61,10 @@ private actor Owner: CodesOwner {
             installations.append(source)
             source.resume()
         }
-        status.install(lock: { [session] in session.lock() }, open: { [session] in
-            session.configure(timeout: CodesIdle.duration(UserDefaults.standard.object(forKey: CodesIdle.key) as? Int ?? 1))
+        status.install(lock: { [session] in session.lock() },
+                       idle: { [session] in session.configure(timeout: CodesIdle.duration($0)) },
+                       activity: { [session] in session.activity() }, open: { [session] in
+            session.configure(timeout: CodesIdle.duration(CodesIdle.saved))
             session.activity()
             if session.entries == nil { session.perform(discover: true) }
         }, dismiss: { [session] in
@@ -70,6 +72,11 @@ private actor Owner: CodesOwner {
             if session.entries == nil && session.operation == nil { session.keyFile = nil }
         }) { [session] in CodesPanel(session: session) }
         checkForChain()
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        status.show()
+        return true
     }
 
     @objc private func checkForChain() {
@@ -166,13 +173,14 @@ private struct CodesPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             CodesHeader(name: session.vault?.name ?? session.file?.deletingPathExtension().lastPathComponent,
-                        choosing: $choosing).padding(.bottom, 4)
+                        choosing: $choosing, detail: session.file?.path ?? session.vault?.name,
+                        lock: session.entries == nil ? nil : { session.lock(); choosing = false })
             if choosing {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 6) {
                         ForEach(session.vaults) { location in
                             Button {
-                                session.select(location, unlock: false)
+                                if location != session.vault { session.select(location, unlock: false) }
                                 choosing = false; enroll = false
                             } label: {
                                 HStack {
@@ -184,7 +192,7 @@ private struct CodesPanel: View {
                                         .font(.caption).foregroundStyle(.secondary)
                                     if location.id == session.vault?.id { Image(systemName: "checkmark") }
                                 }.frame(height: 32).contentShape(.rect)
-                            }.buttonStyle(.plain)
+                            }.buttonStyle(.plain).help(location.path ?? "\(location.name) · Keychain Vault")
                         }
                     }
                 }.frame(height: min(228, CGFloat(session.vaults.count) * 38))
@@ -198,8 +206,9 @@ private struct CodesPanel: View {
                 if entries.isEmpty {
                     Text("No authenticator codes in this vault.").foregroundStyle(.secondary)
                 } else {
-                    TextField("Search codes", text: $session.search).textFieldStyle(.roundedBorder)
-                    let matches = entries.filter { session.search.isEmpty || $0.label.localizedCaseInsensitiveContains(session.search) }
+                    CodesSearch(text: $session.search)
+                    let query = session.search.trimmingCharacters(in: .whitespacesAndNewlines)
+                    let matches = entries.filter { query.isEmpty || $0.label.localizedStandardContains(query) }
                     ScrollView {
                         LazyVStack(spacing: 4) {
                             ForEach(matches) { entry in
@@ -209,10 +218,11 @@ private struct CodesPanel: View {
                                         Spacer()
                                         Image(systemName: "doc.on.doc").foregroundStyle(.secondary)
                                     }.padding(8).contentShape(.rect)
-                                }.buttonStyle(.plain).help("Copy code")
+                                }.buttonStyle(.plain).help("Copy code for \(entry.label)")
                             }
                         }
-                    }.frame(height: min(300, CGFloat(max(1, matches.count)) * 36))
+                    }.frame(height: min(300, CGFloat(matches.count) * 38))
+                        .scrollIndicators(.visible).id(query)
                     if matches.isEmpty { Text("No matches").foregroundStyle(.secondary) }
                 }
             } else if session.file != nil {
@@ -245,7 +255,6 @@ private struct CodesPanel: View {
             }
             if let status = session.status { Text(status).font(.callout).foregroundStyle(.secondary) }
             Divider()
-            CodesIdlePicker(inline: true).controlSize(.small)
             HStack {
                 Toggle("Open at login", isOn: Binding(get: { atLogin }, set: { enabled in
                     do {
@@ -255,8 +264,6 @@ private struct CodesPanel: View {
                     } catch { session.status = "Check Login Items in System Settings." }
                 }))
                 Spacer()
-                if session.entries != nil { Button("Lock") { session.lock() } }
-                Button("Quit") { session.lock(); NSApp.terminate(nil) }
             }.controlSize(.small)
         }
         .padding(16).frame(width: panelWidth).fixedSize(horizontal: false, vertical: true)

@@ -88,9 +88,15 @@ private struct ReceiptOwner: CodesOwner {
         var locks = 0
         precondition(CodesIdle.duration(0) == nil && CodesIdle.duration(-2) == .seconds(60))
         precondition(CodesIdle.choices.filter { $0 > 0 }.allSatisfy { CodesIdle.duration($0) == .seconds(60 * $0) })
-        precondition(status.actions().items.map(\.title) == ["Lock Chain Codes", "", "Quit Chain Codes"])
-        status.install(lock: { locks += 1 }, hide: {}, open: {}, dismiss: {}) { EmptyView() }
-        precondition(status.actions().items.map(\.title) == ["Lock Chain Codes", "Hide Chain Codes from Menu Bar", "", "Quit Chain"])
+        precondition(status.actions().items.map(\.title) == ["Lock Chain Codes", "Lock After", "", "Quit Chain Codes"])
+        status.install(fullApp: true, lock: { locks += 1 }, idle: { _ in }, activity: {}, revealChanged: {}, open: {}, dismiss: {}) { EmptyView() }
+        let menu = status.actions()
+        precondition(menu.items.map(\.title) == ["Lock Chain Codes", "Lock After", "Show Codes For", "", "Quit Chain"])
+        for (index, choices, saved) in [(1, CodesIdle.choices, CodesIdle.saved), (2, CodesIdle.revealChoices, CodesIdle.revealMinutes)] {
+            let items = menu.items[index].submenu!.items
+            precondition(items.map(\.tag) == choices && items.filter { $0.state == .on }.map(\.tag) == [saved])
+        }
+        precondition(menu.items[1].submenu!.items.last?.title == "Never")
         for event in events { NSWorkspace.shared.notificationCenter.post(name: event, object: nil) }
         precondition(locks == 3)
         status.remove()
@@ -116,6 +122,14 @@ private struct ReceiptOwner: CodesOwner {
         }
 
         let owner = ReceiptOwner(receipt: #"{"copied":true}"#)
+        let changing = CodesSession(owner: owner)
+        changing.select(owner.vault)
+        await changing.operation?.value
+        changing.configure(timeout: CodesIdle.duration(30))
+        precondition(changing.entries?.first?.id == owner.id, "Changing inactivity to 30 minutes locked Codes")
+        changing.configure(timeout: nil)
+        precondition(changing.entries?.first?.id == owner.id)
+        changing.lock()
         let expiring = CodesSession(owner: owner, timeout: .milliseconds(250))
         expiring.select(owner.vault)
         await expiring.operation?.value
