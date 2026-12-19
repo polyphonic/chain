@@ -60,7 +60,8 @@ def configuration(profile, bundle_id, access_group, namespace, sandbox_inherit, 
     if sandbox_inherit:
         # Exactly these two App Sandbox entitlements; restricted Keychain capabilities remain separately provisioned.
         entitlements.update({'com.apple.security.app-sandbox': True, 'com.apple.security.inherit': True})
-    info = {'CFBundleIdentifier': bundle_id, 'CFBundleExecutable': 'chain', 'CFBundleName': 'Chain CLI',
+    info = {'CFBundleIdentifier': bundle_id, 'CFBundleExecutable': 'chain', 'CFBundleName': 'Chain',
+            'CFBundleDisplayName': 'Chain',
             'CFBundlePackageType': 'APPL', 'CFBundleVersion': core_version, 'CFBundleShortVersionString': core_version,
             'ChainVersion': version,
             'LSMinimumSystemVersion': '15.0', 'LSUIElement': True,
@@ -294,7 +295,7 @@ def main():
     os.umask(0o077)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix='chain-sign-', dir=args.output.parent) as temporary:
-        bundle = Path(temporary) / 'Chain CLI.app'
+        bundle = Path(temporary) / 'Chain.app'
         contents = bundle / 'Contents'
         executable = contents / 'MacOS' / 'chain'
         executable.parent.mkdir(parents=True)

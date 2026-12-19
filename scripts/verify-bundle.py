@@ -25,7 +25,7 @@ def verify(bundle, *, storage_probe=False, release=False):
         raise ValueError('The bundle identifier does not match the requested CLI or test probe.')
     expected_info, expected = signing.configuration(profile, identifier, info['ChainKeychainAccessGroup'],
                                          info['ChainKeychainNamespace'], False, version=info['ChainVersion'])
-    for key in ('NSUbiquitousContainers', 'CFBundleIconFile', 'ChainAuditAppGroup'):
+    for key in ('CFBundleName', 'CFBundleDisplayName', 'NSUbiquitousContainers', 'CFBundleIconFile', 'ChainAuditAppGroup'):
         if info.get(key) != expected_info.get(key):
             raise ValueError('Container declaration differs from the signed account configuration.')
     if 'CFBundleIconFile' in expected_info and not (bundle / 'Contents/Resources' / expected_info['CFBundleIconFile']).is_file():

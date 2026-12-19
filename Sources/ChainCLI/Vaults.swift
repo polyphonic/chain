@@ -60,8 +60,8 @@ enum Vaults {
     }
 
     static func listedFiles(_ terminal: [TerminalVaultIndex.File], native: [TerminalVaultIndex.File]) -> [ListedVault] {
-        // A matching address shares a display name only. The terminal's ID,
-        // write review and access history belong to its own registration.
+        // A matching address shares a display name. History also requires an
+        // authenticated root; write review and permissions stay registration-local.
         var rows = terminal.map { ListedVault($0) }
         var paths = Set<String>()
         for file in native where paths.insert(file.path).inserted {
@@ -78,19 +78,7 @@ enum Vaults {
     }
 
     static func documentContainer() throws -> URL {
-        let manager = FileManager.default
-        guard let containers = Bundle.main.object(forInfoDictionaryKey: "NSUbiquitousContainers") as? [String: Any],
-              containers.count == 1, let identifier = containers.keys.first else { throw ChainError.unsupported }
-        guard let root = manager.url(forUbiquityContainerIdentifier: identifier) else { throw ChainError.syncUnavailable }
-        let directory = root.appendingPathComponent("Documents", isDirectory: true)
-        var coordination: NSError?
-        var creation: Error?
-        NSFileCoordinator().coordinate(writingItemAt: directory, options: [], error: &coordination) { url in
-            do { try manager.createDirectory(at: url, withIntermediateDirectories: true) }
-            catch { creation = error }
-        }
-        if let error = coordination ?? creation as NSError? { throw error }
-        return directory
+        try ChainDrive.documents(create: true)
     }
 
     static let webDAVMounter = "org.cryptomator.frontend.webdav.mount.FallbackMounter"

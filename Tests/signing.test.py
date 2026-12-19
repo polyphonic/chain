@@ -73,6 +73,9 @@ class SigningTests(unittest.TestCase):
             return module.configuration(profile, bundle, '492532F47M.chain.gui', 'chain.v1', False)
         info, authorized = configuration()
         self.assertEqual(info['NSUbiquitousContainers'][container]['NSUbiquitousContainerName'], 'Chain')
+        # Finder can use the name of whichever client registered the container last.
+        self.assertEqual(info['CFBundleName'], 'Chain')
+        self.assertEqual(info['CFBundleDisplayName'], 'Chain')
         self.assertTrue(info['NSUbiquitousContainers'][container]['NSUbiquitousContainerIsDocumentScopePublic'])
         self.assertEqual(authorized['com.apple.developer.icloud-services'], ['CloudDocuments'])
         profile['Entitlements']['com.apple.developer.icloud-services'] = '*'
