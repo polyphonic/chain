@@ -419,7 +419,7 @@ extern "C" fn chain_document_groups(
                             order,
                             serde_json::json!({"id":g.id, "name":group.name,
                             "symbol":style.map_or("folder.fill", |(_, s)| s.symbol.as_str()),
-                            "color":style.map_or("blue", |(_, s)| s.color.as_str())}),
+                            "color":style.map_or("graphite", |(_, s)| s.color.as_str())}),
                         )
                     })
             })

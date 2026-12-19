@@ -402,7 +402,7 @@ fn command(name: &str, args: &mut Args, after_scan: &mut bool) -> Result<Stage> 
                 id: "00000000-0000-0000-0000-000000000000".into(),
                 name,
                 symbol: "folder.fill".into(),
-                color: "purple".into(),
+                color: "graphite".into(),
             };
             match args.positional()?.as_str() {
                 "list" => {}
