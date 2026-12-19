@@ -215,7 +215,6 @@ fn keepass_reopens_the_owner_repair_and_never_enrolls_from_a_pointer_alone() {
             },
         )
         .unwrap();
-    drop(enrollment);
     // Even an enrolled database cannot stand in for an authorized repair.
     assert!(open_file().is_err());
     db.legacy_gap(&apple_key_account(&format!("{base}/keepass"), VAULT), true)
@@ -372,6 +371,60 @@ fn missing_replaced_damaged_and_unsafe_locations_fail_closed() {
     fs::write(&path, &bytes).unwrap();
     assert!(AuditStore::open(root, VAULT, &KEY).is_err());
     assert_eq!(fs::read(&path).unwrap(), bytes);
+}
+
+#[test]
+fn only_pending_enrollment_holds_the_directory_lock_during_open() {
+    use crate::enrollment::{enroll_database, locked_directory};
+    let root = root();
+    let directory = root.path().join("enrollment");
+    for phase in [0, 1] {
+        let lock = locked_directory(&directory).unwrap();
+        let observer = fs::File::open(&directory).unwrap();
+        enroll_database(
+            lock,
+            &directory.join("test.db"),
+            |state| {
+                assert!(matches!(
+                    observer.try_lock(),
+                    Err(fs::TryLockError::WouldBlock)
+                ));
+                state[0] = phase;
+                Ok(true)
+            },
+            |state| {
+                assert_eq!((phase, state[0]), (0, 1));
+                assert!(matches!(
+                    observer.try_lock(),
+                    Err(fs::TryLockError::WouldBlock)
+                ));
+                Ok(())
+            },
+            |_, create| {
+                assert_eq!(create, phase == 0);
+                if create {
+                    assert!(matches!(
+                        observer.try_lock(),
+                        Err(fs::TryLockError::WouldBlock)
+                    ));
+                } else {
+                    observer.try_lock().unwrap();
+                    observer.unlock().unwrap();
+                }
+                Ok(())
+            },
+            |_| {
+                assert_eq!(phase, 0);
+                assert!(matches!(
+                    observer.try_lock(),
+                    Err(fs::TryLockError::WouldBlock)
+                ));
+                Ok(())
+            },
+        )
+        .unwrap();
+        observer.try_lock().unwrap();
+    }
 }
 
 // Run this same test in two separate OS processes against one encrypted store.
