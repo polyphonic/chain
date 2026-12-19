@@ -20,6 +20,7 @@ bool chain_document_grants(const ChainDocumentBinding *, const ChainDocument *, 
 bool chain_document_activity(const ChainDocumentBinding *, const ChainDocument *, void *, ChainReceiveJSON);
 bool chain_document_backup_eligible(const ChainDocument *);
 #ifdef __APPLE__
+bool chain_document_activity_page(const ChainDocumentBinding *, const ChainDocument *, double time, int64_t sequence, void *, ChainReceiveJSON);
 bool chain_document_history_batch(const ChainDocumentBinding *, const ChainDocument *, int64_t after, int64_t end, void *, ChainReceiveJSON);
 #endif
 // The synchronous callback may only read the same session. Keep its result private

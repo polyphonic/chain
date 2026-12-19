@@ -93,9 +93,13 @@ public final class RustAuditStore: RotatingAuditSink {
         }
     }
 
-    private struct Cursor: Codable { let time: Double; let sequence: Int64 }
-    private struct Page: Decodable {
-        let rows: [AccessReceipt]; let next: Cursor?
+    public struct Cursor: Codable, Sendable, Equatable {
+        public let time: Double
+        public let sequence: Int64
+    }
+    public struct Page: Decodable, Sendable {
+        public let rows: [AccessReceipt]
+        public let next: Cursor?
     }
     private struct Request: Encodable {
         var limit: Int; let actor: String?; let itemID: UUID?; let outcome: AuditOutcome?
@@ -113,6 +117,13 @@ public final class RustAuditStore: RotatingAuditSink {
         }
         guard status == 0, let output = buffer.data else { throw ChainError.auditFailure }
         return try Codec.decode(Page.self, output)
+    }
+    func ownerPage(before cursor: Cursor? = nil) throws -> Page {
+        try lock.withLock {
+            try Task.checkCancellation()
+            return try page(Request(limit: 100, actor: nil, itemID: nil, outcome: nil, since: nil, until: nil,
+                                    before: cursor, ascending: false))
+        }
     }
     public func recentReceipts(matching verified: Set<UUID>? = nil) throws -> [AccessReceipt] {
         try lock.withLock {

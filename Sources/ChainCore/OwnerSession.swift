@@ -187,6 +187,33 @@ public struct OwnerQRSymbol: Sendable {
         throw OwnerOperationFailure(problem: problem)
     }
 
+    /// Embedded owner only. Keep the page and its audit receipts in the same
+    /// authorized operation, even when a second process is writing history.
+    public func activityPage(before cursor: RustAuditStore.Cursor?) async throws -> RustAuditStore.Page {
+        try await withUnlockedOperation { gate in
+            try await backend.activityPage(before: cursor, gate: gate)
+        }
+    }
+
+    private func withUnlockedOperation<T: Sendable>(_ run: (OwnerOperationGate) async throws -> T) async throws -> T {
+        try Task.checkCancellation()
+        try requireUnlocked()
+        let epoch = generation
+        guard !operationInProgress, let unlockedAt else { throw ChainError.conflict }
+        operationInProgress = true
+        let remaining = min(lifetime - (clock() - unlockedAt), idleTimeout - (clock() - lastActivity))
+        let gate = OwnerOperationGate(timeout: remaining)
+        operationGate = gate
+        defer { gate.invalidate(); operationGate = nil; operationInProgress = false }
+        let value = try await run(gate)
+        // Deliver queued OS lock/EOF events before returning any secret-bearing response.
+        await Task.yield()
+        try Task.checkCancellation()
+        try requireUnlocked()
+        guard epoch == generation else { throw ChainError.authenticationRequired }
+        return value
+    }
+
     /// Responses contain stable codes, never raw input, passwords or exception descriptions in errors.
     public func handle(_ data: Data) async -> Data {
         var requestID = JSONValue.null
@@ -208,22 +235,10 @@ public struct OwnerQRSymbol: Sendable {
             case "session.lock": try keys(params, []); lock(); value = status()
             case "session.activity": try keys(params, []); try activity(); value = status()
             default:
-                try Task.checkCancellation()
-                try requireUnlocked()
-                let epoch = generation
-                guard !operationInProgress else { throw ChainError.conflict }
-                operationInProgress = true
-                let remaining = min(lifetime - (clock() - unlockedAt!), idleTimeout - (clock() - lastActivity))
-                let gate = OwnerOperationGate(timeout: remaining)
-                operationGate = gate
-                defer { gate.invalidate(); operationGate = nil; operationInProgress = false }
-                mayHaveCommitted = OwnerProtocol.mutations.contains(method)
-                value = try await backend.operation(method, params, gate: gate)
-                // Deliver queued OS lock/EOF events before returning any secret-bearing response.
-                await Task.yield()
-                try Task.checkCancellation()
-                try requireUnlocked()
-                guard epoch == generation else { throw ChainError.authenticationRequired }
+                value = try await withUnlockedOperation { gate in
+                    mayHaveCommitted = OwnerProtocol.mutations.contains(method)
+                    return try await backend.operation(method, params, gate: gate)
+                }
             }
             return try Codec.encode(JSONValue.object(["jsonrpc": .string("2.0"), "id": requestID, "result": value]))
         } catch {
@@ -306,6 +321,11 @@ private actor OwnerSessionBackend {
         })
     }
 
+    func activityPage(before cursor: RustAuditStore.Cursor?, gate: OwnerOperationGate) throws -> RustAuditStore.Page {
+        try access.withOperationCheckpoint({ try gate.check() }) {
+            try access.ownerActivityPage(before: cursor)
+        }
+    }
     func operation(_ method: String, _ params: [String: JSONValue], gate: OwnerOperationGate) throws -> JSONValue {
         try access.withOperationCheckpoint({ try gate.check() }) {
             let value = try dispatch(method, params)

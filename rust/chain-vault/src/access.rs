@@ -701,6 +701,32 @@ pub(crate) struct DocumentBinding {
 
 impl DocumentBinding {
     #[cfg(target_vendor = "apple")]
+    pub(crate) fn activity_page(
+        &self,
+        session: &Session,
+        before: Option<chain_audit::Cursor>,
+    ) -> io::Result<Vec<u8>> {
+        let access = self.access(session)?;
+        access.owner_read(session, "audit", None, || {
+            let db = self
+                .history
+                .as_ref()
+                .ok_or_else(crate::document_audit::unavailable)?
+                .lock()
+                .map_err(|_| crate::document_audit::unavailable())?;
+            db.query(
+                &authz::AuditQuery {
+                    limit: 100,
+                    ..Default::default()
+                },
+                before,
+            )
+            .and_then(|page| page.owner_json())
+            .map_err(|_| crate::document_audit::unavailable())
+        })
+    }
+
+    #[cfg(target_vendor = "apple")]
     pub(crate) fn history_batch(
         &self,
         session: &Session,

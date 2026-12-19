@@ -421,20 +421,32 @@ unsafe extern "C" fn chain_audit_owner_page(
         let page = db
             .ordered_page(&q, req.before, req.ascending)
             .map_err(status)?;
-        let rows=page.rows.into_iter().map(|r|{
-            // Use the same wire event and timestamp spelling as existing hosts.
-            let event:serde_json::Value=serde_json::from_str(&r.event.encode()).map_err(|_|2)?;
-            Ok(serde_json::json!({"event":event,"action":r.details.action.name(),"fields":r.details.fields,
-                "grantID":r.details.grant.map(|g|g.to_string()),"approval":r.details.approval.map(|a|
-                    match a {super::Approval::Automatic=>"automatic",super::Approval::OnUse=>"onUse"})}))
-        }).collect::<Result<Vec<_>,i32>>()?;
-        let data = serde_json::to_vec(&serde_json::json!({"rows":rows,"next":page.next}))
-            .map_err(|_| 2)?;
+        let data = page.owner_json().map_err(status)?;
         unsafe {
             receive(context, data.as_ptr(), data.len());
         }
         Ok(())
     })
+}
+
+impl super::Page {
+    /// Identical receipt metadata and cursor precision for both native vaults.
+    pub fn owner_json(self) -> Result<Vec<u8>, super::Error> {
+        let mut rows = Vec::with_capacity(self.rows.len());
+        for row in self.rows {
+            let event: serde_json::Value =
+                serde_json::from_str(&row.event.encode()).map_err(|_| super::Error::Invalid)?;
+            let details = row.details;
+            rows.push(serde_json::json!({
+                "event": event, "action": details.action.name(), "fields": details.fields,
+                "grantID": details.grant, "approval": details.approval.map(|a| match a {
+                    super::Approval::Automatic => "automatic", super::Approval::OnUse => "onUse",
+                })
+            }));
+        }
+        serde_json::to_vec(&serde_json::json!({"rows": rows, "next": self.next}))
+            .map_err(|_| super::Error::Invalid)
+    }
 }
 
 type ImportRow = unsafe extern "C" fn(*const AuditStore, *const u8, usize) -> i32;

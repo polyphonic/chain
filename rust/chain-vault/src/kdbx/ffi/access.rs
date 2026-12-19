@@ -11,6 +11,25 @@ type Receive = extern "C" fn(*mut c_void, *const u8, usize);
 
 #[cfg(target_vendor = "apple")]
 #[no_mangle]
+extern "C" fn chain_document_activity_page(
+    binding: &DocumentBinding,
+    session: &Session,
+    time: f64,
+    sequence: i64,
+    context: *mut c_void,
+    receive: Receive,
+) -> bool {
+    call(|| {
+        let before = (sequence != 0).then_some(chain_audit::Cursor { time, sequence });
+        let bytes = binding.activity_page(session, before)?;
+        receive(context, bytes.as_ptr(), bytes.len());
+        Ok(())
+    })
+    .is_some()
+}
+
+#[cfg(target_vendor = "apple")]
+#[no_mangle]
 extern "C" fn chain_document_history_batch(
     binding: &DocumentBinding,
     session: &Session,
