@@ -6,7 +6,7 @@ import Security
 
 final class VaultManagementTests: XCTestCase {
     func testSharedGroupConfigurationIsExplicitAndValidated() throws {
-        let config = try KeychainConfiguration(namespace: "io.polyphonic.chain.v1", accessGroup: "SYNTHETIC.io.example.chain")
+        let config = try KeychainConfiguration(namespace: "chain.v1", accessGroup: "SYNTHETIC.io.example.chain")
         let q = config.store().query("item", UUID())
         XCTAssertEqual(q[kSecAttrAccessGroup as String] as? String, "SYNTHETIC.io.example.chain")
         XCTAssertEqual(q[kSecAttrSynchronizable as String] as? Bool, true)
@@ -22,11 +22,11 @@ final class VaultManagementTests: XCTestCase {
         XCTAssertEqual(query[kSecAttrSynchronizable as String] as? Bool, true)
         XCTAssertEqual(query[kSecUseDataProtectionKeychain as String] as? Bool, true)
         XCTAssertEqual(query[kSecUseAuthenticationUI as String] as? String, kSecUseAuthenticationUIFail as String)
-        XCTAssertTrue((query[kSecAttrService as String] as! String).hasPrefix("io.polyphonic.chain.v1.vault."))
+        XCTAssertTrue((query[kSecAttrService as String] as! String).hasPrefix("chain.v1.vault."))
         XCTAssertNotEqual(query[kSecAttrService as String] as? String, other[kSecAttrService as String] as? String)
         XCTAssertEqual(first.query("vault")[kSecAttrSynchronizable as String] as? Bool, true)
         XCTAssertEqual(first.query("grant")[kSecAttrSynchronizable as String] as? Bool, false)
-        XCTAssertNil(KeychainStore(namespace: "com.polyphonic.chain.v1", storage: .legacy).query("item")[kSecAttrSynchronizable as String])
+        XCTAssertNil(KeychainStore(namespace: "chain.fixture.v1", storage: .legacy).query("item")[kSecAttrSynchronizable as String])
     }
     func testSearchableNamesContainNoPayloadFields() throws {
         let item = try SecretItem(label: "Synthetic Card", category: .creditCard, fields: ["value": "synthetic-secret"])

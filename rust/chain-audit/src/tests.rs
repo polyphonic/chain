@@ -60,6 +60,7 @@ fn capacity_failure_keeps_committed_history_readable() {
         .parse()
         .unwrap();
     crate::store::limit_growth(&db.db, pages * page).unwrap();
+    assert_eq!(db.capacity_percent().unwrap(), 100);
     let mut committed = 0;
     for n in 1..=1000 {
         if db
@@ -73,6 +74,7 @@ fn capacity_failure_keeps_committed_history_readable() {
     assert!((1..1000).contains(&committed));
     drop(db);
     let reopened = open(dir.path());
+    assert!(reopened.capacity_percent().unwrap() < 90);
     reopened.verify().unwrap();
     let rows = reopened.query(&query(100), None).unwrap().rows;
     assert_eq!(rows.len(), committed.min(100));
@@ -213,7 +215,6 @@ fn keepass_reopens_the_owner_repair_and_never_enrolls_from_a_pointer_alone() {
             },
         )
         .unwrap();
-    drop(enrollment);
     // Even an enrolled database cannot stand in for an authorized repair.
     assert!(open_file().is_err());
     db.legacy_gap(&apple_key_account(&format!("{base}/keepass"), VAULT), true)
@@ -230,32 +231,6 @@ fn keepass_reopens_the_owner_repair_and_never_enrolls_from_a_pointer_alone() {
             .event
             .operation,
         "read"
-    );
-}
-
-#[test]
-fn interrupted_document_import_rolls_back_both_rows_and_marker() {
-    let dir = root();
-    let source = create(dir.path());
-    let old = event("human", 1.);
-    assert!(source
-        .import_document_events(|| {
-            source.append(&old, &Details::default())?;
-            Err(Error::Invalid)
-        })
-        .is_err());
-    drop(source);
-    let reopened = open(dir.path());
-    assert!(reopened.query(&query(10), None).unwrap().rows.is_empty());
-    reopened
-        .import_document_events(|| reopened.append(&old, &Details::default()))
-        .unwrap();
-    reopened
-        .import_document_events(|| panic!("completed import ran twice"))
-        .unwrap();
-    assert_eq!(
-        reopened.query(&query(10), None).unwrap().rows[0].event.id,
-        old.id.to_uppercase()
     );
 }
 
@@ -370,6 +345,60 @@ fn missing_replaced_damaged_and_unsafe_locations_fail_closed() {
     fs::write(&path, &bytes).unwrap();
     assert!(AuditStore::open(root, VAULT, &KEY).is_err());
     assert_eq!(fs::read(&path).unwrap(), bytes);
+}
+
+#[test]
+fn only_pending_enrollment_holds_the_directory_lock_during_open() {
+    use crate::enrollment::{enroll_database, locked_directory};
+    let root = root();
+    let directory = root.path().join("enrollment");
+    for phase in [0, 1] {
+        let lock = locked_directory(&directory).unwrap();
+        let observer = fs::File::open(&directory).unwrap();
+        enroll_database(
+            lock,
+            &directory.join("test.db"),
+            |state| {
+                assert!(matches!(
+                    observer.try_lock(),
+                    Err(fs::TryLockError::WouldBlock)
+                ));
+                state[0] = phase;
+                Ok(true)
+            },
+            |state| {
+                assert_eq!((phase, state[0]), (0, 1));
+                assert!(matches!(
+                    observer.try_lock(),
+                    Err(fs::TryLockError::WouldBlock)
+                ));
+                Ok(())
+            },
+            |_, create| {
+                assert_eq!(create, phase == 0);
+                if create {
+                    assert!(matches!(
+                        observer.try_lock(),
+                        Err(fs::TryLockError::WouldBlock)
+                    ));
+                } else {
+                    observer.try_lock().unwrap();
+                    observer.unlock().unwrap();
+                }
+                Ok(())
+            },
+            |_| {
+                assert_eq!(phase, 0);
+                assert!(matches!(
+                    observer.try_lock(),
+                    Err(fs::TryLockError::WouldBlock)
+                ));
+                Ok(())
+            },
+        )
+        .unwrap();
+        observer.try_lock().unwrap();
+    }
 }
 
 // Run this same test in two separate OS processes against one encrypted store.

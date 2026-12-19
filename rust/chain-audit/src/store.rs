@@ -194,6 +194,19 @@ pub(super) fn create_database(
 }
 
 impl AuditStore {
+    /// Fraction of the configured database limit occupied by allocated pages.
+    /// A live WAL can require additional disk space.
+    pub fn capacity_percent(&self) -> Result<u8, Error> {
+        let pages: i64 = self.db.query_row("PRAGMA page_count", [], |r| r.get(0))?;
+        let limit: i64 = self
+            .db
+            .query_row("PRAGMA max_page_count", [], |r| r.get(0))?;
+        if limit <= 0 || pages < 0 {
+            return Err(Error::Unavailable);
+        }
+        Ok((pages.saturating_mul(100) / limit).min(100) as u8)
+    }
+
     pub fn create(root: &Path, vault: Uuid, key: &[u8; 32]) -> Result<Self, Error> {
         create_database(&path_in(root, vault)?, key, |tx| {
             tx.execute_batch(SCHEMA)?;

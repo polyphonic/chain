@@ -12,32 +12,47 @@ module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
 
 class SigningTests(unittest.TestCase):
+    def test_terminal_signature_is_independent_of_the_provisioned_host(self):
+        self.assertEqual(module.TUI_EXECUTABLE, 'chain-tui')
+        self.assertEqual(module.TUI_IDENTIFIER, 'chain.tui')
+        profile = self.profile()
+        profile['Entitlements']['com.apple.application-identifier'] = module.TEAM + '.' + module.TUI_IDENTIFIER
+        with self.assertRaisesRegex(ValueError, 'Polyphonic'):
+            module.configuration(profile, module.TUI_IDENTIFIER, module.ACCESS_GROUP, module.DEFAULT_NAMESPACE, False)
+
     def profile(self):
         return {'ApplicationIdentifierPrefix': ['492532F47M'], 'ExpirationDate': datetime.datetime(2099, 1, 1),
                 'Entitlements': {'com.apple.developer.team-identifier': '492532F47M',
-                                 'com.apple.application-identifier': '492532F47M.io.polyphonic.chain.cli',
-                                 'keychain-access-groups': ['492532F47M.io.polyphonic.chain']}}
+                                 'com.apple.application-identifier': '492532F47M.chain.cli',
+                                 'com.apple.security.application-groups': ['group.chain.hub'],
+                                 'keychain-access-groups': ['492532F47M.chain.gui']}}
 
     def test_helper_uses_profile_prefix_and_shared_group(self):
-        info, entitlements = module.configuration(self.profile(), 'io.polyphonic.chain.cli', '492532F47M.io.polyphonic.chain', 'io.polyphonic.chain.v1', True, version='1.2.3-beta.4')
-        self.assertEqual(entitlements['com.apple.application-identifier'], '492532F47M.io.polyphonic.chain.cli')
+        info, entitlements = module.configuration(self.profile(), 'chain.cli', '492532F47M.chain.gui', 'chain.v1', True, version='1.2.3-beta.4')
+        self.assertEqual(entitlements['com.apple.application-identifier'], '492532F47M.chain.cli')
         self.assertEqual(entitlements['com.apple.developer.team-identifier'], '492532F47M')
-        self.assertEqual(entitlements['keychain-access-groups'], ['492532F47M.io.polyphonic.chain'])
-        self.assertEqual(info['ChainKeychainAccessGroup'], '492532F47M.io.polyphonic.chain')
+        self.assertEqual(entitlements['keychain-access-groups'], ['492532F47M.chain.gui'])
+        self.assertEqual(info['ChainKeychainAccessGroup'], '492532F47M.chain.gui')
         self.assertEqual(info['ChainVersion'], '1.2.3-beta.4')
         self.assertEqual(info['CFBundleShortVersionString'], '1.2.3')
         self.assertEqual({k for k in entitlements if k.startswith('com.apple.security.')}, {'com.apple.security.app-sandbox', 'com.apple.security.inherit'})
 
-    def test_receipt_group_is_team_scoped_and_limited_to_standalone_hosts(self):
+    def test_standalone_host_requires_registered_app_group(self):
+        profile = self.profile()
+        profile['Entitlements']['com.apple.security.application-groups'] = [module.TEAM + '.*']
+        with self.assertRaisesRegex(ValueError, 'group.chain.hub'):
+            module.configuration(profile, 'chain.cli', module.ACCESS_GROUP, module.DEFAULT_NAMESPACE, False)
+
+    def test_receipt_group_is_limited_to_standalone_hosts(self):
         team = module.TEAM
         for suffix, inherit in [('.cli', False), ('.proof', False), ('.isolation', False), ('.cli', True)]:
             profile = self.profile()
-            bundle = 'io.polyphonic.chain' + suffix
+            bundle = 'chain' + suffix
             access_group = module.ACCESS_GROUP + '.isolation' if suffix == '.isolation' else module.ACCESS_GROUP
             profile['Entitlements'].update({'com.apple.application-identifier': team + '.' + bundle,
                                             'keychain-access-groups': [access_group]})
             info, signed = module.configuration(profile, bundle, access_group, module.DEFAULT_NAMESPACE, inherit)
-            group = team + '.io.polyphonic.chain.audit'
+            group = 'group.chain.hub'
             if suffix in ('.proof', '.isolation') or inherit:
                 self.assertNotIn('ChainAuditAppGroup', info)
                 self.assertNotIn('com.apple.security.application-groups', signed)
@@ -48,16 +63,19 @@ class SigningTests(unittest.TestCase):
 
     def test_document_folder_requires_the_specific_account_container(self):
         profile = self.profile()
-        bundle = 'io.polyphonic.chain.cli'
-        container = 'iCloud.io.polyphonic.chain'
+        bundle = 'chain.cli'
+        container = 'iCloud.chain'
         cloud = {'com.apple.developer.icloud-container-identifiers': [container],
                  'com.apple.developer.ubiquity-container-identifiers': [container],
                  'com.apple.developer.icloud-services': ['CloudDocuments']}
         profile['Entitlements'].update(cloud)
         def configuration():
-            return module.configuration(profile, bundle, '492532F47M.io.polyphonic.chain', 'io.polyphonic.chain.v1', False)
+            return module.configuration(profile, bundle, '492532F47M.chain.gui', 'chain.v1', False)
         info, authorized = configuration()
         self.assertEqual(info['NSUbiquitousContainers'][container]['NSUbiquitousContainerName'], 'Chain')
+        # Finder can use the name of whichever client registered the container last.
+        self.assertEqual(info['CFBundleName'], 'Chain')
+        self.assertEqual(info['CFBundleDisplayName'], 'Chain')
         self.assertTrue(info['NSUbiquitousContainers'][container]['NSUbiquitousContainerIsDocumentScopePublic'])
         self.assertEqual(authorized['com.apple.developer.icloud-services'], ['CloudDocuments'])
         profile['Entitlements']['com.apple.developer.icloud-services'] = '*'
@@ -67,17 +85,22 @@ class SigningTests(unittest.TestCase):
         info, authorized = configuration()
         self.assertNotIn('NSUbiquitousContainers', info)
         self.assertNotIn('com.apple.developer.icloud-services', authorized)
+        for key in ('com.apple.developer.icloud-container-identifiers', 'com.apple.developer.ubiquity-container-identifiers'):
+            profile['Entitlements'][key] = ['iCloud.chain.gui']
+        info, authorized = configuration()
+        self.assertNotIn('NSUbiquitousContainers', info)
+        self.assertNotIn('com.apple.developer.icloud-services', authorized)
 
     def test_wrong_group_bundle_prefix_and_expired_profiles_fail(self):
-        for bundle, group in [('other.bundle', '492532F47M.io.polyphonic.chain'),
-                              ('io.polyphonic.chain.cli', 'OTHER.io.polyphonic.chain'),
-                              ('io.polyphonic.chain.cli', '492532F47M.*'),
-                              ('io.polyphonic.chain.cli', '$(AppIdentifierPrefix)io.polyphonic.chain')]:
+        for bundle, group in [('other.bundle', '492532F47M.chain.gui'),
+                              ('chain.cli', 'OTHER.chain.gui'),
+                              ('chain.cli', '492532F47M.*'),
+                              ('chain.cli', '$(AppIdentifierPrefix)chain.gui')]:
             with self.assertRaises(ValueError):
-                module.configuration(self.profile(), bundle, group, 'io.polyphonic.chain.v1', True)
+                module.configuration(self.profile(), bundle, group, 'chain.v1', True)
         profile = self.profile(); profile['ExpirationDate'] = datetime.datetime(2000, 1, 1)
         with self.assertRaises(ValueError):
-            module.configuration(profile, 'io.polyphonic.chain.cli', '492532F47M.io.polyphonic.chain', 'io.polyphonic.chain.v1', True)
+            module.configuration(profile, 'chain.cli', '492532F47M.chain.gui', 'chain.v1', True)
 
     def test_foreign_team_is_rejected_even_with_a_wildcard_profile(self):
         profile = self.profile()
@@ -181,7 +204,7 @@ class EverydayTargetTests(unittest.TestCase):
 
     def test_preview_only_builds_and_opens_the_synthetic_demo(self):
         plan = self.make('preview').stdout
-        self.assertIn('-p chain-terminal', plan); self.assertIn('chain --demo', plan)
+        self.assertIn('-p chain-tui', plan); self.assertIn('rust/target/release/chain-tui --demo', plan)
         for unwanted in ('build-signed.py', 'CHAIN_ENGINE', '--live'):
             self.assertNotIn(unwanted, plan)
 

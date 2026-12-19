@@ -225,8 +225,6 @@ const MAC: &[Section] = &[
         cmd("vault rename", "--name NAME", "Rename the selected vault"),
         cmd("vault delete", "--yes", "Delete the selected vault if empty"),
         cmd("vault drive-folder", "", "Locate the Chain folder in iCloud Drive"),
-        cmd("vault migrate-legacy", "[--apply]", "Preview copying legacy Chain records")
-            .note("Use --apply to copy the records. The originals stay in place."),
     ]),
     ("Folders", projects!("folder")),
     ("Favorites and trash", &[

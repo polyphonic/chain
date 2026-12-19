@@ -4,10 +4,10 @@ From the repository root on macOS or Linux:
 
 ```sh
 export OPENTUI_LIB_DIR="$(sh scripts/opentui-native.sh)"
-cargo run --locked --manifest-path rust/Cargo.toml -p chain-terminal -- --demo
+cargo run --locked --manifest-path rust/Cargo.toml -p chain-tui -- --demo
 ```
 
-The demo uses in-memory records. Run `chain tui` to open the manager or `chain /path/to/vault.kdbx` to open a KeePass vault. The provisioned Mac bundle also supports Chain-owned Apple Keychain records.
+The demo uses in-memory records. Cargo builds `rust/target/debug/chain-tui`. With the Mac CLI installed, run `chain tui` to open the manager or `chain /path/to/vault.kdbx` to open a KeePass vault. The provisioned Mac bundle also supports Chain-owned Apple Keychain records.
 
 Tab moves between **My vaults**, **Add vault** and **Settings**. Press `/` to search across tabs. On a registered vault, `d` sets or clears the default for bare `chain`. Press `r` to remove the registration. The vault and its backups stay in place. **Refresh Apple vaults** brings hidden Keychain registrations back. To register a KeePass file again, choose **Open a KeePass file**.
 

@@ -58,10 +58,10 @@ for (const arch of architectures) {
     "--target",
     target,
     "-p",
-    "chain-terminal",
+    "chain-tui",
     ...(development ? ["--features", "development"] : []),
   ]);
-  terminals.push(`rust/target/${target}/release/chain`);
+  terminals.push(`rust/target/${target}/release/chain-tui`);
   const args = [
     "build",
     "--force-resolved-versions",
@@ -88,7 +88,7 @@ for (const arch of architectures) {
 }
 for (const [name, slices] of [
   ["chain", binaries],
-  ["chain-terminal", terminals],
+  ["chain-tui", terminals],
 ]) {
   const output = `dist/${name}`;
   if (universal) {

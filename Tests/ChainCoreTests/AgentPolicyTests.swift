@@ -31,6 +31,13 @@ final class AgentPolicyTests: XCTestCase {
                                           operation: .list, itemID: nil, outcome: .succeeded, requestID: UUID()))
         }
         XCTAssertFalse(try reopened.recentReceipts().contains { $0.id == row.id })
+        let first = try reopened.ownerPage()
+        XCTAssertEqual(first.rows.count, 100)
+        let cursor = try XCTUnwrap(first.next)
+        let older = try reopened.ownerPage(before: cursor)
+        XCTAssertTrue(Set(first.rows.map(\.id)).isDisjoint(with: older.rows.map(\.id)))
+        XCTAssertEqual(older.rows.first { $0.id == row.id }?.grantID, grant.id)
+        XCTAssertNil(older.next)
         XCTAssertEqual(try reopened.recentReceipts(matching: [row.id]).map(\.id), [row.id])
     }
     func testItemPolicyExpectedSetUsesPublicDatePrecision() throws {

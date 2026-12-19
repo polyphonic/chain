@@ -120,7 +120,7 @@ pub(super) fn access(
     let directory = fs::canonicalize(root)
         .map_err(io_error)?
         .join(format!("key-catalog-v1-{scope}"));
-    let _lock = locked_directory(&directory)?;
+    let lock = locked_directory(&directory)?;
     let path = directory.join("catalog.db");
     let mut root_state = Zeroizing::new([0; 33]);
     let has_key = read_root(&mut root_state)?;
@@ -133,6 +133,7 @@ pub(super) fn access(
         };
     }
     let db = enroll_database(
+        lock,
         &path,
         |out| {
             out.copy_from_slice(root_state.as_slice());

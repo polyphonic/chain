@@ -877,6 +877,10 @@ public final class AccessController {
         try record(caller, .audit, .succeeded, request: request)
         return report
     }
+    func ownerActivityPage(before cursor: RustAuditStore.Cursor?) throws -> RustAuditStore.Page {
+        guard let encrypted = audit as? RustAuditStore else { throw ChainError.unsupported }
+        return try perform(.human, .audit) { try encrypted.ownerPage(before: cursor) }
+    }
     public func events(caller: Caller, query: AuditQuery) throws -> [AuditEvent] {
         try events(caller: caller, query: query, checkpoint: {})
     }

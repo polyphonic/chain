@@ -14,7 +14,7 @@ brand-prepare-deploy: brand-build brand-check
 # The two everyday commands (shown first by `make help`):
 #   make preview                      Rust terminal app on synthetic data; no signing.
 #   make production                   Local Polyphonic CLI and terminal.
-RUST_TUI = rust/target/release/chain
+RUST_TUI = rust/target/release/chain-tui
 # keepass 0.17 requires Rust 1.89; core source retains its 1.81 MSRV.
 RUST_CARGO = cargo +1.89.0
 preview demo-rust-tui test-rust test-tui test-tui-performance: export OPENTUI_LIB_DIR = $(shell sh scripts/opentui-native.sh)
@@ -30,7 +30,7 @@ help:
 	@echo "Also: build, signed, signed-dry-run, demo, demo-tui, demo-rust-tui, rust-engine,"
 	@echo "      test, test-rust, test-owner, test-mcp, test-tui, check, package, brand-*"
 preview:
-	$(RUST_CARGO) build --locked --release --manifest-path rust/Cargo.toml -p chain-terminal
+	$(RUST_CARGO) build --locked --release --manifest-path rust/Cargo.toml -p chain-tui
 	$(RUST_TUI) --demo
 production:
 	node scripts/build-native.mjs
@@ -43,7 +43,7 @@ production:
 run-rust:
 	@$(MAKE) --no-print-directory preview
 demo-rust-tui:
-	$(RUST_CARGO) run --locked --release --manifest-path rust/Cargo.toml -p chain-terminal -- --demo
+	$(RUST_CARGO) run --locked --release --manifest-path rust/Cargo.toml -p chain-tui -- --demo
 # The Rust engine is built automatically when missing or stale; rust-engine forces a rebuild.
 engine:
 	@python3 scripts/build-rust-engine.py --apple --if-stale
@@ -65,7 +65,7 @@ signed-dry-run:
 test: engine
 	swift test --force-resolved-versions
 test-tui:
-	$(RUST_CARGO) build --release --locked --manifest-path rust/Cargo.toml -p chain-terminal
+	$(RUST_CARGO) build --release --locked --manifest-path rust/Cargo.toml -p chain-tui
 	python3 -m venv .build/tui-venv
 	.build/tui-venv/bin/pip install -r Tests/requirements-tui.txt
 	.build/tui-venv/bin/python Tests/rust-tui.test.py
@@ -77,7 +77,7 @@ ifeq ($(shell uname -s),Darwin)
 endif
 	.build/tui-venv/bin/python Tests/workspace.test.py
 test-tui-performance:
-	$(RUST_CARGO) build --release --locked --manifest-path rust/Cargo.toml -p chain-terminal
+	$(RUST_CARGO) build --release --locked --manifest-path rust/Cargo.toml -p chain-tui
 	python3 -m venv .build/tui-venv
 	.build/tui-venv/bin/pip install -r Tests/requirements-tui.txt
 	.build/tui-venv/bin/python Tests/tui-performance.test.py

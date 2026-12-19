@@ -1,16 +1,15 @@
-use chain_audit::{AuditStore, Details, Error};
-use chain_engine::{authz::AuditEvent, record::json};
+use chain_audit::{AuditStore, Error};
 use std::{
     ffi::{c_char, CStr, CString},
-    fs, io,
+    io,
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
 };
 use uuid::Uuid;
 
 pub(crate) type History = Arc<Mutex<AuditStore>>;
-const GROUP: &str = "492532F47M.io.polyphonic.chain";
-const NAMESPACE: &str = "io.polyphonic.chain.v1";
+const GROUP: &str = "492532F47M.chain.gui";
+const NAMESPACE: &str = "chain.v1";
 unsafe extern "C" {
     fn chain_kdbx_history_root(
         catalog_directory: *const c_char,
@@ -20,7 +19,7 @@ unsafe extern "C" {
     ) -> i32;
     fn chain_kdbx_catalog_key(account: *const c_char, state: *mut u8, write: bool) -> i32;
 }
-pub(super) fn open(catalog: &Path, vault: Uuid, old: &Path) -> io::Result<Option<History>> {
+pub(super) fn open(catalog: &Path, vault: Uuid) -> io::Result<Option<History>> {
     let directory = catalog.parent().ok_or_else(unavailable)?;
     let dir = CString::new(directory.as_os_str().as_encoded_bytes())?;
     let scope = chain_audit::apple_receipt_scope(GROUP, NAMESPACE);
@@ -66,35 +65,9 @@ pub(super) fn open(catalog: &Path, vault: Uuid, old: &Path) -> io::Result<Option
         },
     )
     .map_err(|_| unavailable())?;
-    let imported = db.import_document_events(|| {
-        let entries = match fs::read_dir(old) {
-            Ok(entries) => entries,
-            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
-            Err(_) => return Err(Error::Unavailable),
-        };
-        for (n, file) in entries.enumerate() {
-            if n >= 100_000 {
-                return Err(Error::Unavailable);
-            }
-            let file = file.map_err(|_| Error::Unavailable)?.path();
-            if file.extension().is_none_or(|ext| ext != "json") {
-                continue;
-            }
-            let bytes = crate::files::read(&file, 4096).map_err(|_| Error::Unavailable)?;
-            let event = AuditEvent::from_json(&json::parse(&bytes).map_err(|_| Error::Invalid)?)
-                .map_err(|_| Error::Invalid)?;
-            db.append(&event, &Details::for_event(&event))?;
-        }
-        Ok(())
-    });
-    if imported.is_err() {
-        // An explicitly repaired log may be usable even when the old JSON
-        // cannot be read. No import marker was committed, so later opens retry.
-        let marker = chain_audit::apple_key_account(&format!("group/{scope}/keepass"), vault);
-        db.legacy_gap(&marker, false).map_err(|_| unavailable())?;
-    }
     Ok(Some(Arc::new(Mutex::new(db))))
 }
+
 pub(super) fn unavailable() -> io::Error {
     io::Error::other("Vault access history unavailable")
 }

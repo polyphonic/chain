@@ -505,7 +505,7 @@ impl App {
                                 catalog.folders[i]["name"] = serde_json::json!(value);
                             } else {
                                 let id = uuid::Uuid::new_v4().to_string().to_uppercase();
-                                catalog.folders.push(serde_json::json!({"id":id,"name":value,"symbol":"folder.fill","color":"purple"}));
+                                catalog.folders.push(serde_json::json!({"id":id,"name":value,"symbol":"folder.fill","color":"graphite"}));
                             }
                         }
                         Next::Submit(Box::new(Action::SaveProjects(serial, catalog)))

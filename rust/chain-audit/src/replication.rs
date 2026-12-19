@@ -128,25 +128,6 @@ impl AuditStore {
         tx.commit()?;
         Ok(())
     }
-    /// The legacy document writer committed complete, immutable JSON events. Never remove its evidence.
-    pub fn import_document_events(
-        &self,
-        load: impl FnOnce() -> Result<(), Error>,
-    ) -> Result<(), Error> {
-        self.check_live_file()?;
-        let tx = self.db.unchecked_transaction()?;
-        tx.execute_batch(
-            "CREATE TABLE IF NOT EXISTS kdbx_import(done INTEGER PRIMARY KEY CHECK(done=1)) STRICT",
-        )?;
-        if !tx.query_row("SELECT EXISTS(SELECT 1 FROM kdbx_import)", [], |row| {
-            row.get::<_, bool>(0)
-        })? {
-            load()?;
-            tx.execute("INSERT INTO kdbx_import VALUES(1)", [])?;
-        }
-        tx.commit()?;
-        Ok(())
-    }
     pub fn export_batch(&self, after: i64, end: i64) -> Result<(i64, Vec<u8>), Error> {
         self.check_live_file()?;
         if after < 0 || end < after {

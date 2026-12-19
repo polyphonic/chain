@@ -143,6 +143,10 @@ struct Arguments {
         }
     }
     @MainActor static func run(_ input: [String]) async throws {
+        if input == ["--mac-keepass-policy"] {
+            try KeePassPolicy.serveTerminal()
+            return
+        }
         let values: [String]
         if input.count == 2 && input[0] == "--kdbx" { values = ["tui"] + input }
         else if input.count == 1 && URL(fileURLWithPath: input[0]).pathExtension.lowercased() == "kdbx" { values = ["tui", "--kdbx", input[0]] }
@@ -234,7 +238,7 @@ struct Arguments {
             catch { availability = "unavailable (OSStatus \(probe.lastStatus)); requires signed/provisioned host in a logged-in user session" }
             let signedFor = (Bundle.main.bundleIdentifier ?? "unbundled development binary") + "; Keychain access group " +
                 KeychainConfiguration.sharedAccessGroup
-            try console.write(["platform": "macOS", "iCloudKeychainAccess": availability, "keychain": "io.polyphonic.chain; iCloud sync-eligible records; no local-only fallback",
+            try console.write(["platform": "macOS", "iCloudKeychainAccess": availability, "keychain": "chain.gui; iCloud sync-eligible records; no local-only fallback",
                         "signedFor": signedFor,
                         "applePasswords": "No supported whole-store mirror implemented",
                         "mcp": "stdio; exact item/field grants; default deny",
@@ -485,10 +489,6 @@ struct Arguments {
                 guard args.flag("--yes") else { throw ChainError.invalidInput }
                 try args.finish(); try await authenticate(controller); try ownedVault.deleteEmpty(caller: .human)
                 try output(["deleted": vaultID.uuidString])
-            case "migrate-legacy":
-                let apply = args.flag("--apply"); try args.finish(); try await authenticate(controller)
-                let legacy = KeychainStore(namespace: "com.polyphonic.chain.v1", storage: .legacy)
-                try output(controller.migrateLegacy(legacy, apply: apply, caller: .human))
             case "status":
                 try args.finish(); try await authenticate(controller)
                 try console.write(ownedVault.status(caller: .human), human: human, format: console.status)

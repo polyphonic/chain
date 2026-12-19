@@ -12,7 +12,7 @@ func insertFixture<T: Encodable>(_ value: T, kind: String, id: UUID, metadata: D
           SecAccessCreate("Synthetic Chain CI fixture" as CFString, [trusted, helper] as CFArray, &access) == errSecSuccess,
           let access else { throw ChainError.storageFailure }
     var query: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
-                               kSecAttrService as String: "com.polyphonic.chain.v1." + kind,
+                               kSecAttrService as String: "chain.fixture.v1." + kind,
                                kSecAttrAccount as String: id.uuidString.lowercased(),
                                kSecAttrAccess as String: access, kSecValueData as String: try Codec.encode(value)]
     if let metadata { query[kSecAttrGeneric as String] = metadata }
@@ -34,7 +34,7 @@ func main() throws {
     guard SecKeychainGetPath(keychain, &length, &path) == errSecSuccess,
           String(decoding: path.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self) == temp + "/chain-test.keychain-db", let home = env["CHAIN_HOME"]
     else { throw ChainError.denied }
-    let vault = OwnedVault(store: KeychainStore(namespace: "com.polyphonic.chain.v1", storage: .legacy), audit: try FileAudit(directory: URL(fileURLWithPath: home)))
+    let vault = OwnedVault(store: KeychainStore(namespace: "chain.fixture.v1", storage: .legacy), audit: try FileAudit(directory: URL(fileURLWithPath: home)))
     let access = vault.access, args = Array(CommandLine.arguments.dropFirst())
     let result: [String: String]
     switch args.first {

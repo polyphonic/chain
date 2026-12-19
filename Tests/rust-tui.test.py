@@ -14,7 +14,7 @@ import unittest
 import pyte
 
 ROOT = Path(__file__).resolve().parents[1]
-BINARY = Path(os.environ.get('CHAIN_TERMINAL_BINARY', ROOT / 'rust/target/release/chain'))
+BINARY = Path(os.environ.get('CHAIN_TERMINAL_BINARY', ROOT / 'rust/target/release/chain-tui'))
 LAUNCHER = ROOT / '.build/rust-tui-launch'
 
 COLOR_VARIABLES = ('NO_COLOR', 'COLORTERM', 'FORCE_COLOR', 'CLICOLOR', 'CLICOLOR_FORCE', 'TERM_PROGRAM', 'TERM_PROGRAM_VERSION')

@@ -64,7 +64,7 @@ pub(super) struct AppleEnrollment {
     directory: PathBuf,
     legacy: PathBuf,
     vault: Uuid,
-    _lock: File,
+    lock: File,
 }
 
 impl AppleEnrollment {
@@ -88,19 +88,20 @@ impl AppleEnrollment {
             directory,
             legacy: root,
             vault,
-            _lock: dir,
+            lock: dir,
         })
     }
 
     /// `read` returns false only for a missing key. `save` must add a new row
     /// for phase zero, and update the existing device-local row for phase one.
     pub fn enroll(
-        &self,
+        self,
         read: impl FnOnce(&mut [u8; 33]) -> Result<bool, Error>,
         save: impl Fn(&[u8; 33]) -> Result<(), Error>,
     ) -> Result<AuditStore, Error> {
         let path = self.directory.join(format!("audit-{}.db", self.vault));
         enroll_database(
+            self.lock,
             &path,
             read,
             save,
@@ -136,6 +137,7 @@ pub(super) fn database_exists(path: &Path) -> Result<bool, Error> {
 
 /// Called under the directory lock for both the key catalog and each vault log.
 pub(super) fn enroll_database<T>(
+    lock: File,
     path: &Path,
     read: impl FnOnce(&mut [u8; 33]) -> Result<bool, Error>,
     save: impl Fn(&[u8; 33]) -> Result<(), Error>,
@@ -155,6 +157,10 @@ pub(super) fn enroll_database<T>(
         return Err(Error::WrongStore);
     }
     let pending = state[0] == 0;
+    // Keep creation, legacy import and activation exclusive. Once active,
+    // SQLCipher coordinates access; opening each connection under this lock
+    // would serialize key derivation across every process using the vault.
+    let _activation = pending.then_some(lock);
     let key = state[1..].try_into().map_err(|_| Error::Invalid)?;
     let db = open(key, pending && !database_exists(path)?)?;
     if pending {

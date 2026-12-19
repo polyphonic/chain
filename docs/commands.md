@@ -14,31 +14,31 @@ The last two commands do the same thing. Use `chain help COMMAND` to check flags
 
 Each row starts with the words after `chain`. Choose one action from the second column.
 
-| Command         | Actions                                                                                  |
-| --------------- | ---------------------------------------------------------------------------------------- |
-| `chain`         | `tui`, `menu`, `setup`, `doctor`, `demo`, `help`, `capabilities`                         |
-| `vault`         | `list`, `status`, `init`, `create`, `rename`, `delete`, `drive-folder`, `migrate-legacy` |
-| `chain`         | `search`, `show`, `generate`, `clip`                                                     |
-| `item`          | `list`, `inspect`, `get`, `create`, `edit`, `delete`                                     |
-| `favorite`      | `list`, `get`, `add`, `rm`                                                               |
-| `folder`        | `list`, `create`, `rename`, `assign`, `rm`, `repair`                                     |
-| `attachment`    | `import`, `read`, `export`                                                               |
-| `trash`         | `list`, `inspect`, `restore`, `purge`                                                    |
-| `login`         | `add`, `list`, `verify`                                                                  |
-| `totp`          | `import`, `link`, `unlink`                                                               |
-| `recovery-code` | `add`, `list`, `use`                                                                     |
-| `wifi`          | `add`, `list`, `qr`                                                                      |
-| `security`      | `check`                                                                                  |
-| `grant`         | `list`, `preview`, `add`, `revoke`, `revoke-agent`                                       |
-| `agent`         | `instructions`, `config`, `reference`, `resolve`, `monitor`                              |
-| `audit`         | Run alone for recent activity, or use `verify`, `rotate`                                 |
-| `chain`         | `backup`, `restore`, `import`, `export`                                                  |
-| `secret`        | `add`, `update`, `list`, `get`, `delete`, `totp`                                         |
-| `record`        | `add`, `replace`, `inspect`, `get`                                                       |
-| `chain`         | `init`, `mcp`, `serve`                                                                   |
-| `env`           | `init`, `migrate`, `recover`                                                             |
-| `files`         | `inspect`, `add`, `list`, `mounters`, `unlock`                                           |
-| `engine`        | `self-test`                                                                              |
+| Command         | Actions                                                                |
+| --------------- | ---------------------------------------------------------------------- |
+| `chain`         | `tui`, `menu`, `setup`, `doctor`, `demo`, `help`, `capabilities`       |
+| `vault`         | `list`, `status`, `init`, `create`, `rename`, `delete`, `drive-folder` |
+| `chain`         | `search`, `show`, `generate`, `clip`                                   |
+| `item`          | `list`, `inspect`, `get`, `create`, `edit`, `delete`                   |
+| `favorite`      | `list`, `get`, `add`, `rm`                                             |
+| `folder`        | `list`, `create`, `rename`, `assign`, `rm`, `repair`                   |
+| `attachment`    | `import`, `read`, `export`                                             |
+| `trash`         | `list`, `inspect`, `restore`, `purge`                                  |
+| `login`         | `add`, `list`, `verify`                                                |
+| `totp`          | `import`, `link`, `unlink`                                             |
+| `recovery-code` | `add`, `list`, `use`                                                   |
+| `wifi`          | `add`, `list`, `qr`                                                    |
+| `security`      | `check`                                                                |
+| `grant`         | `list`, `preview`, `add`, `revoke`, `revoke-agent`                     |
+| `agent`         | `instructions`, `config`, `reference`, `resolve`, `monitor`            |
+| `audit`         | Run alone for recent activity, or use `verify`, `rotate`               |
+| `chain`         | `backup`, `restore`, `import`, `export`                                |
+| `secret`        | `add`, `update`, `list`, `get`, `delete`, `totp`                       |
+| `record`        | `add`, `replace`, `inspect`, `get`                                     |
+| `chain`         | `init`, `mcp`, `serve`                                                 |
+| `env`           | `init`, `migrate`, `recover`                                           |
+| `files`         | `inspect`, `add`, `list`, `mounters`, `unlock`                         |
+| `engine`        | `self-test`                                                            |
 
 Shortcuts include `list`, `ls`, `inspect`, `get`, `add`, `edit`, `rm`, `analyze` and `status`. Use `rm` or `delete` to move an item to Trash. `favorite rm` only removes the favorite mark. `folder rm` on Keychain keeps the items in the vault.
 

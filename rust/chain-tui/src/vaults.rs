@@ -850,7 +850,11 @@ fn tools(store: &mut Store, id: Uuid, quick: &mut Quick) -> io::Result<()> {
         }
         if action == "j" {
             let agent = prompt("Exact agent launcher name: ")?;
-            let share = store.access(id, &session)?.share(&session, &agent)?;
+            let access = store.access(id, &session)?;
+            #[cfg(target_os = "macos")]
+            let share = access.share(&session, &agent, sharing::agent_policy()?)?;
+            #[cfg(not(target_os = "macos"))]
+            let share = access.share(&session, &agent)?;
             drop(session);
             sharing::window(id, &agent, share, || match quick.as_ref() {
                 Some(handle) => handle.confirm_presence(id).is_ok(),

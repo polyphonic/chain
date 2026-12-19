@@ -28,7 +28,7 @@ def launch(saved_vault=None, vault=None):
     return decorate
 
 # Test-only build with the off-by-default `test-panic` feature (F12 panics).
-PANIC_BINARY = harness.ROOT / '.build/rust-panic/release/chain'
+PANIC_BINARY = harness.ROOT / '.build/rust-panic/release/chain-tui'
 
 def panic_build(method):
     method.binary = PANIC_BINARY
@@ -56,7 +56,7 @@ class RustOwnerTerminalTests(harness.TerminalHarness):
         environment = dict(os.environ, CARGO_TARGET_DIR=str(harness.ROOT / '.build/rust-panic'))
         environment['PATH'] = os.path.expanduser('~/.cargo/bin') + os.pathsep + environment.get('PATH', '')
         harness.subprocess.run(['cargo', 'build', '--locked', '--release', '--quiet', '--manifest-path',
-                                str(harness.ROOT / 'rust/Cargo.toml'), '-p', 'chain-terminal', '--features', 'test-panic'],
+                                str(harness.ROOT / 'rust/Cargo.toml'), '-p', 'chain-tui', '--features', 'test-panic'],
                                check=True, env=environment)
 
     def setUp(self):

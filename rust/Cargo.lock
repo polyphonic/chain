@@ -279,7 +279,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "chain-terminal"
+name = "chain-tui"
 version = "0.1.0"
 dependencies = [
  "chain-engine",

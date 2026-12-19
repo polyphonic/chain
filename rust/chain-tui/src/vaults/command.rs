@@ -513,8 +513,12 @@ fn execute(request: Request) -> io::Result<Value> {
         Get(id, field) => {
             let id = uuid(&id)?;
             let revision = session.password_revision(id)?;
-            let value = store.access(vault, &session)?.reveal_field(&session, id, &revision, field.as_deref())?;
-            Ok(json!({"value":value.as_str()}))
+            let value = store.access(vault, &session)?.owner_field(&session, id, &revision, field.as_deref())?;
+            if field.is_none() {
+                let expiry = value.expires_at.ok_or_else(invalid)?;
+                return Ok(json!({"value":value.value.as_str(), "expiresAt":expiry}));
+            }
+            Ok(json!({"value":value.value.as_str()}))
         }
         Attach(id, token, source) => {
             let id = uuid(&id)?;

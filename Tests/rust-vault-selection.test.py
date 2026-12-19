@@ -18,7 +18,7 @@ import time
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-BINARY = Path(os.environ.get('CHAIN_TERMINAL_BINARY', ROOT / 'rust/target/release/chain'))
+BINARY = Path(os.environ.get('CHAIN_TERMINAL_BINARY', ROOT / 'rust/target/release/chain-tui'))
 FILE_VAULT = 'Synthetic KeePass'
 PASSWORD = b'synthetic-master-terminal-only'
 SECRET = b'synthetic-entry-terminal-only'
@@ -405,7 +405,7 @@ exec {fixture} --tui-fixture {flags} "$@"
         app = Path(os.environ['CHAIN_SIGNED_SELECTOR_FIXTURE']).resolve()
         with tempfile.TemporaryDirectory(prefix='chain-selector-') as tmp:
             catalog = Path(tmp) / 'catalog'
-            terminal = app / 'Contents/MacOS/chain-terminal'
+            terminal = app / 'Contents/MacOS/chain-tui'
             t = Terminal(catalog, binary=terminal)
             try:
                 t.expect('Select   Enter Open')
@@ -430,7 +430,7 @@ exec {fixture} --tui-fixture {flags} "$@"
     def test_signed_clip_returns_only_a_receipt_and_converts_typed_otp(self):
         # The signed fixture only accepts synthetic text and 6/8 digit codes.
         # It rejects the seed and never writes to the general pasteboard.
-        terminal = Path(os.environ['CHAIN_SIGNED_SELECTOR_FIXTURE']) / 'Contents/MacOS/chain-terminal'
+        terminal = Path(os.environ['CHAIN_SIGNED_SELECTOR_FIXTURE']) / 'Contents/MacOS/chain-tui'
         with tempfile.TemporaryDirectory(prefix='chain-clip-') as tmp:
             root = Path(tmp).resolve()
             def call(verb, *args, record=None, reject=False):

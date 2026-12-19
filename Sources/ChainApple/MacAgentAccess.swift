@@ -1,13 +1,16 @@
 #if os(macOS)
 import ChainCore
 import Foundation
+import Security
 
 /// Device policy shared by the native preferences, Keychain MCP and KeePass
 /// sharing windows. It is independent of the selected vault and CHAIN_HOME.
 public enum MacAgentAccess {
+    private static let groupID = "group.chain.hub"
+
     private static var pauseFile: URL {
         get throws {
-            guard let group = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: "492532F47M.io.polyphonic.chain.audit")
+            guard let group = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: groupID)
             else { throw ChainError.denied }
             return group.appending(path: "Agent Access Paused")
         }
@@ -35,6 +38,20 @@ public enum MacAgentAccess {
     public static func requireEnabled(for vault: UUID) throws {
         try requireEnabled()
         guard vaultEnabled(vault, in: .keychain) else { throw ChainError.denied }
+    }
+
+    /// The terminal's signed companion must be entitled to the actual policy
+    /// container. A URL alone does not establish membership on macOS.
+    public static func keepassPolicy() throws -> (UUID) throws -> Void {
+        guard let task = SecTaskCreateFromSelf(nil),
+              let groups = SecTaskCopyValueForEntitlement(task, "com.apple.security.application-groups" as CFString, nil) as? [String],
+              groups.contains(groupID),
+              Bundle.main.object(forInfoDictionaryKey: "ChainAuditAppGroup") as? String == groupID
+        else { throw ChainError.denied }
+        return { vault in
+            try requireEnabled()
+            guard vaultEnabled(vault, in: .keepass) else { throw ChainError.denied }
+        }
     }
 
     public static func setVaultEnabled(_ enabled: Bool, for vault: UUID, in storage: Storage) throws {

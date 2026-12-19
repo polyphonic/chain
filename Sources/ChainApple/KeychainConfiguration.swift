@@ -4,7 +4,7 @@ import ChainCore
 /// The same configuration must be used by the app, its extension and its signed helper.
 /// Configuration selects an entitled namespace; it never confers entitlement or migrates data.
 public struct KeychainConfiguration: Codable, Equatable, Sendable {
-    public static let sharedAccessGroup = "492532F47M.io.polyphonic.chain"
+    public static let sharedAccessGroup = "492532F47M.chain.gui"
     public let namespace: String
     public let accessGroup: String?
     public init(namespace: String = KeychainStore.defaultNamespace, accessGroup: String? = nil) throws {

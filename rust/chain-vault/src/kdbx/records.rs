@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value as Json;
 use std::{collections::BTreeMap, io};
 
-pub(super) const DESCRIPTOR: &str = "io.polyphonic.chain.record";
+pub(super) const DESCRIPTOR: &str = "chain.app.record";
 #[derive(Serialize, Deserialize, PartialEq, Eq)]
 enum Binding {
     Text(String),
