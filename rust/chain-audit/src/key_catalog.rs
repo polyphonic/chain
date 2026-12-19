@@ -38,6 +38,7 @@ pub fn open_document_history(
             #[derive(serde::Deserialize)]
             #[serde(deny_unknown_fields)]
             struct Generation {
+                version: u8,
                 pool: Uuid,
                 log: Uuid,
             }
@@ -48,6 +49,9 @@ pub fn open_document_history(
             let generation: Generation =
                 serde_json::from_slice(&fs::read(&pointer).map_err(io_error)?)
                     .map_err(|_| Error::Invalid)?;
+            if generation.version != 1 {
+                return Err(Error::Invalid);
+            }
             let pool = recovery.join(generation.pool.to_string());
             private(&pool, true)?;
             let branch = generation.log.to_string().to_uppercase();

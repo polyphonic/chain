@@ -220,7 +220,7 @@ fn keepass_reopens_the_owner_repair_and_never_enrolls_from_a_pointer_alone() {
     let pointer = recovery.join(format!("file-{}", VAULT.to_string().to_uppercase()));
     fs::write(
         &pointer,
-        serde_json::to_vec(&serde_json::json!({"pool":pool,"log":log})).unwrap(),
+        serde_json::to_vec(&serde_json::json!({"version":1,"pool":pool,"log":log})).unwrap(),
     )
     .unwrap();
     fs::set_permissions(&pointer, fs::Permissions::from_mode(0o600)).unwrap();

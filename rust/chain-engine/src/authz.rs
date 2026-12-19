@@ -655,7 +655,10 @@ pub fn verify_audit_chain(lines: &[&[u8]], start: &str) -> Result<String> {
 
 fn verify_audit_line(line: &[u8], previous: &mut String) -> Result<()> {
     let json = json::parse(line)?;
-    json.only_keys(&["event", "previousHash", "hash"])?;
+    json.only_keys(&["version", "event", "previousHash", "hash"])?;
+    if json.get("version").ok_or(Code::InvalidInput)?.int()? != 1 {
+        return Err(Code::InvalidInput);
+    }
     let event = AuditEvent::from_json(json.get("event").ok_or(Code::InvalidInput)?)?;
     let previous_hash = json.get("previousHash").ok_or(Code::InvalidInput)?.str()?;
     let hash = json.get("hash").ok_or(Code::InvalidInput)?.str()?;
@@ -1295,12 +1298,15 @@ mod tests {
         let event = r#"{"id":"00000000-1111-4111-8111-111111111111","time":"2026-01-02T03:04:05Z","actor":"human","operation":"read","outcome":"started","requestID":"00000000-2222-4222-8222-222222222222"}"#;
         let parsed = AuditEvent::from_json(&json::parse(event.as_bytes()).unwrap()).unwrap();
         let first = audit_digest(&parsed, AUDIT_GENESIS);
-        let line =
-            format!(r#"{{"event":{event},"previousHash":"{AUDIT_GENESIS}","hash":"{first}"}}"#);
+        let line = format!(
+            r#"{{"version":1,"event":{event},"previousHash":"{AUDIT_GENESIS}","hash":"{first}"}}"#
+        );
         assert_eq!(
             verify_audit_chain(&[line.as_bytes()], AUDIT_GENESIS),
             Ok(first.clone())
         );
+        let future = line.replace("\"version\":1", "\"version\":2");
+        assert!(verify_audit_chain(&[future.as_bytes()], AUDIT_GENESIS).is_err());
         let tampered = line.replace("\"read\"", "\"delete\"");
         assert_eq!(
             verify_audit_chain(&[tampered.as_bytes()], AUDIT_GENESIS),

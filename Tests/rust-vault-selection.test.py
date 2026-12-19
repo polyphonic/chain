@@ -621,7 +621,8 @@ exec {fixture} --tui-fixture {flags} "$@"
                     self.assertIn(evidence['record'].encode(), t.output)
                     self.assertEqual(evidence['vault'], catalog['selected'])
                     self.assertEqual(evidence['status'], 'saved')
-                    self.assertEqual(set(evidence), {'vault', 'record', 'status', 'time', 'operation'})
+                    self.assertEqual(evidence['version'], 1)
+                    self.assertEqual(set(evidence), {'version', 'vault', 'record', 'status', 'time', 'operation'})
                 t.exit_tools()
                 self.assertEqual(t.wait_exit(), 0)
             finally:

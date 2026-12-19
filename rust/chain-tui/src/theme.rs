@@ -270,6 +270,9 @@ pub fn saved_vault() -> Option<String> {
         return None;
     }
     let value: serde_json::Value = serde_json::from_slice(&bytes).ok()?;
+    if value.get("version")?.as_u64()? != 1 {
+        return None;
+    }
     value
         .get("vault")
         .and_then(|v| v.as_str())

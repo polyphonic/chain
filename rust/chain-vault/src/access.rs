@@ -53,8 +53,8 @@ pub(crate) enum ReceiptContext<'a> {
     Agent(Option<(&'a Grant, &'a str)>),
 }
 
-/// Keep the strict AuditEvent JSON readable by previous releases. A fixed
-/// suffix on the receipt file carries the purpose in the same atomic write.
+/// Version the stored receipt separately from the event returned over MCP.
+/// A fixed suffix on the receipt file carries the purpose in the same atomic write.
 /// Neither the attachment name nor its contents enter the receipt directory.
 pub(crate) struct PortableReceipt {
     event: AuditEvent,
@@ -75,13 +75,20 @@ impl PortableReceipt {
             _ => "",
         };
         let path = dir.join(format!("{}-{}{suffix}.json", event.time as u64, event.id));
-        let bytes = event.encode();
+        let bytes = format!(r#"{{"version":1,"event":{}}}"#, event.encode());
         Self::decode(&path, bytes.as_bytes())?;
         files::new_receipt(&path, bytes.as_bytes())
     }
 
     pub(crate) fn decode(path: &Path, bytes: &[u8]) -> io::Result<Self> {
-        let value = json::parse(bytes).map_err(|_| denied())?;
+        let receipt = json::parse(bytes).map_err(|_| denied())?;
+        receipt
+            .only_keys(&["version", "event"])
+            .map_err(|_| denied())?;
+        if receipt.get("version").and_then(|v| v.int().ok()) != Some(1) {
+            return Err(denied());
+        }
+        let value = receipt.get("event").ok_or_else(denied)?.clone();
         let event = AuditEvent::from_json(&value).map_err(|_| denied())?;
         let stem = path.file_stem().map(Path::new).ok_or_else(denied)?;
         let context = match stem.extension().and_then(|s| s.to_str()) {

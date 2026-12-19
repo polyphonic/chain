@@ -584,7 +584,7 @@ impl Store {
                 .map_err(io::Error::other)?
                 .as_secs();
             let bytes = serde_json::to_vec(
-                &serde_json::json!({"operation":operation,"vault":vault,"record":record,"status":status,"time":time}),
+                &serde_json::json!({"version":1,"operation":operation,"vault":vault,"record":record,"status":status,"time":time}),
             )?;
             if status == "started" {
                 return files::new_receipt(&path, &bytes);
