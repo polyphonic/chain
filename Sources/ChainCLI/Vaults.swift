@@ -16,8 +16,8 @@ struct ListedVault: Encodable {
         id = vault.id; name = vault.name; backend = "keychain"; path = nil
         createdAt = vault.createdAt; schemaVersion = vault.schemaVersion
     }
-    init(_ file: TerminalVaultIndex.File) {
-        id = file.id; name = file.name; backend = "keepass"; path = file.path
+    init(_ file: TerminalVaultIndex.File, alias: String? = nil) {
+        id = file.id; name = alias ?? file.name; backend = "keepass"; path = file.path
         createdAt = nil; schemaVersion = nil
     }
 }
@@ -48,14 +48,27 @@ enum Vaults {
         let base = env["CHAIN_HOME"] ?? (home + "/Library/Application Support/Chain")
         guard base.hasPrefix("/") else { throw ChainError.invalidInput }
         let index = try TerminalVaultIndex.read(at: URL(filePath: base))
-        var rows = index.files.map(ListedVault.init)
+        var native: [TerminalVaultIndex.File] = []
         // An override (including a test catalog) must never populate the shared app group.
         if env["CHAIN_HOME"] == nil, home == FileManager.default.homeDirectoryForCurrentUser.path,
            AppleAuditLocation.hostHasKeychainEntitlement,
            let group = Bundle.main.object(forInfoDictionaryKey: "ChainAuditAppGroup") as? String {
             try? index.share(in: group)
-            var paths = Set(index.files.map(\.path))
-            for file in (try? TerminalVaultIndex.nativeFiles(in: group)) ?? [] where paths.insert(file.path).inserted {
+            native = (try? TerminalVaultIndex.nativeFiles(in: group)) ?? []
+        }
+        return listedFiles(index.files, native: native)
+    }
+
+    static func listedFiles(_ terminal: [TerminalVaultIndex.File], native: [TerminalVaultIndex.File]) -> [ListedVault] {
+        // A matching address shares a display name only. The terminal's ID,
+        // write review and access history belong to its own registration.
+        var rows = terminal.map { ListedVault($0) }
+        var paths = Set<String>()
+        for file in native where paths.insert(file.path).inserted {
+            if let i = terminal.firstIndex(where: { $0.path == file.path }) {
+                rows[i] = ListedVault(terminal[i], alias: file.name)
+                rows[i].nativeOnly = false
+            } else {
                 var row = ListedVault(file)
                 row.nativeOnly = true
                 rows.append(row)

@@ -13,25 +13,32 @@ use std::{
 pub struct Inventory {
     pub keychain: Vec<(String, String)>,
     pub files: Vec<(String, String)>,
+    pub aliases: Vec<(String, String)>,
 }
 
 pub fn list_vaults(helper: &Path) -> Result<Inventory, Failure> {
     let mut result = query(helper, "list")?;
     let mut files = vec![];
+    let mut aliases = vec![];
     for row in result.as_array().ok_or(Failure::Protocol)? {
-        if row["backend"] == "keepass" && row["nativeOnly"] == true {
-            let name = row["name"]
-                .as_str()
-                .filter(|n| !n.is_empty() && n.len() <= 256);
+        if row["backend"] == "keepass" && row["nativeOnly"].is_boolean() {
+            let name = row["name"].as_str().filter(|n| {
+                !n.trim().is_empty() && n.len() <= 256 && !n.chars().any(char::is_control)
+            });
             let path = row["path"]
                 .as_str()
                 .filter(|p| p.starts_with('/') && !p.chars().any(char::is_control));
             if let (Some(name), Some(path)) = (name, path) {
-                files.push((name.to_owned(), path.to_owned()));
+                let destination = if row["nativeOnly"] == true {
+                    &mut files
+                } else {
+                    &mut aliases
+                };
+                destination.push((name.to_owned(), path.to_owned()));
             }
         }
     }
-    if files.len() > 256 {
+    if files.len() + aliases.len() > 256 {
         return Err(Failure::Protocol);
     }
     // Legacy helpers only list Apple descriptors. File registration IDs
@@ -45,6 +52,7 @@ pub fn list_vaults(helper: &Path) -> Result<Inventory, Failure> {
     Ok(Inventory {
         keychain: named_rows(&result, 64, 128)?,
         files,
+        aliases,
     })
 }
 

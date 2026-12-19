@@ -478,6 +478,13 @@ fn discover_apple(
             found.push(candidate.add(name, location)?);
         }
     }
+    for (alias, path) in descriptors.aliases {
+        if let Some(entry) = candidate.entries.iter_mut().find(|entry| {
+            matches!(&entry.location, Location::Kdbx { path: registered, .. } if registered == Path::new(&path))
+        }) {
+            entry.name = alias;
+        }
+    }
     candidate.selected = selected;
     if candidate != store.catalog {
         store.catalog = candidate;
