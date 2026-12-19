@@ -1,5 +1,5 @@
 use super::{call, edit_error, identifier, invalid, text, Session};
-use crate::access::{DocumentBinding, DocumentEdit};
+use crate::access::{DocumentBinding, DocumentEdit, ReceiptContext};
 use chain_engine::{authz::Grant, record::json};
 use std::{
     ffi::{c_char, c_void},
@@ -11,17 +11,21 @@ type Receive = extern "C" fn(*mut c_void, *const u8, usize);
 
 #[cfg(target_vendor = "apple")]
 #[no_mangle]
-extern "C" fn chain_document_activity_page(
+unsafe extern "C" fn chain_document_activity_page(
     binding: &DocumentBinding,
     session: &Session,
     time: f64,
     sequence: i64,
+    portable_id: *const c_char,
     context: *mut c_void,
     receive: Receive,
 ) -> bool {
     call(|| {
         let before = (sequence != 0).then_some(chain_audit::Cursor { time, sequence });
-        let bytes = binding.activity_page(session, before)?;
+        let portable = (!portable_id.is_null())
+            .then(|| unsafe { text(portable_id) }.map(|id| (time, id)))
+            .transpose()?;
+        let bytes = binding.activity_page(session, before, portable)?;
         receive(context, bytes.as_ptr(), bytes.len());
         Ok(())
     })
@@ -191,16 +195,36 @@ unsafe extern "C" fn chain_document_authorized_read(
     context: *mut c_void,
     read: extern "C" fn(*mut c_void) -> bool,
 ) -> bool {
+    unsafe { chain_document_authorized_read_for(binding, session, id, 0, context, read) }
+}
+
+#[no_mangle]
+unsafe extern "C" fn chain_document_authorized_read_for(
+    binding: &DocumentBinding,
+    session: &Session,
+    id: *const c_char,
+    purpose: u8,
+    context: *mut c_void,
+    read: extern "C" fn(*mut c_void) -> bool,
+) -> bool {
     call(|| {
         let id = if id.is_null() {
             None
         } else {
             Some(unsafe { identifier(id)? })
         };
-        binding.access(session)?.owner_read(
+        let purpose = match purpose {
+            0 => ReceiptContext::Ordinary,
+            1 | 2 if id.is_some() => ReceiptContext::Attachment {
+                sharing: purpose == 2,
+            },
+            _ => return Err(invalid("Invalid read purpose")),
+        };
+        binding.access(session)?.owner_read_with_context(
             session,
             if id.is_some() { "read" } else { "list" },
             id,
+            purpose,
             || {
                 if read(context) {
                     Ok(())

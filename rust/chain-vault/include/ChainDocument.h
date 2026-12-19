@@ -20,13 +20,16 @@ bool chain_document_grants(const ChainDocumentBinding *, const ChainDocument *, 
 bool chain_document_activity(const ChainDocumentBinding *, const ChainDocument *, void *, ChainReceiveJSON);
 bool chain_document_backup_eligible(const ChainDocument *);
 #ifdef __APPLE__
-bool chain_document_activity_page(const ChainDocumentBinding *, const ChainDocument *, double time, int64_t sequence, void *, ChainReceiveJSON);
+bool chain_document_activity_page(const ChainDocumentBinding *, const ChainDocument *, double time, int64_t sequence, const char *portable_id, void *, ChainReceiveJSON);
 bool chain_document_history_batch(const ChainDocumentBinding *, const ChainDocument *, int64_t after, int64_t end, void *, ChainReceiveJSON);
 #endif
 // The synchronous callback may only read the same session. Keep its result private
 // until this call confirms completion audit and the unchanged provider ciphertext.
 bool chain_document_authorized_read(const ChainDocumentBinding *, const ChainDocument *, const char *optional_id,
                                     void *context, bool (*read)(void *));
+// 0: ordinary read, 1: attachment preview, 2: attachment share. Attachments require an item ID.
+bool chain_document_authorized_read_for(const ChainDocumentBinding *, const ChainDocument *, const char *optional_id,
+                                        uint8_t purpose, void *context, bool (*read)(void *));
 bool chain_document_replace_grants(const ChainDocumentBinding *, const ChainDocument *, const char *id, const char *revision,
                                    const uint8_t *review, size_t length);
 // Hold this device's permission lock across working-image save and provider installation.
@@ -51,6 +54,8 @@ bool chain_document_list(const ChainDocument *, void *context,
 // must consume the bytes synchronously. The metadata list above never includes secrets.
 bool chain_document_wallet_read(const ChainDocument *, const char *id, const char *revision,
                                 void *context, void (*receive)(void *, const uint8_t *, size_t));
+bool chain_document_login_attachment(const ChainDocument *, const char *id, const char *revision,
+                                     const char *name, void *context, ChainReceiveJSON);
 // Authenticated root UUID used to bind a provider request to a particular document.
 bool chain_document_identity(const ChainDocument *, void *context, void (*receive)(void *, const uint8_t *, size_t));
 // A nil revision inserts the caller's UUID; a replacement requires its exact revision.

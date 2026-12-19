@@ -60,6 +60,7 @@ fn capacity_failure_keeps_committed_history_readable() {
         .parse()
         .unwrap();
     crate::store::limit_growth(&db.db, pages * page).unwrap();
+    assert_eq!(db.capacity_percent().unwrap(), 100);
     let mut committed = 0;
     for n in 1..=1000 {
         if db
@@ -73,6 +74,7 @@ fn capacity_failure_keeps_committed_history_readable() {
     assert!((1..1000).contains(&committed));
     drop(db);
     let reopened = open(dir.path());
+    assert!(reopened.capacity_percent().unwrap() < 90);
     reopened.verify().unwrap();
     let rows = reopened.query(&query(100), None).unwrap().rows;
     assert_eq!(rows.len(), committed.min(100));

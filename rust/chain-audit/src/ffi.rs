@@ -421,7 +421,7 @@ unsafe extern "C" fn chain_audit_owner_page(
         let page = db
             .ordered_page(&q, req.before, req.ascending)
             .map_err(status)?;
-        let data = page.owner_json().map_err(status)?;
+        let data = page.owner_json(db).map_err(status)?;
         unsafe {
             receive(context, data.as_ptr(), data.len());
         }
@@ -431,7 +431,16 @@ unsafe extern "C" fn chain_audit_owner_page(
 
 impl super::Page {
     /// Identical receipt metadata and cursor precision for both native vaults.
-    pub fn owner_json(self) -> Result<Vec<u8>, super::Error> {
+    pub fn owner_json(self, db: &AuditStore) -> Result<Vec<u8>, super::Error> {
+        let next = self.next;
+        self.owner_json_with_cursor(next, Some(db.capacity_percent()?))
+    }
+
+    pub fn owner_json_with_cursor(
+        self,
+        next: impl serde::Serialize,
+        capacity_percent: Option<u8>,
+    ) -> Result<Vec<u8>, super::Error> {
         let mut rows = Vec::with_capacity(self.rows.len());
         for row in self.rows {
             let event: serde_json::Value =
@@ -444,8 +453,10 @@ impl super::Page {
                 })
             }));
         }
-        serde_json::to_vec(&serde_json::json!({"rows": rows, "next": self.next}))
-            .map_err(|_| super::Error::Invalid)
+        serde_json::to_vec(
+            &serde_json::json!({"rows": rows, "next": next, "capacityPercent": capacity_percent}),
+        )
+        .map_err(|_| super::Error::Invalid)
     }
 }
 

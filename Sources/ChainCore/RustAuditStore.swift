@@ -96,10 +96,12 @@ public final class RustAuditStore: RotatingAuditSink {
     public struct Cursor: Codable, Sendable, Equatable {
         public let time: Double
         public let sequence: Int64
+        public let portableID: String?
     }
     public struct Page: Decodable, Sendable {
         public let rows: [AccessReceipt]
         public let next: Cursor?
+        public let capacityPercent: Int?
     }
     private struct Request: Encodable {
         var limit: Int; let actor: String?; let itemID: UUID?; let outcome: AuditOutcome?
@@ -121,6 +123,7 @@ public final class RustAuditStore: RotatingAuditSink {
     func ownerPage(before cursor: Cursor? = nil) throws -> Page {
         try lock.withLock {
             try Task.checkCancellation()
+            guard cursor?.portableID == nil else { throw ChainError.invalidInput }
             return try page(Request(limit: 100, actor: nil, itemID: nil, outcome: nil, since: nil, until: nil,
                                     before: cursor, ascending: false))
         }

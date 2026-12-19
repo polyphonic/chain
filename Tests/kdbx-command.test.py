@@ -2,10 +2,13 @@
 import base64
 import json
 import os
+import re
 from pathlib import Path
 import subprocess
 import tempfile
+import time
 import unittest
+import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
 BINARY = Path(os.environ.get("CHAIN_KDBX_BINARY", ROOT / "rust/target/release/chain"))
@@ -218,6 +221,105 @@ class KeePassCommands(unittest.TestCase):
         self.assertEqual(xc("show", "-a", "UserName"), "synthetic")
 
     @unittest.skipUnless(os.environ.get("CHAIN_KEEPASSXC_CLI"), "Set CHAIN_KEEPASSXC_CLI for external editor proof")
+    def test_keepassxc_login_fields_tags_and_attachment_survive_both_editors(self):
+        def xc(verb, *args):
+            result = subprocess.run([os.environ["CHAIN_KEEPASSXC_CLI"], verb, "-q", self.file, *args],
+                                    input=(MASTER + "\n").encode(), capture_output=True, timeout=30)
+            self.assertEqual(result.returncode, 0, "KeePassXC rejected the operation")
+            return result.stdout
+
+        self.command("create")
+        fields = {"username": "synthetic", "password": LOGIN, "url": "https://example.test/signin",
+                  "notes": "Ordinary notes", "otp": "otpauth://totp/Synthetic?secret=JBSWY3DPEHPK3PXP",
+                  "support": "synthetic extra"}
+        tags = ["Engineering", "Studio"]
+        item = self.command("add", record={"version": 2, "category": "password", "label": "Example",
+                                          "fields": fields, "tags": tags,
+                                          "fieldTypes": {"otp": "mfa", "support": "password"}})["id"]
+        source = self.root / "recovery_codes.txt"
+        source.write_bytes(b"fixture-only\n")
+        xc("attachment-import", "Example", source.name, source)
+        xc("edit", "--username", "edited", "Example")
+        self.assertEqual(self.command("get", item, "--field", "username", "--reveal")["value"], "edited")
+        revision = self.command("show", item)["revision"]
+        self.command("edit", item, "--field", "password", "--expected-revision", revision,
+                     raw=json.dumps({"masterPassword": MASTER, "value": LOGIN + "-edited"}))
+        entry = ET.fromstring(xc("export")).find("./Root/Group/Entry")
+        self.assertIsNotNone(entry)
+        values = {s.findtext("Key"): s.findtext("Value") for s in entry.findall("String")}
+        for key, expected in {"Title": "Example", "Password": LOGIN + "-edited", "UserName": "edited",
+                              "URL": fields["url"], "Notes": fields["notes"], "otp": fields["otp"],
+                              "Chain.support": fields["support"]}.items():
+            self.assertTrue(values.get(key) == expected, f"Lost or changed {key}")
+        self.assertEqual(set(re.split(r"[,;\t]", entry.findtext("Tags"))), set(tags))
+        target = self.root / "readback"
+        xc("attachment-export", "Example", source.name, target)
+        self.assertEqual(target.read_bytes(), source.read_bytes())
+
+    @unittest.skipUnless(os.environ.get("CHAIN_KEEPASSXC_CLI"), "Set CHAIN_KEEPASSXC_CLI for external editor proof")
+    def test_keepassxc_preserves_auto_type_plugin_data_and_other_otp_fields(self):
+        def xc(verb, *args):
+            result = subprocess.run([os.environ["CHAIN_KEEPASSXC_CLI"], verb, "-q", *args],
+                                    input=((MASTER + "\n") * 2).encode(), capture_output=True, timeout=30)
+            self.assertEqual(result.returncode, 0, "KeePassXC rejected " + verb)
+            return result.stdout
+
+        self.command("create")
+        item = self.command("add", record={"version": 1, "category": "password", "label": "Example",
+                                           "fields": {"password": LOGIN}})["id"]
+        tree = ET.fromstring(xc("export", self.file))
+        entry = tree.find("./Root/Group/Entry")
+        auto = entry.find("AutoType")
+        if auto is None:
+            auto = ET.SubElement(entry, "AutoType")
+            ET.SubElement(auto, "Enabled").text = "True"
+            ET.SubElement(auto, "DataTransferObfuscation").text = "0"
+        for window, sequence in [("Fixture *", "{USERNAME}{TAB}{PASSWORD}"), ("Other", "{PASSWORD}{ENTER}")]:
+            association = ET.SubElement(auto, "Association")
+            ET.SubElement(association, "Window").text = window
+            ET.SubElement(association, "KeystrokeSequence").text = sequence
+        custom = entry.find("CustomData")
+        if custom is None:
+            custom = ET.SubElement(entry, "CustomData")
+        extension = ET.SubElement(custom, "Item")
+        ET.SubElement(extension, "Key").text = "example.test.plugin"
+        ET.SubElement(extension, "Value").text = "opaque fixture"
+        extras = {"TimeOtp-Secret-Base32": "JBSWY3DPEHPK3PXP", "TimeOtp-Period": "60",
+                  "TOTP Seed": "JBSWY3DPEHPK3PXP", "TOTP Settings": "30;6", "Vendor Field": "fixture"}
+        for key, value in extras.items():
+            field = ET.SubElement(entry, "String")
+            ET.SubElement(field, "Key").text = key
+            ET.SubElement(field, "Value", ProtectInMemory="True").text = value
+        xml = self.root / "fixture.xml"
+        imported = self.root / "Imported.kdbx"
+        xml.write_bytes(ET.tostring(tree, encoding="utf-8", xml_declaration=True))
+        try:
+            xc("import", "-p", xml, imported)
+        finally:
+            xml.unlink()
+
+        def readback():
+            current = ET.fromstring(xc("export", imported)).find("./Root/Group/Entry")
+            associations = [(a.findtext("Window"), a.findtext("KeystrokeSequence"))
+                            for a in current.findall("AutoType/Association")]
+            plugin = {a.findtext("Key"): a.findtext("Value") for a in current.findall("CustomData/Item")}
+            fields = {a.findtext("Key"): a.findtext("Value") for a in current.findall("String")}
+            return associations, plugin.get("example.test.plugin"), fields
+
+        before, plugin, values = readback()
+        self.assertEqual(len(before), 2)
+        self.assertEqual(plugin, "opaque fixture")
+        self.assertTrue(all(values.get(k) == v for k, v in extras.items()))
+        revision = self.command("show", item, path=imported)["revision"]
+        self.command("edit", item, "--field", "password", "--expected-revision", revision, path=imported,
+                     raw=json.dumps({"masterPassword": MASTER, "value": LOGIN + "-edited"}))
+        after, preserved, result = readback()
+        self.assertEqual(before, after)
+        self.assertEqual(plugin, preserved)
+        self.assertTrue(all(result.get(k) == v for k, v in extras.items()))
+        self.assertTrue(result.get("Password") == LOGIN + "-edited")
+
+    @unittest.skipUnless(os.environ.get("CHAIN_KEEPASSXC_CLI"), "Set CHAIN_KEEPASSXC_CLI for external editor proof")
     def test_keepassxc_group_roundtrip(self):
         def xc(verb, *args):
             result = subprocess.run([os.environ["CHAIN_KEEPASSXC_CLI"], verb, "-q", self.file, *args],
@@ -385,6 +487,7 @@ class KeePassCommands(unittest.TestCase):
         self.command("show", otp, "--totp", reject=True)
         code = self.command("show", otp, "--totp", "--reveal")
         self.assertRegex(code["value"], r"^\d{6}$")
+        self.assertTrue(-2 < code["expiresAt"] - time.time() <= 30)
         self.assertNotIn(seed, json.dumps(code))
         self.assertRegex(self.command("get", otp, "--field", "value", "--reveal")["value"], r"^\d{6}$")
         slots = self.command("status")["history"]["accessSlotsRemaining"]

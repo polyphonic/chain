@@ -202,8 +202,13 @@ unsafe extern "C" fn chain_document_list(
                 let revision = item.as_ref().filter(|r| {
                     r.summary.category == Category::Deleted || record::require_user_record(r).is_ok()
                 }).map(|r| r.summary.revision_token());
+                let attachments = item.as_ref().filter(|r| revision.is_some()
+                    && r.summary.category == Category::Password && r.storage_policy() != StoragePolicy::LocalOnly)
+                    .and_then(|_| session.attachments(id).ok())
+                    .map(|files| files.into_iter().map(|(name, _)| name).collect::<Vec<_>>());
                 serde_json::json!({
                     "id": id, "title": title, "groupID": group,
+                    "loginAttachments": attachments,
                     // Older clients use this value to enable password editing.
                     "revision": revision.as_ref().filter(|_| category == Some(Category::Password)),
                     "recordRevision": revision, "category": category.map(record::category_name),
@@ -250,6 +255,40 @@ unsafe extern "C" fn chain_document_wallet_read(
         }
         let encoded = zeroize::Zeroizing::new(item.encode());
         receive(context, encoded.as_ptr(), encoded.len());
+        Ok(())
+    })
+    .is_some()
+}
+
+#[no_mangle]
+unsafe extern "C" fn chain_document_login_attachment(
+    session: &Session,
+    id: *const c_char,
+    revision: *const c_char,
+    name: *const c_char,
+    context: *mut c_void,
+    receive: extern "C" fn(*mut c_void, *const u8, usize),
+) -> bool {
+    call(|| {
+        let id = unsafe { identifier(id)? };
+        let item = session.record(id)?;
+        if item.summary.category != Category::Password
+            || item.storage_policy() == StoragePolicy::LocalOnly
+        {
+            return Err(invalid("Choose an active login"));
+        }
+        let name = unsafe { text(name)? };
+        if session
+            .attachments(id)?
+            .iter()
+            .filter(|(n, _)| n == name)
+            .count()
+            != 1
+        {
+            return Err(invalid("Choose a distinct attachment"));
+        }
+        let bytes = session.attachment_bytes(id, unsafe { text(revision)? }, name)?;
+        receive(context, bytes.as_ptr(), bytes.len());
         Ok(())
     })
     .is_some()

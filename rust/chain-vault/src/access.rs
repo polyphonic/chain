@@ -51,9 +51,72 @@ pub struct Access {
     session_path: PathBuf,
     image: String,
 }
+
+#[cfg_attr(not(target_vendor = "apple"), allow(dead_code))]
+#[derive(Clone, Copy)]
+pub(crate) enum ReceiptContext<'a> {
+    Ordinary,
+    Attachment { sharing: bool },
+    Agent(Option<(&'a Grant, &'a str)>),
+}
+
+#[cfg(target_vendor = "apple")]
+impl ReceiptContext<'_> {
+    fn details(self, event: &AuditEvent) -> io::Result<chain_audit::Details> {
+        use chain_audit::Action;
+        let mut details = chain_audit::Details::for_event(event);
+        match self {
+            Self::Attachment { sharing } => {
+                details.action = if sharing {
+                    Action::ShareAttachment
+                } else {
+                    Action::PreviewAttachment
+                };
+                // Native binary names can contain private information.
+                details.fields.push("attachment".into());
+            }
+            Self::Agent(Some((grant, field))) => {
+                details.fields.push(field.into());
+                details.grant = Some(Uuid::parse_str(&grant.id).map_err(|_| denied())?);
+                details.approval = Some(match grant.approval {
+                    Approval::OnUse => chain_audit::Approval::OnUse,
+                    Approval::Automatic => chain_audit::Approval::Automatic,
+                });
+            }
+            Self::Ordinary | Self::Agent(None) => {}
+        }
+        Ok(details)
+    }
+}
+
 pub struct OwnerField {
     pub value: zeroize::Zeroizing<String>,
     pub expires_at: Option<f64>,
+}
+
+#[cfg(all(test, target_vendor = "apple"))]
+#[test]
+fn native_attachment_receipts_distinguish_sharing_without_filenames() {
+    let event = AuditEvent {
+        id: Uuid::new_v4().to_string(),
+        time: 1.0,
+        actor: "human".into(),
+        operation: "read".into(),
+        item_id: Some(Uuid::new_v4().to_string()),
+        outcome: "succeeded".into(),
+        request_id: Uuid::new_v4().to_string(),
+    };
+    for (sharing, expected) in [
+        (false, chain_audit::Action::PreviewAttachment),
+        (true, chain_audit::Action::ShareAttachment),
+    ] {
+        let details = ReceiptContext::Attachment { sharing }
+            .details(&event)
+            .unwrap();
+        assert_eq!(details.action, expected);
+        assert_eq!(details.fields, ["attachment"]);
+        assert!(details.grant.is_none() && details.approval.is_none());
+    }
 }
 
 pub struct HistorySpace {
@@ -402,9 +465,22 @@ impl Access {
         item: Option<Uuid>,
         read: impl FnOnce() -> io::Result<T>,
     ) -> io::Result<T> {
+        self.owner_read_with_context(session, operation, item, ReceiptContext::Ordinary, read)
+    }
+
+    pub(crate) fn owner_read_with_context<T>(
+        &self,
+        session: &Session,
+        operation: &str,
+        item: Option<Uuid>,
+        context: ReceiptContext<'_>,
+        read: impl FnOnce() -> io::Result<T>,
+    ) -> io::Result<T> {
         self.check(session)?;
         let request = Uuid::new_v4();
-        let receipt = |outcome| self.receipt("human", operation, item, outcome, request);
+        let receipt = |outcome| {
+            self.receipt_with_context("human", operation, item, outcome, request, context)
+        };
         receipt("started")?;
         let value = match read() {
             Ok(value) => value,
@@ -627,17 +703,24 @@ impl Access {
         outcome: &str,
         request: Uuid,
     ) -> io::Result<()> {
-        self.receipt_with_grant(actor, operation, item, outcome, request, None)
+        self.receipt_with_context(
+            actor,
+            operation,
+            item,
+            outcome,
+            request,
+            ReceiptContext::Ordinary,
+        )
     }
 
-    fn receipt_with_grant(
+    fn receipt_with_context(
         &self,
         actor: &str,
         operation: &str,
         item: Option<Uuid>,
         outcome: &str,
         request: Uuid,
-        _grant: Option<(&Grant, &str)>,
+        _context: ReceiptContext<'_>,
     ) -> io::Result<()> {
         let event = AuditEvent {
             id: Uuid::new_v4().to_string(),
@@ -650,15 +733,7 @@ impl Access {
         };
         #[cfg(target_vendor = "apple")]
         if let Some(history) = &self.history {
-            let mut details = chain_audit::Details::for_event(&event);
-            if let Some((grant, field)) = _grant {
-                details.fields.push(field.into());
-                details.grant = Some(Uuid::parse_str(&grant.id).map_err(|_| denied())?);
-                details.approval = Some(match grant.approval {
-                    Approval::OnUse => chain_audit::Approval::OnUse,
-                    Approval::Automatic => chain_audit::Approval::Automatic,
-                });
-            }
+            let details = _context.details(&event)?;
             return history
                 .lock()
                 .map_err(|_| crate::document_audit::unavailable())?
@@ -705,9 +780,36 @@ impl DocumentBinding {
         &self,
         session: &Session,
         before: Option<chain_audit::Cursor>,
+        portable: Option<(f64, &str)>,
     ) -> io::Result<Vec<u8>> {
         let access = self.access(session)?;
         access.owner_read(session, "audit", None, || {
+            // An unenrolled local document uses the existing receipt directory.
+            // Never fall back to that directory after a database error.
+            if self.history.is_none() {
+                if before.is_some() {
+                    return Err(denied());
+                }
+                let mut events = access.portable_events(None, portable, 101)?;
+                let more = events.len() > 100;
+                events.truncate(100);
+                let next = events.last().filter(|_| more).map(
+                    |(e, _)| serde_json::json!({"time": e.time, "sequence": 0, "portableID": e.id}),
+                );
+                let rows = events
+                    .into_iter()
+                    .map(|(event, _)| chain_audit::Row {
+                        details: chain_audit::Details::for_event(&event),
+                        event,
+                    })
+                    .collect();
+                return chain_audit::Page { rows, next: None }
+                    .owner_json_with_cursor(next, None)
+                    .map_err(|_| crate::document_audit::unavailable());
+            }
+            if portable.is_some() {
+                return Err(denied());
+            }
             let db = self
                 .history
                 .as_ref()
@@ -721,7 +823,7 @@ impl DocumentBinding {
                 },
                 before,
             )
-            .and_then(|page| page.owner_json())
+            .and_then(|page| page.owner_json(&db))
             .map_err(|_| crate::document_audit::unavailable())
         })
     }
@@ -976,6 +1078,14 @@ impl Access {
                 })
                 .collect();
         }
+        self.portable_events(actor, None, 100)
+    }
+    fn portable_events(
+        &self,
+        actor: Option<&str>,
+        before: Option<(f64, &str)>,
+        limit: usize,
+    ) -> io::Result<Vec<(AuditEvent, json::Json)>> {
         let newest_first = |a: &(AuditEvent, json::Json), b: &(AuditEvent, json::Json)| {
             b.0.time
                 .total_cmp(&a.0.time)
@@ -995,16 +1105,19 @@ impl Access {
             let bytes = files::read(&path, 4096)?;
             let value = json::parse(&bytes).map_err(|_| denied())?;
             let event = AuditEvent::from_json(&value).map_err(|_| denied())?;
+            if before.is_some_and(|bound| (event.time, event.id.as_str()) >= bound) {
+                continue;
+            }
             if actor.is_none_or(|name| name == event.actor) {
                 selected.push((event, value));
-                if selected.len() == 200 {
+                if selected.len() == 2 * limit {
                     selected.sort_unstable_by(newest_first);
-                    selected.truncate(100);
+                    selected.truncate(limit);
                 }
             }
         }
         selected.sort_unstable_by(newest_first);
-        selected.truncate(100);
+        selected.truncate(limit);
         Ok(selected)
     }
 }
@@ -1060,13 +1173,13 @@ impl Share {
         self.check(&pending.original)
     }
     pub fn reject(&self, pending: &Disclosure) -> io::Result<()> {
-        self.access.receipt_with_grant(
+        self.access.receipt_with_context(
             &format!("agent:{}", self.agent),
             pending.operation,
             pending.item,
             "denied",
             pending.request,
-            pending.original.first().zip(pending.field.as_deref()),
+            ReceiptContext::Agent(pending.original.first().zip(pending.field.as_deref())),
         )
     }
     pub fn answer(
@@ -1091,7 +1204,14 @@ impl Share {
         let request = Uuid::new_v4();
         let receipt = |access: &Access, outcome: &str, granted: Option<(&Grant, &str)>| {
             access
-                .receipt_with_grant(&actor, operation, item, outcome, request, granted)
+                .receipt_with_context(
+                    &actor,
+                    operation,
+                    item,
+                    outcome,
+                    request,
+                    ReceiptContext::Agent(granted),
+                )
                 .map_err(|_| Code::Denied)
         };
         receipt(&self.access, "started", None)?;
