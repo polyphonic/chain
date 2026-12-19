@@ -24,7 +24,8 @@ scripts/build-bar.sh .build/bar .build/bar-owner/Chain.app
 The session test runs the embedded CLI against a temporary KeePass vault. It simulates Keychain replies and clipboard receipts. Omit the last argument on a Mac without Chain. Passing the full app also checks its signature and handoff selection. Check Touch ID, login items and the live handoff separately.
 
 ```sh
-xcrun swiftc -swift-version 6 -parse-as-library Bar/CodesSession.swift Bar/Shared/*.swift \
+xcrun swiftc -swift-version 6 -parse-as-library Sources/ChainClient/BarOwner.swift \
+  Bar/CodesSession.swift Bar/Shared/*.swift \
   Bar/ChainLinkMark.swift Bar/Tests/CodesSessionTests.swift -o .build/CodesSessionTests
 .build/CodesSessionTests ".build/bar/Chain Bar.app" /Applications/Chain.app
 CHAIN_BAR_TIMED_TEST=1 .build/CodesSessionTests ".build/bar/Chain Bar.app"

@@ -5,44 +5,9 @@ import ServiceManagement
 import SwiftUI
 import UniformTypeIdentifiers
 
-// The signed owner performs authentication, audit and clipboard expiry. The
-// companion receives current codes only during an explicit reveal, never seeds.
-private actor Owner: CodesOwner {
-    func run(_ arguments: [String], factors: Data? = nil) async throws -> Data {
-        let child = Process()
-        child.executableURL = try SignedChain.executable()
-        child.environment = ["HOME": NSHomeDirectory(), "PATH": "/usr/bin:/bin:/usr/sbin:/sbin"]
-        child.arguments = arguments
-        let input = Pipe(), output = Pipe()
-        child.standardInput = input
-        child.standardOutput = output
-        child.standardError = FileHandle.nullDevice
-        try Task.checkCancellation()
-        try child.run()
-        return try await withTaskCancellationHandler {
-            defer { if child.isRunning { child.terminate() } }
-            try Task.checkCancellation()
-            if let factors { try input.fileHandleForWriting.write(contentsOf: factors) }
-            try input.fileHandleForWriting.close()
-            var data = Data()
-            while let chunk = try output.fileHandleForReading.read(upToCount: 65536), !chunk.isEmpty {
-                try Task.checkCancellation()
-                data.append(chunk)
-                guard data.count <= 8_388_608 else { throw CodesError.unavailable }
-            }
-            child.waitUntilExit()
-            try Task.checkCancellation()
-            guard child.terminationStatus == 0 else { throw CodesError.unavailable }
-            return data
-        } onCancel: {
-            if child.isRunning { child.terminate() }
-        }
-    }
-}
-
 @MainActor private final class Lifecycle: NSObject, NSApplicationDelegate {
     private let status = CodesStatusItem()
-    private let session = CodesSession(owner: Owner())
+    private let session = CodesSession(owner: BarOwner())
     private var handingOff = false
     private var installations: [DispatchSourceFileSystemObject] = []
     private let folders = FileManager.default.urls(for: .applicationDirectory, in: [.localDomainMask, .userDomainMask])
@@ -124,17 +89,9 @@ private actor Owner: CodesOwner {
     init() {
         if CommandLine.arguments.contains("--self-test") {
             do {
-                let binary = try SignedChain.executable()
                 guard !SignedChain.verify(Bundle.main.bundleURL, identifier: "chain.cli") else { exit(1) }
                 guard MenuBarIcon.mark.isTemplate else { exit(1) }
-                let probe = Process()
-                probe.executableURL = binary
-                probe.arguments = ["engine", "self-test", "--require-rust"]
-                probe.standardInput = FileHandle.nullDevice
-                probe.standardOutput = FileHandle.nullDevice
-                try probe.run()
-                probe.waitUntilExit()
-                guard probe.terminationStatus == 0 else { exit(1) }
+                try BarOwner.checkEngine()
                 print("Verified embedded owner and terminal, rejected the companion as a helper and passed the engine check.")
                 exit(0)
             } catch { exit(1) }

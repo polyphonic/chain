@@ -27,7 +27,7 @@ xcrun actool --compile "$bundle/Contents/Resources" --platform macosx --target-d
     "$PWD/Bar/Resources/AppIcon.icon"
 for arch in arm64 x86_64; do
     xcrun swiftc -swift-version 6 -parse-as-library -O -target "$arch-apple-macosx26.0" \
-        Bar/*.swift Bar/Shared/*.swift \
+        Sources/ChainClient/BarOwner.swift Bar/*.swift Bar/Shared/*.swift \
         -o "$work/$arch"
 done
 xcrun lipo -create "$work/arm64" "$work/x86_64" -output "$bundle/Contents/MacOS/ChainBar"
