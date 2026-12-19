@@ -1824,27 +1824,27 @@
   {
    "id": "item/0364-favorite-true",
    "op": "item",
-   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"password\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\"}, \"fields\": {\"password\": \"p\"}, \"tags\": [], \"metadata\": {\"chain.app\": {\"favorite\": true}}, \"schemaVersion\": 3}"
+   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"password\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\"}, \"fields\": {\"password\": \"p\"}, \"tags\": [], \"metadata\": {\"chain\": {\"favorite\": true}}, \"schemaVersion\": 3}"
   },
   {
    "id": "item/0365-favorite-false",
    "op": "item",
-   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"password\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\"}, \"fields\": {\"password\": \"p\"}, \"tags\": [], \"metadata\": {\"chain.app\": {\"favorite\": false}}, \"schemaVersion\": 3}"
+   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"password\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\"}, \"fields\": {\"password\": \"p\"}, \"tags\": [], \"metadata\": {\"chain\": {\"favorite\": false}}, \"schemaVersion\": 3}"
   },
   {
    "id": "item/0366-favorite-absent",
    "op": "item",
-   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"password\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\"}, \"fields\": {\"password\": \"p\"}, \"tags\": [], \"metadata\": {\"chain.app\": {\"color\": \"red\"}}, \"schemaVersion\": 3}"
+   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"password\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\"}, \"fields\": {\"password\": \"p\"}, \"tags\": [], \"metadata\": {\"chain\": {\"color\": \"red\"}}, \"schemaVersion\": 3}"
   },
   {
    "id": "item/0367-favorite-bad-flag",
    "op": "item",
-   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"password\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\"}, \"fields\": {\"password\": \"p\"}, \"tags\": [], \"metadata\": {\"chain.app\": {\"favorite\": 1}}, \"schemaVersion\": 3}"
+   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"password\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\"}, \"fields\": {\"password\": \"p\"}, \"tags\": [], \"metadata\": {\"chain\": {\"favorite\": 1}}, \"schemaVersion\": 3}"
   },
   {
    "id": "item/0368-favorite-bad-app",
    "op": "item",
-   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"password\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\"}, \"fields\": {\"password\": \"p\"}, \"tags\": [], \"metadata\": {\"chain.app\": \"favorite\"}, \"schemaVersion\": 3}"
+   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"password\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\"}, \"fields\": {\"password\": \"p\"}, \"tags\": [], \"metadata\": {\"chain\": \"favorite\"}, \"schemaVersion\": 3}"
   },
   {
    "id": "item/0369-favorite-none",
@@ -2734,7 +2734,7 @@
   {
    "id": "record/0546-v3-meta",
    "op": "record",
-   "input": "{\"version\": 3, \"label\": \"Synthetic\", \"category\": \"password\", \"fields\": {\"username\": \"synthetic-person\", \"password\": \"synthetic-pass\", \"url\": \"https://login.example.com/path?x=1\"}, \"metadata\": {\"chain.app\": {\"favorite\": true}}}"
+   "input": "{\"version\": 3, \"label\": \"Synthetic\", \"category\": \"password\", \"fields\": {\"username\": \"synthetic-person\", \"password\": \"synthetic-pass\", \"url\": \"https://login.example.com/path?x=1\"}, \"metadata\": {\"chain\": {\"favorite\": true}}}"
   },
   {
    "id": "record/0547-wallet-phrase-autotype",
@@ -8482,7 +8482,7 @@
   {
    "id": "item/1540-fuzz-83",
    "op": "item",
-   "input": "{\"fields\": {\"password\": \"p\"}, \"tags\": [\"t1\", \"t2\", \"t3\", \"t4\", \"t5\", \"t6\", \"t7\", \"t8\", \"t9\", \"t10\", \"t11\", \"t12\", \"t13\", \"t14\", \"t15\", \"t16\", \"t17\", \"t18\", \"t19\", \"t20\", \"t21\", \"t22\", \"t23\", \"t24\", \"t25\", \"t26\", \"t27\", \"t28\", \"t29\", \"t30\", \"t31\"], \"schemaVersion\": 1, \"chain.app\": \"JBSWY3DPEHPK3PXP\"}"
+   "input": "{\"fields\": {\"password\": \"p\"}, \"tags\": [\"t1\", \"t2\", \"t3\", \"t4\", \"t5\", \"t6\", \"t7\", \"t8\", \"t9\", \"t10\", \"t11\", \"t12\", \"t13\", \"t14\", \"t15\", \"t16\", \"t17\", \"t18\", \"t19\", \"t20\", \"t21\", \"t22\", \"t23\", \"t24\", \"t25\", \"t26\", \"t27\", \"t28\", \"t29\", \"t30\", \"t31\"], \"schemaVersion\": 1, \"chain\": \"JBSWY3DPEHPK3PXP\"}"
   },
   {
    "id": "item/1541-fuzz-84",
@@ -8747,7 +8747,7 @@
   {
    "id": "item/1593-fuzz-136",
    "op": "item",
-   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"secure-note\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\"}, \"fields\": {\"value\": \"e\\u0301\", \"code\": \"otpauth://totp/x y?secret=JBSWY3DPEHPK3PXP\"}, \"tags\": [\"otpauth://totp/x?secret=JBSWY3DPEHPK3PXP\"], \"fieldTypes\": {\"code\": \"mfJBSWY3DPEHPK3PXPa\", \"chain.app\": \"/\"}, \"schemaVersion\": 2}"
+   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"secure-note\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\"}, \"fields\": {\"value\": \"e\\u0301\", \"code\": \"otpauth://totp/x y?secret=JBSWY3DPEHPK3PXP\"}, \"tags\": [\"otpauth://totp/x?secret=JBSWY3DPEHPK3PXP\"], \"fieldTypes\": {\"code\": \"mfJBSWY3DPEHPK3PXPa\", \"chain\": \"/\"}, \"schemaVersion\": 2}"
   },
   {
    "id": "item/1594-fuzz-137",
@@ -8792,7 +8792,7 @@
   {
    "id": "item/1602-fuzz-145",
    "op": "item",
-   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"password\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\"}, \"fields\": {\"password\": \"p\", \"chain.app\": \"🔐\"}, \"tags\": [], \"metadata\": {\"a\": 1, \"b\": 0, \"c\": 9223372036854775807, \"d\": -9223372036854775808}, \"schemaVersion\": 3}"
+   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"password\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\"}, \"fields\": {\"password\": \"p\", \"chain\": \"🔐\"}, \"tags\": [], \"metadata\": {\"a\": 1, \"b\": 0, \"c\": 9223372036854775807, \"d\": -9223372036854775808}, \"schemaVersion\": 3}"
   },
   {
    "id": "item/1603-fuzz-146",
@@ -8857,7 +8857,7 @@
   {
    "id": "item/1615-fuzz-158",
    "op": "item",
-   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"password\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\"}, \"fields\": {\"password\": \"p\"}, \"tags\": [], \"metadata\": {\"chain.app\": \"favorite\"}, \"schemaVersion\": 3, \"\\u00e9\": \"/true\"}"
+   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"password\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\"}, \"fields\": {\"password\": \"p\"}, \"tags\": [], \"metadata\": {\"chain\": \"favorite\"}, \"schemaVersion\": 3, \"\\u00e9\": \"/true\"}"
   },
   {
    "id": "item/1616-fuzz-159",
@@ -9167,7 +9167,7 @@
   {
    "id": "item/1677-fuzz-220",
    "op": "item",
-   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"password\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\", \"linkedLoginID\": \"0A0B0C0D-0E0F-4010-8111-121314151617\"}, \"fields\": {\"password\": \"p\"}, \"tags\": [], \"schemaVersion\": 1.0, \"chain.app\": \"é\"}"
+   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"password\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\", \"linkedLoginID\": \"0A0B0C0D-0E0F-4010-8111-121314151617\"}, \"fields\": {\"password\": \"p\"}, \"tags\": [], \"schemaVersion\": 1.0, \"chain\": \"é\"}"
   },
   {
    "id": "item/1678-fuzz-221",
@@ -9197,7 +9197,7 @@
   {
    "id": "item/1683-fuzz-226",
    "op": "item",
-   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"password\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\"}, \"fields\": {\"password\": \"p\"}, \"tags\": [], \"metadata\": {\"chain.app\": {\"favorite\": true}}, \"schemaVersion\": 3}"
+   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"password\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\"}, \"fields\": {\"password\": \"p\"}, \"tags\": [], \"metadata\": {\"chain\": {\"favorite\": true}}, \"schemaVersion\": 3}"
   },
   {
    "id": "item/1684-fuzz-227",
@@ -9222,7 +9222,7 @@
   {
    "id": "item/1688-fuzz-231",
    "op": "item",
-   "input": "{\"summary\": {\"id\": \"00000000-0000-0000-0000-000000000003\", \"label\": \"Chain folders\", \"category\": \"secure-note\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z2026-01-02T03:04:05Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\"}, \"fields\": {\"value\": \"{\\\"version\\\": 2, \\\"folders\\\": []}\", \"chain.app\": \"é\"}, \"tags\": [], \"metadata\": {\"chain.system\": \"folders\"}, \"schemaVersion\": 3}"
+   "input": "{\"summary\": {\"id\": \"00000000-0000-0000-0000-000000000003\", \"label\": \"Chain folders\", \"category\": \"secure-note\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z2026-01-02T03:04:05Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\"}, \"fields\": {\"value\": \"{\\\"version\\\": 2, \\\"folders\\\": []}\", \"chain\": \"é\"}, \"tags\": [], \"metadata\": {\"chain.system\": \"folders\"}, \"schemaVersion\": 3}"
   },
   {
    "id": "item/1689-fuzz-232",
@@ -9417,7 +9417,7 @@
   {
    "id": "item/1727-fuzz-270",
    "op": "item",
-   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"password\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\"}, \"fields\": {\"password\": \"phttps://example.com\"}, \"tags\": [], \"metadata\": {\"chain.app\": {\"favorite\": true}}, \"schemaVersion\": 1e+300}"
+   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"password\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\"}, \"fields\": {\"password\": \"phttps://example.com\"}, \"tags\": [], \"metadata\": {\"chain\": {\"favorite\": true}}, \"schemaVersion\": 1e+300}"
   },
   {
    "id": "item/1728-fuzz-271",
@@ -9452,7 +9452,7 @@
   {
    "id": "item/1734-fuzz-277",
    "op": "item",
-   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"password\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\"}, \"fields\": {\"password\": \"p\"}, \"tags\": [], \"metadata\": {\"chain.app\": \"favorite\"}, \"schemaVersion\": 2, \"value\": \"e\\u0301\"}"
+   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"password\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\"}, \"fields\": {\"password\": \"p\"}, \"tags\": [], \"metadata\": {\"chain\": \"favorite\"}, \"schemaVersion\": 2, \"value\": \"e\\u0301\"}"
   },
   {
    "id": "item/1735-fuzz-278",
@@ -9722,7 +9722,7 @@
   {
    "id": "item/1788-fuzz-331",
    "op": "item",
-   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"credit-card\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\"}, \"fields\": {\"number\": \"4111111111111111\", \"expiryMonth\": \"13\", \"expiryYear\": \"2030\"}, \"tags\": [], \"schemaVersion\": 1, \"chain.app\": \"e\\u0301\"}"
+   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"credit-card\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\"}, \"fields\": {\"number\": \"4111111111111111\", \"expiryMonth\": \"13\", \"expiryYear\": \"2030\"}, \"tags\": [], \"schemaVersion\": 1, \"chain\": \"e\\u0301\"}"
   },
   {
    "id": "item/1789-fuzz-332",
@@ -9752,7 +9752,7 @@
   {
    "id": "item/1794-fuzz-337",
    "op": "item",
-   "input": "{\"schemaVersion\": 1.0, \"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"password\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\", \"password\": \":\"}, \"fields\": {\"password\": \"\\ud800\"}, \"tags\": [], \"chain.app\": \"\\r\\n\"}"
+   "input": "{\"schemaVersion\": 1.0, \"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"password\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\", \"password\": \":\"}, \"fields\": {\"password\": \"\\ud800\"}, \"tags\": [], \"chain\": \"\\r\\n\"}"
   },
   {
    "id": "item/1795-fuzz-338",
@@ -9762,7 +9762,7 @@
   {
    "id": "item/1796-fuzz-339",
    "op": "item",
-   "input": "{\"summary\": {\"id\": \"00000000-0000-0000-0000-000000000003\", \"label\": \"Chain folders\", \"category\": \"secure-note\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\"}, \"fields\": {\"value\": \"{\\\"version\\\":1.5 2, \\\"folders\\\": []}\"}, \"tags\": [], \"metadata\": {\"chain.system\": \"folders\"}, \"schemaVersion\": 3, \"chain.app\": \"https://example.com\"}"
+   "input": "{\"summary\": {\"id\": \"00000000-0000-0000-0000-000000000003\", \"label\": \"Chain folders\", \"category\": \"secure-note\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\"}, \"fields\": {\"value\": \"{\\\"version\\\":1.5 2, \\\"folders\\\": []}\"}, \"tags\": [], \"metadata\": {\"chain.system\": \"folders\"}, \"schemaVersion\": 3, \"chain\": \"https://example.com\"}"
   },
   {
    "id": "item/1797-fuzz-340",
@@ -9787,7 +9787,7 @@
   {
    "id": "item/1801-fuzz-344",
    "op": "item",
-   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"password\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\"}, \"fields\": {\"password\": \"p\"}, \"tags\": [], \"metadata\": {\"a\": 1.5, \"b\": -0.25, \"c\": 1e-07, \"d\": 1.0, \"e\": 123456789.123, \"chain.app\": \"=\"}, \"schemaVersion\": 3}"
+   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"password\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\"}, \"fields\": {\"password\": \"p\"}, \"tags\": [], \"metadata\": {\"a\": 1.5, \"b\": -0.25, \"c\": 1e-07, \"d\": 1.0, \"e\": 123456789.123, \"chain\": \"=\"}, \"schemaVersion\": 3}"
   },
   {
    "id": "item/1802-fuzz-345",
@@ -9937,7 +9937,7 @@
   {
    "id": "item/1831-fuzz-374",
    "op": "item",
-   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"JBSWY3DPEHPK3PXP\", \"category\": \"password\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\"}, \"fields\": {}, \"tags\": [], \"metadata\": {\"chain.app\": {\"color\": \"red\"}}, \"schemaVersion\": 3}"
+   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"JBSWY3DPEHPK3PXP\", \"category\": \"password\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\"}, \"fields\": {}, \"tags\": [], \"metadata\": {\"chain\": {\"color\": \"red\"}}, \"schemaVersion\": 3}"
   },
   {
    "id": "item/1832-fuzz-375",
@@ -10052,7 +10052,7 @@
   {
    "id": "item/1854-fuzz-397",
    "op": "item",
-   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"   \", \"category\": \"password\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\"}, \"fields\": {\"password\": \"PK\"}, \"tags\": [], \"schemaVersion\": 1, \"é\": \"otpauth://totp/x?secret=JBSWY3DPEHPK3PXP\", \"chain.app\": \"\"}"
+   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"   \", \"category\": \"password\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\"}, \"fields\": {\"password\": \"PK\"}, \"tags\": [], \"schemaVersion\": 1, \"é\": \"otpauth://totp/x?secret=JBSWY3DPEHPK3PXP\", \"chain\": \"\"}"
   },
   {
    "id": "item/1855-fuzz-398",
@@ -10182,7 +10182,7 @@
   {
    "id": "item/1880-fuzz-423",
    "op": "item",
-   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"passkey\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z\", \"revision\": \"11111111-2222-4333-8444-55é5555555555\"}, \"fields\": {\"credentialID\": \"c3ludGhldGljLWNyZWRlbnRpYWw=\", \"relyingParty\": \"example.com\", \"username\": \"person\", \"userHandle\": \"c3ludGhldGljLXVzZXI=\", \"privateKey\": \"//////////////////////////////////////////8=\"}, \"fieldTypes\": {\"privateKey\": \"password\"}, \"schemaVersion\": 1, \"chain.app\": \" \"}"
+   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"passkey\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z\", \"revision\": \"11111111-2222-4333-8444-55é5555555555\"}, \"fields\": {\"credentialID\": \"c3ludGhldGljLWNyZWRlbnRpYWw=\", \"relyingParty\": \"example.com\", \"username\": \"person\", \"userHandle\": \"c3ludGhldGljLXVzZXI=\", \"privateKey\": \"//////////////////////////////////////////8=\"}, \"fieldTypes\": {\"privateKey\": \"password\"}, \"schemaVersion\": 1, \"chain\": \" \"}"
   },
   {
    "id": "item/1881-fuzz-424",
@@ -10257,7 +10257,7 @@
   {
    "id": "item/1895-fuzz-438",
    "op": "item",
-   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"passkey\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\"}, \"fields\": {\"credentialID\": \"c3ludGhldGljLWNyZWRlbnRpYWw=\", \"relyingParty\": \"a b\", \"username\": \"person\", \"userHandle\": \"c3ludGhldGljLXVzZXI=\", \"privateKey\": \"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=\"}, \"tags\": [\":\"], \"fieldTypes\": {\"privateKey\": \"password\"}, \"schemaVersion\": 2, \"chain.app\": \"/\"}"
+   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"passkey\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\"}, \"fields\": {\"credentialID\": \"c3ludGhldGljLWNyZWRlbnRpYWw=\", \"relyingParty\": \"a b\", \"username\": \"person\", \"userHandle\": \"c3ludGhldGljLXVzZXI=\", \"privateKey\": \"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=\"}, \"tags\": [\":\"], \"fieldTypes\": {\"privateKey\": \"password\"}, \"schemaVersion\": 2, \"chain\": \"/\"}"
   },
   {
    "id": "item/1896-fuzz-439",
@@ -10322,7 +10322,7 @@
   {
    "id": "item/1908-fuzz-451",
    "op": "item",
-   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"   \", \"category\": \"password\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\"}, \"fields\": {\"password\": \"p\"}, \"tags\": [], \"schemaVersion\": 1, \"chain.app\": \"\"}"
+   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"   \", \"category\": \"password\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\"}, \"fields\": {\"password\": \"p\"}, \"tags\": [], \"schemaVersion\": 1, \"chain\": \"\"}"
   },
   {
    "id": "item/1909-fuzz-452",
@@ -10452,7 +10452,7 @@
   {
    "id": "item/1934-fuzz-477",
    "op": "item",
-   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"password\", \"createdAt\": \"2026-01-02t03:04:05z\", \"updatedAt\": \"2027-01-01T00:00:00Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\"}, \"fields\": {\"password\": \"p\"}, \"tags\": [\"e\\u0301\"], \"schemaVersion\": 1, \"chain.app\": \"\\u212a\"}"
+   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"password\", \"createdAt\": \"2026-01-02t03:04:05z\", \"updatedAt\": \"2027-01-01T00:00:00Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\"}, \"fields\": {\"password\": \"p\"}, \"tags\": [\"e\\u0301\"], \"schemaVersion\": 1, \"chain\": \"\\u212a\"}"
   },
   {
    "id": "item/1935-fuzz-478",
@@ -10542,12 +10542,12 @@
   {
    "id": "item/1952-fuzz-495",
    "op": "item",
-   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"password\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z\", \"revision\": \"11111111-222\\u20282-4333-8444-555555555555\"}, \"tags\": [], \"metadata\": {\"chain.app\": {\"favorite\": false}}, \"schemaVersion\": 3, \"state\": \"\\u212a\"}"
+   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"password\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z\", \"revision\": \"11111111-222\\u20282-4333-8444-555555555555\"}, \"tags\": [], \"metadata\": {\"chain\": {\"favorite\": false}}, \"schemaVersion\": 3, \"state\": \"\\u212a\"}"
   },
   {
    "id": "item/1953-fuzz-496",
    "op": "item",
-   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"password\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\"}, \"fields\": {\"password\": \"p\"}, \"tags\": [], \"metadata\": {\"chain.app\": {\"color\": \"red\"}}, \"schemaVersion\": 3}"
+   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"password\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\"}, \"fields\": {\"password\": \"p\"}, \"tags\": [], \"metadata\": {\"chain\": {\"color\": \"red\"}}, \"schemaVersion\": 3}"
   },
   {
    "id": "item/1954-fuzz-497",
@@ -10557,7 +10557,7 @@
   {
    "id": "item/1955-fuzz-498",
    "op": "item",
-   "input": "{\"schemaVersion\": 1, \"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"secure-note\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z\", \"revision\": \"1111\\r\\n1111-2222-4333-8444-555555555555\"}, \"fields\": {\"value\": \"v\", \"é\": \"1\", \"é\": \"2\"}, \"tags\": [], \"chain.app\": \"%\"}"
+   "input": "{\"schemaVersion\": 1, \"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"secure-note\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z\", \"revision\": \"1111\\r\\n1111-2222-4333-8444-555555555555\"}, \"fields\": {\"value\": \"v\", \"é\": \"1\", \"é\": \"2\"}, \"tags\": [], \"chain\": \"%\"}"
   },
   {
    "id": "item/1956-fuzz-499",
@@ -10737,7 +10737,7 @@
   {
    "id": "item/1991-fuzz-534",
    "op": "item",
-   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"secure-note\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\"}, \"fields\": {\"value\": \"vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv\", \"n\": \"1e5\"}, \"tags\": [], \"fieldTypes\": {\"n\": \"number\"}, \"schemaVersion\": 2, \"chain.app\": \"\\u00e9\"}"
+   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"secure-note\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\"}, \"fields\": {\"value\": \"vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv\", \"n\": \"1e5\"}, \"tags\": [], \"fieldTypes\": {\"n\": \"number\"}, \"schemaVersion\": 2, \"chain\": \"\\u00e9\"}"
   },
   {
    "id": "item/1992-fuzz-535",
@@ -10842,12 +10842,12 @@
   {
    "id": "item/2012-fuzz-555",
    "op": "item",
-   "input": "{\"fields\": {\"value\": \"K\", \"url\": \"https://example.com\", \"chain.app\": \"https://example.com\"}, \"schemaVersion\": 1, \"\\u00e9\": \"\"}"
+   "input": "{\"fields\": {\"value\": \"K\", \"url\": \"https://example.com\", \"chain\": \"https://example.com\"}, \"schemaVersion\": 1, \"\\u00e9\": \"\"}"
   },
   {
    "id": "item/2013-fuzz-556",
    "op": "item",
-   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"secure-note\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\"}, \"fields\": {\"value\": \"v\", \"a\\u200db\": \"x\"}, \"tags\": [], \"fieldTypes\": {\"a\\u200db\": \"plaintext\"}, \"schemaVersion\": 2, \"chain.app\": \"https://example.com\"}"
+   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"secure-note\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\"}, \"fields\": {\"value\": \"v\", \"a\\u200db\": \"x\"}, \"tags\": [], \"fieldTypes\": {\"a\\u200db\": \"plaintext\"}, \"schemaVersion\": 2, \"chain\": \"https://example.com\"}"
   },
   {
    "id": "item/2014-fuzz-557",
@@ -11302,7 +11302,7 @@
   {
    "id": "item/2104-fuzz-647",
    "op": "item",
-   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"passkey\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\"}, \"fields\": {\"credentialID\": \"c3ludGhldGljLWNyZWRlbnRpYWw=\", \"relyingParty\": \"example.com\", \"username\": \"person\", \"userHandle\": \"c3ludGhldGljLXVzZXI\", \"privateKey\": \"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=\"}, \"tags\": [], \"fieldTypes\": {\"privateKey\": \"password\"}, \"schemaVersion\": -1, \"chain.app\": \"0x\"}"
+   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"passkey\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\"}, \"fields\": {\"credentialID\": \"c3ludGhldGljLWNyZWRlbnRpYWw=\", \"relyingParty\": \"example.com\", \"username\": \"person\", \"userHandle\": \"c3ludGhldGljLXVzZXI\", \"privateKey\": \"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=\"}, \"tags\": [], \"fieldTypes\": {\"privateKey\": \"password\"}, \"schemaVersion\": -1, \"chain\": \"0x\"}"
   },
   {
    "id": "item/2105-fuzz-648",
@@ -11347,7 +11347,7 @@
   {
    "id": "item/2113-fuzz-656",
    "op": "item",
-   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"password\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\"}, \"tags\": [], \"metadata\": {\"chain.app\": {\"favorite\": 1}}, \"schemaVersion\": 3}"
+   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"password\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\"}, \"tags\": [], \"metadata\": {\"chain\": {\"favorite\": 1}}, \"schemaVersion\": 3}"
   },
   {
    "id": "item/2114-fuzz-657",
@@ -11387,7 +11387,7 @@
   {
    "id": "item/2121-fuzz-664",
    "op": "item",
-   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"password\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\"}, \"fields\": {\"password\": \"p\", \"url\": \"HTTPS://EXAMPLE.CO M/~OK\"}, \"tags\": [], \"schemaVersion\": 1, \"chain.app\": \" \"}"
+   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"password\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\"}, \"fields\": {\"password\": \"p\", \"url\": \"HTTPS://EXAMPLE.CO M/~OK\"}, \"tags\": [], \"schemaVersion\": 1, \"chain\": \" \"}"
   },
   {
    "id": "item/2122-fuzz-665",
@@ -11717,7 +11717,7 @@
   {
    "id": "item/2187-fuzz-730",
    "op": "item",
-   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"password\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\", \"chain.app\": \"////////////////////////////////////////////////////////////////\"}, \"fields\": {\"password\": \"p\", \"url\": \"https://example.com/`\"}, \"tags\": [\"JBSWY3DPEHPK3PXP\"], \"password\": \":\"}"
+   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"password\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\", \"chain\": \"////////////////////////////////////////////////////////////////\"}, \"fields\": {\"password\": \"p\", \"url\": \"https://example.com/`\"}, \"tags\": [\"JBSWY3DPEHPK3PXP\"], \"password\": \":\"}"
   },
   {
    "id": "item/2188-fuzz-731",
@@ -11747,7 +11747,7 @@
   {
    "id": "item/2193-fuzz-736",
    "op": "item",
-   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"\\u212asecure-note\", \"createdAt\": \"\\ud83d\\udd102026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\", \"chain.app\": \"JBSWY3DPEHPK3PXP\"}, \"fields\": {\"value\": \"n\", \"code\": \"otpauth://TOTP/x?secret=JBSWY3DPEHPK3PXP\"}, \"tags\": [], \"fieldTypes\": {\"code\": \"mfa\"}, \"schemaVersion\": 2}"
+   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"\\u212asecure-note\", \"createdAt\": \"\\ud83d\\udd102026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\", \"chain\": \"JBSWY3DPEHPK3PXP\"}, \"fields\": {\"value\": \"n\", \"code\": \"otpauth://TOTP/x?secret=JBSWY3DPEHPK3PXP\"}, \"tags\": [], \"fieldTypes\": {\"code\": \"mfa\"}, \"schemaVersion\": 2}"
   },
   {
    "id": "item/2194-fuzz-737",
@@ -11917,7 +11917,7 @@
   {
    "id": "item/2227-fuzz-770",
    "op": "item",
-   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"totp\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\"}, \"fields\": {\"value\": \"\"}, \"tags\": [\"\\n\"], \"schemaVersion\": 2, \"chain.app\": \"1.5\"}"
+   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"totp\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\"}, \"fields\": {\"value\": \"\"}, \"tags\": [\"\\n\"], \"schemaVersion\": 2, \"chain\": \"1.5\"}"
   },
   {
    "id": "item/2228-fuzz-771",
@@ -12032,7 +12032,7 @@
   {
    "id": "item/2250-fuzz-793",
    "op": "item",
-   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"secure-note\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\"}, \"fields\": {\"value\": \"n\", \"code\": \"otpauth://totp/x?secret=JBSWY3DPEHPK3PXP#f\"}, \"tags\": [], \"fieldTypes\": {\"code\": \"0x%\"}, \"schemaVersion\": 2, \"chain.app\": \"é\", \"password\": \" \"}"
+   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"secure-note\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\"}, \"fields\": {\"value\": \"n\", \"code\": \"otpauth://totp/x?secret=JBSWY3DPEHPK3PXP#f\"}, \"tags\": [], \"fieldTypes\": {\"code\": \"0x%\"}, \"schemaVersion\": 2, \"chain\": \"é\", \"password\": \" \"}"
   },
   {
    "id": "item/2251-fuzz-794",
@@ -12407,7 +12407,7 @@
   {
    "id": "item/2325-fuzz-868",
    "op": "item",
-   "input": "{\"fields\": {\"password\": \"p\", \"chain.app\": \"%\"}, \"tags\": [\"ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt\"], \"schemaVersion\": 1e+300}"
+   "input": "{\"fields\": {\"password\": \"p\", \"chain\": \"%\"}, \"tags\": [\"ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt\"], \"schemaVersion\": 1e+300}"
   },
   {
    "id": "item/2326-fuzz-869",
@@ -12602,7 +12602,7 @@
   {
    "id": "item/2364-fuzz-907",
    "op": "item",
-   "input": "{\"schemaVersion\": 1, \"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"password\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\"}, \"fields\": {\"password\": null, \"chain.app\": \"\\u00e9\"}, \"tags\": []}"
+   "input": "{\"schemaVersion\": 1, \"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"password\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\"}, \"fields\": {\"password\": null, \"chain\": \"\\u00e9\"}, \"tags\": []}"
   },
   {
    "id": "item/2365-fuzz-908",
@@ -12647,7 +12647,7 @@
   {
    "id": "item/2373-fuzz-916",
    "op": "item",
-   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"password\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\"}, \"fields\": {\"password\": \"p\"}, \"tags\": [\"-1\"], \"schemaVersion\": 1.0, \"chain.app\": \"\\u0000\"}"
+   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"password\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\"}, \"fields\": {\"password\": \"p\"}, \"tags\": [\"-1\"], \"schemaVersion\": 1.0, \"chain\": \"\\u0000\"}"
   },
   {
    "id": "item/2374-fuzz-917",
@@ -12767,12 +12767,12 @@
   {
    "id": "item/2397-fuzz-940",
    "op": "item",
-   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"password\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\"}, \"fields\": {\"password\": \"p\"}, \"tags\": [], \"metadata\": {\"chain.app\": {\"favorite\": true}}, \"schemaVersion\": 3}"
+   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"password\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\"}, \"fields\": {\"password\": \"p\"}, \"tags\": [], \"metadata\": {\"chain\": {\"favorite\": true}}, \"schemaVersion\": 3}"
   },
   {
    "id": "item/2398-fuzz-941",
    "op": "item",
-   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"credit-card\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\"}, \"fields\": {\"number\": \"4111111111111111\", \"expiryMonth\": \"12\", \"expiryYear\": \"2030\", \"securityCode\": \"121212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121212\", \"chain.app\": \"\\u212a\"}, \"tags\": [], \"schemaVersion\": 1e+300, \"password\": \"=\"}"
+   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"credit-card\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\"}, \"fields\": {\"number\": \"4111111111111111\", \"expiryMonth\": \"12\", \"expiryYear\": \"2030\", \"securityCode\": \"121212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121212\", \"chain\": \"\\u212a\"}, \"tags\": [], \"schemaVersion\": 1e+300, \"password\": \"=\"}"
   },
   {
    "id": "item/2399-fuzz-942",
@@ -13082,7 +13082,7 @@
   {
    "id": "item/2460-fuzz-1003",
    "op": "item",
-   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"password\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\"}, \"fields\": {\"password\": \"p\"}, \"tags\": [], \"metadata\": {\"chain.app\": \"favorite\"}, \"schemaVersion\": 3}"
+   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"password\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\"}, \"fields\": {\"password\": \"p\"}, \"tags\": [], \"metadata\": {\"chain\": \"favorite\"}, \"schemaVersion\": 3}"
   },
   {
    "id": "item/2461-fuzz-1004",
@@ -13182,7 +13182,7 @@
   {
    "id": "item/2480-fuzz-1023",
    "op": "item",
-   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"/\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\"}, \"fields\": {\"value\": \"n\", \"code\": \"otpauth://totp/x?secret=jbsw%20y3dp%20ehpk%203pxp\"}, \"tags\": [], \"fieldTypes\": {\"code\": \"mfa\"}, \"schemaVersion\": 2, \"chain.app\": \"JBSWY3DPEHPK3PXP\"}"
+   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"/\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\"}, \"fields\": {\"value\": \"n\", \"code\": \"otpauth://totp/x?secret=jbsw%20y3dp%20ehpk%203pxp\"}, \"tags\": [], \"fieldTypes\": {\"code\": \"mfa\"}, \"schemaVersion\": 2, \"chain\": \"JBSWY3DPEHPK3PXP\"}"
   },
   {
    "id": "item/2481-fuzz-1024",
@@ -13227,7 +13227,7 @@
   {
    "id": "item/2489-fuzz-1032",
    "op": "item",
-   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"secure-note\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\"}, \"fields\": {\"value\": \"v\", \"file\": \"file\"}, \"tags\": [], \"fieldTypes\": {\"file\": \"attachment\"}, \"schemaVersion\": 2, \"chain.app\": \"/true\"}"
+   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"secure-note\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\"}, \"fields\": {\"value\": \"v\", \"file\": \"file\"}, \"tags\": [], \"fieldTypes\": {\"file\": \"attachment\"}, \"schemaVersion\": 2, \"chain\": \"/true\"}"
   },
   {
    "id": "item/2490-fuzz-1033",
@@ -13292,7 +13292,7 @@
   {
    "id": "item/2502-fuzz-1045",
    "op": "item",
-   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"wifi\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\"}, \"fields\": {\"ssid\": \"ssssssssssssssssssssssssssssssss\", \"authentication\": \"nopass\", \"password\": \"\\u212a\"}, \"tags\": [], \"schemaVersion\": 1, \"chain.app\": \"\\ud83d\\udd10\"}"
+   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"wifi\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\"}, \"fields\": {\"ssid\": \"ssssssssssssssssssssssssssssssss\", \"authentication\": \"nopass\", \"password\": \"\\u212a\"}, \"tags\": [], \"schemaVersion\": 1, \"chain\": \"\\ud83d\\udd10\"}"
   },
   {
    "id": "item/2503-fuzz-1046",
@@ -13452,7 +13452,7 @@
   {
    "id": "item/2534-fuzz-1077",
    "op": "item",
-   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"password\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\"}, \"fields\": {\"password\": \"P\"}, \"tags\": [], \"metadata\": {\"chain.app\": {\"favorite\": true}}, \"schemaVersion\": 3, \"chain.trash\": \"e\\u0301\"}"
+   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"password\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\"}, \"fields\": {\"password\": \"P\"}, \"tags\": [], \"metadata\": {\"chain\": {\"favorite\": true}}, \"schemaVersion\": 3, \"chain.trash\": \"e\\u0301\"}"
   },
   {
    "id": "item/2535-fuzz-1078",
@@ -13557,7 +13557,7 @@
   {
    "id": "item/2555-fuzz-1098",
    "op": "item",
-   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"password\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\"}, \"fields\": {\"password\": \"p\", \"url\": \"https://user@example.com\"}, \"tags\": [], \"schemaVersion\": -1, \"chain.app\": \"true\", \"hidden\": \"0-1x\", \"password\": \"\"}"
+   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"password\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\"}, \"fields\": {\"password\": \"p\", \"url\": \"https://user@example.com\"}, \"tags\": [], \"schemaVersion\": -1, \"chain\": \"true\", \"hidden\": \"0-1x\", \"password\": \"\"}"
   },
   {
    "id": "item/2556-fuzz-1099",
@@ -13607,7 +13607,7 @@
   {
    "id": "item/2565-fuzz-1108",
    "op": "item",
-   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"credit-card\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\"}, \"fields\": {\"number\": \"4111111111111111\", \"expiryMonth\": \"012\", \"expiryYear\": \"2030\"}, \"tags\": [\"é\"], \"schemaVersion\": 1, \"chain.app\": \"otpauth://totp/x?secret=JBSWY3DPEHPK3PXP\"}"
+   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"credit-card\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\"}, \"fields\": {\"number\": \"4111111111111111\", \"expiryMonth\": \"012\", \"expiryYear\": \"2030\"}, \"tags\": [\"é\"], \"schemaVersion\": 1, \"chain\": \"otpauth://totp/x?secret=JBSWY3DPEHPK3PXP\"}"
   },
   {
    "id": "item/2566-fuzz-1109",
@@ -13682,7 +13682,7 @@
   {
    "id": "item/2580-fuzz-1123",
    "op": "item",
-   "input": "{\"schemaVersion\": 1, \"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"password\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\"}, \"fields\": {\"password\": \"p\", \"chain.app\": \"0x\"}, \"tags\": [], \"x\": \"🔐\"}"
+   "input": "{\"schemaVersion\": 1, \"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"password\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\"}, \"fields\": {\"password\": \"p\", \"chain\": \"0x\"}, \"tags\": [], \"x\": \"🔐\"}"
   },
   {
    "id": "item/2581-fuzz-1124",
@@ -13812,7 +13812,7 @@
   {
    "id": "item/2606-fuzz-1149",
    "op": "item",
-   "input": "{\"fields\": {\"chain.app\": \"JBSWY3DPEHPK3\\r\\nPXP\"}, \"tags\": [], \"schemaVersion\": 1}"
+   "input": "{\"fields\": {\"chain\": \"JBSWY3DPEHPK3\\r\\nPXP\"}, \"tags\": [], \"schemaVersion\": 1}"
   },
   {
    "id": "item/2607-fuzz-1150",
@@ -13832,7 +13832,7 @@
   {
    "id": "item/2610-fuzz-1153",
    "op": "item",
-   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"password\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\"}, \"fields\": {\"password\": \"p\"}, \"tags\": [], \"metadata\": {\"chain.app\": {\"favorite\": true}}}"
+   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"password\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\"}, \"fields\": {\"password\": \"p\"}, \"tags\": [], \"metadata\": {\"chain\": {\"favorite\": true}}}"
   },
   {
    "id": "item/2611-fuzz-1154",
@@ -13867,7 +13867,7 @@
   {
    "id": "item/2617-fuzz-1160",
    "op": "item",
-   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"password\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\"}, \"fields\": {\"password\": \"p/\"}, \"tags\": [], \"metadata\": {\"chain.app\": {\"color\": \"red\"}}, \"schemaVersion\": 3}"
+   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"password\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\"}, \"fields\": {\"password\": \"p/\"}, \"tags\": [], \"metadata\": {\"chain\": {\"color\": \"red\"}}, \"schemaVersion\": 3}"
   },
   {
    "id": "item/2618-fuzz-1161",
@@ -13972,7 +13972,7 @@
   {
    "id": "item/2638-fuzz-1181",
    "op": "item",
-   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"recovery-code\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\", \"chain.app\": \":\"}, \"fields\": {\"value\": \"AAAA-BBBB\", \"service\": \"Example\", \"state\": \"available\"}, \"tags\": [], \"schemaVersion\": 1}"
+   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"recovery-code\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\", \"chain\": \":\"}, \"fields\": {\"value\": \"AAAA-BBBB\", \"service\": \"Example\", \"state\": \"available\"}, \"tags\": [], \"schemaVersion\": 1}"
   },
   {
    "id": "item/2639-fuzz-1182",
@@ -14087,7 +14087,7 @@
   {
    "id": "item/2661-fuzz-1204",
    "op": "item",
-   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"totp\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z\", \"revision\": \"\\u00e9\"}, \"fields\": {\"period\": \"0\", \"value\": \"JBSWY3DPEHPtrueK3PXP\"}, \"tags\": [], \"schemaVersion\": 1, \"chain.app\": \"true\"}"
+   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"totp\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z\", \"revision\": \"\\u00e9\"}, \"fields\": {\"period\": \"0\", \"value\": \"JBSWY3DPEHPtrueK3PXP\"}, \"tags\": [], \"schemaVersion\": 1, \"chain\": \"true\"}"
   },
   {
    "id": "item/2662-fuzz-1205",
@@ -14177,7 +14177,7 @@
   {
    "id": "item/2679-fuzz-1222",
    "op": "item",
-   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"password\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\", \"chain.app\": \"\\u212a\"}, \"schemaVersion\": 1}"
+   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"password\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\", \"chain\": \"\\u212a\"}, \"schemaVersion\": 1}"
   },
   {
    "id": "item/2680-fuzz-1223",
@@ -14302,7 +14302,7 @@
   {
    "id": "item/2704-fuzz-1247",
    "op": "item",
-   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"password\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\"}, \"fields\": {\"password\": \"p\"}, \"tags\": [], \"metadata\": {\"chain.app\": {\"favorite\": 1}}, \"schemaVersion\": 2, \"chain.trash\": \"​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​\"}"
+   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"password\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\"}, \"fields\": {\"password\": \"p\"}, \"tags\": [], \"metadata\": {\"chain\": {\"favorite\": 1}}, \"schemaVersion\": 2, \"chain.trash\": \"​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​​\"}"
   },
   {
    "id": "item/2705-fuzz-1248",
@@ -14357,7 +14357,7 @@
   {
    "id": "item/2715-fuzz-1258",
    "op": "item",
-   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"password\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\", \"chain.app\": \"/\"}, \"fields\": {\"password\": \"a\\r\\nb\"}, \"tags\": [], \"schemaVersion\": 1}"
+   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"password\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\", \"chain\": \"/\"}, \"fields\": {\"password\": \"a\\r\\nb\"}, \"tags\": [], \"schemaVersion\": 1}"
   },
   {
    "id": "item/2716-fuzz-1259",
@@ -14482,7 +14482,7 @@
   {
    "id": "item/2740-fuzz-1283",
    "op": "item",
-   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"password\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\"}, \"fields\": {\"password\": \"p\"}, \"tags\": [], \"metadata\": {\"chain.app\": {\"favorite\": 1}}, \"schemaVersion\": 4}"
+   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"password\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\"}, \"fields\": {\"password\": \"p\"}, \"tags\": [], \"metadata\": {\"chain\": {\"favorite\": 1}}, \"schemaVersion\": 4}"
   },
   {
    "id": "item/2741-fuzz-1284",
@@ -14512,7 +14512,7 @@
   {
    "id": "item/2746-fuzz-1289",
    "op": "item",
-   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"password\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\"}, \"fields\": {}, \"tags\": [\" \"], \"metadata\": {\"chain.app\": {\"favorite\": 1}}, \"schemaVersion\": 3}"
+   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"password\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\"}, \"fields\": {}, \"tags\": [\" \"], \"metadata\": {\"chain\": {\"favorite\": 1}}, \"schemaVersion\": 3}"
   },
   {
    "id": "item/2747-fuzz-1290",
@@ -14777,7 +14777,7 @@
   {
    "id": "item/2799-fuzz-1342",
    "op": "item",
-   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"credit-chttps://example.comard\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03trueT04:05:06Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\", \"value\": \":\"}, \"fields\": {\"number\": \"44444444444\", \"expiryMonth\": \"12\", \"expiryYear\": \"2030\"}, \"schemaVersion\": 1, \"chain.app\": \"🔐\"}"
+   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"credit-chttps://example.comard\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03trueT04:05:06Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\", \"value\": \":\"}, \"fields\": {\"number\": \"44444444444\", \"expiryMonth\": \"12\", \"expiryYear\": \"2030\"}, \"schemaVersion\": 1, \"chain\": \"🔐\"}"
   },
   {
    "id": "item/2800-fuzz-1343",
@@ -14927,7 +14927,7 @@
   {
    "id": "item/2829-fuzz-1372",
    "op": "item",
-   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"totp\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\"}, \"fields\": {\"algorithm\": \"JBSWY3DPEHPK3PXP\", \"digits\": \"8\", \"value\": \"JBSWY3DPEHPK3PXP\"}, \"tags\": [], \"schemaVersion\": 1, \"chain.system\": \"\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\", \"chain.app\": \"\\n\"}"
+   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"totp\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\"}, \"fields\": {\"algorithm\": \"JBSWY3DPEHPK3PXP\", \"digits\": \"8\", \"value\": \"JBSWY3DPEHPK3PXP\"}, \"tags\": [], \"schemaVersion\": 1, \"chain.system\": \"\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\", \"chain\": \"\\n\"}"
   },
   {
    "id": "item/2830-fuzz-1373",
@@ -14962,7 +14962,7 @@
   {
    "id": "item/2836-fuzz-1379",
    "op": "item",
-   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"wifi\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\"}, \"fields\": {\"authentication\": \"WPA\", \"password\": \"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz\"}, \"tags\": [], \"schemaVersion\": 1, \"chain.app\": \"/%\"}"
+   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"wifi\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\"}, \"fields\": {\"authentication\": \"WPA\", \"password\": \"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz\"}, \"tags\": [], \"schemaVersion\": 1, \"chain\": \"/%\"}"
   },
   {
    "id": "item/2837-fuzz-1380",
@@ -15087,7 +15087,7 @@
   {
    "id": "item/2861-fuzz-1404",
    "op": "item",
-   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D01 1-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"password\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\"}, \"fields\": {\"password\": \"p\"}, \"tags\": [], \"schemaVersion\": 5, \"chain.app\": \"2026-01-02T03:04:05Z\", \"state\": \"\"}"
+   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D01 1-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"password\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02-03T04:05:06Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\"}, \"fields\": {\"password\": \"p\"}, \"tags\": [], \"schemaVersion\": 5, \"chain\": \"2026-01-02T03:04:05Z\", \"state\": \"\"}"
   },
   {
    "id": "item/2862-fuzz-1405",
@@ -15117,7 +15117,7 @@
   {
    "id": "item/2867-fuzz-1410",
    "op": "item",
-   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"api-k\\ney\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02e\\u0301-03T04:05:06Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\", \"chain.app\": \"JBSWY3DPEHPK3PXP\"}, \"schemaVersion\": 1}"
+   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"api-k\\ney\", \"createdAt\": \"2026-01-02T03:04:05Z\", \"updatedAt\": \"2026-02e\\u0301-03T04:05:06Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\", \"chain\": \"JBSWY3DPEHPK3PXP\"}, \"schemaVersion\": 1}"
   },
   {
    "id": "item/2868-fuzz-1411",
@@ -15382,7 +15382,7 @@
   {
    "id": "item/2920-fuzz-1463",
    "op": "item",
-   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"password\", \"createdAt\": \"2026-01-02T03:04:61Z\", \"updatedAt\": \"2027-01-01T00:00:00Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\"}, \"fields\": {}, \"tags\": [], \"schemaVersion\": 1, \"chain.app\": \":\"}"
+   "input": "{\"summary\": {\"id\": \"6F9619FF-8B86-D011-B42D-00C04FC964FF\", \"label\": \"Synthetic\", \"category\": \"password\", \"createdAt\": \"2026-01-02T03:04:61Z\", \"updatedAt\": \"2027-01-01T00:00:00Z\", \"revision\": \"11111111-2222-4333-8444-555555555555\"}, \"fields\": {}, \"tags\": [], \"schemaVersion\": 1, \"chain\": \":\"}"
   },
   {
    "id": "item/2921-fuzz-1464",
@@ -15482,7 +15482,7 @@
   {
    "id": "item/2940-fuzz-1483",
    "op": "item",
-   "input": "{\"fields\": {\"url\": \"HTTPS://EXAMPLE.COM/<X>\"}, \"tags\": [], \"schemaVersion\": 1, \"chain.app\": \"0X\"}"
+   "input": "{\"fields\": {\"url\": \"HTTPS://EXAMPLE.COM/<X>\"}, \"tags\": [], \"schemaVersion\": 1, \"chain\": \"0X\"}"
   },
   {
    "id": "item/2941-fuzz-1484",

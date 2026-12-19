@@ -6,7 +6,7 @@ import LocalAuthentication
 
 let args = CommandLine.arguments
 // The isolation probe deliberately has a different group from the shared-group probe.
-let group = Bundle.main.object(forInfoDictionaryKey: "ChainKeychainAccessGroup") as? String ?? "492532F47M.chain.gui"
+let group = Bundle.main.object(forInfoDictionaryKey: "ChainKeychainAccessGroup") as? String ?? "492532F47M.chain.key"
 guard args.count == 2, let vault = UUID(uuidString: args[1]) else { exit(2) }
 let context = LAContext()
 context.interactionNotAllowed = true

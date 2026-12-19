@@ -32,21 +32,22 @@ final class ConsoleTests: XCTestCase {
         let root = URL(filePath: "/Synthetic/Group", directoryHint: .isDirectory)
         let local = UUID(), external = UUID()
         let data = Data("""
-        {"vaults":[
+        {"version":1,"vaults":[
           {"id":"\(UUID())","storage":"keychain","name":"Personal"},
-          {"id":"\(local)","storage":"keePass","name":"Local","localFilename":"Local.kdbx"},
-          {"id":"\(external)","storage":"keePass","name":"Work","bookmark":"invalid","originalPath":"/Synthetic/Work.kdbx"},
-          {"id":"\(UUID())","storage":"keePass","name":"Missing","bookmark":"invalid"},
-          {"id":"\(UUID())","storage":"keePass","name":"Traversal","localFilename":"../other.kdbx"},
-          {"id":"\(UUID())","storage":"keePass","name":"Relative","originalPath":"relative.kdbx"}
+          {"id":"\(local)","storage":"keepass","name":"Local","localFilename":"Local.kdbx"},
+          {"id":"\(external)","storage":"keepass","name":"Work","bookmark":"invalid","originalPath":"/Synthetic/Work.kdbx"},
+          {"id":"\(UUID())","storage":"keepass","name":"Missing","bookmark":"invalid"},
+          {"id":"\(UUID())","storage":"keepass","name":"Traversal","localFilename":"../other.kdbx"},
+          {"id":"\(UUID())","storage":"keepass","name":"Relative","originalPath":"relative.kdbx"}
         ]}
         """.utf8)
         let files = try TerminalVaultIndex.nativeFiles(data, root: root)
+        XCTAssertThrowsError(try TerminalVaultIndex.nativeFiles(Data(#"{"version":2,"vaults":[]}"#.utf8), root: root))
         XCTAssertEqual(files.map(\.id), [local, external])
         XCTAssertEqual(files.map(\.path), ["/Synthetic/Group/Local Vaults/Local.kdbx", "/Synthetic/Work.kdbx"])
         let terminalID = UUID()
         let terminal = try TerminalVaultIndex.nativeFiles(Data("""
-        {"vaults":[{"id":"\(terminalID)","storage":"keePass","name":"Old","originalPath":"/Synthetic/Work.kdbx"}]}
+        {"version":1,"vaults":[{"id":"\(terminalID)","storage":"keepass","name":"Old","originalPath":"/Synthetic/Work.kdbx"}]}
         """.utf8), root: root)
         let combined = Vaults.listedFiles(terminal, native: files)
         XCTAssertEqual(combined.map(\.id), [terminalID, local])

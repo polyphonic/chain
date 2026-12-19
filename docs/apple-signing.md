@@ -21,6 +21,8 @@ make test-tui
 .build/tui-venv/bin/python Tests/signed-rust-tui.test.py --binary "$bin/chain-tui" --helper "$bin/chain" --manifest .build/owner-proof/evidence.json --output .build/terminal-proof
 ```
 
-For the permitted MCP read, run the owner proof with `--enable-agent-in-app` and explicitly enable only its named disposable vault in the app. Restore that setting afterward. To verify app/CLI parity, open the same synthetic vault in the development-signed Mac app, edit an item, verify its new revision in the CLI, then lock both clients. A provisioned storage test does not establish AutoFill, iCloud delivery or app parity on its own.
+The proof requires an unpaused test Mac. Check `"$bin/chain" agent access status --device` first. Approve the CLI prompts to enable and disable the synthetic vault. The test checks that an open MCP connection loses access before the grant expires. It leaves the device setting alone.
+
+To verify app/CLI parity, open the same synthetic vault in the development-signed Mac app, edit an item, verify its new revision in the CLI, then lock both clients. Check AutoFill and iCloud delivery separately.
 
 For signed KeePass tests, use a disposable Mac account and set `CHAIN_EXPECT_ENCRYPTED_HISTORY=1`. The history and its catalog key persist outside `CHAIN_HOME`. The signed selector fixture needs `Sources/ChainCLI/KeePassPolicy.swift` and `-DCHAIN_SIGNED_SELECTOR_FIXTURE` to serve the terminal's history requests.

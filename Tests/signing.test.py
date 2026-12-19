@@ -25,14 +25,14 @@ class SigningTests(unittest.TestCase):
                 'Entitlements': {'com.apple.developer.team-identifier': '492532F47M',
                                  'com.apple.application-identifier': '492532F47M.chain.cli',
                                  'com.apple.security.application-groups': ['group.chain.hub'],
-                                 'keychain-access-groups': ['492532F47M.chain.gui']}}
+                                 'keychain-access-groups': ['492532F47M.chain.key']}}
 
     def test_helper_uses_profile_prefix_and_shared_group(self):
-        info, entitlements = module.configuration(self.profile(), 'chain.cli', '492532F47M.chain.gui', 'chain.v1', True, version='1.2.3-beta.4')
+        info, entitlements = module.configuration(self.profile(), 'chain.cli', '492532F47M.chain.key', 'chain.v1', True, version='1.2.3-beta.4')
         self.assertEqual(entitlements['com.apple.application-identifier'], '492532F47M.chain.cli')
         self.assertEqual(entitlements['com.apple.developer.team-identifier'], '492532F47M')
-        self.assertEqual(entitlements['keychain-access-groups'], ['492532F47M.chain.gui'])
-        self.assertEqual(info['ChainKeychainAccessGroup'], '492532F47M.chain.gui')
+        self.assertEqual(entitlements['keychain-access-groups'], ['492532F47M.chain.key'])
+        self.assertEqual(info['ChainKeychainAccessGroup'], '492532F47M.chain.key')
         self.assertEqual(info['ChainVersion'], '1.2.3-beta.4')
         self.assertEqual(info['CFBundleShortVersionString'], '1.2.3')
         self.assertEqual({k for k in entitlements if k.startswith('com.apple.security.')}, {'com.apple.security.app-sandbox', 'com.apple.security.inherit'})
@@ -70,7 +70,7 @@ class SigningTests(unittest.TestCase):
                  'com.apple.developer.icloud-services': ['CloudDocuments']}
         profile['Entitlements'].update(cloud)
         def configuration():
-            return module.configuration(profile, bundle, '492532F47M.chain.gui', 'chain.v1', False)
+            return module.configuration(profile, bundle, '492532F47M.chain.key', 'chain.v1', False)
         info, authorized = configuration()
         self.assertEqual(info['NSUbiquitousContainers'][container]['NSUbiquitousContainerName'], 'Chain')
         # Finder can use the name of whichever client registered the container last.
@@ -92,15 +92,15 @@ class SigningTests(unittest.TestCase):
         self.assertNotIn('com.apple.developer.icloud-services', authorized)
 
     def test_wrong_group_bundle_prefix_and_expired_profiles_fail(self):
-        for bundle, group in [('other.bundle', '492532F47M.chain.gui'),
-                              ('chain.cli', 'OTHER.chain.gui'),
+        for bundle, group in [('other.bundle', '492532F47M.chain.key'),
+                              ('chain.cli', 'OTHER.chain.key'),
                               ('chain.cli', '492532F47M.*'),
-                              ('chain.cli', '$(AppIdentifierPrefix)chain.gui')]:
+                              ('chain.cli', '$(AppIdentifierPrefix)chain.key')]:
             with self.assertRaises(ValueError):
                 module.configuration(self.profile(), bundle, group, 'chain.v1', True)
         profile = self.profile(); profile['ExpirationDate'] = datetime.datetime(2000, 1, 1)
         with self.assertRaises(ValueError):
-            module.configuration(profile, 'chain.cli', '492532F47M.chain.gui', 'chain.v1', True)
+            module.configuration(profile, 'chain.cli', '492532F47M.chain.key', 'chain.v1', True)
 
     def test_foreign_team_is_rejected_even_with_a_wildcard_profile(self):
         profile = self.profile()

@@ -101,7 +101,7 @@ def main():
         executable.write_text(f'#!/bin/sh\n# Synthetic packaging fixture: no storage or subprocesses.\nprintf "%s\\n" "synthetic-homebrew-{version}"\n')
         executable.chmod(0o755)
         (contents / 'Info.plist').write_bytes(plistlib.dumps({
-            'CFBundleIdentifier': 'chain.gui.synthetic.homebrew-proof',
+            'CFBundleIdentifier': 'chain.synthetic.homebrew-proof',
             'CFBundleExecutable': 'chain', 'CFBundleName': 'Chain', 'CFBundlePackageType': 'APPL',
             'CFBundleShortVersionString': version, 'CFBundleVersion': version.split('.')[-1],
         }))

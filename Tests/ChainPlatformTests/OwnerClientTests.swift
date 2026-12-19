@@ -68,11 +68,11 @@ import ChainCore
             let file = try CredentialAttachment(name: name, data: data)
             _ = try await client.create(CredentialRecord(label: label, category: .secureNote,
                 fields: ["value": name, "attachment": file.value()], fieldTypes: ["attachment": .attachment],
-                metadata: ["chain.app": .object(["kind": .string("file")])]), id: UUID())
+                metadata: ["chain": .object(["kind": .string("file")])]), id: UUID())
         }
         _ = try await client.create(CredentialRecord(label: "Token", category: .apiKey,
             fields: ["value": "synthetic-private-key"],
-            metadata: ["chain.app": .object(["kind": .string("secret"), "favorite": .bool(true)])]), id: UUID())
+            metadata: ["chain": .object(["kind": .string("secret"), "favorite": .bool(true)])]), id: UUID())
         let response = try await client.request("library.list")
         let rows = try XCTUnwrap(response.array)
         XCTAssertEqual(rows.count, 3)
@@ -180,7 +180,7 @@ import ChainCore
         XCTAssertTrue(client.supportedMethods.contains("grant.revokeAgent"))
         let id = UUID(), record = try CredentialRecord(label: "Synthetic account", category: .password,
             fields: ["username": "synthetic-user", "password": "synthetic-password", "url": "https://example.test/private-path"],
-            tags: ["integration"], metadata: ["chain.app": .object(["favorite": .bool(true)])])
+            tags: ["integration"], metadata: ["chain": .object(["favorite": .bool(true)])])
         let created = try await client.create(record, id: id)
         let found = try await client.search("example.test", category: .password)
         XCTAssertEqual(found.map(\.id), [id])
@@ -191,7 +191,7 @@ import ChainCore
         let catalog = try await client.replaceFolders([folder], expectedRevision: initial.revision)
         let assigned = try await client.assignFolder(folder.id, to: id, expectedRevision: created.revision)
         XCTAssertEqual(assigned.item.metadata[FolderCatalog.itemMetadataKey]?.string, folder.id.uuidString.lowercased())
-        XCTAssertEqual(assigned.item.metadata["chain.app"], record.metadata["chain.app"])
+        XCTAssertEqual(assigned.item.metadata["chain"], record.metadata["chain"])
         do { _ = try await client.replaceFolders([], expectedRevision: nil); XCTFail("Stale catalog changed") }
         catch let failure as OwnerClientFailure { XCTAssertEqual(failure.problem.code, "conflict") }
         _ = try await client.replaceFolders([], expectedRevision: catalog.revision)

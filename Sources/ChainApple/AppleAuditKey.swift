@@ -12,10 +12,9 @@ protocol AuditKeyCustody {
 }
 
 extension AppleAuditLocation {
-    static let keyServiceSuffix = ".audit-key.v1"
-    static let catalogKeySuffix = ".audit-catalog-key.v1"
+    static let catalogKeySuffix = ".audit-key"
     public static func isKeyService(_ service: String) -> Bool {
-        service.hasSuffix(keyServiceSuffix) || service.hasSuffix(catalogKeySuffix)
+        service.hasSuffix(catalogKeySuffix)
     }
 }
 

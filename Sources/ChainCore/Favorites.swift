@@ -34,7 +34,7 @@ struct LibraryRow: Encodable {
             if String(data: file.data, encoding: .utf8) == nil { collection = "binaryFile" }
             else if name.hasSuffix(".md") || name.hasSuffix(".markdown"), !name.hasPrefix(".env.") { collection = nil }
             else { collection = name == ".env" || name.hasPrefix(".env.") ? "environment" : "file" }
-        } else if item.category == .apiKey && record.metadata["chain.app"]?.object?["kind"]?.string == "secret" {
+        } else if item.category == .apiKey && record.metadata["chain"]?.object?["kind"]?.string == "secret" {
             collection = "secret"
         } else if item.category == .recoveryCode, record.fields["sourceFile"] != nil {
             collection = "recoveryFile"

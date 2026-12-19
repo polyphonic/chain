@@ -10,7 +10,8 @@ import Security
 enum KeePassPolicy {
     static func serveTerminal() throws {
         try requireTerminal()
-        try serve(input: .standardInput, output: .standardOutput, check: MacAgentAccess.keepassPolicy())
+        let policy = try MacAgentAccess()
+        try serve(input: .standardInput, output: .standardOutput) { try policy.requireEnabled(for: $0, in: .keepass) }
     }
 
     static func serveHistory() throws {

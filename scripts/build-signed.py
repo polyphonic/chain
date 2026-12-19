@@ -26,7 +26,7 @@ TUI_IDENTIFIER = 'chain.tui'
 TUI_EXECUTABLE = 'chain-tui'
 DOCUMENT_CONTAINER = 'iCloud.chain'
 DEFAULT_NAMESPACE = 'chain.v1'
-ACCESS_GROUP = TEAM + '.chain.gui'
+ACCESS_GROUP = TEAM + '.chain.key'
 # Synthetic acceptance probes need an independent app identity for denial tests.
 PROBE_IDENTIFIERS = {'proof': 'chain.proof', 'isolation': 'chain.isolation'}
 

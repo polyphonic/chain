@@ -35,7 +35,8 @@ public struct AppleDeviceAuthenticator: HumanAuthenticator {
     @MainActor public func authenticate() async throws {
         try await authenticate(cancelled: { Task.isCancelled })
     }
-    @MainActor public func authenticate(cancelled: @escaping @MainActor () -> Bool) async throws {
+    @MainActor public func authenticate(reason: String = "Authorize Chain to access or manage your secrets",
+                                        cancelled: @escaping @MainActor () -> Bool) async throws {
         guard !cancelled() else { throw ChainError.cancelled }
         let context = LAContext()
         // Apple evaluates available biometry first and owns the password fallback.
@@ -45,7 +46,7 @@ public struct AppleDeviceAuthenticator: HumanAuthenticator {
         #else
         context.localizedFallbackTitle = "Use Device Passcode"
         #endif
-        context.localizedCancelTitle = "Keep Locked"
+        context.localizedCancelTitle = vaultPasswordRequested == nil ? "Cancel" : "Keep Locked"
         context.touchIDAuthenticationAllowableReuseDuration = 0
         let cancellation = Task { @MainActor in
             while !Task.isCancelled {
@@ -65,7 +66,7 @@ public struct AppleDeviceAuthenticator: HumanAuthenticator {
                 }
             } else {
                 guard context.canEvaluatePolicy(policy, error: nil),
-                      try await context.evaluatePolicy(policy, localizedReason: "Authorize Chain to access or manage your secrets") else { throw ChainError.authenticationRequired }
+                      try await context.evaluatePolicy(policy, localizedReason: reason) else { throw ChainError.authenticationRequired }
             }
         } catch { throw cancelled() ? ChainError.cancelled : ChainError.authenticationRequired }
         guard !cancelled() else { throw ChainError.cancelled }

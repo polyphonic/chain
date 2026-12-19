@@ -262,6 +262,9 @@ const MAC: &[Section] = &[
         cmd("grant revoke-agent", "--agent NAME [--expected-revision TOKEN --yes [--include-any-agent]]", "Preview or revoke an agent's grants")
             .note("Preview first. Use the returned revision with --yes to revoke. Removing shared grants affects every agent."),
         cmd("agent instructions", "", "Print safe instructions for a Chain MCP client"),
+        cmd("agent access", "status|enable|disable (--vault UUID | --db UUID)", "Manage agent access for one vault on this Mac")
+            .note("Use --vault for Keychain or --db for a KeePass registration. Changes require Mac authentication. Existing grants still apply. To check or pause all vaults, use chain agent access status|pause|resume --device.")
+            .example("chain agent access enable --vault UUID"),
         cmd("agent config", "(--vault UUID | --db UUID) --agent NAME --client CLIENT [--no-prompt]", "Print a scoped MCP configuration")
             .note("Clients: opencode, hermes, claude, cursor, vscode. Review the JSON before installing. Configuring a server grants no access."),
         cmd("agent reference", "ID --field FIELD (--vault UUID | --db UUID)", "Make a vault-scoped reference without reading a value"),

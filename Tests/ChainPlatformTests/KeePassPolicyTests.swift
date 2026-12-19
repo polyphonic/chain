@@ -49,8 +49,59 @@ final class KeePassPolicyTests: XCTestCase {
     }
 
     func testOrdinaryTestProcessCannotProvideOrRequestDevicePolicy() {
-        XCTAssertThrowsError(try MacAgentAccess.keepassPolicy())
+        XCTAssertThrowsError(try MacAgentAccess())
         XCTAssertThrowsError(try KeePassPolicy.serveTerminal())
         XCTAssertThrowsError(try KeePassPolicy.serveHistory())
+    }
+
+    @MainActor func testOwnerCommandsKeepDeviceAndRegistrationPermissionsIndependent() async throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let policy = MacAgentAccess(directory: root), id = UUID()
+        var approvals = 0, registered = true
+        @discardableResult func run(_ command: String, device: Bool = false) async throws -> JSONValue {
+            try await ChainCLI.agentAccess(command, device: device, vault: nil, db: device ? nil : id,
+                policy: policy, registered: { registered && $0 == id }, authorize: { _ in approvals += 1 })
+        }
+        let initial = try await run("status")
+        XCTAssertEqual(initial.object?["active"], .bool(false))
+        XCTAssertEqual(approvals, 0)
+        XCTAssertThrowsError(try policy.requireEnabled(for: id, in: .keepass))
+        try await run("pause", device: true)
+        let paused = try await run("enable")
+        XCTAssertEqual(paused.object?["vaultEnabled"], .bool(true))
+        XCTAssertEqual(paused.object?["active"], .bool(false))
+        XCTAssertThrowsError(try policy.requireEnabled(for: id, in: .keepass))
+        try await run("resume", device: true)
+        try policy.requireEnabled(for: id, in: .keepass)
+        XCTAssertThrowsError(try policy.requireEnabled(for: id, in: .keychain))
+        XCTAssertThrowsError(try policy.requireEnabled(for: UUID(), in: .keepass))
+        registered = false
+        try await run("disable")
+        XCTAssertThrowsError(try policy.requireEnabled(for: id, in: .keepass))
+        XCTAssertEqual(approvals, 4)
+    }
+
+    @MainActor func testFailedApprovalAndRegistrationRemovalDuringPromptDenyAccess() async throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let policy = MacAgentAccess(directory: root), id = UUID()
+        for cancelled in [true, false] {
+            var present = true
+            do {
+                _ = try await ChainCLI.agentAccess("enable", device: false, vault: id, db: nil,
+                    policy: policy, registered: { _ in present }, authorize: { reason in
+                        XCTAssertTrue(reason.contains(id.uuidString))
+                        if cancelled { throw ChainError.cancelled }
+                        present = false
+                    })
+                XCTFail("Permission changed without a valid approval")
+            } catch let error as ChainError {
+                XCTAssertEqual(error, cancelled ? .cancelled : .notFound)
+            }
+            XCTAssertFalse(policy.vaultEnabled(id, in: .keychain))
+        }
     }
 }

@@ -4,7 +4,20 @@ Each server process uses one vault and one agent name. Configure a separate name
 
 For a Chain vault in Apple Keychain, find the UUID with `chain vault list`. Set the trusted launcher to run `chain --vault UUID mcp --agent NAME`. For a registered KeePass vault, open the sharing window in the terminal and use the exact `chain mcp --db UUID --agent NAME` command it displays. This UUID identifies the local registration. Older configurations using `--kdbx-vault` still work.
 
-On Mac, the device and selected vault must both permit agent access. The owner grants access to specific items and fields. Grants can expire or require approval on each read. `--no-prompt` denies reads that require approval.
+## Control access on Mac
+
+The signed CLI works with the Mac app closed. New vaults deny agent access. Check the device setting and enable only the vault you intend to share:
+
+```sh
+chain agent access status --device
+chain agent access enable --vault UUID
+chain agent access status --vault UUID
+chain agent access disable --vault UUID
+```
+
+For a KeePass file, use `--db UUID` with the terminal registration ID. Each change requires Mac authentication. `chain agent access pause --device` stops reads across all vaults on this Mac. `chain agent access resume --device` restores the individual settings. Enabling a vault while paused leaves the pause in place.
+
+`active` means both settings allow access. The owner must still grant specific items and fields. Disabling access stops further reads on open connections and preserves the grants. Revoke a grant to remove it permanently. Grants can expire or require approval on each read. `--no-prompt` denies reads that require approval.
 
 ## Find and read a granted field
 
@@ -14,7 +27,7 @@ After `initialize` and `notifications/initialized`, the host uses `tools/list` f
 2. Pass the item's `id` and the chosen scope's `name` to `chain_read`, for example `{"id":"00000000-0000-0000-0000-000000000042","field":"value"}`. Chain rechecks permission. On success, parse `result.content[0].text` as JSON and read `value`. The host receives the secret and may retain it.
 3. Call `chain_audit` with `{}` to see this agent's recent receipts.
 
-Clients that negotiate `chain.cli/scoped-read` version `1` get only `chain_read` and must already know the item ID and field. A denied request cannot create a grant. Check `result.structuredContent.error` for guidance. Do not retry a denial or audit failure as a transport error.
+Clients that negotiate `chain/scoped-read` version `1` get only `chain_read` and must already know the item ID and field. A denied request cannot create a grant. Check `result.structuredContent.error` for guidance. Do not retry a denial or audit failure as a transport error.
 
 The server supports stdio protocol versions `2025-06-18` and `2025-11-25`. See the [interoperability tests](../Tests/mcp-interop/README.md) for version negotiation.
 

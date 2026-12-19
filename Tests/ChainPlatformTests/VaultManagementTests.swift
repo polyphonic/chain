@@ -42,9 +42,9 @@ final class VaultManagementTests: XCTestCase {
         let file = try CredentialAttachment(name: "fixture.txt", data: Data("sample".utf8))
         let items = [
             try SecretItem(label: "Fixture", category: .secureNote, fields: ["value": "fixture.txt", "attachment": file.value()],
-                           fieldTypes: ["attachment": .attachment], metadata: ["chain.app": .object(["kind": .string("file")])]),
+                           fieldTypes: ["attachment": .attachment], metadata: ["chain": .object(["kind": .string("file")])]),
             try SecretItem(label: "Fixture", category: .apiKey, fields: ["value": "sample"],
-                           metadata: ["chain.app": .object(["kind": .string("secret")])]),
+                           metadata: ["chain": .object(["kind": .string("secret")])]),
         ]
         let store = KeychainStore()
         for (item, kind) in zip(items, ["Chain File", "Chain Secret"]) {

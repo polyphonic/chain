@@ -1,9 +1,10 @@
 import Foundation
+import ChainApple
 import ChainCore
 
 extension ChainCLI {
     /// Grammar, scope and allowed reference characters have already been checked by Rust.
-    @MainActor static func agentCommand(_ args: inout Arguments, vault: UUID?) throws {
+    @MainActor static func agentCommand(_ args: inout Arguments, vault: UUID?) async throws {
         let action = try args.command()
         if action == "instructions" {
             try args.finish()
@@ -20,6 +21,19 @@ extension ChainCLI {
             return
         }
         let db = try args.option("--db").map(uuid)
+        if action == "access" {
+            let operation = try args.command()
+            let device = args.flag("--device")
+            try args.finish()
+            let status = try await agentAccess(operation, device: device, vault: vault, db: db,
+                policy: MacAgentAccess(), registered: { id in
+                    if db != nil { return try Vaults.terminalIndex().files.contains { $0.id == id } }
+                    return try keychainStore(vaultID: id).vaultDescriptor().id == id
+                }, authorize: { reason in
+                    try await AppleDeviceAuthenticator().authenticate(reason: reason, cancelled: { Task.isCancelled })
+                })
+            return try output(status)
+        }
         guard let scope = vault ?? db, (vault == nil) != (db == nil) else { throw ChainError.invalidInput }
         let scopeID = scope.uuidString.lowercased()
         let backend = db == nil ? "keychain" : "db"
@@ -72,5 +86,37 @@ extension ChainCLI {
             try output(try self.vault(id: scope).access.events(caller: .human, query: query))
         default: throw ChainError.invalidInput
         }
+    }
+
+    @MainActor static func agentAccess(_ operation: String, device: Bool, vault: UUID?, db: UUID?,
+                                      policy: MacAgentAccess, registered: (UUID) throws -> Bool,
+                                      authorize: @MainActor (String) async throws -> Void) async throws -> JSONValue {
+        if device {
+            guard vault == nil, db == nil else { throw ChainError.invalidInput }
+            if operation != "status" {
+                guard operation == "pause" || operation == "resume" else { throw ChainError.invalidInput }
+                try await authorize("\(operation.capitalized) agent access for all vaults on this Mac")
+                try policy.setEnabled(operation == "resume")
+            }
+            let enabled = try policy.deviceEnabled()
+            guard operation == "status" || enabled == (operation == "resume") else { throw ChainError.storageFailure }
+            return .object(["deviceEnabled": .bool(enabled)])
+        }
+        guard let id = vault ?? db, (vault == nil) != (db == nil) else { throw ChainError.invalidInput }
+        let storage: MacAgentAccess.Storage = db == nil ? .keychain : .keepass
+        // An owner can still revoke access after removing the registration.
+        if operation != "disable" { guard try registered(id) else { throw ChainError.notFound } }
+        if operation != "status" {
+            guard operation == "enable" || operation == "disable" else { throw ChainError.invalidInput }
+            let backend = db == nil ? "Keychain vault" : "KeePass registration"
+            try await authorize("\(operation.capitalized) agent access for \(backend) \(id.uuidString) on this Mac")
+            if operation == "enable" { guard try registered(id) else { throw ChainError.notFound } }
+            try policy.setVaultEnabled(operation == "enable", for: id, in: storage)
+        }
+        let enabled = policy.vaultEnabled(id, in: storage)
+        guard operation == "status" || enabled == (operation == "enable") else { throw ChainError.storageFailure }
+        let allowed = try policy.deviceEnabled()
+        return .object(["backend": .string(storage.rawValue), "vault": .string(id.uuidString.lowercased()),
+                        "deviceEnabled": .bool(allowed), "vaultEnabled": .bool(enabled), "active": .bool(allowed && enabled)])
     }
 }

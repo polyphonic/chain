@@ -439,14 +439,14 @@ test('QR enrollment rejects ambiguous flags and malformed images without authent
 
 test('Chain JSON imports reject malformed or unsupported records before authentication', () => {
   const home = mkdtempSync(join(tmpdir(), 'chain-record-import-'));
-  const root = { format: 'polyphonic.chain.records', version: 1, createdAt: '2026-11-13T00:00:00Z', items: [] };
+  const root = { format: 'chain.records', version: 1, createdAt: '2026-11-13T00:00:00Z', items: [] };
   try {
     for (const input of [
       '{"marker":"synthetic-private-input"}',
       JSON.stringify({ ...root, version: 99 }),
       JSON.stringify({ ...root, grants: [] }),
       JSON.stringify({ ...root, items: [{ marker: 'synthetic-private-input' }] }),
-      '{"format":"polyphonic.chain.records","version":1,"version":2}',
+      '{"format":"chain.records","version":1,"version":2}',
     ]) {
       const result = spawnSync(binary, ['--json-errors', 'import', 'chain-json', '--stdin', '--apply'], {
         input, env: { ...process.env, CHAIN_HOME: home }, encoding: 'utf8', timeout: 5000,

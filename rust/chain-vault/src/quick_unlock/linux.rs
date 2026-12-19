@@ -10,7 +10,7 @@ use std::{
     process::{Command, Stdio},
 };
 
-const RP: &str = "chain.polyphonic.io";
+const RP: &str = "chainpass.dev";
 const CRED: &str = "/usr/bin/fido2-cred";
 const ASSERT: &str = "/usr/bin/fido2-assert";
 

@@ -29,7 +29,7 @@ final class RecordTransferTests: XCTestCase {
             fields: ["value": "synthetic-api", "custom": "synthetic-hidden"], now: Date(timeIntervalSince1970: 200), fieldTypes: ["custom": .password])
         let note = try SecretItem(label: "Synthetic note", category: .secureNote,
             fields: ["value": " line one\nline two "], tags: ["synthetic"], now: Date(timeIntervalSince1970: 300),
-            metadata: ["chain.app": .object(["folderID": .string(folder.id.uuidString)]), "synthetic.extra": .array([.integer(7), .string("e\u{301}")])])
+            metadata: ["chain": .object(["folderID": .string(folder.id.uuidString)]), "synthetic.extra": .array([.integer(7), .string("e\u{301}")])])
         let local = try SecretItem(label: "Synthetic local", category: .password, fields: ["password": "synthetic-local"], now: Date(timeIntervalSince1970: 400), storagePolicy: .localOnly)
         XCTAssertEqual([login, typed, note, local].map(\.schemaVersion), [1, 2, 3, 4])
         for item in [login, typed, note, local] { try source.insert(item) }

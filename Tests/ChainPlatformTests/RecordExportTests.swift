@@ -21,7 +21,7 @@ final class RecordExportTests: XCTestCase {
         _ = try access.replaceFolders([folder], expectedRevision: nil, caller: .human)
         let login = try SecretItem(label: "Synthetic login", category: .password,
             fields: ["password": "synthetic-secret-e\u{301}", "username": "", "notes": "  synthetic line\r\nsecond\n"], now: Date(timeIntervalSince1970: 100),
-            fieldTypes: ["notes": .password], metadata: ["chain.app": .object(["folderID": .string(folder.id.uuidString)])], storagePolicy: .localOnly)
+            fieldTypes: ["notes": .password], metadata: ["chain": .object(["folderID": .string(folder.id.uuidString)])], storagePolicy: .localOnly)
         var otp = try TOTPCredential(uri: "otpauth://totp/Synthetic:test?secret=JBSWY3DPEHPK3PXP").item(label: "Synthetic OTP")
         otp.summary.linkedLoginID = login.summary.id
         try store.insert(login); try store.insert(otp)

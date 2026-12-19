@@ -103,7 +103,7 @@ pub(super) fn identity(source: &Path, root: Uuid, _registration: Uuid) -> io::Re
 pub(super) fn identity(_: &Path, _: Uuid, registration: Uuid) -> io::Result<Uuid> {
     Ok(registration)
 }
-const GROUP: &str = "492532F47M.chain.gui";
+const GROUP: &str = "492532F47M.chain.key";
 const NAMESPACE: &str = "chain.v1";
 unsafe extern "C" {
     fn chain_kdbx_history_root(
