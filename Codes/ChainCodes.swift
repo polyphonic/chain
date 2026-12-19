@@ -197,7 +197,7 @@ private struct CodesPanel: View {
                     }
                 }.frame(height: min(228, CGFloat(session.vaults.count) * 38))
                 Button("Open KeePass Vault…") { choose(key: false) }
-            } else if session.operation != nil {
+            } else if session.operation != nil && session.entries == nil {
                 HStack {
                     ProgressView().controlSize(.small); Text("Waiting for Chain…")
                     Spacer(); Button("Cancel") { session.lock() }
@@ -212,17 +212,24 @@ private struct CodesPanel: View {
                     ScrollView {
                         LazyVStack(spacing: 4) {
                             ForEach(matches) { entry in
+                                let copied = session.copied.id == entry.id
                                 Button { session.perform(copy: entry.id) } label: {
                                     HStack {
                                         Text(entry.label).lineLimit(1)
                                         Spacer()
-                                        Image(systemName: "doc.on.doc").foregroundStyle(.secondary)
-                                    }.padding(8).contentShape(.rect)
-                                }.buttonStyle(.plain).help("Copy code for \(entry.label)")
+                                        Image(systemName: copied ? "checkmark" : "doc.on.doc")
+                                            .foregroundStyle(copied ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+                                            .frame(width: 16).accessibilityHidden(true)
+                                    }.padding(.horizontal, 8).frame(maxWidth: .infinity, minHeight: 34)
+                                        .contentShape(.rect)
+                                }.buttonStyle(.plain).disabled(session.operation != nil)
+                                    .help(copied ? "Copied · Copy again" : "Copy code for \(entry.label)")
+                                    .accessibilityLabel("Copy code for \(entry.label)")
+                                    .accessibilityValue(copied ? "Copied" : "")
                             }
                         }
                     }.frame(height: min(300, CGFloat(matches.count) * 38))
-                        .scrollIndicators(.visible).id(query)
+                        .scrollIndicators(.never).id(query)
                     if matches.isEmpty { Text("No matches").foregroundStyle(.secondary) }
                 }
             } else if session.file != nil {

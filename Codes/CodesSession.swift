@@ -1,3 +1,4 @@
+import AppKit
 import CryptoKit
 import Foundation
 import LocalAuthentication
@@ -58,6 +59,8 @@ protocol CodesOwner: Sendable {
 @MainActor @Observable
 final class CodesSession {
     private let owner: any CodesOwner
+    private let board: NSPasteboard
+    let copied: CodesCopy
     private var timeout: Duration?
     private var deadline: ContinuousClock.Instant?
     private var activePassword: SessionPassword?
@@ -76,9 +79,11 @@ final class CodesSession {
     var search = ""
     var status: String?
 
-    init(owner: any CodesOwner, timeout: Duration? = .seconds(60)) {
+    init(owner: any CodesOwner, timeout: Duration? = .seconds(60), board: NSPasteboard = .general) {
         self.owner = owner
         self.timeout = timeout
+        self.board = board
+        copied = CodesCopy(board: board)
     }
 
     func open(_ url: URL) {
@@ -97,6 +102,7 @@ final class CodesSession {
 
     func lock(forget: Bool = false) {
         epoch = UUID()
+        copied.reset()
         operation?.cancel(); operation = nil
         expiry?.cancel(); expiry = nil
         password = ""; keyFile = nil; entries = nil; activePassword = nil
@@ -145,6 +151,7 @@ final class CodesSession {
         guard !discover || (entries == nil && id == nil) else { return }
         let token = epoch
         status = nil
+        let previousChange = id == nil ? nil : board.changeCount
         startTimer()
         operation = Task {
             guard epoch == token, !Task.isCancelled else { return }
@@ -197,11 +204,18 @@ final class CodesSession {
                 guard epoch == token, !Task.isCancelled else { return }
                 guard !expired else { lock(); return }
                 startTimer()
-                if id != nil {
+                if let id {
                     guard try JSONDecoder().decode([String: Bool].self, from: data) == ["copied": true] else {
                         throw CodesError.unavailable
                     }
-                    status = "Copied. Clears within 30 seconds."
+                    // A different app may have taken ownership while the signed
+                    // helper was returning. Check only its public type markers.
+                    let change = board.changeCount
+                    if change != previousChange, let types = board.types,
+                       types.contains(.init("org.nspasteboard.ConcealedType")),
+                       types.contains(.init("org.nspasteboard.TransientType")), board.changeCount == change {
+                        copied.record(id)
+                    }
                 } else {
                     let rows = try JSONDecoder().decode([Entry].self, from: data)
                     guard Set(rows.map(\.id)).count == rows.count else { throw CodesError.unavailable }

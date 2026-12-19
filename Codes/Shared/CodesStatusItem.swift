@@ -2,6 +2,40 @@
 import AppKit
 import SwiftUI
 
+/// Follow a single pasteboard write across searches and popover reopenings.
+/// Only the change counter is needed; never read back a copied code.
+@MainActor @Observable final class CodesCopy {
+    private let board: NSPasteboard
+    private var watch: Task<Void, Never>?
+    private var change: Int?
+    private var row: UUID?
+
+    init(board: NSPasteboard = .general) { self.board = board }
+
+    var id: UUID? { change == board.changeCount ? row : nil }
+
+    func record(_ id: UUID) {
+        reset()
+        let token = board.changeCount
+        change = token
+        row = id
+        watch = Task { [weak self] in
+            while self != nil {
+                do { try await Task.sleep(for: .milliseconds(150)) } catch { return }
+                guard !Task.isCancelled, let self, self.change == token else { return }
+                if self.board.changeCount != token { self.reset(); return }
+            }
+        }
+    }
+
+    func reset() {
+        watch?.cancel()
+        watch = nil
+        change = nil
+        row = nil
+    }
+}
+
 /// Use one anchored popover. Only a secondary click starts AppKit menu tracking.
 @MainActor final class CodesStatusItem: NSObject, NSPopoverDelegate {
     private var item: NSStatusItem?

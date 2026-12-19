@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 // Standalone probe. Only database commands on a throwaway file go to the CLI.
-// No system login item changes, authentication prompts or pasteboard access.
+// No system login item changes, authentication prompts or general pasteboard writes.
 private actor SyntheticOwner: CodesOwner {
     let executable: URL
     let directory: URL
@@ -105,6 +105,21 @@ private struct ReceiptOwner: CodesOwner {
     }
 
     @MainActor private static func checkReceiptsAndExpiry() async throws {
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        let copy = CodesCopy(board: board), first = UUID(), second = UUID()
+        board.clearContents()
+        copy.record(first)
+        try await Task.sleep(for: .milliseconds(2100))
+        precondition(copy.id == first)
+        board.clearContents()
+        copy.record(second)
+        try await Task.sleep(for: .milliseconds(220))
+        precondition(copy.id == second)
+        board.clearContents()
+        board.setString("replacement", forType: .string)
+        try await Task.sleep(for: .milliseconds(220))
+        precondition(copy.id == nil && board.string(forType: .string) == "replacement")
         for receipt in [#"{"copied":false}"#, #"{"copied":true,"extra":true}"#, #"{"code":"123456"}"#] {
             let owner = ReceiptOwner(receipt: receipt)
             let session = CodesSession(owner: owner)
@@ -157,7 +172,9 @@ private struct ReceiptOwner: CodesOwner {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
         defer { try? FileManager.default.removeItem(at: folder) }
         let owner = SyntheticOwner(executable: binary, directory: folder)
-        let session = CodesSession(owner: owner)
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        let session = CodesSession(owner: owner, board: board)
         session.perform()
         await session.operation?.value
         precondition(session.vaults.count == 2 && session.vault?.id == owner.vaultID)
@@ -198,7 +215,8 @@ private struct ReceiptOwner: CodesOwner {
         precondition(session.entries?.map(\.label) == ["Synthetic"] && session.password.isEmpty)
         session.perform(copy: session.entries![0].id)
         await session.operation?.value
-        precondition(session.status?.hasPrefix("Copied.") == true)
+        // The fake owner returns an acknowledgement without writing the board.
+        precondition(session.status == nil && session.entries != nil && session.copied.id == nil)
         session.lock()
         precondition(session.password.isEmpty && session.file == file && session.keyFile == nil && session.entries == nil)
         let expiring = CodesSession(owner: owner, timeout: .milliseconds(20))
