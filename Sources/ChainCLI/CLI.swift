@@ -185,6 +185,10 @@ struct Arguments {
             command = route.0; args.values.insert(route.1, at: 0)
         }
         try plan.require(at: "early")
+        if command == "agent" {
+            try agentCommand(&args, vault: requestedVaultID)
+            return
+        }
         if command == "capabilities" {
             _ = args.flag("--json"); try args.finish(); try output(BackendCapabilities()); return
         }

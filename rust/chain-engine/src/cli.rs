@@ -242,6 +242,58 @@ pub fn swift_double(value: &str) -> Option<f64> {
     body.parse::<f64>().ok().map(|v| sign * v)
 }
 
+fn agent(args: &mut Args, vault: Option<&str>) -> Result<Stage> {
+    let verb = args.positional()?;
+    let db = args.option("--db")?.map(|s| uuid(&s)).transpose()?;
+    let scope = match (vault, db.as_deref()) {
+        (Some(id), None) => format!("chain://keychain/{}/", id.to_ascii_lowercase()),
+        (None, Some(id)) => format!("chain://db/{}/", id.to_ascii_lowercase()),
+        (None, None) if verb == "instructions" => {
+            args.finish()?;
+            return Ok(Stage::Early);
+        }
+        _ => return Err(Code::InvalidInput),
+    };
+    let field_ok = |s: &str| {
+        (1..=64).contains(&s.len())
+            && !matches!(s, "." | "..")
+            && s.bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+    };
+    match verb.as_str() {
+        "config" => {
+            check(valid_agent(args.require("--agent")?.as_bytes()))?;
+            check(matches!(
+                args.require("--client")?.as_str(),
+                "opencode" | "hermes" | "claude" | "cursor" | "vscode"
+            ))?;
+            args.flag("--no-prompt");
+        }
+        "reference" => {
+            item_id(&args.positional()?)?;
+            check(field_ok(&args.require("--field")?))?;
+        }
+        "resolve" => {
+            let uri = args.positional()?;
+            let (id, field) = uri
+                .strip_prefix(&scope)
+                .and_then(|s| s.split_once('/'))
+                .ok_or(Code::InvalidInput)?;
+            item_id(id)?;
+            check(field_ok(field))?;
+        }
+        "monitor" => {
+            check(vault.is_some() && valid_agent(args.require("--agent")?.as_bytes()))?;
+            if let Some(limit) = args.option("--limit")? {
+                check(limit.parse::<u32>().is_ok_and(|n| (1..=100).contains(&n)))?;
+            }
+        }
+        _ => return Err(Code::InvalidInput),
+    }
+    args.finish()?;
+    Ok(Stage::Early)
+}
+
 /// Grammar for one command after global options; mirrors the Swift `switch`.
 /// `after_scan` is set when a rejection is raised after a directory scan.
 fn command(name: &str, args: &mut Args, after_scan: &mut bool) -> Result<Stage> {
@@ -916,6 +968,19 @@ fn plan_for(argv: &[String], interactive: bool) -> Plan {
             Err(code) => return reject(Stage::Global, code),
         }
     };
+    if name == "agent" {
+        return match agent(&mut args, vault.as_deref()) {
+            Ok(stage) => Plan::Command {
+                stage,
+                path: name,
+                json_errors,
+                vault,
+                shortcut: None,
+                readable: false,
+            },
+            Err(code) => reject(Stage::Early, code),
+        };
+    }
     if name == "show" {
         let (path, route) = match show(&mut args) {
             Ok(Show::Inspect(_)) => ("record", "record inspect"),
@@ -1294,6 +1359,32 @@ mod tests {
                 .collect::<Vec<_>>(),
         )
     }
+    #[test]
+    fn agent_setup_never_uses_an_implicit_or_mismatched_vault() {
+        let id = "6f9619ff-8b86-d011-b42d-00c04fc964ff";
+        let uri = format!("chain://db/{id}/{id}/value");
+        for line in [
+            "agent instructions".into(),
+            format!("agent config --db {id} --client opencode --agent fixture"),
+            format!("agent reference {id} --vault {id} --field value"),
+            format!("agent resolve {uri} --db {id}"),
+            format!("agent monitor --vault {id} --agent fixture"),
+        ] {
+            assert!(matches!(p(&line), Plan::Command { .. }), "{line}");
+        }
+        for line in [
+            "agent config --client hermes --agent fixture".into(),
+            format!("agent config --vault {id} --db {id} --client cursor --agent fixture"),
+            format!("agent config --db {id} --client hermes --agent ../fixture"),
+            format!("agent resolve {uri} --vault {id}"),
+            format!("agent resolve {uri}/more --db {id}"),
+            format!("agent resolve {uri}?other --db {id}"),
+            format!("agent monitor --db {id} --agent fixture"),
+        ] {
+            assert!(rejected(&p(&line)).is_some(), "{line}");
+        }
+    }
+
     fn rejected(plan: &Plan) -> Option<(Stage, Code)> {
         match plan {
             Plan::Reject { stage, code, .. } => Some((*stage, *code)),

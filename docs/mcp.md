@@ -17,3 +17,13 @@ After `initialize` and `notifications/initialized`, the host uses `tools/list` f
 Clients that negotiate `io.polyphonic.chain/scoped-read` version `1` get only `chain_read` and must already know the item ID and field. A denied request cannot create a grant. Check `result.structuredContent.error` for guidance. Do not retry a denial or audit failure as a transport error.
 
 The server supports stdio protocol versions `2025-06-18` and `2025-11-25`. See the [interoperability tests](../Tests/mcp-interop/README.md) for version negotiation.
+
+## Configure a client
+
+On Mac, run `chain agent config --client opencode --agent build --vault UUID` to print a server entry. Replace `--vault UUID` with `--db UUID` for a registered KeePass vault. If the Mac app gave you a `CHAIN_HOME` directory for file sharing, set it in the server environment as well. Keep the file sharing window open.
+
+Choose `opencode`, `hermes`, `claude`, `cursor` or `vscode` for `--client`. Review the output before adding it to your client settings. The command leaves your settings and grants unchanged.
+
+`chain agent reference ITEM --field value --vault UUID` returns a `chain://keychain/UUID/ITEM/value` reference. `chain agent resolve URI --vault UUID` checks the backend and vault, then prints the exact `chain_read` arguments. For files, use `--db UUID` on both commands. References contain identifiers and a field name. They confer no permission. Only the MCP request reads a value.
+
+Run `chain agent instructions` for client guidance. `chain agent monitor --vault UUID --agent build --limit 20` shows one snapshot of the agent's Keychain activity. For files use `chain db audit FILE`. Match the start and completion by request ID. A successful read confirms delivery to the host only.
