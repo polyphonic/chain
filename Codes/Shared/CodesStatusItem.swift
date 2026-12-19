@@ -39,7 +39,8 @@ import SwiftUI
 /// Use one anchored popover. Only a secondary click starts AppKit menu tracking.
 @MainActor final class CodesStatusItem: NSObject, NSPopoverDelegate {
     private var item: NSStatusItem?
-    private let popover = NSPopover()
+    private let popover: NSPopover
+    private var appearance: NSKeyValueObservation?
     private var content: (() -> AnyView)?
     private var onLock: (() -> Void)?
     private var fullApp = false
@@ -50,6 +51,11 @@ import SwiftUI
     private var onDismiss: (() -> Void)?
     private var onOpen: (() -> Void)?
 
+    init(popover: NSPopover = NSPopover()) {
+        self.popover = popover
+        super.init()
+    }
+
     func install<Panel: View>(fullApp: Bool = false, lock: @escaping () -> Void,
                               idle: @escaping (Int) -> Void, activity: @escaping () -> Void,
                               revealChanged: (() -> Void)? = nil,
@@ -59,7 +65,13 @@ import SwiftUI
         self.fullApp = fullApp
         onLock = lock; onIdle = idle; onOpen = open; onDismiss = dismiss
         onRevealChange = revealChanged
-        content = { AnyView(panel()) }
+        content = { AnyView(panel().tint(Color(nsColor: .controlAccentColor))) }
+        // App appearance follows macOS. Library windows and the status button
+        // (whose contrast depends on the wallpaper) can each differ from it.
+        popover.appearance = NSApp.effectiveAppearance
+        appearance = NSApp.observe(\.effectiveAppearance) { [weak self] _, _ in
+            Task { @MainActor in self?.popover.appearance = NSApp.effectiveAppearance }
+        }
         popover.behavior = .transient
         popover.animates = false
         popover.delegate = self
@@ -97,6 +109,7 @@ import SwiftUI
     func remove() {
         secure()
         visibility = nil
+        appearance = nil
         if let monitor { NSEvent.removeMonitor(monitor); self.monitor = nil }
         if let item { NSStatusBar.system.removeStatusItem(item) }
         item = nil
@@ -132,6 +145,7 @@ import SwiftUI
 
     func actions() -> NSMenu {
         let menu = NSMenu()
+        menu.appearance = NSApp.effectiveAppearance
         menu.addItem(withTitle: "Lock Chain Codes", action: #selector(secure), keyEquivalent: "").target = self
         func durations(_ title: String, choices: [Int], current: Int, action: Selector) {
             let submenu = NSMenu(title: title)
@@ -212,6 +226,16 @@ struct CodesIdlePicker: View {
                 Text(CodesIdle.label(minutes)).tag(minutes)
             }
         }
+    }
+}
+
+struct CodesVaultIcon: View {
+    let isFile: Bool
+
+    var body: some View {
+        Image(systemName: isFile ? "lock.doc" : "key.icloud")
+            .font(.title3).foregroundStyle(.secondary)
+            .frame(width: 24, height: 24).accessibilityHidden(true)
     }
 }
 

@@ -84,9 +84,12 @@ private struct ReceiptOwner: CodesOwner {
 }
 
 @main struct CodesSessionTests {
-    @MainActor private static func checkStatusControls() {
+    @MainActor private static func checkStatusControls() async throws {
         let _ = NSApplication.shared
-        let status = CodesStatusItem()
+        let original = NSApp.appearance
+        defer { NSApp.appearance = original }
+        let popover = NSPopover()
+        let status = CodesStatusItem(popover: popover)
         let events = [NSWorkspace.willSleepNotification, NSWorkspace.screensDidSleepNotification,
                       NSWorkspace.sessionDidResignActiveNotification]
         var locks = 0
@@ -94,6 +97,13 @@ private struct ReceiptOwner: CodesOwner {
         precondition(CodesIdle.choices.filter { $0 > 0 }.allSatisfy { CodesIdle.duration($0) == .seconds(60 * $0) })
         precondition(status.actions().items.map(\.title) == ["Lock Chain Codes", "Lock After", "", "Quit Chain Codes"])
         status.install(fullApp: true, lock: { locks += 1 }, idle: { _ in }, activity: {}, revealChanged: {}, open: {}, dismiss: {}) { EmptyView() }
+        precondition(MenuBarIcon.mark.isTemplate)
+        for name: NSAppearance.Name in [.darkAqua, .aqua, .darkAqua] {
+            NSApp.appearance = NSAppearance(named: name)
+            try await Task.sleep(for: .milliseconds(100))
+            precondition(popover.effectiveAppearance.name == name)
+            precondition(status.actions().effectiveAppearance.name == name)
+        }
         let menu = status.actions()
         precondition(menu.items.map(\.title) == ["Lock Chain Codes", "Lock After", "Show Codes For", "", "Quit Chain"])
         for (index, choices, saved) in [(1, CodesIdle.choices, CodesIdle.saved), (2, CodesIdle.revealChoices, CodesIdle.revealMinutes)] {
@@ -183,7 +193,7 @@ private struct ReceiptOwner: CodesOwner {
     }
 
     @MainActor static func main() async throws {
-        checkStatusControls()
+        try await checkStatusControls()
         let codes = URL(filePath: CommandLine.arguments[1])
         let binary = codes.appending(path: "Contents/Helpers/Chain.app/Contents/MacOS/chain")
         precondition(SignedChain.verify(codes, identifier: "io.polyphonic.chain.codes", developerID: true))

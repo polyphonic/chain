@@ -19,7 +19,6 @@ trap 'rm -rf "$work"' EXIT
 bundle="$work/Chain Codes.app"
 mkdir -p "$bundle/Contents/MacOS" "$bundle/Contents/Helpers" "$bundle/Contents/Resources/Notices/rust"
 ditto "$helper" "$bundle/Contents/Helpers/Chain.app"
-cp Codes/Resources/*.png "$bundle/Contents/Resources/"
 cp LICENSE NOTICE THIRD_PARTY_NOTICES.txt "$bundle/Contents/Resources/Notices/"
 cp rust/THIRD_PARTY_NOTICES.md "$bundle/Contents/Resources/Notices/rust/"
 cp Codes/Info.plist "$bundle/Contents/Info.plist"

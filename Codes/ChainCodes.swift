@@ -126,9 +126,7 @@ private actor Owner: CodesOwner {
             do {
                 let binary = try SignedChain.executable()
                 guard !SignedChain.verify(Bundle.main.bundleURL, identifier: "io.polyphonic.chain.cli") else { exit(1) }
-                for scheme in [ColorScheme.light, .dark] {
-                    guard NSImage(named: CodesPanel.vaultAsset(scheme))?.isValid == true else { exit(1) }
-                }
+                guard MenuBarIcon.mark.isTemplate else { exit(1) }
                 let probe = Process()
                 probe.executableURL = binary
                 probe.arguments = ["engine", "self-test", "--require-rust"]
@@ -149,7 +147,6 @@ private actor Owner: CodesOwner {
 }
 
 private struct CodesPanel: View {
-    @Environment(\.colorScheme) private var scheme
     @Bindable var session: CodesSession
     @State private var choosing = false
     @State private var enroll = false
@@ -157,10 +154,6 @@ private struct CodesPanel: View {
     @State private var usingPassword = false
     @AppStorage(CodesIdle.key) private var idle = 1
     @State private var atLogin = SMAppService.mainApp.status == .enabled
-
-    static func vaultAsset(_ scheme: ColorScheme) -> String {
-        scheme == .dark ? "PreviewPolishedGoldDark" : "PreviewPolishedGoldLight"
-    }
 
     private var panelWidth: CGFloat {
         var labels = session.entries?.map(\.label) ?? session.vaults.map(\.name)
@@ -186,8 +179,7 @@ private struct CodesPanel: View {
                                 choosing = false; enroll = false
                             } label: {
                                 HStack {
-                                    if location.url == nil { Image(systemName: "key.icloud").frame(width: 22) }
-                                    else { Image(Self.vaultAsset(scheme)).resizable().frame(width: 22, height: 22) }
+                                    CodesVaultIcon(isFile: location.url != nil)
                                     Text(location.name).lineLimit(1)
                                     Spacer()
                                     Text(location.url == nil ? "Keychain Vault" : "KeePass Vault")
@@ -288,7 +280,6 @@ private struct CodesPanel: View {
             }.controlSize(.small)
         }
         .padding(16).frame(width: panelWidth).fixedSize(horizontal: false, vertical: true)
-        .tint(Color(red: 0.77, green: 0.59, blue: 0.12))
         .onChange(of: session.epoch) { usingPassword = false; enroll = false; asking = false }
         .onChange(of: idle) { session.configure(timeout: CodesIdle.duration(idle)) }
         .onChange(of: session.search) { session.activity() }
