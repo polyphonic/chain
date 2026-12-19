@@ -5,7 +5,13 @@ import Foundation
 /// These pointers contain addresses, never keys. Keep the former database and
 /// Keychain enrollments intact when the owner chooses a new local log.
 struct AppleHistoryRecovery {
+    enum Version: Int, Codable { case v1 = 1 }
+    private struct Pool: Codable {
+        var version = Version.v1
+        let pool: UUID
+    }
     struct Generation: Codable, Equatable {
+        var version = Version.v1
         let pool: UUID
         let log: UUID
     }
@@ -32,7 +38,7 @@ struct AppleHistoryRecovery {
                    enroll: (Generation) throws -> T) throws -> T {
         try locked { fd in
             guard try generation(for: vault) == previous, !cancelled() else { throw ChainError.conflict }
-            let current = try read(UUID.self, named: "pool")
+            let current = try read(Pool.self, named: "pool")?.pool
             var next = Generation(pool: current ?? UUID(), log: UUID())
             let result: T
             do { result = try enroll(next) }
@@ -44,7 +50,7 @@ struct AppleHistoryRecovery {
                 result = try enroll(next)
             }
             guard !cancelled() else { throw ChainError.cancelled }
-            if next.pool != current { try publish(next.pool, named: "pool", directoryFD: fd) }
+            if next.pool != current { try publish(Pool(pool: next.pool), named: "pool", directoryFD: fd) }
             try publish(next, named: pointer(vault), directoryFD: fd)
             return result
         }
@@ -52,9 +58,9 @@ struct AppleHistoryRecovery {
 
     func cachePool() throws -> UUID {
         try locked { fd in
-            if let existing = try read(UUID.self, named: "pool") { return existing }
+            if let existing = try read(Pool.self, named: "pool") { return existing.pool }
             let id = UUID()
-            try publish(id, named: "pool", directoryFD: fd)
+            try publish(Pool(pool: id), named: "pool", directoryFD: fd)
             return id
         }
     }

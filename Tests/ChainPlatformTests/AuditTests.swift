@@ -182,9 +182,9 @@ final class AuditTests: XCTestCase {
         XCTAssertEqual(try FileAudit(directory: root).events().map(\.id), [expected.id])
     }
     func testExistingCanonicalReceiptStillVerifiesAndCanBeExtended() throws {
-        // Fixed legacy wire shape with an independently computed SHA-256 link.
+        // Fixed v1 receipt with an independently computed SHA-256 link.
         let root = try directory(), file = root.appendingPathComponent("audit.jsonl")
-        let original = Data(#"{"event":{"actor":"human","id":"00000000-0000-0000-0000-000000000001","operation":"list","outcome":"succeeded","requestID":"00000000-0000-0000-0000-000000000002","time":"1970-01-01T00:00:00Z"},"hash":"64d693468f69f257c8febe5003f3199cc780680da4838c0fc1ba6e5061db8e81","previousHash":"0000000000000000000000000000000000000000000000000000000000000000"}"#.utf8) + Data([10])
+        let original = Data(#"{"version":1,"event":{"actor":"human","id":"00000000-0000-0000-0000-000000000001","operation":"list","outcome":"succeeded","requestID":"00000000-0000-0000-0000-000000000002","time":"1970-01-01T00:00:00Z"},"hash":"64d693468f69f257c8febe5003f3199cc780680da4838c0fc1ba6e5061db8e81","previousHash":"0000000000000000000000000000000000000000000000000000000000000000"}"#.utf8) + Data([10])
         try original.write(to: file); XCTAssertEqual(chmod(file.path, 0o600), 0)
         let audit = try FileAudit(directory: root)
         XCTAssertEqual(try audit.events().first?.id, UUID(uuidString: "00000000-0000-0000-0000-000000000001"))

@@ -29,16 +29,20 @@ extension AuditEvent {
     }
 }
 public struct AuditLine: Codable, Sendable {
+    private let version: Int
     public let event: AuditEvent
     public let previousHash: String
     public let hash: String
     public init(event: AuditEvent, previousHash: String, hash: String) {
+        version = 1
         self.event = event; self.previousHash = previousHash; self.hash = hash
     }
-    enum CodingKeys: String, CodingKey { case event, previousHash, hash }
+    enum CodingKeys: String, CodingKey { case version, event, previousHash, hash }
     public init(from decoder: Decoder) throws {
-        try decoder.requireOnlyKeys(["event", "previousHash", "hash"])
+        try decoder.requireOnlyKeys(["version", "event", "previousHash", "hash"])
         let row = try decoder.container(keyedBy: CodingKeys.self)
+        version = try row.decode(Int.self, forKey: .version)
+        guard version == 1 else { throw ChainError.unsupported }
         event = try row.decode(AuditEvent.self, forKey: .event)
         previousHash = try row.decode(String.self, forKey: .previousHash); hash = try row.decode(String.self, forKey: .hash)
     }
