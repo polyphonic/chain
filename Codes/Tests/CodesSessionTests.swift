@@ -44,7 +44,9 @@ private actor SyntheticOwner: CodesOwner {
             return Data("{\"copied\":true}".utf8)
         }
         precondition([["db", "create", file, "--stdin-json"], ["db", "add", file, "--stdin-json"],
-                      ["--vault", file, "ls", "--codes", "--json", "--stdin-json"]].contains(arguments))
+                      ["--vault", file, "ls", "--codes", "--json", "--stdin-json"]].contains(arguments)
+            || (arguments.count == 7 && Array(arguments.prefix(3)) == ["--vault", file, "show"] &&
+                UUID(uuidString: arguments[3]) != nil && arguments.suffix(3) == ["--totp", "--reveal", "--stdin-json"]))
         let child = Process(), source = Pipe(), output = Pipe()
         child.executableURL = executable
         child.environment = ["HOME": directory.path, "CHAIN_HOME": directory.appending(path: "catalog").path,
@@ -67,6 +69,7 @@ private struct ReceiptOwner: CodesOwner {
     let vault = Vault(id: UUID(), name: "Synthetic")
     let id = UUID()
     let receipt: String
+    var write: (@MainActor @Sendable () -> Void)?
 
     func run(_ arguments: [String], factors: Data?) async throws -> Data {
         precondition(factors == nil)
@@ -75,6 +78,7 @@ private struct ReceiptOwner: CodesOwner {
             return Data("[{\"id\":\"\(id)\",\"category\":\"password\",\"label\":\"Mail\"}]".utf8)
         }
         precondition(arguments == scope + ["clip", id.uuidString, "--totp"])
+        await write?()
         return Data(receipt.utf8)
     }
 }
@@ -136,15 +140,37 @@ private struct ReceiptOwner: CodesOwner {
             session.lock()
         }
 
-        let owner = ReceiptOwner(receipt: #"{"copied":true}"#)
-        let changing = CodesSession(owner: owner)
+        let owner = ReceiptOwner(receipt: #"{"copied":true}"#, write: {
+            board.clearContents()
+            board.setString("123456", forType: .string)
+            for marker in ["org.nspasteboard.ConcealedType", "org.nspasteboard.TransientType"] {
+                board.setData(Data(), forType: .init(marker))
+            }
+        })
+        let changing = CodesSession(owner: owner, board: board)
         changing.select(owner.vault)
         await changing.operation?.value
+        for _ in 0..<2 {
+            changing.perform(copy: owner.id)
+            await changing.operation?.value
+            changing.search = "hidden"
+            precondition(changing.copied.id == owner.id)
+            changing.search = ""
+        }
+        board.clearContents()
+        try await Task.sleep(for: .milliseconds(200))
+        precondition(changing.copied.id == nil)
+        changing.perform(copy: owner.id)
+        await changing.operation?.value
+        board.clearContents()
+        board.setString("new copy", forType: .string)
+        precondition(changing.copied.id == nil)
         changing.configure(timeout: CodesIdle.duration(30))
         precondition(changing.entries?.first?.id == owner.id, "Changing inactivity to 30 minutes locked Codes")
         changing.configure(timeout: nil)
         precondition(changing.entries?.first?.id == owner.id)
         changing.lock()
+        precondition(board.string(forType: .string) == "new copy")
         let expiring = CodesSession(owner: owner, timeout: .milliseconds(250))
         expiring.select(owner.vault)
         await expiring.operation?.value
@@ -159,11 +185,19 @@ private struct ReceiptOwner: CodesOwner {
     @MainActor static func main() async throws {
         checkStatusControls()
         let codes = URL(filePath: CommandLine.arguments[1])
-        let paid = URL(filePath: CommandLine.arguments[2])
         let binary = codes.appending(path: "Contents/Helpers/Chain.app/Contents/MacOS/chain")
         precondition(SignedChain.verify(codes, identifier: "io.polyphonic.chain.codes", developerID: true))
         precondition(SignedChain.verify(binary, identifier: "io.polyphonic.chain.cli", developerID: true))
-        precondition(SignedChain.verify(paid, identifier: SignedChain.fullApp))
+        // The embedded CLI is also named Chain.app. Neither it nor the
+        // standalone app should cause the companion to quit on its own.
+        let isolated = [codes.appending(path: "Contents/Helpers")]
+        precondition(SignedChain.handoff(running: [], folders: isolated) == .standalone)
+        precondition(SignedChain.handoff(running: [codes, binary], folders: isolated) == .standalone)
+        if CommandLine.arguments.count > 2 {
+            let paid = URL(filePath: CommandLine.arguments[2])
+            precondition(SignedChain.handoff(running: [paid], folders: isolated) == .running)
+            precondition(SignedChain.handoff(running: [], folders: isolated + [paid.deletingLastPathComponent()]) == .launch(paid))
+        }
         precondition(!SignedChain.verify(codes, identifier: SignedChain.fullApp))
         precondition(!SignedChain.verify(binary, identifier: SignedChain.fullApp))
         try await checkReceiptsAndExpiry()
@@ -213,11 +247,29 @@ private struct ReceiptOwner: CodesOwner {
         session.perform()
         await session.operation?.value
         precondition(session.entries?.map(\.label) == ["Synthetic"] && session.password.isEmpty)
+        session.configure(timeout: CodesIdle.duration(30))
+        session.showCodes()
+        let end = session.revealEnd!, entry = session.entries![0].id
+        let code = await session.displayCode(entry, until: end)
+        precondition(code?.value.count == 6 && (code?.expiresAt.timeIntervalSinceNow ?? 999) <= 30)
+        if ProcessInfo.processInfo.environment["CHAIN_CODES_TIMED_TEST"] == "1" {
+            precondition(CodesIdle.revealMinutes == 1)
+            try await Task.sleep(for: .seconds(max(0, code!.expiresAt.timeIntervalSinceNow) + 0.15))
+            let next = await session.displayCode(entry, until: end)
+            precondition(next?.value.count == 6 && next!.expiresAt > code!.expiresAt && next!.expiresAt > Date())
+            try await Task.sleep(until: end + .milliseconds(300), clock: .continuous)
+            precondition(session.revealEnd == nil && session.entries?.first?.id == entry)
+            print("The signed helper refreshed the code at rollover and the reveal expired independently of Codes.")
+        }
+        session.hideCodes()
+        let hidden = await session.displayCode(entry, until: end)
+        precondition(hidden == nil)
         session.perform(copy: session.entries![0].id)
         await session.operation?.value
         // The fake owner returns an acknowledgement without writing the board.
         precondition(session.status == nil && session.entries != nil && session.copied.id == nil)
         session.lock()
+        precondition(session.revealEnd == nil)
         precondition(session.password.isEmpty && session.file == file && session.keyFile == nil && session.entries == nil)
         let expiring = CodesSession(owner: owner, timeout: .milliseconds(20))
         expiring.open(file)

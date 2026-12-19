@@ -6,7 +6,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 // The signed owner performs authentication, audit and clipboard expiry. The
-// companion receives titles and copy acknowledgements, never seeds or codes.
+// companion receives current codes only during an explicit reveal, never seeds.
 private actor Owner: CodesOwner {
     func run(_ arguments: [String], factors: Data? = nil) async throws -> Data {
         let child = Process()
@@ -63,11 +63,13 @@ private actor Owner: CodesOwner {
         }
         status.install(lock: { [session] in session.lock() },
                        idle: { [session] in session.configure(timeout: CodesIdle.duration($0)) },
-                       activity: { [session] in session.activity() }, open: { [session] in
+                       activity: { [session] in session.activity() },
+                       revealChanged: { [session] in session.hideCodes() }, open: { [session] in
             session.configure(timeout: CodesIdle.duration(CodesIdle.saved))
             session.activity()
             if session.entries == nil { session.perform(discover: true) }
         }, dismiss: { [session] in
+            session.hideCodes()
             session.password = ""
             if session.entries == nil && session.operation == nil { session.keyFile = nil }
         }) { [session] in CodesPanel(session: session) }
@@ -82,13 +84,13 @@ private actor Owner: CodesOwner {
     @objc private func checkForChain() {
         guard !handingOff else { return }
         let identifier = SignedChain.fullApp
-        if NSRunningApplication.runningApplications(withBundleIdentifier: identifier).contains(where: { app in
-            guard let url = app.bundleURL else { return false }
-            return SignedChain.verify(url, identifier: identifier)
-        }) { finishHandoff(); return }
-        guard let url = folders.map({ $0.appending(path: "Chain.app") }).first(where: {
-            FileManager.default.fileExists(atPath: $0.path) && SignedChain.verify($0, identifier: identifier)
-        }) else { return }
+        let running = NSRunningApplication.runningApplications(withBundleIdentifier: identifier).compactMap(\.bundleURL)
+        let url: URL
+        switch SignedChain.handoff(running: running, folders: folders) {
+        case .standalone: return
+        case .running: finishHandoff(); return
+        case .launch(let app): url = app
+        }
         handingOff = true
         session.lock(forget: true)
         let config = NSWorkspace.OpenConfiguration()
@@ -167,13 +169,13 @@ private struct CodesPanel: View {
         let longest = labels.reduce(CGFloat.zero) {
             max($0, ($1 as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 13)]).width)
         }
-        return min(500, max(358, ceil(longest) + (session.keyFile == nil ? 100 : 200)))
+        return min(500, max(358, ceil(longest) + 180))
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             CodesHeader(name: session.vault?.name ?? session.file?.deletingPathExtension().lastPathComponent,
-                        choosing: $choosing, detail: session.file?.path ?? session.vault?.name,
+                        choosing: $choosing, detail: session.file?.path ?? session.vault.map { "\($0.name) · Keychain Vault\n\($0.id.uuidString)" },
                         lock: session.entries == nil ? nil : { session.lock(); choosing = false })
             if choosing {
                 ScrollView {
@@ -206,7 +208,16 @@ private struct CodesPanel: View {
                 if entries.isEmpty {
                     Text("No authenticator codes in this vault.").foregroundStyle(.secondary)
                 } else {
-                    CodesSearch(text: $session.search)
+                    HStack(spacing: 8) {
+                        CodesSearch(text: $session.search)
+                        let showing = session.revealEnd != nil
+                        let label = showing ? "Hide Codes" : "Show Codes"
+                        Button(label, systemImage: showing ? "eye.slash" : "eye") {
+                            if showing { session.hideCodes() } else { session.showCodes() }
+                        }
+                        .labelStyle(.iconOnly).buttonStyle(.borderless).controlSize(.large)
+                        .help(label).accessibilityLabel(label)
+                    }
                     let query = session.search.trimmingCharacters(in: .whitespacesAndNewlines)
                     let matches = entries.filter { query.isEmpty || $0.label.localizedStandardContains(query) }
                     ScrollView {
@@ -217,6 +228,9 @@ private struct CodesPanel: View {
                                     HStack {
                                         Text(entry.label).lineLimit(1)
                                         Spacer()
+                                        if let end = session.revealEnd {
+                                            CurrentCode(session: session, id: entry.id, end: end).id(end)
+                                        }
                                         Image(systemName: copied ? "checkmark" : "doc.on.doc")
                                             .foregroundStyle(copied ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
                                             .frame(width: 16).accessibilityHidden(true)
@@ -278,7 +292,10 @@ private struct CodesPanel: View {
         .onChange(of: session.epoch) { usingPassword = false; enroll = false; asking = false }
         .onChange(of: idle) { session.configure(timeout: CodesIdle.duration(idle)) }
         .onChange(of: session.search) { session.activity() }
-        .onChange(of: choosing) { session.activity() }
+        .onChange(of: choosing) {
+            if choosing { session.hideCodes() }
+            session.activity()
+        }
         .alert("Allow Chain Codes to use Touch ID?", isPresented: $asking) {
             Button("Allow") { enroll = true }
             Button("Don’t Allow", role: .cancel) {}
@@ -300,5 +317,26 @@ private struct CodesPanel: View {
             session.open(url)
             choosing = false; enroll = false
         }
+    }
+}
+
+private struct CurrentCode: View {
+    let session: CodesSession
+    let id: UUID
+    let end: ContinuousClock.Instant
+    @State private var value: String?
+
+    var body: some View {
+        Text(verbatim: value ?? "••• •••")
+            .font(.system(.body, design: .monospaced).bold()).privacySensitive()
+            .task {
+                while !Task.isCancelled, let code = await session.displayCode(id, until: end) {
+                    let remaining = code.expiresAt.timeIntervalSinceNow
+                    if remaining > 0 { value = code.value }
+                    do { try await Task.sleep(for: .seconds(max(0.05, remaining))) } catch { return }
+                    value = nil
+                }
+            }
+            .onDisappear { value = nil }
     }
 }

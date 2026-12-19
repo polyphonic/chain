@@ -1,8 +1,10 @@
 # Chain Codes for Mac
 
-Chain Codes is a free menu bar app for macOS 26 or later. Choose a Chain-owned Keychain vault or a KeePass file, unlock it and click a title to copy the current code. The signed CLI inside the app handles vault access and the clipboard. It returns titles and copy receipts to the panel. It clears the clipboard within 30 seconds or when the code expires, whichever comes first, unless you copied something else.
+Chain Codes is a free menu bar app for macOS 26 or later. Choose a Chain-owned Keychain vault or a KeePass file, unlock it and click a title to copy the current code. A checkmark stays beside the last code you copied until the clipboard changes. The signed helper clears its copy after 30 seconds or when the code expires, whichever comes first. It leaves any replacement alone.
 
-The idle timer starts at one minute. Closing the panel keeps the session open. **Never** disables idle expiry. Right-click the link to lock or quit. Sleep, screen lock, changing users, switching vaults and restarting also require another unlock.
+Use the eye beside search to show the current codes. The helper sends the panel the digits and expiry for each displayed code. It keeps the seeds private. Closing the panel hides the codes and keeps the session open.
+
+Right-click the link to set **Show Codes For** and **Lock After** separately. Both default to one minute. **Never** disables the idle timer. A manual lock, sleep, screen lock, user switch, vault switch or restart still requires another unlock.
 
 With KeePass, the app passes the password and any key file path to its helper through a pipe. Locking discards the active session key. If you allow Touch ID, the Secure Enclave can reopen the password for up to seven days in the same process. You still need the key file. Quitting or switching vaults ends quick unlock. The standalone app does not offer YubiKey slots.
 
@@ -19,12 +21,13 @@ scripts/build-codes.sh .build/codes .build/codes-owner/Chain.app
 ".build/codes/Chain Codes.app/Contents/MacOS/ChainCodes" --self-test
 ```
 
-The app builds from this checkout alone. For the session test, pass a signed installation of Chain so the test can verify its identity. The test runs the embedded CLI against a temporary KeePass vault. It simulates Keychain replies and clipboard receipts. Check Touch ID, login items and the live handoff separately.
+The session test runs the embedded CLI against a temporary KeePass vault. It simulates Keychain replies and clipboard receipts. Omit the last argument on a Mac without Chain. Passing the full app also checks its signature and handoff selection. Check Touch ID, login items and the live handoff separately.
 
 ```sh
 xcrun swiftc -swift-version 6 -parse-as-library Codes/CodesSession.swift Codes/Shared/*.swift \
   Codes/ChainLinkMark.swift Codes/Tests/CodesSessionTests.swift -o .build/CodesSessionTests
 .build/CodesSessionTests ".build/codes/Chain Codes.app" /Applications/Chain.app
+CHAIN_CODES_TIMED_TEST=1 .build/CodesSessionTests ".build/codes/Chain Codes.app"
 python3 scripts/package-codes.py ".build/codes/Chain Codes.app" .build/codes-rehearsal
 ```
 

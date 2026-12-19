@@ -8,6 +8,21 @@ import Security
 enum SignedChain {
     static let fullApp = "io.polyphonic.chain"
 
+    enum Handoff: Equatable {
+        case standalone, running, launch(URL)
+    }
+
+    static func handoff(running: [URL], folders: [URL]) -> Handoff {
+        if running.contains(where: { verify($0, identifier: fullApp) }) { return .running }
+        for folder in folders {
+            let app = folder.appending(path: "Chain.app")
+            if FileManager.default.fileExists(atPath: app.path), verify(app, identifier: fullApp) {
+                return .launch(app)
+            }
+        }
+        return .standalone
+    }
+
     static func verify(_ url: URL, identifier: String, developerID: Bool = false) -> Bool {
         var code: SecStaticCode?
         var rule: SecRequirement?
@@ -56,6 +71,76 @@ protocol CodesOwner: Sendable {
     func run(_ arguments: [String], factors: Data?) async throws -> Data
 }
 
+struct DisplayCode: Sendable, Decodable {
+    let value: String
+    let expiresAt: Date
+
+    init(_ value: String, expiresAt: Date) throws {
+        guard (6...8).contains(value.utf8.count), value.utf8.allSatisfy({ (48...57).contains($0) }),
+              (-2...300).contains(expiresAt.timeIntervalSinceNow) else { throw CodesError.unavailable }
+        self.value = value
+        self.expiresAt = expiresAt
+    }
+
+    private enum Keys: String, CodingKey { case value, expiresAt }
+    init(from decoder: Decoder) throws {
+        let row = try decoder.container(keyedBy: Keys.self)
+        try self.init(row.decode(String.self, forKey: .value),
+                      expiresAt: Date(timeIntervalSince1970: row.decode(Double.self, forKey: .expiresAt)))
+    }
+}
+
+/// One authenticated pipe for a single Keychain reveal. A row refresh may
+/// request another current code, but can never restart the system prompt.
+private actor KeychainReveal {
+    private let child = Process()
+    private let input = Pipe(), output = Pipe()
+    private var started = false
+
+    init(vault: UUID) throws {
+        child.executableURL = try SignedChain.executable()
+        child.arguments = ["--vault", vault.uuidString, "serve", "--stdio"]
+        child.environment = ["HOME": NSHomeDirectory(), "PATH": "/usr/bin:/bin:/usr/sbin:/sbin"]
+        child.standardInput = input
+        child.standardOutput = output
+        child.standardError = FileHandle.nullDevice
+        try child.run()
+    }
+
+    nonisolated func close() { if child.isRunning { child.terminate() } }
+    deinit { if child.isRunning { child.terminate() } }
+
+    private func request(_ method: String, _ params: [String: String]) throws -> [String: Any] {
+        guard child.isRunning else { throw CodesError.unavailable }
+        let id = UUID().uuidString
+        let row: [String: Any] = ["jsonrpc": "2.0", "id": id, "method": method, "params": params]
+        try input.fileHandleForWriting.write(contentsOf: JSONSerialization.data(withJSONObject: row) + Data([10]))
+        var data = Data()
+        while data.last != 10 {
+            guard let chunk = try output.fileHandleForReading.read(upToCount: 4096), !chunk.isEmpty,
+                  data.count + chunk.count <= 8192 else { throw CodesError.unavailable }
+            data.append(chunk)
+        }
+        guard let reply = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+              reply["jsonrpc"] as? String == "2.0", reply["id"] as? String == id, reply["error"] == nil,
+              let result = reply["result"] as? [String: Any] else { throw CodesError.unavailable }
+        return result
+    }
+
+    func read(_ id: UUID) throws -> DisplayCode {
+        try Task.checkCancellation()
+        if !started {
+            started = true
+            guard try request("session.unlock", [:])["locked"] as? Bool == false else { throw CodesError.unavailable }
+        }
+        try Task.checkCancellation()
+        let receipt = try request("totp.get", ["id": id.uuidString])
+        guard let code = receipt["code"] as? String, let timestamp = receipt["expiresAt"] as? String,
+              let end = ISO8601DateFormatter().date(from: timestamp) else { throw CodesError.unavailable }
+        return try DisplayCode(code, expiresAt: end)
+    }
+}
+
 @MainActor @Observable
 final class CodesSession {
     private let owner: any CodesOwner
@@ -68,6 +153,9 @@ final class CodesSession {
     private var enrolledFile: URL?
     private var needsKey = false
     private var expiry: Task<Void, Never>?
+    private var revealExpiry: Task<Void, Never>?
+    private var keychainReveal: KeychainReveal?
+    private(set) var revealEnd: ContinuousClock.Instant?
     private(set) var epoch = UUID()
     private(set) var operation: Task<Void, Never>?
     private(set) var vaults: [Vault] = []
@@ -102,6 +190,7 @@ final class CodesSession {
 
     func lock(forget: Bool = false) {
         epoch = UUID()
+        hideCodes()
         copied.reset()
         operation?.cancel(); operation = nil
         expiry?.cancel(); expiry = nil
@@ -109,6 +198,57 @@ final class CodesSession {
         deadline = nil; search = ""; status = nil
         if forget {
             file = nil; vault = nil; enrolledFile = nil; quickPassword = nil; needsKey = false
+        }
+    }
+
+    func hideCodes() {
+        revealEnd = nil
+        revealExpiry?.cancel()
+        revealExpiry = nil
+        keychainReveal?.close()
+        keychainReveal = nil
+    }
+
+    func showCodes() {
+        activity()
+        guard entries?.isEmpty == false, revealEnd == nil else { return }
+        if file == nil {
+            guard let vault else { return }
+            do { keychainReveal = try KeychainReveal(vault: vault.id) }
+            catch { status = "Couldn’t start the signed helper."; return }
+        }
+        status = nil
+        let end = ContinuousClock.now + .seconds(CodesIdle.revealMinutes * 60)
+        revealEnd = end
+        revealExpiry = Task { [weak self] in
+            do { try await Task.sleep(until: end, clock: .continuous) } catch { return }
+            if self?.revealEnd == end { self?.hideCodes() }
+        }
+    }
+
+    func displayCode(_ id: UUID, until end: ContinuousClock.Instant) async -> DisplayCode? {
+        guard !Task.isCancelled, !expired, end == revealEnd, .now < end,
+              entries?.contains(where: { $0.id == id }) == true else { return nil }
+        let token = epoch
+        do {
+            let code: DisplayCode
+            if let file, let activePassword {
+                var factors = ["masterPassword": try await activePassword.open()]
+                guard epoch == token, !expired, end == revealEnd, .now < end else { return nil }
+                factors["keyFile"] = keyFile?.path
+                let data = try await owner.run(["--vault", file.path, "show", id.uuidString, "--totp", "--reveal", "--stdin-json"],
+                                               factors: JSONEncoder().encode(factors))
+                code = try JSONDecoder().decode(DisplayCode.self, from: data)
+            } else if let keychainReveal {
+                code = try await keychainReveal.read(id)
+            } else { throw CodesError.unavailable }
+            guard !Task.isCancelled, epoch == token, !expired, end == revealEnd, .now < end else { return nil }
+            return code
+        } catch {
+            guard !Task.isCancelled, epoch == token, end == revealEnd else { return nil }
+            hideCodes()
+            status = "Couldn’t show codes. Check the vault and try again."
+            return nil
         }
     }
 
