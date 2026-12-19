@@ -2,6 +2,8 @@
 
 Use a logged-in Mac with Xcode, a Polyphonic Apple Development identity and an unexpired CLI provisioning profile for this device. The profile must authorize `chain.cli` and its shared Keychain group. If more than one profile matches, set `CHAIN_SIGNING_PROFILE` to the development profile. Keep certificates and profiles outside Git.
 
+This build starts fresh. It cannot open Keychain vaults created under earlier development identities or migrate their permissions and history. Keep the original build and verify your backups before switching. You can register an existing KeePass file again with its original unlock factors.
+
 ```sh
 make build
 python3 scripts/build-signed.py --dry-run --output .build/Acceptance.app

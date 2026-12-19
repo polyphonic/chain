@@ -30,7 +30,7 @@ Each row starts with the words after `chain`. Choose one action from the second 
 | `wifi`          | `add`, `list`, `qr`                                                    |
 | `security`      | `check`                                                                |
 | `grant`         | `list`, `preview`, `add`, `revoke`, `revoke-agent`                     |
-| `agent`         | `instructions`, `config`, `reference`, `resolve`, `monitor`            |
+| `agent`         | `access`, `instructions`, `config`, `reference`, `resolve`, `monitor`  |
 | `audit`         | Run alone for recent activity, or use `verify`, `rotate`               |
 | `chain`         | `backup`, `restore`, `import`, `export`                                |
 | `secret`        | `add`, `update`, `list`, `get`, `delete`, `totp`                       |

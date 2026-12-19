@@ -68,13 +68,13 @@ test-tui:
 	$(RUST_CARGO) build --release --locked --manifest-path rust/Cargo.toml -p chain-tui
 	python3 -m venv .build/tui-venv
 	.build/tui-venv/bin/pip install -r Tests/requirements-tui.txt
-	.build/tui-venv/bin/python Tests/rust-tui.test.py
-	.build/tui-venv/bin/python Tests/rust-vault-selection.test.py
-	python3 Tests/kdbx-command.test.py
 ifeq ($(shell uname -s),Darwin)
 	python3 scripts/build-rust-engine.py --if-stale
 	swift build --force-resolved-versions --product ChainOwnerFixture
 endif
+	.build/tui-venv/bin/python Tests/rust-tui.test.py
+	.build/tui-venv/bin/python Tests/rust-vault-selection.test.py
+	python3 Tests/kdbx-command.test.py
 	.build/tui-venv/bin/python Tests/workspace.test.py
 test-tui-performance:
 	$(RUST_CARGO) build --release --locked --manifest-path rust/Cargo.toml -p chain-tui
@@ -92,7 +92,7 @@ test-mcp: engine
 	node Tests/host/memory-proof.mjs
 check: test test-owner build
 	swift run --force-resolved-versions --package-path Tests/Consumer ConsumerProof
-	node --test Tests/protocol.test.mjs
+	node --test Tests/protocol.test.mjs Tests/agent-setup.test.mjs
 	$(MAKE) test-mcp
 	python3 Tests/terminal.test.py
 	$(MAKE) test-tui
