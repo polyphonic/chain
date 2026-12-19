@@ -52,6 +52,11 @@ import SwiftUI
         content = nil; onLock = nil; onHide = nil; onOpen = nil; onDismiss = nil
     }
 
+    func contains(_ window: NSWindow?) -> Bool {
+        guard let window, let item else { return false }
+        return window === item.button?.window || window === popover.contentViewController?.view.window
+    }
+
     @objc private func secure() {
         onLock?()
         popover.close()
@@ -107,17 +112,49 @@ enum CodesIdle {
 }
 
 struct CodesIdlePicker: View {
+    var inline = false
+    @State private var expanded = false
     @AppStorage(CodesIdle.key) private var saved = 1
+
+    private func label(_ minutes: Int) -> String {
+        switch minutes {
+        case 0: "Never"
+        case 1: "1 minute"
+        case 60: "1 hour"
+        default: "\(minutes) minutes"
+        }
+    }
+
     var body: some View {
-        Picker("Lock Codes after inactivity", selection: Binding(
-            get: { CodesIdle.minutes(saved) }, set: { saved = $0 }
-        )) {
-            ForEach(CodesIdle.choices, id: \.self) { minutes in
-                switch minutes {
-                case 0: Text("Never").tag(minutes)
-                case 1: Text("1 minute").tag(minutes)
-                case 60: Text("1 hour").tag(minutes)
-                default: Text("\(minutes) minutes").tag(minutes)
+        if inline {
+            Button {
+                expanded.toggle()
+            } label: {
+                HStack {
+                    Text("Lock Codes after inactivity")
+                    Spacer()
+                    Text(label(CodesIdle.minutes(saved))).foregroundStyle(.secondary)
+                    Image(systemName: expanded ? "chevron.up" : "chevron.down")
+                }.contentShape(.rect)
+            }.buttonStyle(.plain)
+            if expanded {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 4)) {
+                    ForEach(CodesIdle.choices, id: \.self) { minutes in
+                        Button(minutes == 0 || minutes == 60 ? label(minutes) : "\(minutes) min") {
+                            saved = minutes
+                            expanded = false
+                        }
+                        .accessibilityLabel(label(minutes))
+                        .accessibilityAddTraits(minutes == saved ? .isSelected : [])
+                    }
+                }
+            }
+        } else {
+            Picker("Lock Codes after inactivity", selection: Binding(
+                get: { CodesIdle.minutes(saved) }, set: { saved = $0 }
+            )) {
+                ForEach(CodesIdle.choices, id: \.self) { minutes in
+                    Text(label(minutes)).tag(minutes)
                 }
             }
         }

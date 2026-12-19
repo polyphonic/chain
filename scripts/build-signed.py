@@ -303,16 +303,13 @@ def main():
         if 'CFBundleIconFile' in info:
             resources = contents / 'Resources'
             resources.mkdir()
-            iconset = Path(temporary) / 'Chain.iconset'
-            iconset.mkdir()
-            artwork = ROOT / 'brand/assets/chain-avatar-gold.png'
-            for size in (16, 32, 128, 256, 512):
-                for density in (1, 2):
-                    pixels = str(size * density)
-                    output = iconset / f'icon_{size}x{size}{"@2x" if density == 2 else ""}.png'
-                    subprocess.run(['/usr/bin/sips', '-z', pixels, pixels, str(artwork), '--out', str(output)],
-                                   check=True, stdout=subprocess.DEVNULL)
-            subprocess.run(['/usr/bin/iconutil', '-c', 'icns', str(iconset), '-o', str(resources / info['CFBundleIconFile'])], check=True)
+            # Match Chain Codes in Finder while retaining the CLI's single .icns resource.
+            artwork = ROOT / 'Codes/Resources/AppIcon.icon'
+            subprocess.run(['xcrun', 'actool', '--compile', temporary, '--platform', 'macosx',
+                            '--target-device', 'mac', '--minimum-deployment-target', info['LSMinimumSystemVersion'],
+                            '--app-icon', 'AppIcon', '--output-partial-info-plist', str(Path(temporary) / 'icons.plist'),
+                            str(artwork)], check=True, stdout=subprocess.DEVNULL)
+            shutil.copyfile(Path(temporary) / 'AppIcon.icns', resources / info['CFBundleIconFile'])
         (contents / 'Info.plist').write_bytes(plistlib.dumps(info))
         (contents / 'PkgInfo').write_bytes(b'APPL????')
         entitlements_file = Path(temporary) / 'entitlements.plist'
