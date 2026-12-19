@@ -8,7 +8,7 @@ use chain_engine::{
 use std::{
     collections::HashSet,
     io,
-    path::PathBuf,
+    path::{Path, PathBuf},
     time::{SystemTime, UNIX_EPOCH},
 };
 use uuid::Uuid;
@@ -58,6 +58,70 @@ pub(crate) enum ReceiptContext<'a> {
     Ordinary,
     Attachment { sharing: bool },
     Agent(Option<(&'a Grant, &'a str)>),
+}
+
+/// Keep the strict AuditEvent JSON readable by previous releases. A fixed
+/// suffix on the receipt file carries the purpose in the same atomic write.
+/// Neither the attachment name nor its contents enter the receipt directory.
+pub(crate) struct PortableReceipt {
+    event: AuditEvent,
+    value: json::Json,
+    #[cfg_attr(not(target_vendor = "apple"), allow(dead_code))]
+    context: ReceiptContext<'static>,
+}
+
+impl PortableReceipt {
+    pub(crate) fn write(
+        dir: &Path,
+        event: &AuditEvent,
+        context: ReceiptContext<'_>,
+    ) -> io::Result<()> {
+        let suffix = match context {
+            ReceiptContext::Attachment { sharing: true } => ".attachmentShare",
+            ReceiptContext::Attachment { sharing: false } => ".attachmentPreview",
+            _ => "",
+        };
+        let path = dir.join(format!("{}-{}{suffix}.json", event.time as u64, event.id));
+        let bytes = event.encode();
+        Self::decode(&path, bytes.as_bytes())?;
+        files::new_receipt(&path, bytes.as_bytes())
+    }
+
+    pub(crate) fn decode(path: &Path, bytes: &[u8]) -> io::Result<Self> {
+        let value = json::parse(bytes).map_err(|_| denied())?;
+        let event = AuditEvent::from_json(&value).map_err(|_| denied())?;
+        let stem = path.file_stem().map(Path::new).ok_or_else(denied)?;
+        let context = match stem.extension().and_then(|s| s.to_str()) {
+            Some(action @ ("attachmentPreview" | "attachmentShare")) => {
+                let expected = format!("{}-{}", event.time as u64, event.id.to_ascii_lowercase());
+                if event.actor != "human"
+                    || event.operation != "read"
+                    || event.item_id.is_none()
+                    || stem.file_stem().and_then(|s| s.to_str()) != Some(&expected)
+                {
+                    return Err(denied());
+                }
+                ReceiptContext::Attachment {
+                    sharing: action == "attachmentShare",
+                }
+            }
+            Some(action) if action.starts_with("attachment") => return Err(denied()),
+            _ => ReceiptContext::Ordinary,
+        };
+        Ok(Self {
+            event,
+            value,
+            context,
+        })
+    }
+
+    #[cfg(target_vendor = "apple")]
+    pub(crate) fn into_row(self) -> io::Result<chain_audit::Row> {
+        Ok(chain_audit::Row {
+            details: self.context.details(&self.event)?,
+            event: self.event,
+        })
+    }
 }
 
 #[cfg(target_vendor = "apple")]
@@ -671,9 +735,13 @@ impl Access {
         name: &str,
         destination: &std::path::Path,
     ) -> io::Result<()> {
-        let bytes = self.owner_read(session, "read", Some(id), || {
-            session.attachment_bytes(id, revision, name)
-        })?;
+        let bytes = self.owner_read_with_context(
+            session,
+            "read",
+            Some(id),
+            ReceiptContext::Attachment { sharing: true },
+            || session.attachment_bytes(id, revision, name),
+        )?;
         session.write_attachment(destination, &bytes)
     }
 
@@ -720,7 +788,7 @@ impl Access {
         item: Option<Uuid>,
         outcome: &str,
         request: Uuid,
-        _context: ReceiptContext<'_>,
+        context: ReceiptContext<'_>,
     ) -> io::Result<()> {
         let event = AuditEvent {
             id: Uuid::new_v4().to_string(),
@@ -733,19 +801,14 @@ impl Access {
         };
         #[cfg(target_vendor = "apple")]
         if let Some(history) = &self.history {
-            let details = _context.details(&event)?;
+            let details = context.details(&event)?;
             return history
                 .lock()
                 .map_err(|_| crate::document_audit::unavailable())?
                 .append(&event, &details)
                 .map_err(|_| crate::document_audit::unavailable());
         }
-        let directory = self.directory.join("audit");
-        let path = directory.join(format!("{}-{}.json", event.time as u64, event.id));
-        let bytes = event.encode();
-        AuditEvent::from_json(&json::parse(bytes.as_bytes()).map_err(|_| denied())?)
-            .map_err(|_| denied())?;
-        files::new_receipt(&path, bytes.as_bytes())
+        PortableReceipt::write(&self.directory.join("audit"), &event, context)
     }
 }
 
@@ -794,15 +857,12 @@ impl DocumentBinding {
                 let more = events.len() > 100;
                 events.truncate(100);
                 let next = events.last().filter(|_| more).map(
-                    |(e, _)| serde_json::json!({"time": e.time, "sequence": 0, "portableID": e.id}),
+                    |r| serde_json::json!({"time": r.event.time, "sequence": 0, "portableID": r.event.id}),
                 );
                 let rows = events
                     .into_iter()
-                    .map(|(event, _)| chain_audit::Row {
-                        details: chain_audit::Details::for_event(&event),
-                        event,
-                    })
-                    .collect();
+                    .map(PortableReceipt::into_row)
+                    .collect::<io::Result<Vec<_>>>()?;
                 return chain_audit::Page { rows, next: None }
                     .owner_json_with_cursor(next, None)
                     .map_err(|_| crate::document_audit::unavailable());
@@ -1078,18 +1138,23 @@ impl Access {
                 })
                 .collect();
         }
-        self.portable_events(actor, None, 100)
+        Ok(self
+            .portable_events(actor, None, 100)?
+            .into_iter()
+            .map(|r| (r.event, r.value))
+            .collect())
     }
     fn portable_events(
         &self,
         actor: Option<&str>,
         before: Option<(f64, &str)>,
         limit: usize,
-    ) -> io::Result<Vec<(AuditEvent, json::Json)>> {
-        let newest_first = |a: &(AuditEvent, json::Json), b: &(AuditEvent, json::Json)| {
-            b.0.time
-                .total_cmp(&a.0.time)
-                .then_with(|| b.0.id.cmp(&a.0.id))
+    ) -> io::Result<Vec<PortableReceipt>> {
+        let newest_first = |a: &PortableReceipt, b: &PortableReceipt| {
+            b.event
+                .time
+                .total_cmp(&a.event.time)
+                .then_with(|| b.event.id.cmp(&a.event.id))
         };
         let mut selected = Vec::new();
         let dir = self.directory.join("audit");
@@ -1103,13 +1168,13 @@ impl Access {
                 continue;
             }
             let bytes = files::read(&path, 4096)?;
-            let value = json::parse(&bytes).map_err(|_| denied())?;
-            let event = AuditEvent::from_json(&value).map_err(|_| denied())?;
+            let receipt = PortableReceipt::decode(&path, &bytes)?;
+            let event = &receipt.event;
             if before.is_some_and(|bound| (event.time, event.id.as_str()) >= bound) {
                 continue;
             }
             if actor.is_none_or(|name| name == event.actor) {
-                selected.push((event, value));
+                selected.push(receipt);
                 if selected.len() == 2 * limit {
                     selected.sort_unstable_by(newest_first);
                     selected.truncate(limit);
