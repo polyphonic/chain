@@ -101,6 +101,46 @@ public final class OwnedVault: ConditionalSecretStore {
             guard stored == value else { throw ChainError.storageFailure }; return stored
         }
     }
+    public struct DeletionReview: Equatable, Sendable {
+        public let vault: VaultDescriptor
+        fileprivate let rows: [ItemSummary]
+        fileprivate let permissions: [Grant]
+        public var recordCount: Int { rows.count }
+        public var grantCount: Int { permissions.count }
+    }
+
+    public func reviewDeletion(caller: Caller) throws -> DeletionReview {
+        try access.perform(caller, .vaultStatus) {
+            guard case .human = caller else { throw ChainError.denied }
+            let rows = try summaries().sorted { $0.id.uuidString < $1.id.uuidString }
+            let permissions = try grants().sorted { $0.id.uuidString < $1.id.uuidString }
+            guard Set(rows.map(\.id)).count == rows.count, Set(permissions.map(\.id)).count == permissions.count,
+                  rows.allSatisfy({ $0.revision != nil }) else { throw ChainError.conflict }
+            return try DeletionReview(vault: descriptor(), rows: rows, permissions: permissions)
+        }
+    }
+
+    /// Native owner only. Revoke first and remove the descriptor last. A failed
+    /// sequence can leave a partially emptied vault; require a fresh review.
+    public func deleteReviewed(_ review: DeletionReview, caller: Caller) throws {
+        guard case .human = caller else { throw ChainError.denied }
+        guard supportsConditionalWrites, try reviewDeletion(caller: caller) == review else { throw ChainError.conflict }
+        for grant in review.permissions {
+            guard try descriptor() == review.vault else { throw ChainError.conflict }
+            try access.revokeReviewedGrant(grant, caller: caller)
+        }
+        for row in review.rows {
+            try access.perform(caller, .delete, item: row.id) {
+                guard try descriptor() == review.vault, try grants().isEmpty else { throw ChainError.conflict }
+                let current = try read(row.id)
+                guard current.summary == row else { throw ChainError.conflict }
+                try delete(row.id, matching: current)
+            }
+        }
+        guard try descriptor() == review.vault else { throw ChainError.conflict }
+        try deleteEmpty(caller: caller)
+    }
+
     /// Empty-only deletion avoids a destructive multi-item cloud operation.
     /// The backend cannot transact, so a record or grant that arrives between the
     /// emptiness check and the descriptor deletion restores the descriptor rather

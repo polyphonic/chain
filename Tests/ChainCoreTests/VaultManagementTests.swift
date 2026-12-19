@@ -20,6 +20,24 @@ private final class RacingStore: VaultStore {
 }
 
 final class VaultManagementTests: XCTestCase {
+    func testPermanentDeletionRequiresFreshOwnerReview() throws {
+        let vault = OwnedVault(store: MemoryStore(), audit: MemoryAudit())
+        try vault.initialize(name: "Synthetic", caller: .human)
+        let item = try SecretItem(label: "Synthetic", category: .apiKey, fields: ["value": "fixture"])
+        try vault.access.create(item, caller: .human)
+        XCTAssertThrowsError(try vault.reviewDeletion(caller: .agent("a")))
+        let old = try vault.reviewDeletion(caller: .human)
+        try vault.insertGrant(Grant(agent: "a", itemIDs: [item.summary.id], fields: ["value"],
+                                    expiresAt: Date().addingTimeInterval(60)))
+        XCTAssertThrowsError(try vault.deleteReviewed(old, caller: .human))
+        let review = try vault.reviewDeletion(caller: .human)
+        XCTAssertEqual(review.grantCount, 1)
+        XCTAssertEqual(review.recordCount, 1)
+        XCTAssertThrowsError(try vault.deleteReviewed(review, caller: .agent("a")))
+        XCTAssertEqual(try vault.summaries().count, 1)
+        try vault.deleteReviewed(review, caller: .human)
+        XCTAssertFalse(try vault.status(caller: .human).initialized)
+    }
     func testEmptyVaultDeletionRacingAnInsertKeepsTheRecordReachable() throws {
         for racingGrant in [false, true] {
             let store = RacingStore()
