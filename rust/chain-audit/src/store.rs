@@ -299,10 +299,7 @@ impl AuditStore {
         let item = event.item_id.as_deref().map(parse_id).transpose()?;
         // Newlines cannot occur in validated field names.
         let fields = details.fields.join("\n");
-        let approval = details.approval.map(|a| match a {
-            Approval::Automatic => "automatic",
-            Approval::OnUse => "onUse",
-        });
+        let approval = details.approval.map(Approval::name);
         let count = self.db.execute(
             INSERT,
             params![
