@@ -17589,6 +17589,8 @@ THE SOFTWARE.
 
 License: MIT. Source: https://crates.io/crates/libusb1-sys/0.7.0
 
+The MIT license covers the Rust bindings. The macOS build statically links libusb 1.0.27 (LGPL-2.1-or-later) from the libusb directory of this crate. See libusb/AUTHORS and libusb/COPYING below.
+
 LICENSE
 
 ```text
@@ -24942,7 +24944,7 @@ DEALINGS IN THE SOFTWARE.
 
 License: MIT/Apache-2.0. Source: https://crates.io/crates/proc-macro-hack-impl/0.4.3
 
-License texts supplied by the locked winapi 0.3.9 parent from the same upstream repository.
+License texts supplied by the locked proc-macro-hack 0.4.3 parent from the same upstream repository.
 
 LICENSE-APACHE
 
