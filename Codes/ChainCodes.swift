@@ -324,7 +324,8 @@ private struct CurrentCode: View {
                 while !Task.isCancelled, let code = await session.displayCode(id, until: end) {
                     let remaining = code.expiresAt.timeIntervalSinceNow
                     if remaining > 0 { value = code.value }
-                    do { try await Task.sleep(for: .seconds(max(0.05, remaining))) } catch { return }
+                    let refresh = ContinuousClock.now + .seconds(max(0.05, remaining))
+                    do { try await Task.sleep(until: min(refresh, end), tolerance: .zero, clock: .continuous) } catch { return }
                     value = nil
                 }
             }

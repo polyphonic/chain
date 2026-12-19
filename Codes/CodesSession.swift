@@ -221,7 +221,7 @@ final class CodesSession {
         let end = ContinuousClock.now + .seconds(CodesIdle.revealMinutes * 60)
         revealEnd = end
         revealExpiry = Task { [weak self] in
-            do { try await Task.sleep(until: end, clock: .continuous) } catch { return }
+            do { try await Task.sleep(until: end, tolerance: .zero, clock: .continuous) } catch { return }
             if self?.revealEnd == end { self?.hideCodes() }
         }
     }
@@ -274,11 +274,12 @@ final class CodesSession {
     private func startTimer() {
         expiry?.cancel()
         guard let timeout else { deadline = nil; return }
-        deadline = .now + timeout
+        let until = ContinuousClock.now + timeout
+        deadline = until
         let token = epoch
-        expiry = Task { [weak self, timeout] in
-            try? await Task.sleep(for: timeout)
-            if !Task.isCancelled && self?.epoch == token { self?.lock() }
+        expiry = Task { [weak self] in
+            do { try await Task.sleep(until: until, tolerance: .zero, clock: .continuous) } catch { return }
+            if self?.epoch == token, self?.deadline == until { self?.lock() }
         }
     }
 
