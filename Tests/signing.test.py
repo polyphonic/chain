@@ -49,7 +49,7 @@ class SigningTests(unittest.TestCase):
     def test_document_folder_requires_the_specific_account_container(self):
         profile = self.profile()
         bundle = 'io.polyphonic.chain.cli'
-        container = 'iCloud.io.polyphonic.chain'
+        container = 'iCloud.chain'
         cloud = {'com.apple.developer.icloud-container-identifiers': [container],
                  'com.apple.developer.ubiquity-container-identifiers': [container],
                  'com.apple.developer.icloud-services': ['CloudDocuments']}
@@ -64,6 +64,11 @@ class SigningTests(unittest.TestCase):
         _, authorized = configuration()
         self.assertEqual(authorized['com.apple.developer.icloud-services'], ['CloudDocuments'])
         profile['Entitlements']['com.apple.developer.ubiquity-container-identifiers'] = ['iCloud.other.account']
+        info, authorized = configuration()
+        self.assertNotIn('NSUbiquitousContainers', info)
+        self.assertNotIn('com.apple.developer.icloud-services', authorized)
+        for key in ('com.apple.developer.icloud-container-identifiers', 'com.apple.developer.ubiquity-container-identifiers'):
+            profile['Entitlements'][key] = ['iCloud.io.polyphonic.chain']
         info, authorized = configuration()
         self.assertNotIn('NSUbiquitousContainers', info)
         self.assertNotIn('com.apple.developer.icloud-services', authorized)

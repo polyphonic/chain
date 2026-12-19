@@ -31,7 +31,7 @@ def verify(bundle, *, storage_probe=False, release=False):
     if 'CFBundleIconFile' in expected_info and not (bundle / 'Contents/Resources' / expected_info['CFBundleIconFile']).is_file():
         raise ValueError('Missing Chain document-container app icon.')
     team = expected['com.apple.developer.team-identifier']
-    if release and 'iCloud.io.polyphonic.chain' not in expected_info.get('NSUbiquitousContainers', {}):
+    if release and signing.DOCUMENT_CONTAINER not in expected_info.get('NSUbiquitousContainers', {}):
         raise ValueError('Public releases require the shared Chain document container.')
     def requirement(bundle_id):
         return f'=anchor apple generic and identifier "{bundle_id}" and certificate leaf[subject.OU] = "{team}"'

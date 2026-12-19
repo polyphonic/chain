@@ -21,6 +21,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 TEAM = '492532F47M'
 DEFAULT_BUNDLE_ID = 'io.polyphonic.chain.cli'
+DOCUMENT_CONTAINER = 'iCloud.chain'
 DEFAULT_NAMESPACE = 'io.polyphonic.chain.v1'
 ACCESS_GROUP = TEAM + '.io.polyphonic.chain'
 # Synthetic acceptance probes need an independent app identity for denial tests.
@@ -65,7 +66,7 @@ def configuration(profile, bundle_id, access_group, namespace, sandbox_inherit, 
         audit_group = team + '.io.polyphonic.chain.audit'
         entitlements['com.apple.security.application-groups'] = [audit_group]
         info['ChainAuditAppGroup'] = audit_group
-    container = 'iCloud.io.polyphonic.chain'
+    container = DOCUMENT_CONTAINER
     icloud = 'com.apple.developer.icloud-container-identifiers'
     ubiquity = 'com.apple.developer.ubiquity-container-identifiers'
     services = 'com.apple.developer.icloud-services'
