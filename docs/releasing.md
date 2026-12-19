@@ -1,6 +1,6 @@
 # Release the Chain CLI to npm and Homebrew
 
-Both installers use the same signed macOS CLI tarball. The [Homebrew tap](https://github.com/polyphonic/homebrew-chain) tracks `chain@next`, including prereleases. The formula keeps the CLI's `Chain.app` bundle under `libexec` and links only `chain` into `bin`. It needs neither Node.js nor a separate ZIP. The graphical Mac and iOS apps ship through the App Store.
+Both installers use the same signed macOS CLI tarball. After publication, the [Homebrew tap](https://github.com/polyphonic/homebrew-chain) will track `chain@next`, including prereleases. The formula keeps `chain` and `chain-tui` together in `libexec/Chain.app` and links only `chain` into `bin`. Homebrew users don't need Node.js. Chain Bar and the graphical apps have separate releases.
 
 ## Prepare the release
 
@@ -37,6 +37,8 @@ On npm, enable account 2FA for each maintainer and register a security key. In *
 When ready for the first release, add a [GitHub Actions trusted publisher](https://docs.npmjs.com/trusted-publishers/) for owner `polyphonic`, repository `chain`, workflow `publish.yml`, environment `npm`. Allow staging only. Leave `npm publish` and `npm dist-tag` unchecked. npm expires new connections without a successful first publish within two days.
 
 Provide recipients with the complete corresponding source for that binary, including build scripts, at no additional charge. Link it from the package listing and release alongside the binary. Check the Swift, Rust and native dependency notices in the packed archive before approval.
+
+The macOS build statically links libusb under LGPL 2.1 or later. Include the exact libusb source from the locked `libusb1-sys` crate, any patches and the source or object files needed to relink the executable. Verify that the release instructions let a recipient rebuild with a modified libusb without access to Polyphonic signing keys.
 
 ## Publish
 

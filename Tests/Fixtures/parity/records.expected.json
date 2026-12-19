@@ -6659,7 +6659,7 @@
     },
     "item/0364-favorite-true": {
       "decode": "ok",
-      "encoded": "{\"fields\":{\"password\":\"p\"},\"metadata\":{\"chain.app\":{\"favorite\":true}},\"schemaVersion\":3,\"summary\":{\"category\":\"password\",\"createdAt\":\"2026-01-02T03:04:05Z\",\"id\":\"6F9619FF-8B86-D011-B42D-00C04FC964FF\",\"label\":\"Synthetic\",\"revision\":\"11111111-2222-4333-8444-555555555555\",\"updatedAt\":\"2026-02-03T04:05:06Z\"},\"tags\":[]}",
+      "encoded": "{\"fields\":{\"password\":\"p\"},\"metadata\":{\"chain\":{\"favorite\":true}},\"schemaVersion\":3,\"summary\":{\"category\":\"password\",\"createdAt\":\"2026-01-02T03:04:05Z\",\"id\":\"6F9619FF-8B86-D011-B42D-00C04FC964FF\",\"label\":\"Synthetic\",\"revision\":\"11111111-2222-4333-8444-555555555555\",\"updatedAt\":\"2026-02-03T04:05:06Z\"},\"tags\":[]}",
       "favorite": true,
       "folders": {
         "error": "conflict"
@@ -6680,7 +6680,7 @@
     },
     "item/0365-favorite-false": {
       "decode": "ok",
-      "encoded": "{\"fields\":{\"password\":\"p\"},\"metadata\":{\"chain.app\":{\"favorite\":false}},\"schemaVersion\":3,\"summary\":{\"category\":\"password\",\"createdAt\":\"2026-01-02T03:04:05Z\",\"id\":\"6F9619FF-8B86-D011-B42D-00C04FC964FF\",\"label\":\"Synthetic\",\"revision\":\"11111111-2222-4333-8444-555555555555\",\"updatedAt\":\"2026-02-03T04:05:06Z\"},\"tags\":[]}",
+      "encoded": "{\"fields\":{\"password\":\"p\"},\"metadata\":{\"chain\":{\"favorite\":false}},\"schemaVersion\":3,\"summary\":{\"category\":\"password\",\"createdAt\":\"2026-01-02T03:04:05Z\",\"id\":\"6F9619FF-8B86-D011-B42D-00C04FC964FF\",\"label\":\"Synthetic\",\"revision\":\"11111111-2222-4333-8444-555555555555\",\"updatedAt\":\"2026-02-03T04:05:06Z\"},\"tags\":[]}",
       "favorite": false,
       "folders": {
         "error": "conflict"
@@ -6701,7 +6701,7 @@
     },
     "item/0366-favorite-absent": {
       "decode": "ok",
-      "encoded": "{\"fields\":{\"password\":\"p\"},\"metadata\":{\"chain.app\":{\"color\":\"red\"}},\"schemaVersion\":3,\"summary\":{\"category\":\"password\",\"createdAt\":\"2026-01-02T03:04:05Z\",\"id\":\"6F9619FF-8B86-D011-B42D-00C04FC964FF\",\"label\":\"Synthetic\",\"revision\":\"11111111-2222-4333-8444-555555555555\",\"updatedAt\":\"2026-02-03T04:05:06Z\"},\"tags\":[]}",
+      "encoded": "{\"fields\":{\"password\":\"p\"},\"metadata\":{\"chain\":{\"color\":\"red\"}},\"schemaVersion\":3,\"summary\":{\"category\":\"password\",\"createdAt\":\"2026-01-02T03:04:05Z\",\"id\":\"6F9619FF-8B86-D011-B42D-00C04FC964FF\",\"label\":\"Synthetic\",\"revision\":\"11111111-2222-4333-8444-555555555555\",\"updatedAt\":\"2026-02-03T04:05:06Z\"},\"tags\":[]}",
       "favorite": false,
       "folders": {
         "error": "conflict"
@@ -6722,7 +6722,7 @@
     },
     "item/0367-favorite-bad-flag": {
       "decode": "ok",
-      "encoded": "{\"fields\":{\"password\":\"p\"},\"metadata\":{\"chain.app\":{\"favorite\":1}},\"schemaVersion\":3,\"summary\":{\"category\":\"password\",\"createdAt\":\"2026-01-02T03:04:05Z\",\"id\":\"6F9619FF-8B86-D011-B42D-00C04FC964FF\",\"label\":\"Synthetic\",\"revision\":\"11111111-2222-4333-8444-555555555555\",\"updatedAt\":\"2026-02-03T04:05:06Z\"},\"tags\":[]}",
+      "encoded": "{\"fields\":{\"password\":\"p\"},\"metadata\":{\"chain\":{\"favorite\":1}},\"schemaVersion\":3,\"summary\":{\"category\":\"password\",\"createdAt\":\"2026-01-02T03:04:05Z\",\"id\":\"6F9619FF-8B86-D011-B42D-00C04FC964FF\",\"label\":\"Synthetic\",\"revision\":\"11111111-2222-4333-8444-555555555555\",\"updatedAt\":\"2026-02-03T04:05:06Z\"},\"tags\":[]}",
       "favorite": {
         "error": "conflict"
       },
@@ -6745,7 +6745,7 @@
     },
     "item/0368-favorite-bad-app": {
       "decode": "ok",
-      "encoded": "{\"fields\":{\"password\":\"p\"},\"metadata\":{\"chain.app\":\"favorite\"},\"schemaVersion\":3,\"summary\":{\"category\":\"password\",\"createdAt\":\"2026-01-02T03:04:05Z\",\"id\":\"6F9619FF-8B86-D011-B42D-00C04FC964FF\",\"label\":\"Synthetic\",\"revision\":\"11111111-2222-4333-8444-555555555555\",\"updatedAt\":\"2026-02-03T04:05:06Z\"},\"tags\":[]}",
+      "encoded": "{\"fields\":{\"password\":\"p\"},\"metadata\":{\"chain\":\"favorite\"},\"schemaVersion\":3,\"summary\":{\"category\":\"password\",\"createdAt\":\"2026-01-02T03:04:05Z\",\"id\":\"6F9619FF-8B86-D011-B42D-00C04FC964FF\",\"label\":\"Synthetic\",\"revision\":\"11111111-2222-4333-8444-555555555555\",\"updatedAt\":\"2026-02-03T04:05:06Z\"},\"tags\":[]}",
       "favorite": {
         "error": "conflict"
       },
@@ -9825,7 +9825,7 @@
     },
     "item/1602-fuzz-145": {
       "decode": "ok",
-      "encoded": "{\"fields\":{\"chain.app\":\"🔐\",\"password\":\"p\"},\"metadata\":{\"a\":1,\"b\":0,\"c\":9223372036854775807,\"d\":-9223372036854775808},\"schemaVersion\":3,\"summary\":{\"category\":\"password\",\"createdAt\":\"2026-01-02T03:04:05Z\",\"id\":\"6F9619FF-8B86-D011-B42D-00C04FC964FF\",\"label\":\"Synthetic\",\"revision\":\"11111111-2222-4333-8444-555555555555\",\"updatedAt\":\"2026-02-03T04:05:06Z\"},\"tags\":[]}",
+      "encoded": "{\"fields\":{\"chain\":\"🔐\",\"password\":\"p\"},\"metadata\":{\"a\":1,\"b\":0,\"c\":9223372036854775807,\"d\":-9223372036854775808},\"schemaVersion\":3,\"summary\":{\"category\":\"password\",\"createdAt\":\"2026-01-02T03:04:05Z\",\"id\":\"6F9619FF-8B86-D011-B42D-00C04FC964FF\",\"label\":\"Synthetic\",\"revision\":\"11111111-2222-4333-8444-555555555555\",\"updatedAt\":\"2026-02-03T04:05:06Z\"},\"tags\":[]}",
       "favorite": false,
       "folders": {
         "error": "conflict"
@@ -9842,7 +9842,7 @@
         "error": "invalidInput"
       },
       "types": {
-        "chain.app": "plaintext",
+        "chain": "plaintext",
         "password": "password"
       },
       "validate": {
@@ -10516,7 +10516,7 @@
     },
     "item/1688-fuzz-231": {
       "decode": "ok",
-      "encoded": "{\"fields\":{\"chain.app\":\"é\",\"value\":\"{\\\"version\\\": 2, \\\"folders\\\": []}\"},\"metadata\":{\"chain.system\":\"folders\"},\"schemaVersion\":3,\"summary\":{\"category\":\"secure-note\",\"createdAt\":\"2026-01-02T03:04:05Z\",\"id\":\"00000000-0000-0000-0000-000000000003\",\"label\":\"Chain folders\",\"revision\":\"11111111-2222-4333-8444-555555555555\",\"updatedAt\":\"2026-02-03T04:05:06Z\"},\"tags\":[]}",
+      "encoded": "{\"fields\":{\"chain\":\"é\",\"value\":\"{\\\"version\\\": 2, \\\"folders\\\": []}\"},\"metadata\":{\"chain.system\":\"folders\"},\"schemaVersion\":3,\"summary\":{\"category\":\"secure-note\",\"createdAt\":\"2026-01-02T03:04:05Z\",\"id\":\"00000000-0000-0000-0000-000000000003\",\"label\":\"Chain folders\",\"revision\":\"11111111-2222-4333-8444-555555555555\",\"updatedAt\":\"2026-02-03T04:05:06Z\"},\"tags\":[]}",
       "favorite": false,
       "folders": {
         "error": "conflict"
@@ -10535,7 +10535,7 @@
         "error": "invalidInput"
       },
       "types": {
-        "chain.app": "plaintext",
+        "chain": "plaintext",
         "value": "plaintext"
       },
       "validate": {
@@ -11260,7 +11260,7 @@
     },
     "item/1801-fuzz-344": {
       "decode": "ok",
-      "encoded": "{\"fields\":{\"password\":\"p\"},\"metadata\":{\"a\":1.5,\"b\":-0.25,\"c\":1e-07,\"chain.app\":\"=\",\"d\":1,\"e\":123456789.123},\"schemaVersion\":3,\"summary\":{\"category\":\"password\",\"createdAt\":\"2026-01-02T03:04:05Z\",\"id\":\"6F9619FF-8B86-D011-B42D-00C04FC964FF\",\"label\":\"Synthetic\",\"revision\":\"11111111-2222-4333-8444-555555555555\",\"updatedAt\":\"2026-02-03T04:05:06Z\"},\"tags\":[]}",
+      "encoded": "{\"fields\":{\"password\":\"p\"},\"metadata\":{\"a\":1.5,\"b\":-0.25,\"c\":1e-07,\"chain\":\"=\",\"d\":1,\"e\":123456789.123},\"schemaVersion\":3,\"summary\":{\"category\":\"password\",\"createdAt\":\"2026-01-02T03:04:05Z\",\"id\":\"6F9619FF-8B86-D011-B42D-00C04FC964FF\",\"label\":\"Synthetic\",\"revision\":\"11111111-2222-4333-8444-555555555555\",\"updatedAt\":\"2026-02-03T04:05:06Z\"},\"tags\":[]}",
       "favorite": {
         "error": "conflict"
       },
@@ -12139,7 +12139,7 @@
     },
     "item/1953-fuzz-496": {
       "decode": "ok",
-      "encoded": "{\"fields\":{\"password\":\"p\"},\"metadata\":{\"chain.app\":{\"color\":\"red\"}},\"schemaVersion\":3,\"summary\":{\"category\":\"password\",\"createdAt\":\"2026-01-02T03:04:05Z\",\"id\":\"6F9619FF-8B86-D011-B42D-00C04FC964FF\",\"label\":\"Synthetic\",\"revision\":\"11111111-2222-4333-8444-555555555555\",\"updatedAt\":\"2026-02-03T04:05:06Z\"},\"tags\":[]}",
+      "encoded": "{\"fields\":{\"password\":\"p\"},\"metadata\":{\"chain\":{\"color\":\"red\"}},\"schemaVersion\":3,\"summary\":{\"category\":\"password\",\"createdAt\":\"2026-01-02T03:04:05Z\",\"id\":\"6F9619FF-8B86-D011-B42D-00C04FC964FF\",\"label\":\"Synthetic\",\"revision\":\"11111111-2222-4333-8444-555555555555\",\"updatedAt\":\"2026-02-03T04:05:06Z\"},\"tags\":[]}",
       "favorite": false,
       "folders": {
         "error": "conflict"
@@ -14693,7 +14693,7 @@
     },
     "item/2397-fuzz-940": {
       "decode": "ok",
-      "encoded": "{\"fields\":{\"password\":\"p\"},\"metadata\":{\"chain.app\":{\"favorite\":true}},\"schemaVersion\":3,\"summary\":{\"category\":\"password\",\"createdAt\":\"2026-01-02T03:04:05Z\",\"id\":\"6F9619FF-8B86-D011-B42D-00C04FC964FF\",\"label\":\"Synthetic\",\"revision\":\"11111111-2222-4333-8444-555555555555\",\"updatedAt\":\"2026-02-03T04:05:06Z\"},\"tags\":[]}",
+      "encoded": "{\"fields\":{\"password\":\"p\"},\"metadata\":{\"chain\":{\"favorite\":true}},\"schemaVersion\":3,\"summary\":{\"category\":\"password\",\"createdAt\":\"2026-01-02T03:04:05Z\",\"id\":\"6F9619FF-8B86-D011-B42D-00C04FC964FF\",\"label\":\"Synthetic\",\"revision\":\"11111111-2222-4333-8444-555555555555\",\"updatedAt\":\"2026-02-03T04:05:06Z\"},\"tags\":[]}",
       "favorite": true,
       "folders": {
         "error": "conflict"
@@ -15201,7 +15201,7 @@
     },
     "item/2460-fuzz-1003": {
       "decode": "ok",
-      "encoded": "{\"fields\":{\"password\":\"p\"},\"metadata\":{\"chain.app\":\"favorite\"},\"schemaVersion\":3,\"summary\":{\"category\":\"password\",\"createdAt\":\"2026-01-02T03:04:05Z\",\"id\":\"6F9619FF-8B86-D011-B42D-00C04FC964FF\",\"label\":\"Synthetic\",\"revision\":\"11111111-2222-4333-8444-555555555555\",\"updatedAt\":\"2026-02-03T04:05:06Z\"},\"tags\":[]}",
+      "encoded": "{\"fields\":{\"password\":\"p\"},\"metadata\":{\"chain\":\"favorite\"},\"schemaVersion\":3,\"summary\":{\"category\":\"password\",\"createdAt\":\"2026-01-02T03:04:05Z\",\"id\":\"6F9619FF-8B86-D011-B42D-00C04FC964FF\",\"label\":\"Synthetic\",\"revision\":\"11111111-2222-4333-8444-555555555555\",\"updatedAt\":\"2026-02-03T04:05:06Z\"},\"tags\":[]}",
       "favorite": {
         "error": "conflict"
       },
@@ -16260,7 +16260,7 @@
     },
     "item/2617-fuzz-1160": {
       "decode": "ok",
-      "encoded": "{\"fields\":{\"password\":\"p/\"},\"metadata\":{\"chain.app\":{\"color\":\"red\"}},\"schemaVersion\":3,\"summary\":{\"category\":\"password\",\"createdAt\":\"2026-01-02T03:04:05Z\",\"id\":\"6F9619FF-8B86-D011-B42D-00C04FC964FF\",\"label\":\"Synthetic\",\"revision\":\"11111111-2222-4333-8444-555555555555\",\"updatedAt\":\"2026-02-03T04:05:06Z\"},\"tags\":[]}",
+      "encoded": "{\"fields\":{\"password\":\"p/\"},\"metadata\":{\"chain\":{\"color\":\"red\"}},\"schemaVersion\":3,\"summary\":{\"category\":\"password\",\"createdAt\":\"2026-01-02T03:04:05Z\",\"id\":\"6F9619FF-8B86-D011-B42D-00C04FC964FF\",\"label\":\"Synthetic\",\"revision\":\"11111111-2222-4333-8444-555555555555\",\"updatedAt\":\"2026-02-03T04:05:06Z\"},\"tags\":[]}",
       "favorite": false,
       "folders": {
         "error": "conflict"
@@ -18830,7 +18830,7 @@
       "error": "unsupported"
     },
     "record/0546-v3-meta": {
-      "ok": "{\"fields\":{\"password\":\"synthetic-pass\",\"url\":\"https://login.example.com/path?x=1\",\"username\":\"synthetic-person\"},\"metadata\":{\"chain.app\":{\"favorite\":true}},\"schemaVersion\":3,\"summary\":{\"category\":\"password\",\"createdAt\":\"2026-01-02T03:04:05Z\",\"id\":\"6F9619FF-8B86-D011-B42D-00C04FC964FF\",\"label\":\"Synthetic\",\"revision\":\"11111111-2222-4333-8444-555555555555\",\"updatedAt\":\"2026-01-02T03:04:05Z\"},\"tags\":[]}"
+      "ok": "{\"fields\":{\"password\":\"synthetic-pass\",\"url\":\"https://login.example.com/path?x=1\",\"username\":\"synthetic-person\"},\"metadata\":{\"chain\":{\"favorite\":true}},\"schemaVersion\":3,\"summary\":{\"category\":\"password\",\"createdAt\":\"2026-01-02T03:04:05Z\",\"id\":\"6F9619FF-8B86-D011-B42D-00C04FC964FF\",\"label\":\"Synthetic\",\"revision\":\"11111111-2222-4333-8444-555555555555\",\"updatedAt\":\"2026-01-02T03:04:05Z\"},\"tags\":[]}"
     },
     "record/0547-wallet-phrase-autotype": {
       "error": "invalidInput"
@@ -21155,7 +21155,7 @@
       }
     },
     "value/1438-value-0-metadata": {
-      "encoded": "{\"fields\":{\"password\":\"p\",\"username\":\"synthetic-user\"},\"metadata\":{\"chain.app\":{\"favorite\":true}},\"schemaVersion\":1,\"summary\":{\"category\":\"password\",\"createdAt\":\"2026-01-02T03:04:05Z\",\"id\":\"6F9619FF-8B86-D011-B42D-00C04FC964FF\",\"label\":\"Synthetic\",\"revision\":\"11111111-2222-4333-8444-555555555555\",\"updatedAt\":\"2026-02-03T04:05:06Z\"},\"tags\":[]}",
+      "encoded": "{\"fields\":{\"password\":\"p\",\"username\":\"synthetic-user\"},\"metadata\":{\"chain\":{\"favorite\":true}},\"schemaVersion\":1,\"summary\":{\"category\":\"password\",\"createdAt\":\"2026-01-02T03:04:05Z\",\"id\":\"6F9619FF-8B86-D011-B42D-00C04FC964FF\",\"label\":\"Synthetic\",\"revision\":\"11111111-2222-4333-8444-555555555555\",\"updatedAt\":\"2026-02-03T04:05:06Z\"},\"tags\":[]}",
       "favorite": true,
       "folders": {
         "error": "conflict"
@@ -21230,13 +21230,13 @@
       "trash": "{\"canRestore\":true,\"deletedAt\":\"2026-03-01T00:00:00Z\",\"expiresAt\":\"2026-03-31T00:00:00Z\",\"item\":{\"category\":\"deleted\",\"createdAt\":\"2026-01-02T03:04:05Z\",\"id\":\"6F9619FF-8B86-D011-B42D-00C04FC964FF\",\"label\":\"Synthetic\",\"revision\":\"11111111-2222-4333-8444-555555555555\",\"updatedAt\":\"2026-02-03T04:05:06Z\"},\"originalCategory\":\"password\",\"revision\":\"11111111-2222-4333-8444-555555555555\"}"
     },
     "value/1443-value-1-metadata": {
-      "encoded": "{\"fieldTypes\":{\"password\":\"password\"},\"fields\":{\"password\":\"p\"},\"metadata\":{\"chain.app\":{\"favorite\":true},\"chain.trash\":{\"category\":\"password\",\"deletedAt\":\"2026-03-01T00:00:00Z\",\"expiresAt\":\"2026-03-31T00:00:00Z\",\"version\":1}},\"schemaVersion\":3,\"summary\":{\"category\":\"deleted\",\"createdAt\":\"2026-01-02T03:04:05Z\",\"id\":\"6F9619FF-8B86-D011-B42D-00C04FC964FF\",\"label\":\"Synthetic\",\"revision\":\"11111111-2222-4333-8444-555555555555\",\"updatedAt\":\"2026-02-03T04:05:06Z\"},\"tags\":[]}",
+      "encoded": "{\"fieldTypes\":{\"password\":\"password\"},\"fields\":{\"password\":\"p\"},\"metadata\":{\"chain\":{\"favorite\":true},\"chain.trash\":{\"category\":\"password\",\"deletedAt\":\"2026-03-01T00:00:00Z\",\"expiresAt\":\"2026-03-31T00:00:00Z\",\"version\":1}},\"schemaVersion\":3,\"summary\":{\"category\":\"deleted\",\"createdAt\":\"2026-01-02T03:04:05Z\",\"id\":\"6F9619FF-8B86-D011-B42D-00C04FC964FF\",\"label\":\"Synthetic\",\"revision\":\"11111111-2222-4333-8444-555555555555\",\"updatedAt\":\"2026-02-03T04:05:06Z\"},\"tags\":[]}",
       "favorite": true,
       "folders": {
         "error": "conflict"
       },
       "restorable": "ok",
-      "restored": "{\"fieldTypes\":{\"password\":\"password\"},\"fields\":{\"password\":\"p\"},\"metadata\":{\"chain.app\":{\"favorite\":true}},\"schemaVersion\":3,\"summary\":{\"category\":\"password\",\"createdAt\":\"2026-01-02T03:04:05Z\",\"id\":\"6F9619FF-8B86-D011-B42D-00C04FC964FF\",\"label\":\"Synthetic\",\"revision\":\"11111111-2222-4333-8444-555555555555\",\"updatedAt\":\"2026-02-03T04:05:06Z\"},\"tags\":[]}",
+      "restored": "{\"fieldTypes\":{\"password\":\"password\"},\"fields\":{\"password\":\"p\"},\"metadata\":{\"chain\":{\"favorite\":true}},\"schemaVersion\":3,\"summary\":{\"category\":\"password\",\"createdAt\":\"2026-01-02T03:04:05Z\",\"id\":\"6F9619FF-8B86-D011-B42D-00C04FC964FF\",\"label\":\"Synthetic\",\"revision\":\"11111111-2222-4333-8444-555555555555\",\"updatedAt\":\"2026-02-03T04:05:06Z\"},\"tags\":[]}",
       "search": true,
       "trash": "{\"canRestore\":true,\"deletedAt\":\"2026-03-01T00:00:00Z\",\"expiresAt\":\"2026-03-31T00:00:00Z\",\"item\":{\"category\":\"deleted\",\"createdAt\":\"2026-01-02T03:04:05Z\",\"id\":\"6F9619FF-8B86-D011-B42D-00C04FC964FF\",\"label\":\"Synthetic\",\"revision\":\"11111111-2222-4333-8444-555555555555\",\"updatedAt\":\"2026-02-03T04:05:06Z\"},\"originalCategory\":\"password\",\"revision\":\"11111111-2222-4333-8444-555555555555\"}"
     },
@@ -21301,7 +21301,7 @@
       }
     },
     "value/1448-value-2-metadata": {
-      "encoded": "{\"fields\":{\"value\":\"{\\\"version\\\": 1, \\\"folders\\\": [{\\\"id\\\": \\\"AAAAAAAA-BBBB-4CCC-8DDD-EEEEEEEEEEEE\\\", \\\"name\\\": \\\"Work\\\", \\\"symbol\\\": \\\"folder.fill\\\", \\\"color\\\": \\\"purple\\\"}]}\"},\"metadata\":{\"chain.app\":{\"favorite\":true},\"chain.system\":\"folders\"},\"schemaVersion\":3,\"summary\":{\"category\":\"secure-note\",\"createdAt\":\"2026-01-02T03:04:05Z\",\"id\":\"00000000-0000-0000-0000-000000000003\",\"label\":\"Chain folders\",\"revision\":\"11111111-2222-4333-8444-555555555555\",\"updatedAt\":\"2026-02-03T04:05:06Z\"},\"tags\":[]}",
+      "encoded": "{\"fields\":{\"value\":\"{\\\"version\\\": 1, \\\"folders\\\": [{\\\"id\\\": \\\"AAAAAAAA-BBBB-4CCC-8DDD-EEEEEEEEEEEE\\\", \\\"name\\\": \\\"Work\\\", \\\"symbol\\\": \\\"folder.fill\\\", \\\"color\\\": \\\"purple\\\"}]}\"},\"metadata\":{\"chain\":{\"favorite\":true},\"chain.system\":\"folders\"},\"schemaVersion\":3,\"summary\":{\"category\":\"secure-note\",\"createdAt\":\"2026-01-02T03:04:05Z\",\"id\":\"00000000-0000-0000-0000-000000000003\",\"label\":\"Chain folders\",\"revision\":\"11111111-2222-4333-8444-555555555555\",\"updatedAt\":\"2026-02-03T04:05:06Z\"},\"tags\":[]}",
       "favorite": true,
       "folders": {
         "error": "conflict"
@@ -21380,7 +21380,7 @@
       }
     },
     "value/1453-value-3-metadata": {
-      "encoded": "{\"fields\":{\"value\":\"JBSWY3DPEHPK3PXP\"},\"metadata\":{\"chain.app\":{\"favorite\":true}},\"schemaVersion\":1,\"summary\":{\"category\":\"totp\",\"createdAt\":\"2026-01-02T03:04:05Z\",\"id\":\"6F9619FF-8B86-D011-B42D-00C04FC964FF\",\"label\":\"synthetic otp\",\"revision\":\"11111111-2222-4333-8444-555555555555\",\"updatedAt\":\"2026-02-03T04:05:06Z\"},\"tags\":[]}",
+      "encoded": "{\"fields\":{\"value\":\"JBSWY3DPEHPK3PXP\"},\"metadata\":{\"chain\":{\"favorite\":true}},\"schemaVersion\":1,\"summary\":{\"category\":\"totp\",\"createdAt\":\"2026-01-02T03:04:05Z\",\"id\":\"6F9619FF-8B86-D011-B42D-00C04FC964FF\",\"label\":\"synthetic otp\",\"revision\":\"11111111-2222-4333-8444-555555555555\",\"updatedAt\":\"2026-02-03T04:05:06Z\"},\"tags\":[]}",
       "favorite": true,
       "folders": {
         "error": "conflict"

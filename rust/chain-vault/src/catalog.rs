@@ -60,10 +60,7 @@ impl Location {
 #[cfg(target_os = "macos")]
 pub fn bundled_apple_helper(terminal: &Path) -> io::Result<Option<PathBuf>> {
     let terminal = terminal.canonicalize()?;
-    if terminal
-        .file_name()
-        .is_none_or(|name| name != "chain-terminal")
-    {
+    if terminal.file_name().is_none_or(|name| name != "chain-tui") {
         return Ok(None);
     }
     let Some(macos) = terminal.parent().filter(|p| p.ends_with("Contents/MacOS")) else {
@@ -155,6 +152,12 @@ impl Entry {
 pub struct Catalog {
     pub version: u8,
     pub selected: Option<Uuid>,
+    /// Explicit startup preference, independent of last selection and CLI scope.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub startup: Option<Uuid>,
+    /// Discovery must not immediately recreate a removed Keychain registration.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub hidden_apple: Vec<Location>,
     pub entries: Vec<Entry>,
 }
 impl Default for Catalog {
@@ -162,6 +165,8 @@ impl Default for Catalog {
         Self {
             version: 1,
             selected: None,
+            startup: None,
+            hidden_apple: Vec::new(),
             entries: vec![],
         }
     }
@@ -222,11 +227,45 @@ impl Catalog {
                 return Err(invalid("Vault locations must be absolute Unicode paths"));
             }
         }
-        if self.selected.is_some_and(|id| !ids.contains(&id)) {
+        if self.hidden_apple.len() > 256
+            || self
+                .hidden_apple
+                .iter()
+                .any(|v| !matches!(v, Location::AppleKeychain { .. }))
+        {
+            return Err(invalid("Invalid Keychain discovery preferences"));
+        }
+        if [self.selected, self.startup]
+            .into_iter()
+            .flatten()
+            .any(|id| !ids.contains(&id))
+        {
             return Err(invalid(
                 "Selected vault is missing from catalog; no replacement was created",
             ));
         }
+        Ok(())
+    }
+    pub fn forget(&mut self, id: Uuid) -> io::Result<()> {
+        let index = self
+            .entries
+            .iter()
+            .position(|e| e.id == id)
+            .ok_or_else(|| invalid("Choose a registered vault"))?;
+        let location = &self.entries[index].location;
+        if matches!(location, Location::AppleKeychain { .. })
+            && !self.hidden_apple.iter().any(|v| v.same_vault(location))
+        {
+            if self.hidden_apple.len() >= 256 {
+                return Err(invalid(
+                    "Refresh Apple vaults before removing another registration",
+                ));
+            }
+            self.hidden_apple.push(location.clone());
+        }
+        self.entries.remove(index);
+        self.selected = self.selected.filter(|&selected| selected != id);
+        self.startup = self.startup.filter(|&startup| startup != id);
         Ok(())
     }
     pub fn add(&mut self, name: String, location: Location) -> io::Result<Uuid> {
@@ -243,6 +282,7 @@ impl Catalog {
         }
         let id = Uuid::new_v4();
         let mut candidate = self.clone();
+        candidate.hidden_apple.retain(|v| !v.same_vault(&location));
         candidate.entries.push(Entry { id, name, location });
         candidate.selected = Some(id);
         candidate.validate()?;
@@ -294,7 +334,7 @@ impl Store {
             Err(e) if e.kind() == io::ErrorKind::NotFound => None,
             Err(e) => return Err(e),
         };
-        let mut catalog: Catalog = original
+        let catalog: Catalog = original
             .as_ref()
             .map(|v| {
                 serde_json::from_slice(v).map_err(|_| {
@@ -305,23 +345,6 @@ impl Store {
             })
             .transpose()?
             .unwrap_or_default();
-        // Only migrate persisted registrations. A helper presented at runtime
-        // must still have a verified signature for the new CLI identity.
-        const OLD_CLI: &str =
-            "492532F47M/io.polyphonic.chain/492532F47M.io.polyphonic.chain/io.polyphonic.chain.v1";
-        const NEW_CLI: &str =
-            "492532F47M/io.polyphonic.chain.cli/492532F47M.io.polyphonic.chain/io.polyphonic.chain.v1";
-        for entry in &mut catalog.entries {
-            if let Location::AppleKeychain {
-                account: Some(account),
-                ..
-            } = &mut entry.location
-            {
-                if account == OLD_CLI {
-                    *account = NEW_CLI.to_owned();
-                }
-            }
-        }
         catalog.validate()?;
         Ok(Self {
             path,
@@ -378,7 +401,7 @@ impl Store {
             *writable_digest = Some(receipt);
         }
         self.catalog = next;
-        self.persist().map_err(|_| io::Error::other("Vault created at the selected path, but catalog registration could not be confirmed. Keep the file and its factors. Open it in KeePassXC if Chain cannot find it."))?;
+        self.persist().map_err(|_| io::Error::other("Vault created, but catalog registration could not be confirmed. Keep the file and its unlock factors. Choose Open a KeePass file to locate it."))?;
         Ok(id)
     }
 
@@ -406,7 +429,23 @@ impl Store {
         Ok(id)
     }
 
-    /// Keep edit evidence beside this device's catalog. An unfinished attempt
+    pub fn create_record(
+        &mut self,
+        vault: Uuid,
+        session: crate::kdbx::Session,
+        record: &chain_engine::record::Interchange,
+        allow_duplicate: bool,
+    ) -> io::Result<Uuid> {
+        let id = Uuid::new_v4();
+        self.update_record(vault, session, id, "record.create", |db| {
+            if !allow_duplicate && db.has_duplicate(record)? {
+                return Err(invalid("An item of this type already has that title. Review it before adding a duplicate."));
+            }
+            db.insert_record(id, record)
+        })
+    }
+
+    /// Keep edit evidence in this device's history. An unfinished attempt
     /// needs reconciliation if the file or catalog write was interrupted.
     pub fn edit_password(
         &mut self,
@@ -421,33 +460,138 @@ impl Store {
         })
     }
 
+    pub fn edit_field(
+        &mut self,
+        vault: Uuid,
+        session: crate::kdbx::Session,
+        record: Uuid,
+        expected: &str,
+        field: &str,
+        value: &str,
+    ) -> io::Result<String> {
+        use chain_engine::record::{edit::Mutation, Map};
+        self.update_record(vault, session, record, "record.edit", |db| {
+            if db.record(record)?.field(field).is_none() {
+                return Err(invalid("Choose an existing field from the reviewed item"));
+            }
+            db.edit(
+                record,
+                expected,
+                Mutation::Fields {
+                    values: Map(vec![(field.to_owned(), value.to_owned())]),
+                    label: None,
+                },
+            )
+        })
+    }
+
+    pub fn update_group(
+        &mut self,
+        vault: Uuid,
+        session: crate::kdbx::Session,
+        change: crate::kdbx::GroupChange,
+    ) -> io::Result<Uuid> {
+        use crate::kdbx::GroupChange::*;
+        let (id, operation) = match &change {
+            Create { id, .. } => (*id, "group.create"),
+            Rename { id, .. } => (*id, "group.rename"),
+            Assign { entry, .. } => (*entry, "record.move"),
+            RemoveEmpty { id } => (*id, "group.delete"),
+        };
+        self.update_record(vault, session, id, operation, |db| {
+            db.change_group(change)?;
+            Ok(id)
+        })
+    }
+
     pub fn update_record<T>(
+        &mut self,
+        vault: Uuid,
+        session: crate::kdbx::Session,
+        record: Uuid,
+        operation: &'static str,
+        change: impl FnOnce(&mut crate::kdbx::Session) -> io::Result<T>,
+    ) -> io::Result<T> {
+        self.audited_edit(vault, session, record, operation, None, change)
+    }
+
+    pub fn change_factors(
+        &mut self,
+        vault: Uuid,
+        session: crate::kdbx::Session,
+        new_key: crate::kdbx::DatabaseKey,
+    ) -> io::Result<()> {
+        let root = session.root_id();
+        self.audited_edit(
+            vault,
+            session,
+            root,
+            "database.factors",
+            Some(new_key),
+            |_| Ok(()),
+        )
+    }
+    pub fn import_csv(
+        &mut self,
+        vault: Uuid,
+        session: crate::kdbx::Session,
+        source: &Path,
+        format: chain_engine::record::csv::Format,
+        expected: &str,
+    ) -> io::Result<usize> {
+        let root = session.root_id();
+        self.update_record(vault, session, root, "database.import", |session| {
+            let plan = session.preview_csv(source, format)?;
+            if plan.revision() != expected {
+                return Err(invalid("CSV or vault changed. Preview the import again."));
+            }
+            plan.apply()
+        })
+    }
+
+    fn audited_edit<T>(
         &mut self,
         vault: Uuid,
         mut session: crate::kdbx::Session,
         record: Uuid,
         operation: &'static str,
+        new_key: Option<crate::kdbx::DatabaseKey>,
         change: impl FnOnce(&mut crate::kdbx::Session) -> io::Result<T>,
     ) -> io::Result<T> {
-        let audit = self.path.with_file_name("edit-audit");
-        files::private_dir(&audit)?;
-        files::sync_parent(&audit)?;
-        let path = audit.join(format!("{}.json", Uuid::new_v4()));
+        let access = crate::access::Access::open(self.path.clone(), vault, &session)?;
+        let request = Uuid::new_v4();
+        let path = self
+            .path
+            .with_file_name("edit-audit")
+            .join(format!("{request}.json"));
         let receipt = |status: &str| {
+            if access.encrypted_history() {
+                let action = match operation {
+                    "record.create" | "group.create" => "create",
+                    "group.delete" | "trash.purge" => "delete",
+                    "credentialImport" | "database.import" => "credentialImport",
+                    _ => "update",
+                };
+                let outcome = match status {
+                    "started" => "started",
+                    "saved" => "succeeded",
+                    _ => "failed",
+                };
+                return access.receipt("human", action, Some(record), outcome, request);
+            }
             let time = std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .map_err(io::Error::other)?
                 .as_secs();
             let bytes = serde_json::to_vec(
-                &serde_json::json!({"operation":operation,"vault":vault,"record":record,"status":status,"time":time}),
+                &serde_json::json!({"version":1,"operation":operation,"vault":vault,"record":record,"status":status,"time":time}),
             )?;
-            let staged = files::stage(&path, &bytes)?;
             if status == "started" {
-                staged.persist_noclobber(&path)
-            } else {
-                staged.persist(&path)
+                return files::new_receipt(&path, &bytes);
             }
-            .map_err(|e| e.error)?;
+            files::stage(&path, &bytes)?
+                .persist(&path)
+                .map_err(|e| e.error)?;
             files::sync_parent(&path)
         };
         receipt("started")?;
@@ -458,7 +602,8 @@ impl Store {
                 return Err(error);
             }
         };
-        self.save_kdbx(vault, &mut session, None)?;
+        // Leave an unfinished attempt if the save outcome is uncertain.
+        self.save_with_access(vault, &mut session, new_key, &access)?;
         receipt("saved").map_err(|_| {
             io::Error::other(
                 "Vault saved locally but audit completion failed. Inspect before another edit.",
@@ -474,6 +619,17 @@ impl Store {
         id: Uuid,
         session: &mut crate::kdbx::Session,
         new_key: Option<crate::kdbx::DatabaseKey>,
+    ) -> io::Result<()> {
+        let access = crate::access::Access::open(self.path.clone(), id, session)?;
+        self.save_with_access(id, session, new_key, &access)
+    }
+
+    fn save_with_access(
+        &mut self,
+        id: Uuid,
+        session: &mut crate::kdbx::Session,
+        new_key: Option<crate::kdbx::DatabaseKey>,
+        access: &crate::access::Access,
     ) -> io::Result<()> {
         let _guard = files::lock(&self.path.with_extension("lock"))?;
         let mut latest = Self::open(
@@ -499,10 +655,9 @@ impl Store {
                 "Vault changed in another session. Reopen it before editing",
             ));
         }
-        crate::access::Access::open(self.path.clone(), id, session)?
-            .persist_edit(session, new_key)?;
+        access.persist_edit(session, new_key)?;
         *writable_digest = session.catalog_receipt().map(str::to_owned);
-        latest.persist().map_err(|_| io::Error::other("Vault saved locally, but its catalog receipt could not be confirmed. Do not repeat the edit. Inspect the file in KeePassXC."))?;
+        latest.persist().map_err(|_| io::Error::other("Vault saved locally, but its catalog receipt could not be confirmed. Reopen the file and check the record before editing again."))?;
         *self = latest;
         Ok(())
     }

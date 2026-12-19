@@ -12,7 +12,10 @@ let coreDependencies: [Target.Dependency] = [.product(name: "Crypto", package: "
 
 var products: [Product] = [.library(name: "ChainCore", targets: ["ChainCore"])]
 var targets: [Target] = [
-    .target(name: "ChainCore", dependencies: coreDependencies),
+    .target(name: "ChainCore", dependencies: coreDependencies, linkerSettings: [
+        .linkedFramework("IOKit", .when(platforms: [.macOS])),
+        .linkedFramework("Security", .when(platforms: [.macOS])),
+    ]),
     .testTarget(name: "ChainCoreTests", dependencies: ["ChainCore"]),
 ]
 targets.append(.binaryTarget(name: "ChainRustEngine", path: engineArtifact))
@@ -33,7 +36,7 @@ targets += [
     .executableTarget(name: "ChainCLI", dependencies: ["ChainCore", "ChainApple", "ChainTransport"]),
     .executableTarget(name: "ChainTestFixture", dependencies: ["ChainCore", "ChainApple", "ChainTransport"], path: "Tests/Fixture"),
     .executableTarget(name: "ChainOwnerFixture", dependencies: ["ChainCore", "ChainApple", "ChainTransport"], path: "Tests/OwnerFixture"),
-    .executableTarget(name: "ChainMCPFixture", dependencies: ["ChainCore", "ChainTransport"], path: "Tests/MCPFixture"),
+    .executableTarget(name: "ChainMCPFixture", dependencies: ["ChainCore", "ChainApple", "ChainTransport"], path: "Tests/MCPFixture"),
     .executableTarget(name: "ChainArchiveFixture", dependencies: ["ChainCore", "ChainApple"], path: "Tests/ArchiveFixture"),
     .testTarget(name: "ChainPlatformTests", dependencies: ["ChainCore", "ChainApple", "ChainClient", "ChainCLI"]),
 ]

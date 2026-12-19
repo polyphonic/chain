@@ -421,15 +421,7 @@ unsafe extern "C" fn chain_audit_owner_page(
         let page = db
             .ordered_page(&q, req.before, req.ascending)
             .map_err(status)?;
-        let rows=page.rows.into_iter().map(|r|{
-            // Use the same wire event and timestamp spelling as existing hosts.
-            let event:serde_json::Value=serde_json::from_str(&r.event.encode()).map_err(|_|2)?;
-            Ok(serde_json::json!({"event":event,"action":r.details.action.name(),"fields":r.details.fields,
-                "grantID":r.details.grant.map(|g|g.to_string()),"approval":r.details.approval.map(|a|
-                    match a {super::Approval::Automatic=>"automatic",super::Approval::OnUse=>"onUse"})}))
-        }).collect::<Result<Vec<_>,i32>>()?;
-        let data = serde_json::to_vec(&serde_json::json!({"rows":rows,"next":page.next}))
-            .map_err(|_| 2)?;
+        let data = page.owner_json(db).map_err(status)?;
         unsafe {
             receive(context, data.as_ptr(), data.len());
         }
@@ -437,10 +429,39 @@ unsafe extern "C" fn chain_audit_owner_page(
     })
 }
 
-type ImportRow = unsafe extern "C" fn(*const AuditStore, *const u8, usize) -> i32;
+impl super::Page {
+    /// Identical receipt metadata and cursor precision for both native vaults.
+    pub fn owner_json(self, db: &AuditStore) -> Result<Vec<u8>, super::Error> {
+        let next = self.next;
+        self.owner_json_with_cursor(next, Some(db.capacity_percent()?))
+    }
+
+    pub fn owner_json_with_cursor(
+        self,
+        next: impl serde::Serialize,
+        capacity_percent: Option<u8>,
+    ) -> Result<Vec<u8>, super::Error> {
+        let mut rows = Vec::with_capacity(self.rows.len());
+        for row in self.rows {
+            let event: serde_json::Value =
+                serde_json::from_str(&row.event.encode()).map_err(|_| super::Error::Invalid)?;
+            let details = row.details;
+            rows.push(serde_json::json!({
+                "event": event, "action": details.action.name(), "fields": details.fields,
+                "grantID": details.grant, "approval": details.approval.map(|a| match a {
+                    super::Approval::Automatic => "automatic", super::Approval::OnUse => "onUse",
+                })
+            }));
+        }
+        serde_json::to_vec(
+            &serde_json::json!({"rows": rows, "next": next, "capacityPercent": capacity_percent}),
+        )
+        .map_err(|_| super::Error::Invalid)
+    }
+}
 
 #[no_mangle]
-unsafe extern "C" fn chain_audit_legacy_gap(
+unsafe extern "C" fn chain_audit_repair_marker(
     db: *const AuditStore,
     source: *const u8,
     size: usize,
@@ -449,7 +470,7 @@ unsafe extern "C" fn chain_audit_legacy_gap(
     run(|| {
         unsafe { db.as_ref() }
             .ok_or(1)?
-            .legacy_gap(unsafe { text(source, size, 64)? }, authorize)
+            .repair_marker(unsafe { text(source, size, 64)? }, authorize)
             .map_err(status)
     })
 }
@@ -482,36 +503,6 @@ unsafe extern "C" fn chain_audit_merge_batch(db: *const AuditStore, p: *const u8
             .ok_or(1)?
             .merge_batch(unsafe { bytes(p, n, 2 * 1024 * 1024)? })
             .map_err(status)
-    })
-}
-unsafe extern "C" fn import_row(db: *const AuditStore, p: *const u8, n: usize) -> i32 {
-    run(|| {
-        let db = unsafe { db.as_ref() }.ok_or(1)?;
-        let json = json::parse(unsafe { bytes(p, n, 8192)? }).map_err(|_| 1)?;
-        db.insert(
-            &AuditEvent::from_json(&json).map_err(|_| 1)?,
-            &Details::default(),
-        )
-        .map_err(status)
-    })
-}
-#[no_mangle]
-unsafe extern "C" fn chain_audit_import_history(
-    db: *const AuditStore,
-    context: *mut c_void,
-    load: Option<unsafe extern "C" fn(*mut c_void, *const AuditStore, ImportRow) -> i32>,
-) -> i32 {
-    run(|| {
-        let db = unsafe { db.as_ref() }.ok_or(1)?;
-        let load = load.ok_or(1)?;
-        db.import_history(|| {
-            if unsafe { load(context, db, import_row) } == 0 {
-                Ok(())
-            } else {
-                Err(Error::Unavailable)
-            }
-        })
-        .map_err(status)
     })
 }
 #[no_mangle]

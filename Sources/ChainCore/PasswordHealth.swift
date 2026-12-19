@@ -30,8 +30,9 @@ public struct PasswordHealthReport: Codable, Sendable {
 public enum PasswordHealth {
     private static func passwords(_ items: [SecretItem]) -> [[String]] {
         items.compactMap { item -> [String]? in
-            guard item.summary.category == .password,
-                  let value = item.fields["password"] ?? item.fields["value"] else { return nil }
+            let key = item.fields["password"] == nil ? "value" : "password"
+            guard item.summary.category == .password, item.fieldType(key) == .password,
+                  let value = item.fields[key] else { return nil }
             return [item.summary.id.uuidString, value]
         }
     }

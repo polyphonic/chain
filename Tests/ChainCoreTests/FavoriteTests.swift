@@ -7,7 +7,7 @@ final class FavoriteTests: XCTestCase {
         let created = Date(timeIntervalSince1970: 100)
         var item = try SecretItem(label: "Synthetic OTP", category: .totp,
             fields: ["value": "JBSWY3DPEHPK3PXP", "account": "synthetic"], tags: ["test"], now: created,
-            fieldTypes: ["value": .mfa], metadata: ["chain.app": .object(["website": .string("synthetic.example"), "favorite": .bool(false)]), "other": .string("preserve")], storagePolicy: .localOnly)
+            fieldTypes: ["value": .mfa], metadata: ["chain": .object(["website": .string("synthetic.example"), "favorite": .bool(false)]), "other": .string("preserve")], storagePolicy: .localOnly)
         item.summary.linkedLoginID = UUID()
         try store.insert(item)
         let receipt = try access.setFavorite(true, for: item.summary.id, expectedRevision: RecordRevision.token(item.summary), caller: .human)
@@ -17,7 +17,7 @@ final class FavoriteTests: XCTestCase {
         XCTAssertEqual(saved.tags, item.tags); XCTAssertEqual(saved.summary.createdAt, created)
         XCTAssertEqual(saved.storagePolicy, .localOnly); XCTAssertEqual(saved.summary.linkedLoginID, item.summary.linkedLoginID)
         XCTAssertEqual(saved.metadata["other"], item.metadata["other"])
-        XCTAssertEqual(saved.metadata["chain.app"]?.object?["website"], .string("synthetic.example"))
+        XCTAssertEqual(saved.metadata["chain"]?.object?["website"], .string("synthetic.example"))
         XCTAssertEqual(try access.favorites(caller: .human).map(\.item.id), [item.summary.id])
         XCTAssertFalse(String(decoding: try Codec.encode(receipt), as: UTF8.self).contains("JBSWY3DPEHPK3PXP"))
         XCTAssertEqual(try access.setFavorite(true, for: item.summary.id, expectedRevision: receipt.revision, caller: .human).revision, receipt.revision)
@@ -42,7 +42,7 @@ final class FavoriteTests: XCTestCase {
     func testMalformedMetadataIsNotSilentlyOverwrittenAndLegacyRecordsUpgrade() throws {
         for value: JSONValue in [.string("unknown-format"), .object(["favorite": .string("yes")])] {
             let store = MemoryStore(), access = AccessController(store: store, audit: MemoryAudit())
-            let item = try SecretItem(label: "Synthetic", category: .apiKey, fields: ["value": "synthetic"], metadata: ["chain.app": value])
+            let item = try SecretItem(label: "Synthetic", category: .apiKey, fields: ["value": "synthetic"], metadata: ["chain": value])
             try store.insert(item)
             XCTAssertThrowsError(try access.setFavorite(true, for: item.summary.id, expectedRevision: RecordRevision.token(item.summary), caller: .human))
             XCTAssertThrowsError(try access.favorites(caller: .human))
@@ -59,7 +59,7 @@ final class FavoriteTests: XCTestCase {
     }
     func testDeletedAndSystemRecordsAreNotFavorites() throws {
         let store = MemoryStore(), access = AccessController(store: store, audit: MemoryAudit())
-        let item = try SecretItem(label: "Synthetic", category: .apiKey, fields: ["value": "synthetic"], metadata: ["chain.app": .object(["favorite": .bool(true)])])
+        let item = try SecretItem(label: "Synthetic", category: .apiKey, fields: ["value": "synthetic"], metadata: ["chain": .object(["favorite": .bool(true)])])
         try store.insert(item)
         _ = try access.moveToTrash(item.summary.id, expectedRevision: RecordRevision.token(item.summary), caller: .human)
         XCTAssertTrue(try access.favorites(caller: .human).isEmpty)
@@ -80,7 +80,7 @@ final class FavoriteTests: XCTestCase {
             func events() throws -> [AuditEvent] { try base.events() }
         }
         let store = MemoryStore(), audit = ChangingAudit(), item = try SecretItem(label: "Synthetic", category: .apiKey,
-            fields: ["value": "synthetic"], metadata: ["chain.app": .object(["favorite": .bool(true)])])
+            fields: ["value": "synthetic"], metadata: ["chain": .object(["favorite": .bool(true)])])
         try store.insert(item)
         audit.change = { var changed = item; changed.summary.revision = UUID(); try store.update(changed) }
         let access = AccessController(store: store, audit: audit)

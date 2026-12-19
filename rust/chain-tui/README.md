@@ -4,10 +4,14 @@ From the repository root on macOS or Linux:
 
 ```sh
 export OPENTUI_LIB_DIR="$(sh scripts/opentui-native.sh)"
-cargo run --locked --manifest-path rust/Cargo.toml -p chain-terminal -- --demo
+cargo run --locked --manifest-path rust/Cargo.toml -p chain-tui -- --demo
 ```
 
-The demo uses in-memory records. Omit `--demo` to choose a vault, or pass `--kdbx PATH` to open a KeePass file. For Chain-owned Apple Keychain records, launch `chain tui` from the provisioned Mac bundle.
+The demo uses in-memory records. Cargo builds `rust/target/debug/chain-tui`. With the Mac CLI installed, run `chain tui` to open the manager or `chain /path/to/vault.kdbx` to open a KeePass vault. The provisioned Mac bundle also supports Chain-owned Apple Keychain records.
+
+Tab moves between **My vaults**, **Add vault** and **Settings**. Press `/` to search across tabs. On a registered vault, `d` sets or clears the default for bare `chain`. Press `r` to remove the registration. The vault and its backups stay in place. **Refresh Apple vaults** brings hidden Keychain registrations back. To register a KeePass file again, choose **Open a KeePass file**.
+
+On Mac, **Create in iCloud Drive** proposes a filename in the Chain folder. Choose another location to open the system save dialog. When entering a path by hand, use Tab to complete it. At a default KeePass vault's password prompt, press F3 to include a key file.
 
 At the Apple Keychain lock screen, press `p` to use your Mac login password instead of Touch ID. Enter the password in the macOS dialog. The first unlock and the first one after seven days require the password. KeePass uses the file's own master password and any required key file.
 
@@ -17,8 +21,21 @@ Use Left and Right to move between the library, results and item details. Up and
 
 Ctrl-F or `/` starts a search. Down moves to results. In a Keychain vault, Enter also searches usernames, domains and tags. Use Ctrl-N to create an item, Ctrl-E to edit and Ctrl-D or `*` to toggle a favorite. In a form, Up and Down change fields and Ctrl-S starts a review. Ctrl-L locks.
 
-Both vault types use OpenTUI, including in monochrome and 16-color terminals. The selection arrow works without color.
+Both vault types use OpenTUI, including in monochrome and 16-color terminals. The selection arrow works without color. Below Licenses, Down moves through Manage folders and Password health to Trash. Press Shift-T to go straight to Trash.
 
-F2 or Ctrl-P opens the actions menu in Keychain and the vault tools in KeePass. In Keychain, choose **Manage projects** to edit the project list, or **Import and recovery** to preview a CSV, create an encrypted backup or restore an archive. Press `,` for appearance or F1 for all shortcuts.
+| To                  | From the library                                                                                                |
+| ------------------- | --------------------------------------------------------------------------------------------------------------- |
+| Switch vaults       | Shift-V locks the current vault and opens Vault Manager.                                                        |
+| Change settings     | Press `,` in Vault Manager. General sets the idle lock. Appearance offers 18K or 999 and System, Light or Dark. |
+| View recent access  | Shift-Y shows activity for this vault on this device.                                                           |
+| Review agent access | Shift-A opens the selected Keychain item's grants or the file vault's permission menu.                          |
 
-KeePass edits use the revision you reviewed. The vault locks after the action. Open a Wi-Fi record and choose **Show Wi-Fi QR** to display its network credentials for up to 20 seconds. The vault tools also handle attachments, KeePass groups and encrypted backup copies.
+In the library, `,` opens Appearance directly for Keychain and Settings for a file. File tools return to the unlock screen after a review. Use F2 for more actions.
+
+Press `r` on an entry to reveal it. Press `r` again to hide it, or wait up to ten seconds. In a file vault this shortcut shows the primary field or current code. Select a different field from Actions. Recovery codes still require explicit use.
+
+Press `]` to cycle through the entry types in the current results. Shift-J opens Folders and `h` checks password health. F2 or Ctrl-P opens the actions menu. In the manager, Settings → Vaults lets you change the opening vault.
+
+On Mac, choose Settings → General → Lock after inactivity in Vault Manager. The terminal uses the same setting for Keychain and KeePass. Choose 1, 2, 5, 10, 15 or 30 minutes. The default is five minutes. Debug builds and local builds made with `node scripts/build-native.mjs --development` also offer one hour and start there if you haven't saved a choice. An unlocked library session lasts at most one hour, even while you use it. Clipboard and sharing timers run separately.
+
+Edits to a file vault use the revision you reviewed. The vault locks after the action. Open a Wi-Fi record and choose **Show Wi-Fi QR** to display its network credentials for up to 20 seconds. The vault tools also handle attachments, folders and encrypted backup copies.

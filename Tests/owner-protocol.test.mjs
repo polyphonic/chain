@@ -42,7 +42,7 @@ function client(args = []) {
     stderr: () => stderr,
   };
 }
-const record = { version: 3, label: 'Synthetic PIN', category: 'password', fields: { password: 'synthetic-test-only' }, metadata: { 'chain.app': { favorite: true } } };
+const record = { version: 3, label: 'Synthetic PIN', category: 'password', fields: { password: 'synthetic-test-only' }, metadata: { chain: { favorite: true } } };
 
 test('password edit rotates the reviewed revision and returns only the saved summary', async t => {
   const c = client(); t.after(() => c.child.kill());
@@ -576,7 +576,7 @@ test('owner favorites preserve app metadata and reject stale, invalid and locked
   await c.call('session.unlock');
   const id = randomUUID();
   const original = { version: 3, label: 'Synthetic favorite', category: 'api-key', fields: { value: 'synthetic-never-in-receipt' },
-    metadata: { 'chain.app': { favorite: true, provider: 'Preserve provider' }, other: 'Preserve metadata' } };
+    metadata: { chain: { favorite: true, provider: 'Preserve provider' }, other: 'Preserve metadata' } };
   const saved = (await c.call('record.create', { id, record: original })).result;
   const first = (await c.call('favorite.get', { id })).result;
   assert.equal(first.favorite, true);
@@ -593,9 +593,9 @@ test('owner favorites preserve app metadata and reject stale, invalid and locked
   }
   const current = (await c.call('record.get', { id })).result.item;
   assert.deepEqual(current.fields, original.fields);
-  assert.equal(current.metadata['chain.app'].provider, 'Preserve provider');
+  assert.equal(current.metadata.chain.provider, 'Preserve provider');
   assert.equal(current.metadata.other, 'Preserve metadata');
-  assert.equal(current.metadata['chain.app'].favorite, false);
+  assert.equal(current.metadata.chain.favorite, false);
   await c.call('session.lock');
   assert.equal((await c.call('favorite.set', { id, favorite: true, expectedRevision: removed.revision })).error.data.code, 'authenticationRequired');
   await c.close(); assert.equal(c.stderr(), '');

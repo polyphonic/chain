@@ -3,23 +3,46 @@
 #include <limits.h>
 #include <stdlib.h>
 #include <string.h>
-#include <errno.h>
-#include <sys/stat.h>
 #include <unistd.h>
 
-// Same device-wide pause file as MacAgentAccess. Check at disclosure time,
-// including for sharing windows opened before the owner paused access.
-bool chain_apple_agent_access_enabled(const unsigned char *vault) {
+// A signed terminal moved outside its bundle must fail closed.
+int32_t chain_terminal_identity(void) {
     @autoreleasepool {
-        NSURL *group = [NSFileManager.defaultManager containerURLForSecurityApplicationGroupIdentifier:@"492532F47M.io.polyphonic.chain.audit"];
-        if (!group) return false;
-        NSURL *file = [group URLByAppendingPathComponent:@"Agent Access Paused"];
-        struct stat info;
-        if (lstat(file.fileSystemRepresentation, &info) == 0 || errno != ENOENT || !vault) return false;
-        NSUUID *identity = [[NSUUID alloc] initWithUUIDBytes:vault];
-        NSString *name = [@"Agent Access keepass " stringByAppendingString:identity.UUIDString.lowercaseString];
-        NSURL *permission = [group URLByAppendingPathComponent:name];
-        return lstat(permission.fileSystemRepresentation, &info) == 0 && S_ISREG(info.st_mode) && info.st_uid == getuid();
+        SecCodeRef code = NULL;
+        if (SecCodeCopySelf(kSecCSDefaultFlags, &code) != errSecSuccess) return -1;
+        SecStaticCodeRef executable = NULL;
+        OSStatus status = SecCodeCopyStaticCode(code, kSecCSDefaultFlags, &executable);
+        CFRelease(code);
+        if (status != errSecSuccess || !executable) return -1;
+        CFDictionaryRef properties = NULL;
+        status = SecCodeCopySigningInformation(executable, kSecCSSigningInformation, &properties);
+        CFRelease(executable);
+        if (status == errSecCSUnsigned) return 0;
+        if (status != errSecSuccess || !properties) return -1;
+        NSDictionary *info = CFBridgingRelease(properties);
+        return [info[(__bridge NSString *)kSecCodeInfoIdentifier] isEqual:@"chain.tui"] ? 1 : 0;
+    }
+}
+
+// Check the actual child as well as the bundle verified before spawn. The
+// parent owns the unreaped child and its private pipes for the whole window.
+bool chain_apple_policy_peer(pid_t pid) {
+    @autoreleasepool {
+        if (pid <= 1) return false;
+        NSDictionary *attributes = @{(__bridge NSString *)kSecGuestAttributePid: @(pid)};
+        SecCodeRef guest = NULL;
+        if (SecCodeCopyGuestWithAttributes(NULL, (__bridge CFDictionaryRef)attributes,
+                                           kSecCSDefaultFlags, &guest) != errSecSuccess) return false;
+        SecRequirementRef rule = NULL;
+        OSStatus status = SecRequirementCreateWithString(
+            CFSTR("anchor apple generic and identifier \"chain.cli\" and certificate leaf[subject.OU] = \"492532F47M\""),
+            kSecCSDefaultFlags, &rule);
+        if (status == errSecSuccess) {
+            status = SecCodeCheckValidity(guest, kSecCSDefaultFlags, rule);
+            CFRelease(rule);
+        }
+        CFRelease(guest);
+        return status == errSecSuccess;
     }
 }
 
@@ -56,8 +79,8 @@ bool chain_apple_account(const char *executable, char *target, size_t capacity) 
         if (![info isKindOfClass:NSDictionary.class] || ![entitlements isKindOfClass:NSDictionary.class]) return false;
         NSString *group = info[@"ChainKeychainAccessGroup"], *space = info[@"ChainKeychainNamespace"];
         NSArray *groups = entitlements[@"keychain-access-groups"];
-        if (![team isEqual:@"492532F47M"] || ![identifier isEqual:@"io.polyphonic.chain.cli"] ||
-            ![space isEqual:@"io.polyphonic.chain.v1"] || ![group isEqual:@"492532F47M.io.polyphonic.chain"] ||
+        if (![team isEqual:@"492532F47M"] || ![identifier isEqual:@"chain.cli"] ||
+            ![space isEqual:@"chain.v1"] || ![group isEqual:@"492532F47M.chain.key"] ||
             ![groups isKindOfClass:NSArray.class] ||
             ![groups containsObject:group] || ![identifier isEqual:info[@"CFBundleIdentifier"]] ||
             ![team isEqual:entitlements[@"com.apple.developer.team-identifier"]]) return false;

@@ -8,6 +8,42 @@ use std::{
 };
 use uuid::Uuid;
 
+const RECEIPT_DATABASE_BYTES: i64 = 512 * 1024 * 1024;
+const RETAINED_JOURNAL_BYTES: i64 = 4 * 1024 * 1024;
+
+// SQLite enforces this across all write paths on the connection, including
+// replication. A database already over budget stays readable at its current size.
+pub(super) fn limit_growth(db: &Connection, bytes: i64) -> Result<(), Error> {
+    // SQLCipher returns the encrypted page size as text.
+    let page = db
+        .query_row("PRAGMA cipher_page_size", [], |row| row.get::<_, String>(0))?
+        .parse::<i64>()
+        .map_err(|_| Error::Unavailable)?;
+    let pages = bytes
+        .checked_div(page)
+        .filter(|n| *n > 0)
+        .ok_or(Error::Invalid)?;
+    let actual: i64 = db.query_row(&format!("PRAGMA max_page_count={pages}"), [], |row| {
+        row.get(0)
+    })?;
+    if actual > pages
+        && actual != db.query_row("PRAGMA page_count", [], |row| row.get::<_, i64>(0))?
+    {
+        return Err(Error::Unavailable);
+    }
+    // A reader can pin the live WAL. Limit what remains after a checkpoint,
+    // without forcing writers to wait for those readers or dropping receipts.
+    let retained: i64 = db.query_row(
+        &format!("PRAGMA journal_size_limit={RETAINED_JOURNAL_BYTES}"),
+        [],
+        |row| row.get(0),
+    )?;
+    if retained != RETAINED_JOURNAL_BYTES {
+        return Err(Error::Unavailable);
+    }
+    Ok(())
+}
+
 const SCHEMA: &str = "
 CREATE TABLE scope (singleton INTEGER PRIMARY KEY CHECK(singleton=1), vault BLOB NOT NULL) STRICT;
 CREATE TABLE receipts (
@@ -158,6 +194,19 @@ pub(super) fn create_database(
 }
 
 impl AuditStore {
+    /// Fraction of the configured database limit occupied by allocated pages.
+    /// A live WAL can require additional disk space.
+    pub fn capacity_percent(&self) -> Result<u8, Error> {
+        let pages: i64 = self.db.query_row("PRAGMA page_count", [], |r| r.get(0))?;
+        let limit: i64 = self
+            .db
+            .query_row("PRAGMA max_page_count", [], |r| r.get(0))?;
+        if limit <= 0 || pages < 0 {
+            return Err(Error::Unavailable);
+        }
+        Ok((pages.saturating_mul(100) / limit).min(100) as u8)
+    }
+
     pub fn create(root: &Path, vault: Uuid, key: &[u8; 32]) -> Result<Self, Error> {
         create_database(&path_in(root, vault)?, key, |tx| {
             tx.execute_batch(SCHEMA)?;
@@ -188,6 +237,7 @@ impl AuditStore {
         if mode != "wal" {
             return Err(Error::Unavailable);
         }
+        limit_growth(&db, RECEIPT_DATABASE_BYTES)?;
         Ok(Self { db, vault, path })
     }
 
@@ -275,34 +325,24 @@ impl AuditStore {
         Ok(())
     }
 
-    /// Import a verified stream once. Both the rows and completion marker
-    /// commit together. An interrupted enrollment may safely call this again.
-    pub(super) fn import_history(
-        &self,
-        load: impl FnOnce() -> Result<(), Error>,
-    ) -> Result<(), Error> {
-        self.check_live_file()?;
-        let tx = self.db.unchecked_transaction()?;
-        tx.execute_batch("CREATE TABLE IF NOT EXISTS legacy_import (done INTEGER PRIMARY KEY CHECK(done=1)) STRICT")?;
-        if !tx.query_row("SELECT EXISTS(SELECT 1 FROM legacy_import)", [], |r| {
-            r.get::<_, bool>(0)
-        })? {
-            load()?;
-            tx.execute("INSERT INTO legacy_import VALUES(1)", [])?;
-        }
-        tx.commit()?;
-        Ok(())
-    }
-
     pub(super) fn checkpoint(&self) -> Result<(), Error> {
-        self.check_live_file()?;
-        let busy: i32 = self
-            .db
-            .query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |r| r.get(0))?;
-        if busy != 0 {
-            return Err(Error::Unavailable);
+        // SQLite skips its busy handler when a second checkpoint already
+        // holds the WAL checkpoint lock. Retry only this maintenance request,
+        // never a receipt write whose commit status could be uncertain.
+        let start = std::time::Instant::now();
+        loop {
+            self.check_live_file()?;
+            let busy: i32 = self
+                .db
+                .query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |r| r.get(0))?;
+            if busy == 0 {
+                return Ok(());
+            }
+            if start.elapsed() >= Duration::from_secs(1) {
+                return Err(Error::Unavailable);
+            }
+            std::thread::sleep(Duration::from_millis(10));
         }
-        Ok(())
     }
 
     /// The MCP host supplies the authenticated client name, never an actor

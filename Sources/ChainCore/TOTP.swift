@@ -1,5 +1,11 @@
 import Foundation
 
+extension SecretItem {
+    var hasInlineCode: Bool {
+        summary.category == .password && fields["otp"] != nil && fieldType("otp") == .mfa
+    }
+}
+
 public struct TOTPReceipt: Codable, Sendable {
     public let code: String
     public let algorithm: TOTP.Algorithm

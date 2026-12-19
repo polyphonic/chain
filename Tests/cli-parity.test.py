@@ -46,7 +46,7 @@ SHAPES = [
     ["import", "apple-csv", "--stdin"], ["backup", "--output", "/tmp/b"], ["restore", "--file", "/tmp/b"],
     ["setup", "--name", "Personal"], ["login", "add", "--label", "L"], ["login", "list"], ["login", "verify", ID],
     ["vault", "init"], ["vault", "list"], ["vault", "create", "--name", "V"], ["vault", "rename", "--name", "V"],
-    ["vault", "delete", "--yes"], ["vault", "migrate-legacy"], ["vault", "status"], ["secret", "list"],
+    ["vault", "delete", "--yes"], ["vault", "status"], ["secret", "list"],
     ["secret", "add", "--label", "L", "--category", "api-key", "--stdin"], ["secret", "get", ID, "--field", "value", "--reveal"],
     ["secret", "update", ID, "--field", "value", "--stdin"], ["secret", "totp", ID], ["secret", "delete", ID, "--yes"],
     ["grant", "add", "--agent", "a", "--items", ID, "--fields", "value", "--ttl", "900"], ["grant", "list"],

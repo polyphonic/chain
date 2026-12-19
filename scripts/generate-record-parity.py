@@ -222,9 +222,9 @@ add_item("folders-system-marker-user-id", item("secure-note", {"value": "x"}, me
 add_item("folder-assigned", item("password", {"password": "p"}, metadata={"chain.folderID": folder["id"].lower()}))
 
 # Favorites metadata.
-for name, meta in [("true", {"chain.app": {"favorite": True}}), ("false", {"chain.app": {"favorite": False}}),
-                   ("absent", {"chain.app": {"color": "red"}}), ("bad-flag", {"chain.app": {"favorite": 1}}),
-                   ("bad-app", {"chain.app": "favorite"}), ("none", {"other": True})]:
+for name, meta in [("true", {"chain": {"favorite": True}}), ("false", {"chain": {"favorite": False}}),
+                   ("absent", {"chain": {"color": "red"}}), ("bad-flag", {"chain": {"favorite": 1}}),
+                   ("bad-app", {"chain": "favorite"}), ("none", {"other": True})]:
     add_item(f"favorite-{name}", item("password", {"password": "p"}, metadata=meta))
 
 # Recently Deleted tombstones.
@@ -378,7 +378,7 @@ add("record", "login-v2-types", record("password", login, version=2, fieldTypes=
 add("record", "login-v1-types", record("password", login, fieldTypes={"username": "plaintext"}))
 add("record", "local", record("password", login, version=4, storagePolicy="localOnly"))
 add("record", "local-v1", record("password", login, storagePolicy="localOnly"))
-add("record", "v3-meta", record("password", login, version=3, metadata={"chain.app": {"favorite": True}}))
+add("record", "v3-meta", record("password", login, version=3, metadata={"chain": {"favorite": True}}))
 add("record", "wallet-phrase-autotype", record("wallet-recovery", {"recoveryPhrase": "w"}, version=2))
 add("record", "wallet-phrase-v1-autotype", record("wallet-recovery", {"recoveryPhrase": "w"}))
 add("record", "wallet-plain-phrase", record("wallet-recovery", {"recoveryPhrase": "w"}, version=2, fieldTypes={"recoveryPhrase": "plaintext"}))
@@ -488,7 +488,7 @@ def mutate(value, depth=0):
         if value and choice < 0.25:
             del value[rng.choice(list(value))]
         elif choice < 0.4:
-            value[rng.choice(["x", "notes", "url", "value", "password", "hidden", "state", "favorite", "chain.app", "chain.system", "chain.trash", "\u00e9"])] = rng.choice(pieces)
+            value[rng.choice(["x", "notes", "url", "value", "password", "hidden", "state", "favorite", "chain", "chain.system", "chain.trash", "\u00e9"])] = rng.choice(pieces)
         if value:
             key = rng.choice(list(value))
             value[key] = mutate(value[key], depth + 1)

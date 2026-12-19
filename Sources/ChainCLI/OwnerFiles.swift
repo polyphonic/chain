@@ -8,6 +8,15 @@ import ChainApple
 struct OwnerFiles: Sendable {
     private let key = SymmetricKey(size: .bits256)
 
+    static func fileRecord(_ file: URL, data: Data, label: String, localOnly: Bool) throws -> CredentialRecord {
+        let attachment = try CredentialAttachment(name: file.lastPathComponent, data: data)
+        return try CredentialRecord(label: label, category: .secureNote,
+            fields: ["value": attachment.name, "attachment": attachment.value()],
+            fieldTypes: ["attachment": .attachment],
+            metadata: ["chain": .object(["kind": .string("file"), "fileType": .string("public.data")])],
+            storagePolicy: localOnly ? .localOnly : .iCloud)
+    }
+
     func perform(_ method: String, _ params: [String: JSONValue], _ access: AccessController) throws -> JSONValue {
         guard let path = params["path"]?.string, path.hasPrefix("/"), path.utf8.count <= 4096,
               !path.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains) else { throw ChainError.invalidInput }
@@ -23,13 +32,16 @@ struct OwnerFiles: Sendable {
         let apply = method == "file.apply"
         guard apply || method == "file.preview", let format = params["format"]?.string else { throw ChainError.invalidInput }
         let archive = format == "chain-archive"
+        let attachment = format == "attachment" || format == "attachment-local"
         var keys: Set<String> = ["path", "format"]
         if archive { keys.insert("password") }
+        if attachment { keys.insert("label") }
         if apply { keys.insert("receipt") }
         guard Set(params.keys) == keys else { throw ChainError.invalidInput }
 
         let data = try access.perform(.human, .importPreview) {
             if archive { return try RecoveryArchive.decrypt(file, password: password()) }
+            if attachment { return try RegularInputFile.read(file, limit: CredentialAttachment.maximumBytes) }
             return try ChainCLI.privateInputFile(file, limit: 16 * 1024 * 1024)
         }
         var context = HMAC<SHA256>(key: key)
@@ -49,6 +61,21 @@ struct OwnerFiles: Sendable {
         if archive {
             let bundle = try Codec.decode(RecoveryBundle.self, data)
             return try result(apply ? access.restore(bundle, caller: .human, review: verify) : access.restorePlan(bundle, caller: .human))
+        }
+        if attachment {
+            guard let label = params["label"]?.string else { throw ChainError.invalidInput }
+            let record = try Self.fileRecord(file, data: data, label: label, localOnly: format == "attachment-local")
+            struct FilePlan: Encodable {
+                let label: String
+                let bytes: Int
+                let storagePolicy: RecordStoragePolicy
+            }
+            let plan = FilePlan(label: record.label, bytes: data.count, storagePolicy: record.storagePolicy)
+            if apply {
+                try verify(plan)
+                _ = try access.createRecord(record, caller: .human)
+            }
+            return try result(plan)
         }
         guard let kind = CredentialImportFormat(rawValue: format) else { throw ChainError.invalidInput }
         let input = try CredentialImport(data: data, format: kind)

@@ -8,22 +8,31 @@ Install Rust 1.89 with rustup. On macOS, install Xcode and its command-line tool
 
 ```sh
 make preview
-rust/target/release/chain --kdbx /absolute/path/to/Personal.kdbx
+rust/target/release/chain-tui /absolute/path/to/Personal.kdbx
 ```
 
 For a real Keychain vault, follow the [signed Mac build](docs/apple-signing.md). An ordinary development executable cannot access the provisioned group. The npm package is not a substitute for a signed source build until a native release has been published.
 
+For the free Mac menu bar app, see [Chain Bar](Bar/README.md). It builds separately and includes its own signed CLI.
+
 ## Find a command
 
-Run `chain` to open the vault library, or `chain menu` to search commands from your shell. Type a few words, move with Up and Down, then press Enter to print the selected command's help. Esc closes the menu. Browsing commands never opens a vault or runs the selection.
+Run `chain` to open the vault manager. Select a vault and press `d` to go straight to its unlock prompt on future launches. `chain tui` always opens the manager, where you can press `d` again to clear the default. Press `r` to remove a vault from the list and keep its contents.
+
+Use `chain menu` to search commands from your shell. Type a few words, move with Up and Down, then press Enter to print the selected command's help. Esc closes the menu. Browsing commands never opens a vault or runs the selection.
 
 ```sh
 chain --help              # Everyday commands
 chain help --all          # Full index for this build
+chain help db attachment  # File attachment commands
 chain tui --demo          # Try the library with sample data
 ```
 
-On the signed Mac CLI, `chain list`, `chain inspect ID` and `chain status` are shortcuts for `chain item list`, `chain item inspect ID` and `chain vault status`. Use `chain search TEXT` to match titles, tags, usernames and domains. `chain help item` lists the available actions. `chain item create --help` gives the exact syntax.
+Run `chain vault list` on Mac to see Keychain vaults and known KeePass files. Use `chain --vault UUID` for Apple Keychain or `chain --vault /absolute/path/to/file.kdbx` for a file. Both accept `ls`, `search`, `show`, `clip`, `add`, `edit`, `rm` and `analyze`. A file command asks for the master password and any required key file.
+
+The [command index](docs/commands.md) groups related actions. For example, `favorite add` marks an item, `favorite rm` unmarks it and `trash restore` brings a deleted item back. Run `chain help favorite add` for Keychain syntax or `chain help db favorite add` for file syntax.
+
+Folders organize entries. Categories show matching entries across folders. For example, an API key in the Work folder also appears in Secrets. Environment files appear in Files. A file vault stores folders as native groups. Keychain uses a flat folder index.
 
 For scripts, `chain help --json` prints a versioned catalog. Narrow it to a group or action with `chain help item --json` or `chain help item inspect --json`. Use `chain capabilities --json` on Mac to check backend support. The catalog describes command syntax, not permissions.
 
@@ -31,15 +40,53 @@ Commands marked `[--json]` show a readable summary in an interactive terminal an
 
 ## Read one field on Mac
 
-Run `chain vault list` to find the UUID of a Chain vault in Apple Keychain. Pass it on each command. If you omit `--vault`, the CLI uses the default vault, even if you opened a different one in the terminal library.
+Pass the UUID from the Apple Keychain section on each command. The startup preference affects only bare `chain`. Apple commands without `--vault` still use the original default Keychain vault.
 
 ```sh
 chain --vault UUID list
 chain --vault UUID inspect ID
+chain --vault UUID clip ID --field password
 chain --vault UUID get ID --field password --reveal
 ```
 
 Replace `UUID` with the vault ID and `ID` with an item ID from the list. `inspect` shows field names without values. Use `password` for a login or the field shown for your API key, usually `value`. `get` is short for `item get`. After authentication, it prints the secret to stdout as `{"value":"synthetic-example"}`.
+
+`clip` returns only `{"copied":true}`. The Mac clipboard clears after 30 seconds or when the code expires, whichever comes first. A later copy stays intact. Use `ls --codes` to find authenticators and logins with a code, then `clip ID --totp` to copy the current code. Other apps can read the clipboard before it clears.
+
+`chain generate --reveal` prints a generated password as JSON. Use `--kind pin` or `--kind passphrase` for other formats. The standalone Rust executable supports the same three choices.
+
+With iCloud Keychain enabled, Apple syncs ordinary Chain credentials automatically between approved devices on the same Apple Account. Device-only items, permissions and access history stay on the Mac. Chain vaults are separate from the Apple Passwords library.
+
+Both vault types support `ls`, `show` and `analyze`. For example, `chain --vault UUID show ID` inspects an item. Add `--field username --reveal` to read one field or use `--totp --reveal` with an authenticator ID. `analyze` checks for weak and reused passwords locally.
+
+To update a Keychain field, pipe the new value to `chain --vault UUID edit ID --field password --stdin --expected-revision TOKEN`. Copy `TOKEN` from the top-level `revision` in `show`. If the item changed since you inspected it, Chain refuses the update. For a file, use [edit with --field](docs/keepass-vaults.md#edit-one-field).
+
+`get` and `show` return the current code for an authenticator field. For attachments, use the attachment commands. For a recovery code, use `recovery-code use` on Mac or **Consume recovery code** in the KeePass library.
+
+## Use a KeePass file
+
+In the signed Mac library, choose **Create in iCloud Drive**. Confirm the filename in the Chain folder or choose another location. Each command unlocks the file separately.
+
+```sh
+chain db create "$HOME/Example.kdbx"
+chain db info "$HOME/Example.kdbx"
+chain --vault "$HOME/Example.kdbx" ls
+chain --vault "$HOME/Example.kdbx" show ID
+chain --vault "$HOME/Example.kdbx" clip ID --field password
+```
+
+Use F2 to add a login interactively. `chain help db` lists file operations. Existing `kdbx` commands still work. The [file vault guide](docs/keepass-vaults.md) covers private input, editing, backups and conflicts.
+
+## Store a small file
+
+In an Apple Keychain vault, open **Import and recovery** (`I`) and choose **Import a small file** for iCloud Keychain or this Mac only. Enter the absolute path and a title. Check the size and storage choice before typing `IMPORT`. In a KeePass vault, press F2 and choose **Import a small file**.
+
+```sh
+chain --vault UUID attachment import /absolute/path/.env --label Example
+chain --vault /absolute/path/Example.kdbx attachment import /absolute/path/.env --label Example
+```
+
+Add `--local-only` to the Apple command to exclude the record from iCloud Keychain. Both commands preserve the filename and up to 8 KiB of data. The original file stays on disk. Chain treats `.env` as a file without interpreting or encrypting individual variables.
 
 [Vault files](docs/keepass-vaults.md) · [Agent access](docs/mcp.md) · [Backup and restore](docs/recovery.md) · [Security boundaries](docs/threat-model.md) · [Contributing](CONTRIBUTING.md) · [Design guide](brand/GUIDE.md)
 
@@ -47,4 +94,4 @@ Replace `UUID` with the vault ID and `ID` with an item ID from the list. `inspec
 
 Chain core is available under the [GNU GPL version 3 only](LICENSE). If you distribute a modified version under this license, your recipients get the same GPL rights. For binaries, you must also provide access to the corresponding source under the GPL. You can keep private changes private.
 
-Contact Polyphonic for separate commercial licensing. Third-party components keep their own licenses; see [NOTICE](NOTICE).
+Contact Polyphonic for separate commercial licensing. See [NOTICE](NOTICE) for the licenses included with binaries.

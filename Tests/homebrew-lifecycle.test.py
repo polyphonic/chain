@@ -16,6 +16,7 @@ import shutil
 import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
+NOTICES = ('LICENSE', 'NOTICE', 'THIRD_PARTY_NOTICES.txt', 'rust/THIRD_PARTY_NOTICES.md')
 
 
 def main():
@@ -96,18 +97,24 @@ def main():
         executable.parent.mkdir(parents=True, exist_ok=True)
         executable.write_text(f'#!/bin/sh\n# Synthetic packaging fixture: no storage or subprocesses.\nprintf "%s\\n" "{version}"\n')
         executable.chmod(0o755)
-        (contents / 'MacOS/chain-terminal').write_text('synthetic terminal')
-        (contents / 'MacOS/chain-terminal').chmod(0o755)
+        terminal = contents / 'MacOS/chain-tui'
+        terminal.write_text(f'synthetic terminal {version}')
+        terminal.chmod(0o755)
+        (contents / 'embedded.provisionprofile').write_text('synthetic invalid profile')
         (contents / 'Info.plist').write_bytes(plistlib.dumps({
-            'CFBundleIdentifier': 'io.polyphonic.chain.synthetic.homebrew-proof',
+            'CFBundleIdentifier': 'chain.cli.synthetic.homebrew-proof',
             'CFBundleExecutable': 'chain', 'CFBundleName': 'Chain', 'CFBundlePackageType': 'APPL',
-            'CFBundleShortVersionString': version, 'CFBundleVersion': version.split('.')[-1],
+            'CFBundleShortVersionString': version.split('-')[0], 'CFBundleVersion': version.split('.')[-1],
+            'ChainVersion': version, 'ChainKeychainAccessGroup': 'SYNTHETIC.chain.key',
+            'ChainKeychainNamespace': 'chain.synthetic.homebrew-proof',
         }))
-        for name in ['LICENSE', 'NOTICE', 'THIRD_PARTY_NOTICES.txt']:
-            shutil.copyfile(ROOT / name, payload / name)
         (payload / 'rust').mkdir()
-        shutil.copyfile(ROOT / 'rust/THIRD_PARTY_NOTICES.md', payload / 'rust/THIRD_PARTY_NOTICES.md')
+        for name in NOTICES:
+            shutil.copyfile(ROOT / name, payload / name)
         (payload / 'package.json').write_text(json.dumps({'name': 'chain', 'version': version}))
+        run(['node', '--input-type=module', '-e',
+             'const { inspectPackage } = await import(process.argv[1]); inspectPackage(process.argv[2]);',
+             (ROOT / 'scripts/package-layout.mjs').as_uri(), payload])
         archive = output / f'chain-{version}.tgz'
         run(['npm', 'pack', '--offline', '--ignore-scripts', '--pack-destination', output, payload])
         digest = hashlib.sha256(archive.read_bytes()).hexdigest()
@@ -118,7 +125,7 @@ def main():
         url = f'https://registry.npmjs.org/chain/-/chain-{version}.tgz'
         assert text.count(url) == 1
         formula.write_text(text.replace(url, archive.as_uri()))
-        return executable.read_bytes()
+        return {path.relative_to(contents): path.read_bytes() for path in contents.rglob('*') if path.is_file()}
 
     def install(*, failure=False):
         return run([brew, 'install', token], failure=failure, timeout=120)
@@ -126,11 +133,12 @@ def main():
     def check_install(version, expected):
         contents = cellar / version / 'libexec/Chain.app/Contents'
         assert installed_binary.is_symlink() and installed_binary.resolve() == contents / 'MacOS/chain'
-        assert installed_binary.read_bytes() == expected and os.access(installed_binary, os.X_OK)
-        assert os.access(contents / 'MacOS/chain-terminal', os.X_OK)
-        assert plistlib.loads((contents / 'Info.plist').read_bytes())['CFBundleShortVersionString'] == version
-        assert (cellar / version / 'THIRD_PARTY_NOTICES.md').is_file()
-        assert not (prefix / 'bin/chain-terminal').exists()
+        for path, data in expected.items():
+            assert (contents / path).read_bytes() == data, path
+        assert os.access(installed_binary, os.X_OK) and os.access(contents / 'MacOS/chain-tui', os.X_OK)
+        assert not os.path.lexists(prefix / 'bin/chain-tui')
+        for name in NOTICES:
+            assert (cellar / version / Path(name).name).read_bytes() == (ROOT / name).read_bytes()
         run([brew, 'test', token])
 
     first = prepare('0.0.0-synthetic.1', wrong_checksum=True)

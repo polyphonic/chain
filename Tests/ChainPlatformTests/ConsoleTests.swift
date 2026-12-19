@@ -1,8 +1,116 @@
 import XCTest
+@testable import ChainApple
 @testable import ChainCLI
 @testable import ChainCore
 
 final class ConsoleTests: XCTestCase {
+    func testTerminalIdlePreferenceIsBoundedAndPrivate() throws {
+        let manager = FileManager.default
+        let root = manager.temporaryDirectory.appending(path: UUID().uuidString)
+        try manager.createDirectory(at: root, withIntermediateDirectories: false)
+        defer { try? manager.removeItem(at: root) }
+        let file = root.appending(path: "terminal-idle.json")
+        let environment = ["HOME": root.path, "CHAIN_HOME": root.path]
+        func timeout() -> TimeInterval { Vaults.terminalIdleTimeout(environment: environment) }
+        #if DEBUG || CHAIN_DEVELOPMENT
+        XCTAssertEqual(timeout(), 3600)
+        #else
+        XCTAssertEqual(timeout(), 300)
+        #endif
+        for seconds in [60, 120, 300, 600, 900, 1800, 0, 301, 1801, 7200] {
+            try Data(String(seconds).utf8).write(to: file)
+            try manager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+            let allowed = [60, 120, 300, 600, 900, 1800].contains(seconds)
+            XCTAssertEqual(timeout(), allowed ? Double(seconds) : 300)
+        }
+        try Data("1800".utf8).write(to: file)
+        try manager.setAttributes([.posixPermissions: 0o644], ofItemAtPath: file.path)
+        XCTAssertEqual(timeout(), 300)
+    }
+
+    func testNativeFileDiscoveryPublishesOnlyFileAddressesWithoutResolvingBookmarks() throws {
+        let root = URL(filePath: "/Synthetic/Group", directoryHint: .isDirectory)
+        let local = UUID(), external = UUID()
+        let data = Data("""
+        {"version":1,"vaults":[
+          {"id":"\(UUID())","storage":"keychain","name":"Personal"},
+          {"id":"\(local)","storage":"keepass","name":"Local","localFilename":"Local.kdbx"},
+          {"id":"\(external)","storage":"keepass","name":"Work","bookmark":"invalid","originalPath":"/Synthetic/Work.kdbx"},
+          {"id":"\(UUID())","storage":"keepass","name":"Missing","bookmark":"invalid"},
+          {"id":"\(UUID())","storage":"keepass","name":"Traversal","localFilename":"../other.kdbx"},
+          {"id":"\(UUID())","storage":"keepass","name":"Relative","originalPath":"relative.kdbx"}
+        ]}
+        """.utf8)
+        let files = try TerminalVaultIndex.nativeFiles(data, root: root)
+        XCTAssertThrowsError(try TerminalVaultIndex.nativeFiles(Data(#"{"version":2,"vaults":[]}"#.utf8), root: root))
+        XCTAssertEqual(files.map(\.id), [local, external])
+        XCTAssertEqual(files.map(\.path), ["/Synthetic/Group/Local Vaults/Local.kdbx", "/Synthetic/Work.kdbx"])
+        let terminalID = UUID()
+        let terminal = try TerminalVaultIndex.nativeFiles(Data("""
+        {"version":1,"vaults":[{"id":"\(terminalID)","storage":"keepass","name":"Old","originalPath":"/Synthetic/Work.kdbx"}]}
+        """.utf8), root: root)
+        let combined = Vaults.listedFiles(terminal, native: files)
+        XCTAssertEqual(combined.map(\.id), [terminalID, local])
+        XCTAssertEqual(combined.map(\.name), ["Work", "Local"])
+        XCTAssertEqual(combined.map(\.nativeOnly), [false, true])
+    }
+
+    func testFileVaultInventoryIgnoresAppleRegistrationIDsAndRejectsUnsafeCatalogs() throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let file = root.appending(path: "vault-catalog.json")
+        let id = UUID()
+        let data = Data("""
+        {"version":1,"entries":[
+          {"id":"\(UUID())","name":"Apple","location":{"backend":"apple-keychain"}},
+          {"id":"\(id)","name":"Test file","location":{"backend":"kdbx","path":"/Synthetic/Test.kdbx"}}
+        ]}
+        """.utf8)
+        XCTAssertTrue(try TerminalVaultIndex.read(at: root).files.isEmpty)
+        try data.write(to: file)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+        let rows = try TerminalVaultIndex.read(at: root).files.map { ListedVault($0) }
+        XCTAssertEqual(rows.map(\.id), [id])
+        XCTAssertEqual(rows.first?.backend, "keepass")
+        XCTAssertEqual(rows.first?.path, "/Synthetic/Test.kdbx")
+        try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: file.path)
+        XCTAssertThrowsError(try TerminalVaultIndex.read(at: root))
+        try FileManager.default.removeItem(at: file)
+        try FileManager.default.createSymbolicLink(at: file, withDestinationURL: root)
+        XCTAssertThrowsError(try TerminalVaultIndex.read(at: root))
+    }
+
+    func testShowRevisionWorksForCurrentAndLegacyFieldEdits() throws {
+        for legacy in [false, true] {
+            var item = try SecretItem(label: "Synthetic", category: .password,
+                                      fields: ["username": "owner", "password": "synthetic-private"])
+            if legacy { item.summary.revision = nil }
+            let store = MemoryStore(), controller = AccessController(store: store, audit: MemoryAudit())
+            try store.insert(item)
+            let receipt = try controller.inspectRecord(item.summary.id, caller: .human)
+            let review = try ItemReview(receipt)
+            let output = try Codec.encode(review)
+            XCTAssertFalse(String(decoding: output, as: UTF8.self).contains("synthetic-private"))
+            let token = try XCTUnwrap(Codec.decode(JSONValue.self, output).object?["revision"]?.string)
+            XCTAssertEqual(token.hasPrefix("legacy-"), legacy)
+            let console = Console(interactive: true, columns: 80, color: false)
+            XCTAssertTrue(console.inspection(receipt).contains(token))
+            let show = try RustCLI.plan(["show", review.id.uuidString], console: console)
+            XCTAssertEqual(show.shortcut, "record inspect")
+            let plan = try RustCLI.plan(["secret", "update", review.id.uuidString, "--field", "password",
+                                         "--stdin", "--expected-revision", token], console: console)
+            XCTAssertEqual(plan.kind, "command")
+            _ = try controller.update(review.id, fields: ["password": "synthetic-new"],
+                                      expectedRevision: token, caller: .human)
+            XCTAssertThrowsError(try controller.update(review.id, fields: ["username": "stale"],
+                                                       expectedRevision: token, caller: .human)) {
+                XCTAssertEqual($0 as? ChainError, .conflict)
+            }
+            XCTAssertEqual(try store.read(review.id).fields, ["username": "owner", "password": "synthetic-new"])
+        }
+    }
+
     func testMetadataKeepsValuesAndTerminalControlsOffScreen() throws {
         var item = try SecretItem(label: "Synthetic", category: .apiKey, fields: ["value": "synthetic-private"])
         item.summary.label = "Title\u{1b}]52;c;text\u{7}\n\u{202e}Mixed"
@@ -34,7 +142,7 @@ final class ConsoleTests: XCTestCase {
         let vault = try VaultDescriptor(name: "Synthetic")
         let other = try VaultDescriptor(id: VaultDefaults.defaultID, name: "Example")
         let console = Console(interactive: true, columns: 80, color: false, selectedVault: vault.id)
-        let catalog = console.vaults([vault, other])
+        let catalog = console.vaults([vault, other].map(ListedVault.init))
         XCTAssertTrue(catalog.contains("Example (default)"))
         XCTAssertFalse(catalog.contains("Synthetic (default)"))
         let item = try SecretItem(label: "Synthetic", category: .apiKey, fields: ["value": "synthetic-private"])

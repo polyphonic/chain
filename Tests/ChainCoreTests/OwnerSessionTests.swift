@@ -120,8 +120,10 @@ import XCTest
     }
     func testOneAuthenticationSupportsSnapshotCreateEditAndStaleWriteConflict() async throws {
         let auth = Authentication(), session = try make(auth: auth)
-        let locked = try await rpc(session, "vault.snapshot")
-        XCTAssertEqual(code(locked), "authenticationRequired")
+        for method in ["vault.snapshot", "library.list"] {
+            let locked = try await rpc(session, method)
+            XCTAssertEqual(code(locked), "authenticationRequired")
+        }
         _ = try await rpc(session, "session.unlock")
         _ = try await rpc(session, "session.unlock")
         let id = UUID().uuidString
@@ -150,6 +152,39 @@ import XCTest
         clock.value = 900; XCTAssertTrue(session.isLocked); XCTAssertEqual(session.lockReason, "lifetime")
         let result = try await rpc(session, "session.activity")
         XCTAssertEqual(code(result), "authenticationRequired")
+    }
+    func testOwnerIdleChoiceRespectsActivityExpiryAndTheOriginalHardDeadline() async throws {
+        let clock = Clock(), session = try make(clock: clock)
+        for bad in [0.0, 301, 1801, 3601] {
+            XCTAssertThrowsError(try session.setIdleTimeout(bad))
+        }
+        try await session.unlock()
+        clock.value = 300
+        try session.setIdleTimeout(1800)
+        XCTAssertTrue(session.isLocked)
+        XCTAssertThrowsError(try session.activity())
+
+        try await session.unlock()
+        clock.value = 2099
+        try session.activity()
+        clock.value = 2100
+        XCTAssertFalse(session.isLocked)
+        clock.value = 2699
+        try session.setIdleTimeout(600)
+        XCTAssertTrue(session.isLocked)
+        XCTAssertEqual(session.lockReason, "idle")
+
+        try session.setIdleTimeout(900)
+        try await session.unlock()
+        clock.value = 3500
+        try session.setIdleTimeout(3600)
+        let status = try await session.request("session.status")
+        XCTAssertEqual(status.object?["idleTimeoutSeconds"]?.integer, 3600)
+        clock.value = 6298
+        try session.activity()
+        clock.value = 6299
+        XCTAssertTrue(session.isLocked)
+        XCTAssertEqual(session.lockReason, "lifetime")
     }
     func testLockWhileAuthenticatingCannotReopenAndDisconnectCancels() async throws {
         let auth = Authentication(); auth.suspend = true

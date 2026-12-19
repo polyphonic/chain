@@ -3,7 +3,7 @@ import XCTest
 
 final class BackendTests: XCTestCase {
     func testMetadataVersionsAndOldRecordsRoundTripWithoutValuesInReceipts() throws {
-        let metadata: [String: JSONValue] = ["chain.app": .object(["favorite": .bool(true), "folderID": .string("synthetic-folder"), "provider": .string("synthetic-provider")])]
+        let metadata: [String: JSONValue] = ["chain": .object(["favorite": .bool(true), "folderID": .string("synthetic-folder"), "provider": .string("synthetic-provider")])]
         let record = try CredentialRecord(label: "Synthetic", category: .secureNote, fields: ["value": "# Markdown", "notes": "Separate notes"], metadata: metadata)
         XCTAssertEqual(record.version, 3)
         let item = try record.item()

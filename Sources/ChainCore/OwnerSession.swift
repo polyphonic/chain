@@ -43,7 +43,7 @@ public struct BackendCapabilities: Encodable, Sendable {
     public let attachmentBytes = CredentialAttachment.maximumBytes
     public let fieldBytes = 16_384
     public let metadataBytes = RecordMetadata.maximumBytes
-    public let idleTimeoutSeconds = 300
+    public fileprivate(set) var idleTimeoutSeconds: TimeInterval = 300
     public let maximumSessionSeconds = 3600
     public let appMustForwardLockEvents = true
     public let signedIntegrationVerified = false
@@ -70,10 +70,10 @@ public struct OwnerQRSymbol: Sendable {
     public typealias FileOperation = @Sendable (String, [String: JSONValue], AccessController) throws -> JSONValue
     public static let maximumRequestBytes = 1_048_576
     private let backend: OwnerSessionBackend
-    private let capabilities: BackendCapabilities
+    private var capabilities: BackendCapabilities
     private let authenticate: @MainActor () async throws -> Void
     private let clock: () -> TimeInterval
-    private let idleTimeout: TimeInterval
+    private var idleTimeout: TimeInterval { capabilities.idleTimeoutSeconds }
     private let lifetime: TimeInterval
     private var unlockedAt: TimeInterval?
     private var lastActivity: TimeInterval = 0
@@ -96,7 +96,7 @@ public struct OwnerQRSymbol: Sendable {
         capabilities = BackendCapabilities(conditionalWrites: vault.supportsConditionalWrites, vaultCatalog: catalog != nil,
                                            qrImport: qrDecoder != nil, qrExport: qrEncoder != nil, ownerFiles: fileOperation != nil)
         backend = OwnerSessionBackend(vault: vault, catalog: catalog, qrDecoder: qrDecoder, qrEncoder: qrEncoder, fileOperation: fileOperation); self.clock = clock
-        self.idleTimeout = idleTimeout; lifetime = maximumLifetime; self.authenticate = authenticate
+        capabilities.idleTimeoutSeconds = idleTimeout; lifetime = maximumLifetime; self.authenticate = authenticate
     }
     nonisolated private static let origin = ContinuousClock.now
     nonisolated public static func continuousTime() -> TimeInterval {
@@ -113,6 +113,18 @@ public struct OwnerQRSymbol: Sendable {
         lockReason = SessionPolicy.lockReason(reason)
     }
     public func close() { closed = true; lock(reason: "disconnect") }
+    /// For an embedded owner changing its own settings, never an RPC method.
+    /// A longer setting cannot revive an expired session or reset its start.
+    public func setIdleTimeout(_ seconds: TimeInterval) throws {
+        guard try SessionPolicy.validLimits(idle: seconds, lifetime: lifetime) else { throw ChainError.invalidInput }
+        expireIfNeeded()
+        capabilities.idleTimeoutSeconds = seconds
+        expireIfNeeded()
+    }
+    public func activity() throws {
+        try requireUnlocked()
+        lastActivity = clock()
+    }
     public func expireIfNeeded() {
         guard let start = unlockedAt else { return }
         let now = clock()
@@ -175,6 +187,33 @@ public struct OwnerQRSymbol: Sendable {
         throw OwnerOperationFailure(problem: problem)
     }
 
+    /// Embedded owner only. Keep the page and its audit receipts in the same
+    /// authorized operation, even when a second process is writing history.
+    public func activityPage(before cursor: RustAuditStore.Cursor?) async throws -> RustAuditStore.Page {
+        try await withUnlockedOperation { gate in
+            try await backend.activityPage(before: cursor, gate: gate)
+        }
+    }
+
+    private func withUnlockedOperation<T: Sendable>(_ run: (OwnerOperationGate) async throws -> T) async throws -> T {
+        try Task.checkCancellation()
+        try requireUnlocked()
+        let epoch = generation
+        guard !operationInProgress, let unlockedAt else { throw ChainError.conflict }
+        operationInProgress = true
+        let remaining = min(lifetime - (clock() - unlockedAt), idleTimeout - (clock() - lastActivity))
+        let gate = OwnerOperationGate(timeout: remaining)
+        operationGate = gate
+        defer { gate.invalidate(); operationGate = nil; operationInProgress = false }
+        let value = try await run(gate)
+        // Deliver queued OS lock/EOF events before returning any secret-bearing response.
+        await Task.yield()
+        try Task.checkCancellation()
+        try requireUnlocked()
+        guard epoch == generation else { throw ChainError.authenticationRequired }
+        return value
+    }
+
     /// Responses contain stable codes, never raw input, passwords or exception descriptions in errors.
     public func handle(_ data: Data) async -> Data {
         var requestID = JSONValue.null
@@ -194,24 +233,12 @@ public struct OwnerQRSymbol: Sendable {
             case "session.status": try keys(params, []); value = status()
             case "session.unlock": try keys(params, []); try await unlock(); value = status()
             case "session.lock": try keys(params, []); lock(); value = status()
-            case "session.activity": try keys(params, []); try requireUnlocked(); lastActivity = clock(); value = status()
+            case "session.activity": try keys(params, []); try activity(); value = status()
             default:
-                try Task.checkCancellation()
-                try requireUnlocked()
-                let epoch = generation
-                guard !operationInProgress else { throw ChainError.conflict }
-                operationInProgress = true
-                let remaining = min(lifetime - (clock() - unlockedAt!), idleTimeout - (clock() - lastActivity))
-                let gate = OwnerOperationGate(timeout: remaining)
-                operationGate = gate
-                defer { gate.invalidate(); operationGate = nil; operationInProgress = false }
-                mayHaveCommitted = OwnerProtocol.mutations.contains(method)
-                value = try await backend.operation(method, params, gate: gate)
-                // Deliver queued OS lock/EOF events before returning any secret-bearing response.
-                await Task.yield()
-                try Task.checkCancellation()
-                try requireUnlocked()
-                guard epoch == generation else { throw ChainError.authenticationRequired }
+                value = try await withUnlockedOperation { gate in
+                    mayHaveCommitted = OwnerProtocol.mutations.contains(method)
+                    return try await backend.operation(method, params, gate: gate)
+                }
             }
             return try Codec.encode(JSONValue.object(["jsonrpc": .string("2.0"), "id": requestID, "result": value]))
         } catch {
@@ -294,6 +321,11 @@ private actor OwnerSessionBackend {
         })
     }
 
+    func activityPage(before cursor: RustAuditStore.Cursor?, gate: OwnerOperationGate) throws -> RustAuditStore.Page {
+        try access.withOperationCheckpoint({ try gate.check() }) {
+            try access.ownerActivityPage(before: cursor)
+        }
+    }
     func operation(_ method: String, _ params: [String: JSONValue], gate: OwnerOperationGate) throws -> JSONValue {
         try access.withOperationCheckpoint({ try gate.check() }) {
             let value = try dispatch(method, params)
@@ -341,6 +373,7 @@ private actor OwnerSessionBackend {
             let folderID = params["folderID"] == .null ? nil : try id(params, "folderID")
             return try result(access.assignFolder(folderID, to: id(params), expectedRevision: text(params, "expectedRevision"), caller: .human))
         case "record.list": try keys(params, []); return try result(access.list(.human))
+        case "library.list": try keys(params, []); return try result(access.libraryRows())
         case "record.search":
             try keys(params, ["query", "category"])
             let rawCategory = try params["category"].map { _ in try selector(params, "category") }

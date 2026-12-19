@@ -91,7 +91,7 @@ final class RecordParityTests: XCTestCase {
                 var item = try Codec.decode(SecretItem.self, data)
                 switch row["mutation"] as! String {
                 case "types": item.fieldTypes[item.fields.keys.sorted()[0]] = .plaintext
-                case "metadata": item.metadata["chain.app"] = .object(["favorite": .bool(true)])
+                case "metadata": item.metadata["chain"] = .object(["favorite": .bool(true)])
                 case "linked": item.summary.linkedLoginID = UUID(uuidString: "0A0B0C0D-0E0F-4010-8111-121314151617")
                 case "dates": item.summary.updatedAt = Date(timeIntervalSince1970: 0)
                 case "conceal": item.fieldTypes["username"] = .password

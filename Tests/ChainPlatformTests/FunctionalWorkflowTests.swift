@@ -4,6 +4,20 @@ import Foundation
 import ChainCore
 
 final class FunctionalWorkflowTests: XCTestCase {
+    func testAttachmentReadRequiresExplicitDisclosureWithoutAnExportPath() throws {
+        let id = UUID().uuidString
+        let read = ["--vault", UUID().uuidString, "attachment", "read", id, "--field", "document"]
+        let importFile = ["attachment", "import", "/unused/synthetic", "--label"]
+        for args in [read, read + ["--reveal", "--output", "/unused/synthetic"], importFile + [""]] {
+            let plan = try RustCLI.plan(args, console: .current)
+            XCTAssertThrowsError(try plan.require(at: "command"))
+        }
+        for args in [read + ["--reveal"], importFile + ["Synthetic", "--local-only"]] {
+            let plan = try RustCLI.plan(args, console: .current)
+            XCTAssertNoThrow(try plan.require(at: "command"))
+        }
+    }
+
     func testAttachmentExportPreservesBinaryBytesAndNeverReplacesExistingFiles() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -14,6 +28,8 @@ final class FunctionalWorkflowTests: XCTestCase {
                                     fields: ["value": "synthetic-note", "document": attachment.value()], fieldTypes: ["document": .attachment])
         let access = AccessController(store: MemoryStore(), audit: MemoryAudit())
         try access.create(record, caller: .human)
+        XCTAssertEqual(try AttachmentExport.read(record.summary.id, field: "document", access: access), attachment)
+        XCTAssertThrowsError(try AttachmentExport.read(record.summary.id, field: "value", access: access))
         let destination = directory.appendingPathComponent("export résumé.bin")
         try AttachmentExport.save(record.summary.id, field: "document", to: destination, access: access)
         XCTAssertEqual(try Data(contentsOf: destination), data)

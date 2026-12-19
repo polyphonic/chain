@@ -52,39 +52,49 @@ struct Arguments {
     @MainActor static func keychainStore(vaultID: UUID = VaultDefaults.defaultID) throws -> KeychainStore {
         try storageConfiguration.store(vaultID: vaultID)
     }
-    @MainActor static func deviceAuthenticate() async throws {
-        try await deviceAuthenticate(cancelled: { false })
-    }
-    @MainActor static func deviceAuthenticate(cancelled: @escaping @MainActor () -> Bool) async throws {
-        try await AppleDeviceAuthenticator().authenticate(cancelled: cancelled)
-    }
-    @MainActor static func authenticate(_ controller: AccessController,
-        evaluate: @MainActor () async throws -> Void = deviceAuthenticate) async throws {
-        try await HumanAuthentication.authorize(controller, evaluate: evaluate)
-    }
     static func output<T: Encodable>(_ value: T) throws {
         try FileHandle.standardOutput.write(contentsOf: Codec.encode(value) + Data([10]))
     }
     static func uuid(_ value: String) throws -> UUID {
         guard let id = UUID(uuidString: value) else { throw ChainError.invalidInput }; return id
     }
+    private static func copyOnce(_ value: String, expiresAt: Date?) throws {
+        guard let host = Bundle.main.executableURL?.resolvingSymlinksInPath() else { throw ChainError.dependencyMissing }
+        let now = Date()
+        let expires = min(expiresAt ?? now.addingTimeInterval(30), now.addingTimeInterval(30))
+        guard expires > now else { throw ChainError.expired }
+        let request = try Codec.encode(JSONValue.object([
+            "value": .string(value), "expiresAt": .number(expires.timeIntervalSince1970), "standalone": .bool(true)
+        ])) + Data([10])
+        let child = Process(), input = Pipe(), reply = Pipe()
+        child.executableURL = host; child.arguments = ["clipboard-lease", "--stdio"]
+        child.standardInput = input; child.standardOutput = reply; child.standardError = FileHandle.nullDevice
+        child.environment = ProcessInfo.processInfo.environment.filter { ["HOME", "USER", "LOGNAME", "TMPDIR", "PATH", "LANG", "LC_ALL"].contains($0.key) }
+        try child.run()
+        defer { try? input.fileHandleForWriting.close(); try? reply.fileHandleForReading.close() }
+        try input.fileHandleForWriting.write(contentsOf: request)
+        let receipt = Data("{\"copied\":true}\n".utf8)
+        guard try reply.fileHandleForReading.read(upToCount: receipt.count) == receipt else { throw ChainError.processFailed }
+        try output(["copied": true])
+    }
     @MainActor static func audit(vaultID: UUID = VaultDefaults.defaultID) throws -> RustAuditStore {
         do { return try openAudit(vaultID: vaultID) } catch ChainError.auditFailure { throw AuditUnavailable() }
     }
     @MainActor private static func openAudit(vaultID: UUID) throws -> RustAuditStore {
         let directory: URL
-        if let path = ProcessInfo.processInfo.environment["CHAIN_HOME"] {
+        // A launcher cannot split the signed owner's history or enroll an
+        // additional device key by changing its working directory or environment.
+        if !AppleAuditLocation.hostHasKeychainEntitlement,
+           let path = ProcessInfo.processInfo.environment["CHAIN_HOME"] {
             guard path.hasPrefix("/") else { throw ChainError.invalidInput }
             directory = URL(fileURLWithPath: path)
-            // Unsigned development builds cannot reach the Keychain; signed hosts never take this path.
-            if !AppleAuditLocation.hostHasKeychainEntitlement {
-                return try AppleAuditLocation.openDevelopment(root: directory, vaultID: vaultID,
-                    configuration: storageConfiguration)
-            }
-        } else if let group = Bundle.main.object(forInfoDictionaryKey: "ChainAuditAppGroup") as? String {
+            return try AppleAuditLocation.openDevelopment(root: directory, vaultID: vaultID,
+                configuration: storageConfiguration)
+        } else if let group = Bundle.main.object(forInfoDictionaryKey: "ChainAuditAppGroup") as? String,
+                  group == "group.chain.hub" {
             directory = try AppleAuditLocation.sharedRoot(group: group, configuration: storageConfiguration)
         } else {
-            directory = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/Chain")
+            throw ChainError.auditFailure
         }
         return try AppleAuditLocation.open(root: directory, vaultID: vaultID, configuration: storageConfiguration)
     }
@@ -134,6 +144,14 @@ struct Arguments {
         }
     }
     @MainActor static func run(_ input: [String]) async throws {
+        if input == ["--mac-keepass-history"] {
+            try KeePassPolicy.serveHistory()
+            return
+        }
+        if input == ["--mac-keepass-policy"] {
+            try KeePassPolicy.serveTerminal()
+            return
+        }
         let values: [String]
         if input.count == 2 && input[0] == "--kdbx" { values = ["tui"] + input }
         else if input.count == 1 && URL(fileURLWithPath: input[0]).pathExtension.lowercased() == "kdbx" { values = ["tui", "--kdbx", input[0]] }
@@ -150,6 +168,7 @@ struct Arguments {
         guard environment["CHAIN_NAMESPACE"] == nil, environment["CHAIN_ACCESS_GROUP"] == nil else {
             throw ChainError.invalidInput
         }
+        if plan.command == "db" { try RustTerminal.execute(values) }
         let jsonErrors = args.flag("--json-errors")
         let requestedVaultID = try args.option("--vault").map(uuid)
         console.selectedVault = requestedVaultID
@@ -159,6 +178,9 @@ struct Arguments {
         let human = plan.readable == true && console.interactive && !jsonErrors && !json
         if let path = plan.shortcut {
             _ = try args.command()
+            if path == "secret totp" {
+                guard args.flag("--totp"), args.flag("--reveal") else { throw ChainError.invalidInput }
+            }
             args.values.insert(contentsOf: path.split(separator: " ").map(String.init), at: 0)
         }
         var command = args.values.isEmpty ? "tui" : try args.command()
@@ -172,6 +194,10 @@ struct Arguments {
             command = route.0; args.values.insert(route.1, at: 0)
         }
         try plan.require(at: "early")
+        if command == "agent" {
+            try await agentCommand(&args, vault: requestedVaultID)
+            return
+        }
         if command == "capabilities" {
             _ = args.flag("--json"); try args.finish(); try output(BackendCapabilities()); return
         }
@@ -181,7 +207,7 @@ struct Arguments {
             try args.finish()
             try output(EngineDiagnostics.selfTest(requireRust: requireRust)); return
         }
-        if command == "mcp", let catalogID = try args.option("--kdbx-vault") {
+        if command == "mcp", let catalogID = try args.option("--db") ?? args.option("--kdbx-vault") {
             try plan.require(at: "command")
             guard requestedVaultID == nil else { throw ChainError.invalidInput }
             let agent = try args.require("--agent")
@@ -205,7 +231,7 @@ struct Arguments {
                 access = .failure(.auditFailure)
             }
             try MCPStdio.serve(MCPServer(accessResult: access, agent: agent, requireAgentAccess: {
-                try MacAgentAccess.requireEnabled(for: vaultID)
+                try MacAgentAccess().requireEnabled(for: vaultID, in: .keychain)
             }), cancellation: cancellation)
             return
         }
@@ -217,15 +243,13 @@ struct Arguments {
             catch { availability = "unavailable (OSStatus \(probe.lastStatus)); requires signed/provisioned host in a logged-in user session" }
             let signedFor = (Bundle.main.bundleIdentifier ?? "unbundled development binary") + "; Keychain access group " +
                 KeychainConfiguration.sharedAccessGroup
-            try console.write(["platform": "macOS", "iCloudKeychainAccess": availability, "keychain": "io.polyphonic.chain; iCloud sync-eligible records; no local-only fallback",
+            try console.write(["platform": "macOS", "iCloudKeychainAccess": availability, "keychain": "\(KeychainNaming.namespace); iCloud sync-eligible records; no local-only fallback",
                         "signedFor": signedFor,
                         "applePasswords": "No supported whole-store mirror implemented",
                         "mcp": "stdio; exact item/field grants; default deny",
-                        "dotenvx": (try? ToolRunner.dotenvx()) != nil ? "available" : "missing",
                         "vault": "Named vaults; --vault UUID scopes CLI and MCP; run chain setup",
                         "sync": "Requires a provisioned signed executable and iCloud Keychain; replication is not observable through SecItem",
-                        "localState": "Device-bound grants and audit receipts only; upstream dotenvx custody is separate",
-                        "cryptomator": "registered format-8 vaults; external CLI and mounter required",
+                        "localState": "Vault catalog, device-bound grants and audit receipts",
                          "assurance": "POC; no audit or production-security claim"], human: human, format: console.doctor)
             return
         }
@@ -241,11 +265,32 @@ struct Arguments {
             let file = try args.option("--kdbx")
             try args.finish()
             guard !(demo && file != nil), !(file != nil && requestedVaultID != nil) else { throw ChainError.invalidInput }
-            try RustTerminal.run(demo: demo, vault: requestedVaultID, file: file)
+            try RustTerminal.run(demo: demo, vault: requestedVaultID, file: file, startup: input.isEmpty)
         }
-        let ownedVault = try vault(id: vaultID)
-        let controller = ownedVault.access
         try plan.require(at: "command")
+        // Discovery runs before the first vault exists. An empty result and a
+        // document folder lookup must not enroll a device history key.
+        if command == "vault", args.values == ["drive-folder"] {
+            let directory = try await Task.detached(priority: .userInitiated) { try Vaults.documentContainer() }.value
+            try output(["path": directory.path])
+            return
+        }
+        if command == "vault", args.values == ["list"], AppleAuditLocation.hostHasKeychainEntitlement {
+            let descriptors = try keychainStore().vaults()
+            if descriptors.isEmpty {
+                try console.write(Vaults.registeredFiles(), human: human, format: console.vaults)
+                return
+            }
+        }
+        // A named creation has no source vault. Open only its own audit store.
+        let ownerID = command == "vault" && args.values.first == "create" ? UUID() : vaultID
+        let ownedVault = try vault(id: ownerID)
+        let controller = ownedVault.access
+        func authenticate(_ access: AccessController) async throws {
+            try await HumanAuthentication.authorize(access) {
+                try await AppleDeviceAuthenticator.vaultUnlock(vaultID: ownerID).authenticate()
+            }
+        }
         switch command {
         case "wifi":
             switch try args.command() {
@@ -325,7 +370,8 @@ struct Arguments {
             try args.finish()
             let reference = OwnerSessionReference()
             let configuration = try storageConfiguration
-            let session = try OwnerSession(vault: ownedVault, catalog: { try configuration.store().vaults() }, qrDecoder: { path in
+            let idle = exitOnLock ? Vaults.terminalIdleTimeout() : 300
+            let session = try OwnerSession(vault: ownedVault, idleTimeout: idle, catalog: { try configuration.store().vaults() }, qrDecoder: { path in
                 // Same private-file rules as `chain totp import --qr-file`.
                 let image = try RegularInputFile.read(URL(fileURLWithPath: path), limit: TOTPQRCode.maximumBytes, privateOnly: true)
                 return try TOTPQRCode.decode(image).uri
@@ -333,7 +379,7 @@ struct Arguments {
                 let code = try WiFiQRCode(payload: payload)
                 return OwnerQRSymbol(lines: code.lines, width: code.width, png: code.png)
             }, fileOperation: OwnerFiles().perform) {
-                try await AppleDeviceAuthenticator.vaultUnlock(usePassword: usePassword)
+                try await AppleDeviceAuthenticator.vaultUnlock(usePassword: usePassword, vaultID: vaultID)
                     .authenticate(cancelled: { reference.value?.authenticationAllowed != true })
             }
             reference.value = session
@@ -341,9 +387,27 @@ struct Arguments {
             defer { monitor.stop(); session.close() }
             try await OwnerStdio.serve(session, exitOnLock: exitOnLock)
         case "attachment":
-            guard try args.command() == "export" else { throw ChainError.invalidInput }
-            let id = try uuid(args.positional()), field = try args.require("--field"), path = try args.require("--output")
-            guard args.flag("--reveal"), !field.isEmpty, !path.isEmpty, !path.contains("\0") else { throw ChainError.invalidInput }
+            let action = try args.command()
+            if action == "import" {
+                let source = try args.positional(), label = try args.require("--label")
+                let local = args.flag("--local-only")
+                try args.finish(); try await authenticate(controller)
+                let file = URL(fileURLWithPath: source)
+                let data = try RegularInputFile.read(file, limit: CredentialAttachment.maximumBytes)
+                let record = try OwnerFiles.fileRecord(file, data: data, label: label, localOnly: local)
+                try output(controller.createRecord(record, caller: .human))
+                return
+            }
+            let id = try uuid(args.positional()), field = try args.require("--field")
+            guard args.flag("--reveal"), !field.isEmpty else { throw ChainError.invalidInput }
+            if action == "read" {
+                try args.finish(); try await authenticate(controller)
+                try output(AttachmentExport.read(id, field: field, access: controller))
+                return
+            }
+            guard action == "export" else { throw ChainError.invalidInput }
+            let path = try args.require("--output")
+            guard !path.isEmpty, !path.contains("\0") else { throw ChainError.invalidInput }
             try args.finish(); try await authenticate(controller)
             try AttachmentExport.save(id, field: field, to: URL(fileURLWithPath: path), access: controller)
             try output(["exported": true])
@@ -411,21 +475,18 @@ struct Arguments {
             }
         case "vault":
             switch try args.command() {
-            case "drive-folder":
-                try args.finish()
-                let directory = try await Task.detached(priority: .userInitiated) { try Vaults.documentContainer() }.value
-                try output(["path": directory.path])
             case "init":
                 let name = try args.option("--name") ?? "Personal"
                 try args.finish(); try await authenticate(controller)
                 try output(ownedVault.initialize(name: name, caller: .human))
             case "list":
                 try args.finish()
-                try console.write(controller.perform(.human, .vaultStatus) { try keychainStore().vaults() }, human: human, format: console.vaults)
+                let apple = try controller.perform(.human, .vaultStatus) { try keychainStore().vaults() }
+                try console.write(apple.map(ListedVault.init) + Vaults.registeredFiles(), human: human, format: console.vaults)
             case "create":
                 let name = try args.require("--name"); try args.finish()
-                let created = try vault(id: UUID()); try await authenticate(created.access)
-                try output(created.initialize(name: name, caller: .human))
+                try await authenticate(controller)
+                try output(ownedVault.initialize(name: name, caller: .human))
             case "rename":
                 let name = try args.require("--name"); try args.finish(); try await authenticate(controller)
                 try output(ownedVault.rename(name, caller: .human))
@@ -433,10 +494,6 @@ struct Arguments {
                 guard args.flag("--yes") else { throw ChainError.invalidInput }
                 try args.finish(); try await authenticate(controller); try ownedVault.deleteEmpty(caller: .human)
                 try output(["deleted": vaultID.uuidString])
-            case "migrate-legacy":
-                let apply = args.flag("--apply"); try args.finish(); try await authenticate(controller)
-                let legacy = KeychainStore(namespace: "com.polyphonic.chain.v1", storage: .legacy)
-                try output(controller.migrateLegacy(legacy, apply: apply, caller: .human))
             case "status":
                 try args.finish(); try await authenticate(controller)
                 try console.write(ownedVault.status(caller: .human), human: human, format: console.status)
@@ -445,11 +502,15 @@ struct Arguments {
         case "secret":
             switch try args.command() {
             case "list":
+                let codes = args.flag("--codes")
                 let query = try args.option("--search"), rawCategory = try args.option("--category")
                 let category = rawCategory.flatMap(Category.init(rawValue:))
                 guard rawCategory == nil || category != nil, (query?.utf8.count ?? 0) <= 256 else { throw ChainError.invalidInput }
                 try args.finish()
-                try console.write(controller.list(.human).filter {
+                guard !codes || category == nil else { throw ChainError.invalidInput }
+                if codes { try await authenticate(controller) }
+                let summaries = try codes ? controller.codeItems(caller: .human) : controller.list(.human)
+                try console.write(summaries.filter {
                     (category == nil || $0.category == category) && (query == nil || $0.label.localizedCaseInsensitiveContains(query!))
                 }.sorted { $0.id.uuidString < $1.id.uuidString }, human: human, format: console.items)
             case "add":
@@ -470,18 +531,24 @@ struct Arguments {
                 let id = try uuid(args.positional()), field = try args.require("--field")
                 guard args.flag("--reveal") else { throw ChainError.invalidInput }
                 try args.finish(); try await authenticate(controller)
-                try output(["value": controller.read(id, field: field, caller: .human)])
+                guard let value = try controller.copyableValue(id, field: field, caller: .human).value else {
+                    throw ChainError.unsupported
+                }
+                try output(["value": value])
             case "update":
                 let id = try uuid(args.positional()), field = try args.require("--field")
                 let label = try args.option("--label")
+                let expected = try args.option("--expected-revision")
                 guard args.flag("--stdin") else { throw ChainError.invalidInput }
                 try args.finish()
                 let value = try stdinSecret()
                 try await authenticate(controller)
-                try output(controller.update(id, fields: [field: value], label: label, caller: .human))
+                try output(controller.update(id, fields: [field: value], label: label, expectedRevision: expected, caller: .human))
             case "totp":
                 let id = try uuid(args.positional()); try args.finish(); try await authenticate(controller)
-                try output(controller.totp(id, caller: .human))
+                let receipt = try controller.totp(id, caller: .human)
+                if plan.shortcut == "secret totp" { try output(["value": receipt.code]) }
+                else { try output(receipt) }
             case "delete":
                 let id = try uuid(args.positional())
                 guard args.flag("--yes") else { throw ChainError.invalidInput }
@@ -564,7 +631,9 @@ struct Arguments {
                 try output(controller.record(id, caller: .human))
             case "inspect":
                 let id = try uuid(args.positional()); try args.finish(); try await authenticate(controller)
-                try console.write(controller.inspectRecord(id, caller: .human), human: human, format: console.inspection)
+                let receipt = try controller.inspectRecord(id, caller: .human)
+                if plan.shortcut == "record inspect" { try output(ItemReview(receipt)) }
+                else { try console.write(receipt, human: human, format: console.inspection) }
             default: throw ChainError.invalidInput
             }
         case "security":
@@ -575,6 +644,18 @@ struct Arguments {
                 let client = PwnedPasswordsClient()
                 try output(controller.passwordHealth(caller: .human, breachLookup: client.lookup))
             } else { try output(controller.passwordHealth(caller: .human)) }
+        case "clip":
+            let id = try uuid(args.positional()), field = try args.option("--field")
+            guard (field != nil) != args.flag("--totp") else { throw ChainError.invalidInput }
+            try args.finish(); try await authenticate(controller)
+            if let field {
+                let result = try controller.copyableValue(id, field: field, caller: .human)
+                guard let value = result.value else { throw ChainError.unsupported }
+                try copyOnce(value, expiresAt: result.expiresAt)
+            } else {
+                let result = try controller.totp(id, caller: .human)
+                try copyOnce(result.code, expiresAt: result.expiresAt)
+            }
         case "generate":
             guard args.flag("--reveal") else { throw ChainError.invalidInput }
             let kind = try args.option("--kind") ?? "password"
@@ -748,6 +829,7 @@ struct Arguments {
 struct RustCLI: Decodable {
     struct UsageError: Error { let hint: String }
     let kind: String
+    let command: String?
     let text: String?
     let stage: String?
     let code: String?

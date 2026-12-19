@@ -10,7 +10,7 @@ import ChainCore
     private var reader: DispatchSourceRead?, timer: DispatchSourceTimer?
     private var signals: [DispatchSourceSignal] = []
     private var continuation: CheckedContinuation<Void, any Error>?
-    private var input = Data(), finished = false, copied = false
+    private var input = Data(), finished = false, copied = false, standalone = false
     private var deadline = ProcessInfo.processInfo.systemUptime + 5
     private var expires: TimeInterval = .greatestFiniteMagnitude
     private init(copy: @escaping (String, TimeInterval) throws -> Void, clear: @escaping () -> Void) {
@@ -51,6 +51,12 @@ import ChainCore
             let count = Darwin.read(STDIN_FILENO, &bytes, bytes.count)
             if count < 0 && errno == EINTR { continue }
             if count < 0 && [EAGAIN, EWOULDBLOCK].contains(errno) { return }
+            if count == 0, copied, standalone {
+                // A one-shot CLI exits after the receipt. The guardian still owns
+                // the deadline. Interactive leases always clear on pipe closure.
+                reader?.cancel(); reader = nil
+                return
+            }
             guard count > 0 else { finish(count == 0 ? nil : ChainError.processFailed); return }
             guard !copied, input.count + count <= 131_072 else { finish(ChainError.invalidInput); return }
             input.append(contentsOf: bytes.prefix(count))
@@ -58,7 +64,9 @@ import ChainCore
                 do {
                     guard end == input.count - 1 else { throw ChainError.invalidInput }
                     let value = try Codec.decode(JSONValue.self, Data(input.prefix(end)))
-                    guard let object = value.object, Set(object.keys) == ["value", "expiresAt"],
+                    guard let object = value.object else { throw ChainError.invalidInput }
+                    standalone = object["standalone"] == .bool(true)
+                    guard Set(object.keys) == (standalone ? ["value", "expiresAt", "standalone"] : ["value", "expiresAt"]),
                           let text = object["value"]?.string, text.utf8.count <= 16_384 else { throw ChainError.invalidInput }
                     let expiration: Double
                     switch object["expiresAt"] { case .number(let n): expiration = n; case .integer(let n): expiration = Double(n); default: throw ChainError.invalidInput }

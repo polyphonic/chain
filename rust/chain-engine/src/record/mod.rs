@@ -649,7 +649,7 @@ pub fn require_user_record(item: &Item) -> Result<()> {
 
 /// `FavoriteMetadata.isFavorite`.
 pub fn is_favorite(item: &Item) -> Result<bool> {
-    let Some(app) = item.metadata.get("chain.app") else {
+    let Some(app) = item.metadata.get("chain") else {
         return Ok(false);
     };
     let app = app.as_object().ok_or(Code::Conflict)?;

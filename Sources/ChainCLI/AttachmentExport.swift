@@ -5,11 +5,15 @@ import ChainApple
 
 /// A deliberate human export of one small attachment, never an entire record.
 enum AttachmentExport {
+    static func read(_ id: UUID, field: String, access: AccessController) throws -> CredentialAttachment {
+        let item = try access.editableRecord(id, caller: .human)
+        guard item.fieldType(field) == .attachment, let value = item.fields[field] else { throw ChainError.invalidInput }
+        return try CredentialAttachment(value: value)
+    }
+
     static func save(_ id: UUID, field: String, to destination: URL, access: AccessController) throws {
         try access.perform(.human, .read, item: id) {
-            let item = try access.editableRecord(id, caller: .human)
-            guard item.fieldType(field) == .attachment, let value = item.fields[field] else { throw ChainError.invalidInput }
-            try write(CredentialAttachment(value: value), to: destination)
+            try write(read(id, field: field, access: access), to: destination)
         }
     }
 

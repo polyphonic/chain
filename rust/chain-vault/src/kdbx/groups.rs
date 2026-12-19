@@ -6,7 +6,7 @@ use keepass::db::{EntryId, GroupId, Times};
 use std::io;
 use uuid::Uuid;
 
-pub(super) const LAYOUT_KEY: &str = "io.polyphonic.chain.group-layout.v1";
+pub(super) const LAYOUT_KEY: &str = "chain.v1.group-layout";
 
 #[derive(serde::Deserialize, serde::Serialize)]
 pub(super) struct GroupStyle {
@@ -94,6 +94,12 @@ impl Session {
         names.reverse();
         Ok(names)
     }
+    pub fn entry_group(&self, id: Uuid) -> Option<Uuid> {
+        self.database
+            .entry(EntryId::from_uuid(id))
+            .map(|entry| entry.parent().id().uuid())
+    }
+
     pub fn groups(&self) -> Vec<GroupInfo> {
         let mut groups: Vec<_> = self
             .database
@@ -148,6 +154,7 @@ impl Session {
             } => {
                 self.group_path(*to)?;
                 let old = self.record(*entry)?;
+                record::require_user_record(&old).map_err(super::edit_error)?;
                 let next = record::edit::prepare(
                     &old,
                     Some(expected),

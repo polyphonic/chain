@@ -6,9 +6,8 @@ import ChainCore
 /// Credentials default to iCloud; explicit localOnly records use the same native
 /// data-protection Keychain with WhenUnlockedThisDeviceOnly accessibility.
 /// Authorization grants are deliberately device-local security state, not credentials.
-/// Legacy mode exists only for explicit migration and disposable native fixtures.
 public final class KeychainStore: VaultStore, VaultCatalog, ConditionalSecretStore {
-    public enum Storage: Sendable { case iCloud, legacy }
+    private enum Storage { case iCloud, disposableFixture }
     public static let defaultNamespace = KeychainNaming.namespace
     public static let defaultVaultID = VaultDefaults.defaultID
     public let identity: UUID?
@@ -18,17 +17,25 @@ public final class KeychainStore: VaultStore, VaultCatalog, ConditionalSecretSto
     public private(set) var lastStatus: OSStatus = errSecSuccess
 
     public init(namespace: String = KeychainStore.defaultNamespace, accessGroup: String? = nil,
-                vaultID: UUID = KeychainStore.defaultVaultID, storage: Storage = .iCloud) {
-        self.namespace = namespace; self.accessGroup = accessGroup; self.storage = storage
-        identity = storage == .iCloud ? vaultID : nil
+                vaultID: UUID = KeychainStore.defaultVaultID) {
+        self.namespace = namespace; self.accessGroup = accessGroup; storage = .iCloud
+        identity = vaultID
+    }
+
+    /// Only the isolated CI keychain uses file-based storage.
+    package init(disposableFixture namespace: String) {
+        precondition(namespace.hasPrefix("chain.fixture."))
+        self.namespace = namespace; accessGroup = nil; storage = .disposableFixture
+        identity = nil
     }
 
     // Internal query construction is tested without weakening the production adapter.
     func query(_ kind: String, _ id: UUID? = nil, policy: RecordStoragePolicy? = .iCloud) -> [String: Any] {
-        let service: String
-        if let identity, kind != "vault" {
-            service = namespace + ".vault." + identity.uuidString.lowercased() + "." + kind
-        } else { service = namespace + "." + kind }
+        var service = namespace + ".keychain"
+        if kind != "vault" {
+            if let identity { service += "." + identity.uuidString.lowercased() }
+            service += "." + kind
+        }
         var q: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service]
         if let id { q[kSecAttrAccount as String] = id.uuidString.lowercased() }
         if let accessGroup { q[kSecAttrAccessGroup as String] = accessGroup }
@@ -37,14 +44,14 @@ public final class KeychainStore: VaultStore, VaultCatalog, ConditionalSecretSto
             // The explicit fail policy also works when no LAContext service is available.
             // Never permit an agent metadata/read query to launch authentication UI.
             q[kSecUseAuthenticationUI as String] = kSecUseAuthenticationUIFail
-            if kind == "item", policy == nil { q[kSecAttrSynchronizable as String] = kSecAttrSynchronizableAny }
+            if kind == "record", policy == nil { q[kSecAttrSynchronizable as String] = kSecAttrSynchronizableAny }
             else { q[kSecAttrSynchronizable as String] = kind != "grant" && policy != .localOnly }
         }
         return q
     }
 
     private func appKind(_ item: SecretItem) -> String? {
-        switch (item.summary.category, item.metadata["chain.app"]?.object?["kind"]?.string) {
+        switch (item.summary.category, item.metadata["chain"]?.object?["kind"]?.string) {
         case (.apiKey, "secret"): "Chain Secret"
         case (.secureNote, "file"): item.fieldTypes["attachment"] == .attachment ? "Chain File" : nil
         default: nil
@@ -65,7 +72,7 @@ public final class KeychainStore: VaultStore, VaultCatalog, ConditionalSecretSto
          kSecAttrComment as String: "vault:\(vaultName) category:\(summary.category.rawValue) id:\(summary.id.uuidString.lowercased()) schema:1"]
     }
     func storageAttributes(_ policy: RecordStoragePolicy) throws -> [String: Any] {
-        if storage == .legacy {
+        if storage == .disposableFixture {
             guard policy == .iCloud else { throw ChainError.unsupported }
             return [:]
         }
@@ -90,7 +97,11 @@ public final class KeychainStore: VaultStore, VaultCatalog, ConditionalSecretSto
         }
     }
 
-    private func add<T: Encodable>(_ value: T, _ kind: String, _ id: UUID, attributes: [String: Any] = [:]) throws {
+    private func add<T: Encodable>(_ value: T, _ kind: String, _ id: UUID, attributes: [String: Any]) throws {
+        guard let category = attributes[kSecAttrDescription as String] as? String,
+              category.hasPrefix("Chain "), category.count > 6,
+              let label = attributes[kSecAttrLabel as String] as? String, !label.isEmpty
+        else { throw ChainError.invalidInput }
         var q = query(kind, id)
         q[kSecValueData as String] = try Codec.encode(value)
         if storage == .iCloud {
@@ -105,7 +116,7 @@ public final class KeychainStore: VaultStore, VaultCatalog, ConditionalSecretSto
     }
 
     private func itemRows() throws -> [(summary: ItemSummary, kind: String?)] {
-        var q = query("item", policy: nil)
+        var q = query("record", policy: nil)
         q[kSecReturnAttributes as String] = true
         q[kSecMatchLimit as String] = kSecMatchLimitAll
         var result: CFTypeRef?
@@ -141,7 +152,7 @@ public final class KeychainStore: VaultStore, VaultCatalog, ConditionalSecretSto
     }
 
     public func read(_ id: UUID) throws -> SecretItem {
-        var q = query("item", id, policy: nil); q[kSecReturnData as String] = true
+        var q = query("record", id, policy: nil); q[kSecReturnData as String] = true
         if storage == .iCloud { q[kSecReturnAttributes as String] = true }
         q[kSecMatchLimit as String] = storage == .iCloud ? kSecMatchLimitAll : kSecMatchLimitOne
         var result: CFTypeRef?
@@ -171,7 +182,7 @@ public final class KeychainStore: VaultStore, VaultCatalog, ConditionalSecretSto
         do { _ = try read(item.summary.id); throw ChainError.conflict } catch ChainError.notFound { }
         var attributes = try itemAttributes(item, vaultName: vaultDescriptor().name)
         attributes.merge(try storageAttributes(item.storagePolicy)) { _, new in new }
-        try add(item, "item", item.summary.id, attributes: attributes)
+        try add(item, "record", item.summary.id, attributes: attributes)
     }
     public func update(_ item: SecretItem) throws { try replace(item, matching: read(item.summary.id)) }
     public func delete(_ id: UUID) throws { try delete(id, matching: read(id)) }
@@ -179,7 +190,7 @@ public final class KeychainStore: VaultStore, VaultCatalog, ConditionalSecretSto
     public func replace(_ item: SecretItem, matching expected: SecretItem) throws {
         guard item.summary.id == expected.summary.id else { throw ChainError.invalidInput }
         _ = try Codec.decode(SecretItem.self, Codec.encode(item))
-        var q = query("item", item.summary.id, policy: expected.storagePolicy)
+        var q = query("record", item.summary.id, policy: expected.storagePolicy)
         q[kSecAttrGeneric as String] = try Codec.encode(expected.summary)
         var attributes = try itemAttributes(item, vaultName: vaultDescriptor().name)
         attributes[kSecValueData as String] = try Codec.encode(item)
@@ -190,7 +201,7 @@ public final class KeychainStore: VaultStore, VaultCatalog, ConditionalSecretSto
     }
     public func delete(_ id: UUID, matching expected: SecretItem) throws {
         guard id == expected.summary.id else { throw ChainError.invalidInput }
-        var q = query("item", id, policy: expected.storagePolicy); q[kSecAttrGeneric as String] = try Codec.encode(expected.summary)
+        var q = query("record", id, policy: expected.storagePolicy); q[kSecAttrGeneric as String] = try Codec.encode(expected.summary)
         let status = SecItemDelete(q as CFDictionary)
         if status == errSecItemNotFound { throw ChainError.conflict }
         try check(status)
@@ -228,12 +239,12 @@ public final class KeychainStore: VaultStore, VaultCatalog, ConditionalSecretSto
          kSecAttrDescription as String: "Chain Permission"]
     }
     public func insertGrant(_ grant: Grant) throws {
-        let name = storage == .legacy ? "Personal" : try vaultDescriptor().name
+        let name = storage == .disposableFixture ? "Personal" : try vaultDescriptor().name
         try add(grant, "grant", grant.id, attributes: grantAttributes(grant, vaultName: name))
     }
     public func revokeGrant(_ id: UUID) throws { try check(SecItemDelete(query("grant", id) as CFDictionary)) }
 
-    // The legacy account is read only by explicit migration/fixture adapters.
+    // Descriptor account for the isolated CI keychain.
     private static let descriptorAccount = UUID(uuidString: "00000000-0000-0000-0000-000000000001")!
     public func vaultDescriptor() throws -> VaultDescriptor {
         var q = query("vault", identity ?? Self.descriptorAccount)
@@ -258,10 +269,14 @@ public final class KeychainStore: VaultStore, VaultCatalog, ConditionalSecretSto
         guard descriptor.id == previous.id, descriptor.createdAt == previous.createdAt else { throw ChainError.conflict }
         var attributes = try descriptorAttributes(descriptor)
         attributes[kSecValueData as String] = try Codec.encode(descriptor)
-        try check(SecItemUpdate(query("vault", identity ?? Self.descriptorAccount) as CFDictionary, attributes as CFDictionary))
+        var selector = query("vault", identity ?? Self.descriptorAccount)
+        selector[kSecAttrGeneric as String] = try Codec.encode(previous)
+        let status = SecItemUpdate(selector as CFDictionary, attributes as CFDictionary)
+        if status == errSecItemNotFound { throw ChainError.conflict }
+        try check(status)
         // Metadata-only reindex. A failure is resumable by repeating rename; never rewrites secrets.
         for (summary, kind) in try itemRows() {
-            var q = query("item", summary.id, policy: summary.storagePolicy ?? .iCloud)
+            var q = query("record", summary.id, policy: summary.storagePolicy ?? .iCloud)
             q[kSecAttrGeneric as String] = try Codec.encode(summary)
             var labels = try itemAttributes(summary, vaultName: descriptor.name, existingKind: kind)
             labels.removeValue(forKey: kSecAttrGeneric as String)
@@ -270,6 +285,7 @@ public final class KeychainStore: VaultStore, VaultCatalog, ConditionalSecretSto
             let status = SecItemUpdate(q as CFDictionary, labels as CFDictionary)
             if status != errSecItemNotFound { try check(status) }
         }
+        try refreshGrantLabels(vaultName: descriptor.name)
     }
     /// Refresh human-readable metadata without reading or rewriting credential values.
     /// Safe to repeat after an interrupted naming migration.
@@ -284,7 +300,7 @@ public final class KeychainStore: VaultStore, VaultCatalog, ConditionalSecretSto
         // storage categories with notes and API keys in the portable schema.
         let reviewed = Dictionary(reviewedItems.map { ($0.summary.id, $0) }, uniquingKeysWith: { first, _ in first })
         for (summary, oldKind) in try itemRows() {
-            var query = self.query("item", summary.id, policy: summary.storagePolicy ?? .iCloud)
+            var query = self.query("record", summary.id, policy: summary.storagePolicy ?? .iCloud)
             query[kSecAttrGeneric as String] = try Codec.encode(summary)
             let kind: String?
             if let item = reviewed[summary.id], item.summary == summary { kind = appKind(item) }
@@ -294,19 +310,28 @@ public final class KeychainStore: VaultStore, VaultCatalog, ConditionalSecretSto
             let status = SecItemUpdate(query as CFDictionary, attributes as CFDictionary)
             if status != errSecItemNotFound { try check(status) }
         }
+        try refreshGrantLabels(vaultName: descriptor.name)
+    }
+    private func refreshGrantLabels(vaultName: String) throws {
         for grant in try grants() {
             let status = SecItemUpdate(self.query("grant", grant.id) as CFDictionary,
-                grantAttributes(grant, vaultName: descriptor.name) as CFDictionary)
+                grantAttributes(grant, vaultName: vaultName) as CFDictionary)
             if status != errSecItemNotFound { try check(status) }
         }
     }
     public func deleteVaultDescriptor() throws {
         guard try summaries().isEmpty, try grants().isEmpty else { throw ChainError.conflict }
-        try check(SecItemDelete(query("vault", identity ?? Self.descriptorAccount) as CFDictionary))
+        let descriptor = try vaultDescriptor()
+        var selector = query("vault", identity ?? Self.descriptorAccount)
+        selector[kSecAttrGeneric as String] = try Codec.encode(descriptor)
+        guard try summaries().isEmpty, try grants().isEmpty else { throw ChainError.conflict }
+        let status = SecItemDelete(selector as CFDictionary)
+        if status == errSecItemNotFound { throw ChainError.conflict }
+        try check(status)
     }
     /// Metadata-only catalog of this exact Chain namespace, never arbitrary Keychain items.
     public func vaults() throws -> [VaultDescriptor] {
-        if storage == .legacy {
+        if storage == .disposableFixture {
             do { return [try vaultDescriptor()] } catch ChainError.notFound { return [] }
         }
         var q = query("vault"); q[kSecReturnAttributes as String] = true; q[kSecMatchLimit as String] = kSecMatchLimitAll

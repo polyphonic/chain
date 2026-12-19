@@ -104,6 +104,48 @@ unsafe extern "C" fn chain_document_open(
     length: usize,
     file: *const c_char,
 ) -> *mut Session {
+    unsafe {
+        chain_document_open_named(
+            path,
+            create,
+            password,
+            length,
+            file,
+            c"Personal".as_ptr(),
+            0,
+        )
+    }
+}
+
+fn with_slot(key: keepass::DatabaseKey, slot: u8) -> io::Result<keepass::DatabaseKey> {
+    match slot {
+        0 => Ok(key),
+        #[cfg(target_os = "macos")]
+        1 | 2 => {
+            use keepass::ChallengeResponseKey;
+            let device = ChallengeResponseKey::get_yubikey(None)
+                .map_err(|_| invalid("Connect exactly one configured YubiKey"))?;
+            Ok(
+                key.with_challenge_response_key(ChallengeResponseKey::YubikeyChallenge(
+                    device,
+                    slot.to_string(),
+                )),
+            )
+        }
+        _ => Err(invalid("Unsupported hardware slot")),
+    }
+}
+
+#[no_mangle]
+unsafe extern "C" fn chain_document_open_named(
+    path: *const c_char,
+    create: bool,
+    password: *const u8,
+    length: usize,
+    file: *const c_char,
+    name: *const c_char,
+    slot: u8,
+) -> *mut Session {
     handle(call(|| {
         let path = Path::new(unsafe { text(path)? });
         let file = if file.is_null() {
@@ -111,9 +153,9 @@ unsafe extern "C" fn chain_document_open(
         } else {
             Some(Path::new(unsafe { text(file)? }))
         };
-        let key = key(unsafe { secret(password, length)? }, file)?;
+        let key = with_slot(key(unsafe { secret(password, length)? }, file)?, slot)?;
         if create {
-            Session::create(path, "Personal", key)
+            Session::create(path, unsafe { text(name)? }, key)
         } else {
             Session::open(path, key, None)
         }
@@ -156,16 +198,29 @@ unsafe extern "C" fn chain_document_list(
             .map(|(id, title)| {
                 let item = session.record(id).ok();
                 let category = item.as_ref().map(|r| r.summary.category);
-                let group = session.database.entry(keepass::db::EntryId::from_uuid(id))
-                    .map(|e| e.parent().id().uuid()).filter(|id| *id != session.root_id());
+                let group = session.entry_group(id).filter(|id| *id != session.root_id());
                 let revision = item.as_ref().filter(|r| {
                     r.summary.category == Category::Deleted || record::require_user_record(r).is_ok()
                 }).map(|r| r.summary.revision_token());
+                let attachments = item.as_ref().filter(|r| revision.is_some()
+                    && r.summary.category == Category::Password && r.storage_policy() != StoragePolicy::LocalOnly)
+                    .and_then(|_| session.attachments(id).ok())
+                    .map(|files| files.into_iter().map(|(name, _)| name).collect::<Vec<_>>());
                 serde_json::json!({
                     "id": id, "title": title, "groupID": group,
+                    "loginAttachments": attachments,
                     // Older clients use this value to enable password editing.
                     "revision": revision.as_ref().filter(|_| category == Some(Category::Password)),
                     "recordRevision": revision, "category": category.map(record::category_name),
+                    "recoveryUsed": item.as_ref().filter(|r| revision.is_some()
+                        && r.summary.category == Category::RecoveryCode && r.storage_policy() != StoragePolicy::LocalOnly)
+                        .map(|r| r.field("state") == Some("used")),
+                    "recoveryFile": item.as_ref().filter(|r| revision.is_some()
+                        && r.summary.category == Category::RecoveryCode && r.storage_policy() != StoragePolicy::LocalOnly)
+                        .map(|r| r.field("sourceFile").is_some()),
+                    "tags": item.as_ref().filter(|r| revision.is_some()
+                        && r.summary.category != Category::Deleted
+                        && r.storage_policy() != StoragePolicy::LocalOnly).map(|r| &r.tags),
                     "linkedLoginID": item.as_ref().and_then(|r| r.summary.linked_login_id.as_ref()),
                     "favorite": item.as_ref().and_then(|r| record::is_favorite(r).ok()).unwrap_or(false)
                 })
@@ -190,17 +245,8 @@ unsafe extern "C" fn chain_document_wallet_read(
         let item = session.record(unsafe { identifier(id)? })?;
         record::require_user_record(&item).map_err(edit_error)?;
         let readable = wallet_category(item.summary.category)
-            || matches!(
-                item.summary.category,
-                Category::CreditCard
-                    | Category::DebitCard
-                    | Category::WalletRecovery
-                    | Category::BankAccount
-                    | Category::LoyaltyCard
-                    | Category::DriversLicense
-                    | Category::Passport
-                    | Category::IdentityDocument
-            );
+            || (item.summary.category == Category::RecoveryCode
+                && item.field("state") == Some("used"));
         if !readable
             || item.summary.revision_token() != unsafe { text(revision)? }
             || item.storage_policy() == StoragePolicy::LocalOnly
@@ -214,6 +260,40 @@ unsafe extern "C" fn chain_document_wallet_read(
     .is_some()
 }
 
+#[no_mangle]
+unsafe extern "C" fn chain_document_login_attachment(
+    session: &Session,
+    id: *const c_char,
+    revision: *const c_char,
+    name: *const c_char,
+    context: *mut c_void,
+    receive: extern "C" fn(*mut c_void, *const u8, usize),
+) -> bool {
+    call(|| {
+        let id = unsafe { identifier(id)? };
+        let item = session.record(id)?;
+        if item.summary.category != Category::Password
+            || item.storage_policy() == StoragePolicy::LocalOnly
+        {
+            return Err(invalid("Choose an active login"));
+        }
+        let name = unsafe { text(name)? };
+        if session
+            .attachments(id)?
+            .iter()
+            .filter(|(n, _)| n == name)
+            .count()
+            != 1
+        {
+            return Err(invalid("Choose a distinct attachment"));
+        }
+        let bytes = session.attachment_bytes(id, unsafe { text(revision)? }, name)?;
+        receive(context, bytes.as_ptr(), bytes.len());
+        Ok(())
+    })
+    .is_some()
+}
+
 fn wallet_category(category: Category) -> bool {
     matches!(
         category,
@@ -222,6 +302,18 @@ fn wallet_category(category: Category) -> bool {
             | Category::SecureNote
             | Category::Totp
             | Category::Passkey
+            | Category::CreditCard
+            | Category::DebitCard
+            | Category::WalletRecovery
+            | Category::BankAccount
+            | Category::LoyaltyCard
+            | Category::DriversLicense
+            | Category::Passport
+            | Category::IdentityDocument
+            | Category::SoftwareLicense
+            | Category::Wifi
+            | Category::ServerConnection
+            | Category::DatabaseConnection
     )
 }
 
@@ -264,14 +356,39 @@ unsafe extern "C" fn chain_document_wallet_write(
         if revision.is_null() {
             session.insert_record(id, &draft)?;
         } else {
-            if session.record(id)?.storage_policy() == StoragePolicy::LocalOnly {
-                return Err(invalid("This record requires device-only custody"));
+            let original = session.record(id)?;
+            record::require_user_record(&original).map_err(edit_error)?;
+            if original.storage_policy() == StoragePolicy::LocalOnly
+                || original.summary.category != draft.category
+            {
+                return Err(invalid("Unavailable wallet replacement"));
             }
             session.edit(id, unsafe { text(revision)? }, Mutation::Replace(&draft))?;
         }
         Ok(())
     })
     .is_some()
+}
+
+#[test]
+fn full_owner_records_exclude_recovery_codes_and_system_categories() {
+    for category in [
+        Category::RecoveryCode,
+        Category::Deleted,
+        Category::EnvironmentKey,
+        Category::VaultPassword,
+    ] {
+        assert!(!wallet_category(category));
+    }
+    for category in [
+        Category::CreditCard,
+        Category::SoftwareLicense,
+        Category::Wifi,
+        Category::DatabaseConnection,
+        Category::ServerConnection,
+    ] {
+        assert!(wallet_category(category));
+    }
 }
 
 #[no_mangle]
@@ -302,7 +419,7 @@ extern "C" fn chain_document_groups(
                             order,
                             serde_json::json!({"id":g.id, "name":group.name,
                             "symbol":style.map_or("folder.fill", |(_, s)| s.symbol.as_str()),
-                            "color":style.map_or("blue", |(_, s)| s.color.as_str())}),
+                            "color":style.map_or("graphite", |(_, s)| s.color.as_str())}),
                         )
                     })
             })
@@ -476,6 +593,7 @@ unsafe extern "C" fn chain_document_transition(
             "favorite.remove" => Action::Favorite(false),
             "trash.move" => Action::Trash,
             "trash.restore" => Action::Restore,
+            "recovery.consume" => Action::ConsumeRecoveryCode,
             _ => return Err(invalid("Unsupported record operation")),
         };
         session.transition(id, unsafe { text(revision)? }, action)
@@ -601,5 +719,39 @@ unsafe extern "C" fn chain_document_merge(
 unsafe extern "C" fn chain_document_close(session: *mut Session) {
     if !session.is_null() {
         drop(unsafe { Box::from_raw(session) });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn named_creation_persists_the_name_and_rejects_unknown_slots() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("working-copy.kdbx");
+        let path = std::ffi::CString::new(file.to_str().unwrap()).unwrap();
+        let password = "synthetic-master";
+        let create = |slot| unsafe {
+            chain_document_open_named(
+                path.as_ptr(),
+                true,
+                password.as_ptr(),
+                password.len(),
+                ptr::null(),
+                c"Test Vault".as_ptr(),
+                slot,
+            )
+        };
+        assert!(create(3).is_null());
+        assert!(!file.exists());
+        let handle = create(0);
+        assert!(!handle.is_null());
+        unsafe { chain_document_close(handle) };
+        let reopened = Session::open(&file, key(password, None).unwrap(), None).unwrap();
+        assert_eq!(
+            reopened.database.meta.database_name.as_deref(),
+            Some("Test Vault")
+        );
     }
 }

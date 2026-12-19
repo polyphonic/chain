@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Seeded random-input stress for the Rust TUI (synthetic data only).
 
-Feeds the release `chain-terminal` in demo mode or in owner mode against the
+Feeds the release `chain-tui` in demo mode or in owner mode against the
 synthetic fixture helper with bursts of printable keys, control keys, function
 keys, Esc/Tab/arrows, bracketed pastes, mouse events, focus changes and resizes
 between 20×5 and 200×60. After every burst it checks that the process is alive,
@@ -30,7 +30,7 @@ import shlex
 import pyte
 
 ROOT = Path(__file__).resolve().parents[1]
-BINARY = ROOT / 'rust/target/release/chain'
+BINARY = ROOT / 'rust/target/release/chain-tui'
 FIXTURE = ROOT / '.build/debug/ChainOwnerFixture'
 LAUNCHER = ROOT / '.build/rust-tui-launch'
 SECRETS = ['synthetic-live-secret', 'synthetic-wifi-pass', 'synthetic-test-only', 'GEZDGNBVGY3TQOJQ', 'synthetic note body']

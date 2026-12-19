@@ -19,19 +19,19 @@ public enum Category: String, Codable, CaseIterable, Sendable {
     public var displayPath: String {
         switch self {
         case .password: "Logins"
-        case .apiKey: "API Keys"
-        case .secureNote: "Secure Notes"
+        case .apiKey: "Secrets / API Keys"
+        case .secureNote: "Notes"
         case .creditCard: "Wallet / Cards"
         case .walletRecovery: "Wallet / Recovery phrases"
-        case .totp: "One-time passwords"
-        case .environmentKey: "Developer / Environment keys"
-        case .vaultPassword: "Developer / File vaults"
-        case .wifi: "Wi-Fi"
-        case .recoveryCode: "Recovery codes"
-        case .deleted: "Recently Deleted"
+        case .totp: "Codes"
+        case .environmentKey: "Secrets / Environment keys"
+        case .vaultPassword: "Secrets / File vaults"
+        case .wifi: "Secrets / Wi-Fi"
+        case .recoveryCode: "Codes / Recovery"
+        case .deleted: "Trash"
         case .passkey: "Passkeys"
         case .debitCard, .loyaltyCard, .driversLicense, .identityDocument, .passport, .bankAccount: "Wallet / \(keychainCategory)"
-        case .serverConnection, .databaseConnection: "Developer / \(keychainCategory)"
+        case .serverConnection, .databaseConnection: "Secrets / \(keychainCategory)"
         case .softwareLicense: "Licenses"
         }
     }

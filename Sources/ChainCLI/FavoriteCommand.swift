@@ -7,7 +7,7 @@ enum FavoriteCommand {
         let action = try args.command()
         if action == "list" { self = .list }
         else {
-            guard ["get", "add", "remove"].contains(action),
+            guard ["get", "add", "remove", "delete", "rm"].contains(action),
                   let id = UUID(uuidString: try args.positional()), id != FolderCatalog.recordID else { throw ChainError.invalidInput }
             if action == "get" { self = .get(id) }
             else {

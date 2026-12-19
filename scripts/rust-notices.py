@@ -30,7 +30,21 @@ for package in sorted(metadata['packages'], key=lambda p: (p['name'], p['version
         candidates.update((directory / 'sqlcipher').glob('LICENSE-*'))
     if package['name'] == 'openssl-src':
         candidates.add(directory / 'openssl/LICENSE.txt')
+    license_note = None
+    if package['name'] == 'libusb1-sys':
+        if package['version'] != '0.7.0':
+            raise SystemExit('Review the bundled libusb version and license')
+        candidates.update([directory / 'libusb/COPYING', directory / 'libusb/AUTHORS'])
+        license_note = ('The MIT license covers the Rust bindings. The macOS build statically links '
+                        'libusb 1.0.27 (LGPL-2.1-or-later) from the libusb directory of this crate. '
+                        'See libusb/AUTHORS and libusb/COPYING below.')
     license_root = directory
+    if not candidates and package['name'] == 'proc-macro-hack-impl':
+        parent = next(p for p in metadata['packages'] if p['name'] == 'proc-macro-hack'
+                      and p['repository'] == package['repository'] and p['version'] == package['version']
+                      and p['license'] == package['license'])
+        license_root = Path(parent['manifest_path']).parent
+        candidates = set(license_root.glob('LICENSE*'))
     if not candidates and package['name'] in ['winapi-i686-pc-windows-gnu', 'winapi-x86_64-pc-windows-gnu']:
         # These import-library packages omit license files in their archive.
         # Use the licensed parent from the same locked upstream repository.
@@ -39,7 +53,6 @@ for package in sorted(metadata['packages'], key=lambda p: (p['name'], p['version
             raise SystemExit('Unexpected winapi license source')
         license_root = Path(parent['manifest_path']).parent
         candidates = {p for p in license_root.glob('LICENSE*') if p.is_file()}
-    license_note = None
     if not candidates and (package['name'], package['version']) == ('rsqlite-vfs', '0.2.0'):
         parent = next(p for p in metadata['packages'] if p['name'] == 'sqlite-wasm-rs' and p['version'] == '0.6.3')
         if parent['repository'] != package['repository'] or parent['license'] != package['license']:
@@ -84,7 +97,7 @@ for package in sorted(metadata['packages'], key=lambda p: (p['name'], p['version
     if license_note:
         sections.append('\n' + license_note + '\n')
     elif license_root != directory:
-        sections.append('\nLicense texts supplied by the locked winapi 0.3.9 parent from the same upstream repository.\n')
+        sections.append(f"\nLicense texts supplied by the locked {parent['name']} {parent['version']} parent from the same upstream repository.\n")
     for path in sorted(candidates):
         sections.append(f'\n{path.relative_to(license_root)}\n\n```text\n{chr(10).join(line.rstrip() for line in path.read_text().splitlines()).rstrip()}\n```\n')
     if name == 'opentui-sys':

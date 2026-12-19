@@ -5,17 +5,29 @@ use chain_engine::record::csv;
 use std::collections::{HashMap, HashSet};
 
 pub struct ImportPlan<'a> {
+    data: ImportData,
+    session: &'a mut Session,
+}
+struct ImportData {
+    revision: String,
     rows: Vec<(usize, &'static str)>,
     pending: Vec<Item>,
-    session: &'a mut Session,
 }
 
 impl ImportPlan<'_> {
+    pub fn revision(&self) -> &str {
+        &self.data.revision
+    }
     pub fn rows(&self) -> &[(usize, &'static str)] {
-        &self.rows
+        &self.data.rows
     }
 
     pub fn can_apply(&self) -> bool {
+        self.data.can_apply()
+    }
+}
+impl ImportData {
+    fn can_apply(&self) -> bool {
         !self.pending.is_empty()
             && self
                 .rows
@@ -90,8 +102,30 @@ impl Matches {
 
 impl Session {
     pub fn preview_csv(&mut self, file: &Path, format: csv::Format) -> io::Result<ImportPlan<'_>> {
+        Ok(ImportPlan {
+            data: self.plan_csv(file, format)?,
+            session: self,
+        })
+    }
+    pub fn csv_review(&self, file: &Path, format: csv::Format) -> io::Result<CsvReview> {
+        let data = self.plan_csv(file, format)?;
+        Ok(CsvReview {
+            can_apply: data.can_apply(),
+            rows: data.rows,
+            revision: data.revision,
+        })
+    }
+    fn plan_csv(&self, file: &Path, format: csv::Format) -> io::Result<ImportData> {
         self.unchanged()?;
         let data = zeroize::Zeroizing::new(files::read(file, 16 * 1024 * 1024)?);
+        let revision = files::digest(
+            format!(
+                "csv-v1:{format:?}:{}:{}",
+                self.fingerprint(),
+                files::digest(&data)
+            )
+            .as_bytes(),
+        );
         let input = csv::import(&data, format)
             .map_err(|_| invalid("Check the selected CSV format and column headings"))?;
         drop(data);
@@ -163,12 +197,17 @@ impl Session {
         }
         rows.sort_by_key(|r| r.0);
         self.unchanged()?;
-        Ok(ImportPlan {
+        Ok(ImportData {
+            revision,
             rows,
             pending,
-            session: self,
         })
     }
+}
+pub struct CsvReview {
+    pub rows: Vec<(usize, &'static str)>,
+    pub revision: String,
+    pub can_apply: bool,
 }
 
 impl ImportPlan<'_> {
@@ -180,7 +219,8 @@ impl ImportPlan<'_> {
             ));
         }
         let Self {
-            pending, session, ..
+            data: ImportData { pending, .. },
+            session,
         } = self;
         let mut document = session.portable.clone();
         document.insert_many(&pending)?;
