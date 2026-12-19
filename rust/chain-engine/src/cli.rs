@@ -245,6 +245,19 @@ pub fn swift_double(value: &str) -> Option<f64> {
 fn agent(args: &mut Args, vault: Option<&str>) -> Result<Stage> {
     let verb = args.positional()?;
     let db = args.option("--db")?.map(|s| uuid(&s)).transpose()?;
+    if verb == "access" {
+        let action = args.positional()?;
+        let device = args.flag("--device");
+        check(match (device, vault, db) {
+            (true, None, None) => matches!(action.as_str(), "status" | "pause" | "resume"),
+            (false, Some(_), None) | (false, None, Some(_)) => {
+                matches!(action.as_str(), "status" | "enable" | "disable")
+            }
+            _ => false,
+        })?;
+        args.finish()?;
+        return Ok(Stage::Early);
+    }
     let scope = match (vault, db.as_deref()) {
         (Some(id), None) => format!("chain://keychain/{}/", id.to_ascii_lowercase()),
         (None, Some(id)) => format!("chain://db/{}/", id.to_ascii_lowercase()),
@@ -1362,6 +1375,11 @@ mod tests {
         let uri = format!("chain://db/{id}/{id}/value");
         for line in [
             "agent instructions".into(),
+            "agent access pause --device".into(),
+            "agent access resume --device".into(),
+            format!("agent access status --vault {id}"),
+            format!("agent access enable --db {id}"),
+            format!("agent access disable --vault {id}"),
             format!("agent config --db {id} --client opencode --agent fixture"),
             format!("agent reference {id} --vault {id} --field value"),
             format!("agent resolve {uri} --db {id}"),
@@ -1371,6 +1389,13 @@ mod tests {
         }
         for line in [
             "agent config --client hermes --agent fixture".into(),
+            "agent access enable".into(),
+            "agent access enable --device".into(),
+            "agent access resume --device --no-prompt".into(),
+            format!("agent access resume --db {id}"),
+            format!("agent access enable --vault {id} --db {id}"),
+            format!("agent access disable --device --vault {id}"),
+            format!("agent access enable --db {id} --yes"),
             format!("agent config --vault {id} --db {id} --client cursor --agent fixture"),
             format!("agent config --db {id} --client hermes --agent ../fixture"),
             format!("agent resolve {uri} --vault {id}"),

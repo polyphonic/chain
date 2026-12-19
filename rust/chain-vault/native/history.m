@@ -37,8 +37,8 @@ int32_t chain_kdbx_catalog_key(const char *account, uint8_t *state, bool write) 
     @autoreleasepool {
         NSMutableDictionary *query = [@{
             (__bridge id)kSecClass:(__bridge id)kSecClassGenericPassword,
-            (__bridge id)kSecAttrAccessGroup:@"492532F47M.chain.gui",
-            (__bridge id)kSecAttrService:@"chain.v1.audit-catalog-key.v1",
+            (__bridge id)kSecAttrAccessGroup:@"492532F47M.chain.key",
+            (__bridge id)kSecAttrService:@"chain.v1.audit-key",
             (__bridge id)kSecAttrAccount:[NSString stringWithUTF8String:account],
             (__bridge id)kSecAttrSynchronizable:@NO, (__bridge id)kSecUseDataProtectionKeychain:@YES
         } mutableCopy];

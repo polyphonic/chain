@@ -78,8 +78,6 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--binary', required=True, type=Path)
     parser.add_argument('--output', required=True, type=Path)
-    parser.add_argument('--enable-agent-in-app', action='store_true',
-                        help='Pause for the owner to enable this test vault in the Mac app before testing a permitted read.')
     args = parser.parse_args()
     binary = args.binary.resolve(strict=True)
     check(binary.parent.name == 'MacOS' and (binary.parent.parent/'embedded.provisionprofile').is_file(), 'requires provisioned bundled CLI')
@@ -88,6 +86,11 @@ def main():
     output = args.output.resolve(); output.mkdir(mode=0o700, parents=True, exist_ok=False)
     home = output/'audit'; home.mkdir(mode=0o700)
     vault = str(uuid.uuid4())
+    def access(action):
+        result = subprocess.run([str(binary), 'agent', 'access', action, '--vault', vault],
+                                capture_output=True, timeout=65)
+        check(result.returncode == 0, 'CLI agent access '+action)
+        return json.loads(result.stdout)
     ids = {key: str(uuid.uuid4()) for key in ['login', 'note', 'wallet', 'otp', 'folder']}
     manifest = {'vault': vault, 'ids': ids, 'binary': str(binary), 'checks': [], 'complete': False}
     def save(): (output/'evidence.json').write_text(json.dumps(manifest, indent=2)+'\n')
@@ -108,7 +111,7 @@ def main():
         contract = json.loads((Path(__file__).parent/'Fixtures/password-edit.json').read_text())
         login = {'version': 3, 'label': 'Synthetic Signed Login', 'category': 'password',
                  'fields': {'username': contract['username'], 'password': contract['original'], 'url': 'https://example.test/private?token=synthetic'},
-                 'tags': ['synthetic'], 'metadata': {'chain.app': {'favorite': True}}}
+                 'tags': ['synthetic'], 'metadata': {'chain': {'favorite': True}}}
         first = owner.ok('record.create', {'id': ids['login'], 'record': login})
         check(owner.ok('record.get', {'id': ids['login']}) == first, 'exact readback')
         owner.denied('record.create', {'id': ids['login'], 'record': login}, 'conflict')
@@ -155,16 +158,22 @@ def main():
         mcp.ok('initialize', {'protocolVersion': '2025-11-25', 'capabilities': {}, 'clientInfo': {'name': 'signed-proof', 'version': '1'}})
         mcp.child.stdin.write(b'{"jsonrpc":"2.0","method":"notifications/initialized"}\n'); mcp.child.stdin.flush()
         check(mcp.tool('chain_read', {'id': ids['login'], 'field': 'username'}).get('isError') is True, 'MCP default denial')
-        grant = owner.ok('grant.create', {'agent': 'signed-proof', 'itemIDs': [ids['login']], 'fields': ['username'], 'ttlSeconds': 120})
+        state = access('status')
+        check(not state['vaultEnabled'] and state['deviceEnabled'], 'requires a fresh vault on an unpaused test Mac')
+        grant = owner.ok('grant.create', {'agent': 'signed-proof', 'itemIDs': [ids['login']], 'fields': ['username'], 'ttlSeconds': 300})
         try:
             read = {'id': ids['login'], 'field': 'username'}
             check(mcp.tool('chain_read', read).get('isError') is True, 'new vault denies agent reads even with a grant')
-            if args.enable_agent_in_app:
-                input(f'Enable agent access for {name} in the Mac app, then press Return: ')
+            print('ACTION: approve enabling and then disabling agent access for the synthetic vault.', flush=True)
+            try:
+                check(access('enable')['active'], 'CLI enable')
                 allowed = mcp.tool('chain_read', read)
                 check(not allowed.get('isError') and 'synthetic-user' in json.dumps(allowed), 'MCP exact grant read')
                 check(mcp.tool('chain_read', {'id': ids['login'], 'field': 'password'}).get('isError') is True, 'MCP other field denial')
-                passed('explicitly enabled vault allowed only the granted username')
+            finally:
+                check(not access('disable')['vaultEnabled'], 'CLI disable')
+            check(mcp.tool('chain_read', read).get('isError') is True, 'live MCP session denied after disable')
+            passed('CLI enabled one granted field and stopped further reads in the same MCP session')
         finally:
             owner.ok('grant.revokeReviewed', {'expected': grant})
         check(mcp.tool('chain_read', {'id': ids['login'], 'field': 'username'}).get('isError') is True, 'MCP revocation')

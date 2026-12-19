@@ -18,7 +18,7 @@ func proof() throws {
     let fixture = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/password-edit.json")
     let contract = try JSONDecoder().decode(Contract.self, from: Data(contentsOf: fixture))
     let vaultID = UUID()
-    let namespace = "chain.gui.synthetic." + vaultID.uuidString.lowercased()
+    let namespace = "chain.synthetic." + vaultID.uuidString.lowercased()
     func reopen() -> KeychainStore { KeychainStore(namespace: namespace, accessGroup: group, vaultID: vaultID) }
     let store = reopen(), vault = OwnedVault(store: store, audit: MemoryAudit(), recovery: AppleRecoveryEngine())
     _ = try vault.initialize(name: "Synthetic password edit", caller: .human)
@@ -80,7 +80,7 @@ func proof() throws {
     let file = try CredentialAttachment(name: ".env.production", data: Data("TOKEN=synthetic\r\n".utf8))
     let draft = try CredentialRecord(label: "Synthetic file", category: .secureNote,
         fields: ["value": file.name, "attachment": file.value()], fieldTypes: ["attachment": .attachment],
-        metadata: ["chain.app": .object(["kind": .string("file"), "fileType": .string("public.data")])])
+        metadata: ["chain": .object(["kind": .string("file"), "fileType": .string("public.data")])])
     let item = try vault.access.createRecord(draft, caller: .human).item.id
     defer { try? store.delete(item) }
     let grant = try Grant(agent: "synthetic", itemIDs: [item], fields: ["value"], expiresAt: Date().addingTimeInterval(60))

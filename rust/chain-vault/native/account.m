@@ -80,7 +80,7 @@ bool chain_apple_account(const char *executable, char *target, size_t capacity) 
         NSString *group = info[@"ChainKeychainAccessGroup"], *space = info[@"ChainKeychainNamespace"];
         NSArray *groups = entitlements[@"keychain-access-groups"];
         if (![team isEqual:@"492532F47M"] || ![identifier isEqual:@"chain.cli"] ||
-            ![space isEqual:@"chain.v1"] || ![group isEqual:@"492532F47M.chain.gui"] ||
+            ![space isEqual:@"chain.v1"] || ![group isEqual:@"492532F47M.chain.key"] ||
             ![groups isKindOfClass:NSArray.class] ||
             ![groups containsObject:group] || ![identifier isEqual:info[@"CFBundleIdentifier"]] ||
             ![team isEqual:entitlements[@"com.apple.developer.team-identifier"]]) return false;

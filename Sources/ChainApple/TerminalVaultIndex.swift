@@ -11,6 +11,8 @@ public struct TerminalVaultIndex: Codable, Sendable {
         public let name: String
         public let path: String
     }
+    private enum Version: Int, Codable { case v1 = 1 }
+    private var version = Version.v1
     public let files: [File]
 
     private struct Catalog: Decodable {
@@ -80,12 +82,15 @@ public struct TerminalVaultIndex: Codable, Sendable {
                 let originalPath: String?
                 let localFilename: String?
             }
+            let version: Int
             let vaults: [Location]
         }
-        let locations = try JSONDecoder().decode(Directory.self, from: data).vaults
+        let directory = try JSONDecoder().decode(Directory.self, from: data)
+        guard directory.version == 1 else { throw ChainError.unsupported }
+        let locations = directory.vaults
         guard locations.count <= 256 else { throw ChainError.invalidInput }
         return locations.compactMap { row in
-            guard row.storage == "keePass", !row.name.isEmpty, row.name.utf8.count <= 256,
+            guard row.storage == "keepass", !row.name.isEmpty, row.name.utf8.count <= 256,
                   row.name.rangeOfCharacter(from: .controlCharacters) == nil else { return nil }
             let path: String
             if let name = row.localFilename, name == (name as NSString).lastPathComponent {

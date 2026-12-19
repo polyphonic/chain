@@ -120,7 +120,7 @@ fn snapshot(session: &kdbx::Session) -> (Vec<Row>, Vec<Option<Reviewed>>) {
                 })
         } else if item
             .metadata
-            .get("chain.app")
+            .get("chain")
             .and_then(|app| app.as_object())
             .and_then(|app| app.get("kind"))
             .and_then(|kind| kind.as_str())

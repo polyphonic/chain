@@ -25,7 +25,7 @@ use std::{
 use uuid::Uuid;
 pub use versions::{versions, Comparison};
 
-const REVISION_KEY: &str = "chain.app.revision";
+const REVISION_KEY: &str = "chain.v1.revision";
 const MAX_FILE: u64 = 32 * 1024 * 1024;
 // Deliberately no Debug implementation: neither keys nor decrypted records log.
 pub struct Session {
@@ -88,7 +88,7 @@ pub fn file_record(path: &Path, label: &str) -> io::Result<Interchange> {
             "attachment".into(),
             chain_engine::policy::FieldType::Attachment,
         )]),
-        Map(vec![("chain.app".into(), app)]),
+        Map(vec![("chain".into(), app)]),
         StoragePolicy::ICloud,
     )
     .map_err(edit_error)

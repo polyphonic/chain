@@ -265,12 +265,13 @@ impl Access {
         #[derive(serde::Deserialize)]
         #[serde(deny_unknown_fields)]
         struct Policy {
+            version: u8,
             root: Uuid,
             image: String,
             grants: Vec<serde_json::Value>,
         }
         let policy: Policy = serde_json::from_slice(&bytes)?;
-        if policy.root != self.root || policy.grants.len() > 10_000 {
+        if policy.version != 1 || policy.root != self.root || policy.grants.len() > 10_000 {
             return Err(invalid(
                 "Vault identity or local permissions changed. Access denied",
             ));
@@ -295,7 +296,7 @@ impl Access {
     fn save(&self, grants: &[Grant], image: &str) -> io::Result<()> {
         let encoded: Vec<_> = grants.iter().map(Grant::encode).collect();
         let bytes = format!(
-            r#"{{"root":"{}","image":"{image}","grants":[{}]}}"#,
+            r#"{{"version":1,"root":"{}","image":"{image}","grants":[{}]}}"#,
             self.root,
             encoded.join(",")
         );

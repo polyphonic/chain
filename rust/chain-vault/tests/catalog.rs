@@ -431,6 +431,19 @@ fn exact_field_grants_stay_with_the_authenticated_device_catalog() {
         )
         .unwrap();
     assert_eq!(access.list(&session).unwrap(), vec![grant.clone()]);
+    let permissions = temp
+        .path()
+        .join("device-one/permissions")
+        .join(vault.to_string())
+        .join("grants.json");
+    let saved = fs::read_to_string(&permissions).unwrap();
+    assert!(saved.starts_with(r#"{"version":1,"#));
+    for replacement in ["", r#""version":2,"#] {
+        let unsupported = saved.replacen(r#""version":1,"#, replacement, 1);
+        fs::write(&permissions, unsupported).unwrap();
+        assert!(access.list(&session).is_err());
+    }
+    fs::write(&permissions, saved).unwrap();
     let mut other = Store::open(&temp.path().join("device-two")).unwrap();
     let copied = other
         .catalog

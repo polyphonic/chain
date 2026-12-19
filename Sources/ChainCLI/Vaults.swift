@@ -42,15 +42,20 @@ enum Vaults {
         return [60, 120, 300, 600, 900, 1800].first { String($0) == raw }.map { TimeInterval($0) } ?? 300
     }
 
-    @discardableResult static func registeredFiles() throws -> [ListedVault] {
+    static func terminalIndex() throws -> TerminalVaultIndex {
         let env = ProcessInfo.processInfo.environment
         guard let home = env["HOME"], home.hasPrefix("/") else { throw ChainError.invalidInput }
         let base = env["CHAIN_HOME"] ?? (home + "/Library/Application Support/Chain")
         guard base.hasPrefix("/") else { throw ChainError.invalidInput }
-        let index = try TerminalVaultIndex.read(at: URL(filePath: base))
+        return try TerminalVaultIndex.read(at: URL(filePath: base))
+    }
+
+    @discardableResult static func registeredFiles() throws -> [ListedVault] {
+        let index = try terminalIndex()
+        let env = ProcessInfo.processInfo.environment
         var native: [TerminalVaultIndex.File] = []
         // An override (including a test catalog) must never populate the shared app group.
-        if env["CHAIN_HOME"] == nil, home == FileManager.default.homeDirectoryForCurrentUser.path,
+        if env["CHAIN_HOME"] == nil, env["HOME"] == FileManager.default.homeDirectoryForCurrentUser.path,
            AppleAuditLocation.hostHasKeychainEntitlement,
            let group = Bundle.main.object(forInfoDictionaryKey: "ChainAuditAppGroup") as? String {
             try? index.share(in: group)

@@ -50,7 +50,7 @@ public final class KeychainStore: VaultStore, VaultCatalog, ConditionalSecretSto
     }
 
     private func appKind(_ item: SecretItem) -> String? {
-        switch (item.summary.category, item.metadata["chain.app"]?.object?["kind"]?.string) {
+        switch (item.summary.category, item.metadata["chain"]?.object?["kind"]?.string) {
         case (.apiKey, "secret"): "Chain Secret"
         case (.secureNote, "file"): item.fieldTypes["attachment"] == .attachment ? "Chain File" : nil
         default: nil

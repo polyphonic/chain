@@ -195,7 +195,7 @@ struct Arguments {
         }
         try plan.require(at: "early")
         if command == "agent" {
-            try agentCommand(&args, vault: requestedVaultID)
+            try await agentCommand(&args, vault: requestedVaultID)
             return
         }
         if command == "capabilities" {
@@ -231,7 +231,7 @@ struct Arguments {
                 access = .failure(.auditFailure)
             }
             try MCPStdio.serve(MCPServer(accessResult: access, agent: agent, requireAgentAccess: {
-                try MacAgentAccess.requireEnabled(for: vaultID)
+                try MacAgentAccess().requireEnabled(for: vaultID, in: .keychain)
             }), cancellation: cancellation)
             return
         }
@@ -243,7 +243,7 @@ struct Arguments {
             catch { availability = "unavailable (OSStatus \(probe.lastStatus)); requires signed/provisioned host in a logged-in user session" }
             let signedFor = (Bundle.main.bundleIdentifier ?? "unbundled development binary") + "; Keychain access group " +
                 KeychainConfiguration.sharedAccessGroup
-            try console.write(["platform": "macOS", "iCloudKeychainAccess": availability, "keychain": "chain.gui; iCloud sync-eligible records; no local-only fallback",
+            try console.write(["platform": "macOS", "iCloudKeychainAccess": availability, "keychain": "\(KeychainNaming.namespace); iCloud sync-eligible records; no local-only fallback",
                         "signedFor": signedFor,
                         "applePasswords": "No supported whole-store mirror implemented",
                         "mcp": "stdio; exact item/field grants; default deny",

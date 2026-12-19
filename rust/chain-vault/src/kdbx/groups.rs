@@ -6,7 +6,7 @@ use keepass::db::{EntryId, GroupId, Times};
 use std::io;
 use uuid::Uuid;
 
-pub(super) const LAYOUT_KEY: &str = "chain.app.group-layout.v1";
+pub(super) const LAYOUT_KEY: &str = "chain.v1.group-layout";
 
 #[derive(serde::Deserialize, serde::Serialize)]
 pub(super) struct GroupStyle {
