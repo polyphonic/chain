@@ -47,6 +47,7 @@ import SwiftUI
     private var onIdle: ((Int) -> Void)?
     private var onRevealChange: (() -> Void)?
     private var visibility: NSKeyValueObservation?
+    private var lastVisibility: Bool?
     private var monitor: Any?
     private var onDismiss: (() -> Void)?
     private var onOpen: (() -> Void)?
@@ -59,6 +60,7 @@ import SwiftUI
     func install<Panel: View>(fullApp: Bool = false, lock: @escaping () -> Void,
                               idle: @escaping (Int) -> Void, activity: @escaping () -> Void,
                               revealChanged: (() -> Void)? = nil,
+                              removed: (@MainActor () -> Void)? = nil,
                               open: @escaping () -> Void, dismiss: @escaping () -> Void,
                               @ViewBuilder panel: @escaping () -> Panel) {
         guard item == nil else { return }
@@ -79,9 +81,20 @@ import SwiftUI
         item = status
         status.behavior = [.removalAllowed]
         status.autosaveName = "Chain Codes"
-        visibility = status.observe(\.isVisible, options: [.new]) { [weak self] _, change in
-            guard change.newValue == false else { return }
-            Task { @MainActor in self?.secure() }
+        visibility = status.observe(\.isVisible, options: [.initial, .new]) { [weak self] status, change in
+            guard let visible = change.newValue else { return }
+            let identifier = ObjectIdentifier(status)
+            Task { @MainActor in
+                guard let self, let status = self.item, ObjectIdentifier(status) == identifier else { return }
+                // AppKit can send the same visibility change twice.
+                guard self.lastVisibility != visible else { return }
+                self.lastVisibility = visible
+                guard !visible else { return }
+                self.secure()
+                // A Command-drag also turns off the host's Settings switch.
+                // An explicit restore can already have shown the item again.
+                if !status.isVisible { removed?() }
+            }
         }
         monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .leftMouseDown, .scrollWheel]) { [weak self] event in
             if self?.contains(event.window) == true { activity() }
@@ -109,6 +122,7 @@ import SwiftUI
     func remove() {
         secure()
         visibility = nil
+        lastVisibility = nil
         appearance = nil
         if let monitor { NSEvent.removeMonitor(monitor); self.monitor = nil }
         if let item { NSStatusBar.system.removeStatusItem(item) }
@@ -119,7 +133,10 @@ import SwiftUI
         content = nil; onLock = nil; onIdle = nil; onRevealChange = nil; onOpen = nil; onDismiss = nil
     }
 
-    func show() { item?.isVisible = true }
+    var isVisible: Bool {
+        get { item?.isVisible == true }
+        set { item?.isVisible = newValue }
+    }
 
     func contains(_ window: NSWindow?) -> Bool {
         guard let window, let item else { return false }

@@ -77,7 +77,7 @@ private actor Owner: CodesOwner {
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        status.show()
+        status.isVisible = true
         return true
     }
 

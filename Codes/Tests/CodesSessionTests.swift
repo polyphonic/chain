@@ -93,10 +93,13 @@ private struct ReceiptOwner: CodesOwner {
         let events = [NSWorkspace.willSleepNotification, NSWorkspace.screensDidSleepNotification,
                       NSWorkspace.sessionDidResignActiveNotification]
         var locks = 0
+        var removals = 0
         precondition(CodesIdle.duration(0) == nil && CodesIdle.duration(-2) == .seconds(60))
         precondition(CodesIdle.choices.filter { $0 > 0 }.allSatisfy { CodesIdle.duration($0) == .seconds(60 * $0) })
         precondition(status.actions().items.map(\.title) == ["Lock Chain Codes", "Lock After", "", "Quit Chain Codes"])
-        status.install(fullApp: true, lock: { locks += 1 }, idle: { _ in }, activity: {}, revealChanged: {}, open: {}, dismiss: {}) { EmptyView() }
+        status.install(fullApp: true, lock: { locks += 1 }, idle: { _ in }, activity: {}, revealChanged: {},
+                       removed: { removals += 1 }, open: {}, dismiss: {}) { EmptyView() }
+        status.isVisible = true
         precondition(MenuBarIcon.mark.isTemplate)
         for name: NSAppearance.Name in [.darkAqua, .aqua, .darkAqua] {
             NSApp.appearance = NSAppearance(named: name)
@@ -111,11 +114,17 @@ private struct ReceiptOwner: CodesOwner {
             precondition(items.map(\.tag) == choices && items.filter { $0.state == .on }.map(\.tag) == [saved])
         }
         precondition(menu.items[1].submenu!.items.last?.title == "Never")
+        let initial = locks
+        status.isVisible = false
+        try await Task.sleep(for: .milliseconds(120))
+        precondition(!status.isVisible && locks == initial + 1 && removals == 1)
+        status.isVisible = true
+        precondition(status.isVisible)
         for event in events { NSWorkspace.shared.notificationCenter.post(name: event, object: nil) }
-        precondition(locks == 3)
+        precondition(locks == initial + 4)
         status.remove()
         NSWorkspace.shared.notificationCenter.post(name: NSWorkspace.willSleepNotification, object: nil)
-        precondition(locks == 4)
+        precondition(locks == initial + 5 && removals == 1)
     }
 
     @MainActor private static func checkReceiptsAndExpiry() async throws {
