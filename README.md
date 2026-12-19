@@ -13,6 +13,8 @@ rust/target/release/chain /absolute/path/to/Personal.kdbx
 
 For a real Keychain vault, follow the [signed Mac build](docs/apple-signing.md). An ordinary development executable cannot access the provisioned group. The npm package is not a substitute for a signed source build until a native release has been published.
 
+For the free Mac menu bar app, see [Chain Codes](Codes/README.md). It builds separately and includes its own signed CLI.
+
 ## Find a command
 
 Run `chain` to open the vault manager. Select a vault and press `d` to go straight to its unlock prompt on future launches. `chain tui` always opens the manager, where you can press `d` again to clear the default. Press `r` to remove a vault from the list and keep its contents.
