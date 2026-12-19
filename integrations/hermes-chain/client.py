@@ -10,7 +10,7 @@ from uuid import UUID
 from agent.secret_sources import base
 from agent.secret_sources.base import ErrorKind
 
-SCOPED_READ = "io.polyphonic.chain/scoped-read"
+SCOPED_READ = "chain/scoped-read"
 
 
 def _provider_env():

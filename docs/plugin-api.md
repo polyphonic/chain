@@ -6,7 +6,7 @@ A trusted local plugin can request one owner-granted field by item UUID and fiel
 2. Send MCP `initialize` with a request ID, `clientInfo`, `protocolVersion: "2025-11-25"` and this client capability:
 
    ```json
-   {"experimental":{"io.polyphonic.chain/scoped-read":{"version":"1"}}}
+   {"experimental":{"chain/scoped-read":{"version":"1"}}}
    ```
 
    Require the same protocol version and exact scoped-read object under `result.capabilities.experimental` before sending any credential reference. An unsupported version returns an initialization error; an older binary may ignore the capability. Stop in both cases.

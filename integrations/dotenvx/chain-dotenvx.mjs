@@ -116,7 +116,7 @@ function owner(binary, vault, file, factors) {
         fields: { value: name, attachment },
         fieldTypes: { attachment: "attachment" },
         metadata: {
-          "chain.app": { kind: "file", fileType: "public.plain-text" },
+          chain: { kind: "file", fileType: "public.plain-text" },
         },
       });
       const id = file ? response.id : response.item.id;
