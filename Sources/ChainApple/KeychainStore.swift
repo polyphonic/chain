@@ -31,10 +31,11 @@ public final class KeychainStore: VaultStore, VaultCatalog, ConditionalSecretSto
 
     // Internal query construction is tested without weakening the production adapter.
     func query(_ kind: String, _ id: UUID? = nil, policy: RecordStoragePolicy? = .iCloud) -> [String: Any] {
-        let service: String
-        if let identity, kind != "vault" {
-            service = namespace + ".vault." + identity.uuidString.lowercased() + "." + kind
-        } else { service = namespace + "." + kind }
+        var service = namespace + ".keychain"
+        if kind != "vault" {
+            if let identity { service += "." + identity.uuidString.lowercased() }
+            service += "." + kind
+        }
         var q: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service]
         if let id { q[kSecAttrAccount as String] = id.uuidString.lowercased() }
         if let accessGroup { q[kSecAttrAccessGroup as String] = accessGroup }
@@ -43,7 +44,7 @@ public final class KeychainStore: VaultStore, VaultCatalog, ConditionalSecretSto
             // The explicit fail policy also works when no LAContext service is available.
             // Never permit an agent metadata/read query to launch authentication UI.
             q[kSecUseAuthenticationUI as String] = kSecUseAuthenticationUIFail
-            if kind == "item", policy == nil { q[kSecAttrSynchronizable as String] = kSecAttrSynchronizableAny }
+            if kind == "record", policy == nil { q[kSecAttrSynchronizable as String] = kSecAttrSynchronizableAny }
             else { q[kSecAttrSynchronizable as String] = kind != "grant" && policy != .localOnly }
         }
         return q
@@ -115,7 +116,7 @@ public final class KeychainStore: VaultStore, VaultCatalog, ConditionalSecretSto
     }
 
     private func itemRows() throws -> [(summary: ItemSummary, kind: String?)] {
-        var q = query("item", policy: nil)
+        var q = query("record", policy: nil)
         q[kSecReturnAttributes as String] = true
         q[kSecMatchLimit as String] = kSecMatchLimitAll
         var result: CFTypeRef?
@@ -151,7 +152,7 @@ public final class KeychainStore: VaultStore, VaultCatalog, ConditionalSecretSto
     }
 
     public func read(_ id: UUID) throws -> SecretItem {
-        var q = query("item", id, policy: nil); q[kSecReturnData as String] = true
+        var q = query("record", id, policy: nil); q[kSecReturnData as String] = true
         if storage == .iCloud { q[kSecReturnAttributes as String] = true }
         q[kSecMatchLimit as String] = storage == .iCloud ? kSecMatchLimitAll : kSecMatchLimitOne
         var result: CFTypeRef?
@@ -181,7 +182,7 @@ public final class KeychainStore: VaultStore, VaultCatalog, ConditionalSecretSto
         do { _ = try read(item.summary.id); throw ChainError.conflict } catch ChainError.notFound { }
         var attributes = try itemAttributes(item, vaultName: vaultDescriptor().name)
         attributes.merge(try storageAttributes(item.storagePolicy)) { _, new in new }
-        try add(item, "item", item.summary.id, attributes: attributes)
+        try add(item, "record", item.summary.id, attributes: attributes)
     }
     public func update(_ item: SecretItem) throws { try replace(item, matching: read(item.summary.id)) }
     public func delete(_ id: UUID) throws { try delete(id, matching: read(id)) }
@@ -189,7 +190,7 @@ public final class KeychainStore: VaultStore, VaultCatalog, ConditionalSecretSto
     public func replace(_ item: SecretItem, matching expected: SecretItem) throws {
         guard item.summary.id == expected.summary.id else { throw ChainError.invalidInput }
         _ = try Codec.decode(SecretItem.self, Codec.encode(item))
-        var q = query("item", item.summary.id, policy: expected.storagePolicy)
+        var q = query("record", item.summary.id, policy: expected.storagePolicy)
         q[kSecAttrGeneric as String] = try Codec.encode(expected.summary)
         var attributes = try itemAttributes(item, vaultName: vaultDescriptor().name)
         attributes[kSecValueData as String] = try Codec.encode(item)
@@ -200,7 +201,7 @@ public final class KeychainStore: VaultStore, VaultCatalog, ConditionalSecretSto
     }
     public func delete(_ id: UUID, matching expected: SecretItem) throws {
         guard id == expected.summary.id else { throw ChainError.invalidInput }
-        var q = query("item", id, policy: expected.storagePolicy); q[kSecAttrGeneric as String] = try Codec.encode(expected.summary)
+        var q = query("record", id, policy: expected.storagePolicy); q[kSecAttrGeneric as String] = try Codec.encode(expected.summary)
         let status = SecItemDelete(q as CFDictionary)
         if status == errSecItemNotFound { throw ChainError.conflict }
         try check(status)
@@ -275,7 +276,7 @@ public final class KeychainStore: VaultStore, VaultCatalog, ConditionalSecretSto
         try check(status)
         // Metadata-only reindex. A failure is resumable by repeating rename; never rewrites secrets.
         for (summary, kind) in try itemRows() {
-            var q = query("item", summary.id, policy: summary.storagePolicy ?? .iCloud)
+            var q = query("record", summary.id, policy: summary.storagePolicy ?? .iCloud)
             q[kSecAttrGeneric as String] = try Codec.encode(summary)
             var labels = try itemAttributes(summary, vaultName: descriptor.name, existingKind: kind)
             labels.removeValue(forKey: kSecAttrGeneric as String)
@@ -299,7 +300,7 @@ public final class KeychainStore: VaultStore, VaultCatalog, ConditionalSecretSto
         // storage categories with notes and API keys in the portable schema.
         let reviewed = Dictionary(reviewedItems.map { ($0.summary.id, $0) }, uniquingKeysWith: { first, _ in first })
         for (summary, oldKind) in try itemRows() {
-            var query = self.query("item", summary.id, policy: summary.storagePolicy ?? .iCloud)
+            var query = self.query("record", summary.id, policy: summary.storagePolicy ?? .iCloud)
             query[kSecAttrGeneric as String] = try Codec.encode(summary)
             let kind: String?
             if let item = reviewed[summary.id], item.summary == summary { kind = appKind(item) }

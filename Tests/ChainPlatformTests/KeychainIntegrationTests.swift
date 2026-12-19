@@ -13,7 +13,7 @@ final class KeychainIntegrationTests: XCTestCase {
         defer {
             // Delete only this test's descriptor, never any user vault.
             SecItemDelete([kSecClass as String: kSecClassGenericPassword,
-                           kSecAttrService as String: namespace + ".vault"] as CFDictionary)
+                           kSecAttrService as String: namespace + ".keychain"] as CFDictionary)
         }
         let vault = OwnedVault(store: store, audit: MemoryAudit())
         let identity = try vault.initialize(name: "Synthetic CI vault", caller: .human)
