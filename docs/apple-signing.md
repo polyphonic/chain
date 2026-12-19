@@ -23,23 +23,4 @@ make test-tui
 
 For the permitted MCP read, run the owner proof with `--enable-agent-in-app` and explicitly enable only its named disposable vault in the app. Restore that setting afterward. To verify app/CLI parity, open the same synthetic vault in the development-signed Mac app, edit an item, verify its new revision in the CLI, then lock both clients. A provisioned storage test does not establish AutoFill, iCloud delivery or app parity on its own.
 
-## Signed KeePass checks
-
-Run these tests in a disposable Mac account. The test files and terminal registrations are temporary. Their encrypted histories and catalog key stay in the account. The selector fixture provides a synthetic vault list and a clipboard guardian that leaves the general pasteboard alone. It links the same signed terminal check and history service as the CLI.
-
-After `swift test` with the Xcode build system on Apple silicon, use a fresh fixture destination:
-
-```sh
-build=.build/debug
-xcrun swiftc -swift-version 6 -parse-as-library -DCHAIN_SIGNED_SELECTOR_FIXTURE \
-  -package-name chain -target arm64-apple-macos15.0 -I "$build" -I "$build/include" \
-  Tests/OwnerFixture/main.swift Sources/ChainCLI/KeePassPolicy.swift \
-  "$build/ChainTransport.o" "$build/ChainApple.o" "$build/ChainCore.o" "$build/Crypto.o" \
-  "$build/libChainRustEngine.a" -framework IOKit -framework Security -o .build/SelectorFixture
-python3 scripts/build-signed.py --binary .build/SelectorFixture --terminal "$bin/chain-tui" \
-  --output .build/Selector.app
-CHAIN_SIGNED_SELECTOR_FIXTURE="$PWD/.build/Selector.app" CHAIN_EXPECT_ENCRYPTED_HISTORY=1 \
-  CHAIN_TERMINAL_BINARY="$bin/chain-tui" .build/tui-venv/bin/python Tests/rust-vault-selection.test.py
-CHAIN_KEEPASSXC_CLI=/Applications/KeePassXC.app/Contents/MacOS/keepassxc-cli \
-  CHAIN_EXPECT_ENCRYPTED_HISTORY=1 CHAIN_KDBX_BINARY="$bin/chain-tui" python3 Tests/kdbx-command.test.py
-```
+For signed KeePass tests, use a disposable Mac account and set `CHAIN_EXPECT_ENCRYPTED_HISTORY=1`. The history and its catalog key persist outside `CHAIN_HOME`. The signed selector fixture needs `Sources/ChainCLI/KeePassPolicy.swift` and `-DCHAIN_SIGNED_SELECTOR_FIXTURE` to serve the terminal's history requests.
