@@ -34,7 +34,7 @@ func main() throws {
     guard SecKeychainGetPath(keychain, &length, &path) == errSecSuccess,
           String(decoding: path.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self) == temp + "/chain-test.keychain-db", let home = env["CHAIN_HOME"]
     else { throw ChainError.denied }
-    let vault = OwnedVault(store: KeychainStore(namespace: "chain.fixture.v1", storage: .legacy), audit: try FileAudit(directory: URL(fileURLWithPath: home)))
+    let vault = OwnedVault(store: KeychainStore(disposableFixture: "chain.fixture.v1"), audit: try FileAudit(directory: URL(fileURLWithPath: home)))
     let access = vault.access, args = Array(CommandLine.arguments.dropFirst())
     let result: [String: String]
     switch args.first {

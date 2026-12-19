@@ -51,5 +51,6 @@ final class KeePassPolicyTests: XCTestCase {
     func testOrdinaryTestProcessCannotProvideOrRequestDevicePolicy() {
         XCTAssertThrowsError(try MacAgentAccess.keepassPolicy())
         XCTAssertThrowsError(try KeePassPolicy.serveTerminal())
+        XCTAssertThrowsError(try KeePassPolicy.serveHistory())
     }
 }

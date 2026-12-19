@@ -1,4 +1,4 @@
-"""Cold owner operations in separate CLI processes, without a system keyring."""
+"""Cold owner operations. A signed Mac terminal requires a disposable account."""
 import base64
 import json
 import os
@@ -12,6 +12,7 @@ import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
 BINARY = Path(os.environ.get("CHAIN_KDBX_BINARY", ROOT / "rust/target/release/chain-tui"))
+SIGNED = os.environ.get("CHAIN_EXPECT_ENCRYPTED_HISTORY") == "1"
 MASTER = "synthetic-master-terminal-only"
 LOGIN = "synthetic-login-secret"
 
@@ -394,8 +395,41 @@ class KeePassCommands(unittest.TestCase):
                                     "fields": {"password": LOGIN}})
         self.command("list")
         current = self.command("status")["history"]
-        self.assertEqual(initial["accessSlotsRemaining"] - current["accessSlotsRemaining"], 2)
-        self.assertEqual(initial["editSlotsRemaining"] - current["editSlotsRemaining"], 1)
+        if SIGNED:
+            for snapshot in (initial, current):
+                self.assertIsNone(snapshot["accessSlotsRemaining"])
+                self.assertIsNone(snapshot["editSlotsRemaining"])
+                self.assertIn(snapshot["capacityPercent"], range(101))
+            rows = self.command("audit")
+            self.assertCountEqual([(r["operation"], r["outcome"]) for r in rows if r["operation"] != "audit"],
+                                  [(op, status) for op in ("create", "list") for status in ("started", "succeeded")])
+            self.assertFalse((self.home / "edit-audit").exists())
+            self.assertFalse(list(self.home.glob("permissions/*/audit")))
+        else:
+            self.assertEqual(initial["accessSlotsRemaining"] - current["accessSlotsRemaining"], 2)
+            self.assertEqual(initial["editSlotsRemaining"] - current["editSlotsRemaining"], 1)
+
+    @unittest.skipUnless(SIGNED, "Requires the signed Mac terminal and encrypted history")
+    def test_signed_history_follows_the_authenticated_source_across_registrations(self):
+        first = self.command("create")["vault"]
+        record = {"version": 1, "category": "password", "label": "Shared file", "fields": {"password": LOGIN}}
+        item = self.command("add", record=record)["id"]
+        original = self.home
+        self.home = self.root / "other"
+        rows = self.command("audit")
+        create, = [r for r in rows if r["operation"] == "create" and r["outcome"] == "succeeded"]
+        self.assertEqual(create["itemID"].lower(), item)
+        other, = json.loads((self.home / "vault-catalog.json").read_text())["entries"]
+        self.assertNotEqual(other["id"], first)
+        token = self.command("inspect", item)["revision"]
+        record["label"] = "Reviewed"
+        self.command("edit", item, "--expected-revision", token, record=record)
+        self.home = original
+        self.assertIn(create, self.command("audit"))
+        self.assertEqual(self.command("inspect", item)["label"], "Reviewed")
+        copy = self.root / "Copy.kdbx"
+        copy.write_bytes(self.file.read_bytes())
+        self.assertFalse(any(r["operation"] != "audit" for r in self.command("audit", path=copy)))
 
     def test_typed_records_survive_reopen_and_keep_secrets_out_of_search(self):
         self.command("create")
@@ -500,7 +534,11 @@ class KeePassCommands(unittest.TestCase):
         self.assertFalse(report["breachChecked"])
         self.assertEqual(set(report["reuseGroups"][0]), set(ids))
         self.assertEqual({row["itemID"] for row in report["findings"]}, set(ids))
-        self.assertEqual(self.command("status")["history"]["accessSlotsRemaining"], slots - 4)
+        if SIGNED:
+            self.assertIsNone(slots)
+            self.assertIsNone(self.command("status")["history"]["accessSlotsRemaining"])
+        else:
+            self.assertEqual(self.command("status")["history"]["accessSlotsRemaining"], slots - 4)
         self.assertNotIn("Synthetic", json.dumps(report))
         self.command("analyze", "--breaches", reject=True)
         remove = (ids[0], "--expected-revision", row["revision"])

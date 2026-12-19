@@ -5,6 +5,25 @@
 #include <string.h>
 #include <unistd.h>
 
+// A signed terminal moved outside its bundle must fail closed.
+int32_t chain_terminal_identity(void) {
+    @autoreleasepool {
+        SecCodeRef code = NULL;
+        if (SecCodeCopySelf(kSecCSDefaultFlags, &code) != errSecSuccess) return -1;
+        SecStaticCodeRef executable = NULL;
+        OSStatus status = SecCodeCopyStaticCode(code, kSecCSDefaultFlags, &executable);
+        CFRelease(code);
+        if (status != errSecSuccess || !executable) return -1;
+        CFDictionaryRef properties = NULL;
+        status = SecCodeCopySigningInformation(executable, kSecCSSigningInformation, &properties);
+        CFRelease(executable);
+        if (status == errSecCSUnsigned) return 0;
+        if (status != errSecSuccess || !properties) return -1;
+        NSDictionary *info = CFBridgingRelease(properties);
+        return [info[(__bridge NSString *)kSecCodeInfoIdentifier] isEqual:@"chain.tui"] ? 1 : 0;
+    }
+}
+
 // Check the actual child as well as the bundle verified before spawn. The
 // parent owns the unreaped child and its private pipes for the whole window.
 bool chain_apple_policy_peer(pid_t pid) {

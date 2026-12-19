@@ -3,15 +3,16 @@
 #import <TargetConditionals.h>
 #include <string.h>
 
-// App and extension use the OS-resolved shared container; the CLI can join
-// the same catalog. A standalone portable CLI catalog retains its own format.
+// Native clients require the shared catalog. The signed CLI may open the same
+// history with its own catalog, but never accepts a caller-supplied history root.
 int32_t chain_kdbx_history_root(const char *catalog, const char *scope, char *output, size_t capacity) {
     @autoreleasepool {
         NSFileManager *fm = NSFileManager.defaultManager;
         NSURL *location = [NSURL fileURLWithFileSystemRepresentation:catalog isDirectory:YES relativeToURL:nil];
         NSString *bundle = NSBundle.mainBundle.bundleIdentifier;
         BOOL app = [bundle isEqual:@"chain.gui"] || [bundle isEqual:@"chain.gui.autofill"];
-        if (!app && ![location.lastPathComponent isEqual:@"KeePass Access"]) return 3;
+        BOOL cli = [bundle isEqual:@"chain.cli"];
+        if (!app && !cli && ![location.lastPathComponent isEqual:@"KeePass Access"]) return 3;
         NSString *group = @"group.chain.hub";
 #if TARGET_OS_OSX
         SecTaskRef task = SecTaskCreateFromSelf(NULL);
@@ -23,7 +24,7 @@ int32_t chain_kdbx_history_root(const char *catalog, const char *scope, char *ou
         NSURL *container = [fm containerURLForSecurityApplicationGroupIdentifier:group];
         if (!container) return 1;
         NSURL *expected = [container URLByAppendingPathComponent:@"KeePass Access"];
-        if (![location.URLByResolvingSymlinksInPath.path isEqual:expected.URLByResolvingSymlinksInPath.path]) return 1;
+        if (!cli && ![location.URLByResolvingSymlinksInPath.path isEqual:expected.URLByResolvingSymlinksInPath.path]) return 1;
         NSURL *base = [container URLByAppendingPathComponent:@"Library/Application Support/Chain/Audit"];
         NSURL *root = [base URLByAppendingPathComponent:[NSString stringWithUTF8String:scope]];
         if (![fm createDirectoryAtURL:root withIntermediateDirectories:YES attributes:@{NSFilePosixPermissions:@0700} error:nil] ||

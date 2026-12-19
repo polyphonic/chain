@@ -64,13 +64,8 @@ int32_t chain_audit_append(ChainAuditStore *store, const uint8_t *event, size_t 
 int32_t chain_audit_owner_page(ChainAuditStore *store, const uint8_t *query, size_t len,
     void *context, void (*receive)(void *, const uint8_t *, size_t));
 
-/* Synchronous one-time import. Stop on the first refused row. The reader must
- * propagate every error. No other handle operations are valid in the callback. */
-typedef int32_t (*ChainImportRow)(const ChainAuditStore *, const uint8_t *, size_t);
-int32_t chain_audit_import_history(const ChainAuditStore *store, void *context,
-    int32_t (*load)(void *, const ChainAuditStore *, ChainImportRow));
 int32_t chain_audit_checkpoint(const ChainAuditStore *store);
-int32_t chain_audit_legacy_gap(const ChainAuditStore *store, const uint8_t *source, size_t len, bool authorize);
+int32_t chain_audit_repair_marker(const ChainAuditStore *store, const uint8_t *source, size_t len, bool authorize);
 /* Owner replication: complete metadata, ordered by local commit sequence. */
 int32_t chain_audit_export_batch(const ChainAuditStore *store, int64_t after, int64_t end, int64_t *through,
     void *context, void (*receive)(void *, const uint8_t *, size_t));

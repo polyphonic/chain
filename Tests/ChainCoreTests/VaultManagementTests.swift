@@ -83,24 +83,6 @@ final class VaultManagementTests: XCTestCase {
         XCTAssertThrowsError(try b.access.read(item.summary.id, field: "value", caller: .agent("a")))
         XCTAssertTrue(try b.access.list(.human).isEmpty)
     }
-    func testLegacyMigrationRetainsOriginalsIsResumableAndExcludesGrants() throws {
-        let source = MemoryStore(), destination = MemoryStore()
-        let item = try SecretItem(label: "Synthetic", category: .apiKey, fields: ["value": "synthetic"])
-        try source.insert(item)
-        try source.insertGrant(Grant(agent: "a", itemIDs: [item.summary.id], fields: ["value"], expiresAt: Date().addingTimeInterval(60)))
-        let access = AccessController(store: destination, audit: MemoryAudit())
-        XCTAssertEqual(try access.migrateLegacy(source, apply: false, caller: .human).insert, [item.summary.id])
-        XCTAssertTrue(try destination.summaries().isEmpty)
-        _ = try access.migrateLegacy(source, apply: true, caller: .human)
-        XCTAssertEqual(try source.read(item.summary.id), item)
-        XCTAssertEqual(try destination.read(item.summary.id), item)
-        XCTAssertTrue(try destination.grants().isEmpty)
-        XCTAssertEqual(try access.migrateLegacy(source, apply: true, caller: .human).unchanged, [item.summary.id])
-        XCTAssertThrowsError(try access.migrateLegacy(source, apply: true, caller: .agent("a")))
-        _ = try access.update(item.summary.id, fields: ["value": "synthetic-changed"], caller: .human)
-        XCTAssertFalse(try access.migrateLegacy(source, apply: false, caller: .human).canApply)
-        XCTAssertThrowsError(try access.migrateLegacy(source, apply: true, caller: .human))
-    }
     func testLinkedOTPNeverBecomesAgentReadable() throws {
         let store = MemoryStore(), access = AccessController(store: store, audit: MemoryAudit())
         let login = try LoginCredential(username: "synthetic", password: "synthetic-password").item(label: "Example")

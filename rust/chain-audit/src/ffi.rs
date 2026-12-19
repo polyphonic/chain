@@ -460,10 +460,8 @@ impl super::Page {
     }
 }
 
-type ImportRow = unsafe extern "C" fn(*const AuditStore, *const u8, usize) -> i32;
-
 #[no_mangle]
-unsafe extern "C" fn chain_audit_legacy_gap(
+unsafe extern "C" fn chain_audit_repair_marker(
     db: *const AuditStore,
     source: *const u8,
     size: usize,
@@ -472,7 +470,7 @@ unsafe extern "C" fn chain_audit_legacy_gap(
     run(|| {
         unsafe { db.as_ref() }
             .ok_or(1)?
-            .legacy_gap(unsafe { text(source, size, 64)? }, authorize)
+            .repair_marker(unsafe { text(source, size, 64)? }, authorize)
             .map_err(status)
     })
 }
@@ -505,36 +503,6 @@ unsafe extern "C" fn chain_audit_merge_batch(db: *const AuditStore, p: *const u8
             .ok_or(1)?
             .merge_batch(unsafe { bytes(p, n, 2 * 1024 * 1024)? })
             .map_err(status)
-    })
-}
-unsafe extern "C" fn import_row(db: *const AuditStore, p: *const u8, n: usize) -> i32 {
-    run(|| {
-        let db = unsafe { db.as_ref() }.ok_or(1)?;
-        let json = json::parse(unsafe { bytes(p, n, 8192)? }).map_err(|_| 1)?;
-        db.insert(
-            &AuditEvent::from_json(&json).map_err(|_| 1)?,
-            &Details::default(),
-        )
-        .map_err(status)
-    })
-}
-#[no_mangle]
-unsafe extern "C" fn chain_audit_import_history(
-    db: *const AuditStore,
-    context: *mut c_void,
-    load: Option<unsafe extern "C" fn(*mut c_void, *const AuditStore, ImportRow) -> i32>,
-) -> i32 {
-    run(|| {
-        let db = unsafe { db.as_ref() }.ok_or(1)?;
-        let load = load.ok_or(1)?;
-        db.import_history(|| {
-            if unsafe { load(context, db, import_row) } == 0 {
-                Ok(())
-            } else {
-                Err(Error::Unavailable)
-            }
-        })
-        .map_err(status)
     })
 }
 #[no_mangle]

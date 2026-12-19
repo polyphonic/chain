@@ -35,7 +35,7 @@ final class RestoreFailureTests: XCTestCase {
             if phase == "persistent" && failed { throw ChainError.auditFailure }
             let matches: Bool
             if phase == "outer" {
-                matches = event.operation == (route == "migration" ? .vaultMigration : .restore) && event.outcome == .succeeded
+                matches = event.operation == .restore && event.outcome == .succeeded
             } else {
                 matches = event.operation == .create && event.outcome == (phase == "start" ? .started : .succeeded)
             }
@@ -55,22 +55,20 @@ final class RestoreFailureTests: XCTestCase {
                 fields: ["password": " synthetic-secret-e\u{301}-\($0) "], now: Date(timeIntervalSince1970: 100))
         })
     }
-    private func restore(_ route: String, _ bundle: RecoveryBundle, _ access: AccessController, source: Store) throws -> RestorePlan {
+    private func restore(_ route: String, _ bundle: RecoveryBundle, _ access: AccessController) throws -> RestorePlan {
         switch route {
         case "archive": return try access.restoreArchive(from: URL(fileURLWithPath: "/unused-synthetic.aea"), password: "synthetic", apply: true, caller: .human)
-        case "migration": return try access.migrateLegacy(source, apply: true, caller: .human)
         default: return try access.restore(bundle, caller: .human)
         }
     }
     func testPartialRestoreReportsIdentitiesThroughEveryWrapperAndRetriesIdempotently() throws {
-        for route in ["direct", "archive", "migration"] {
+        for route in ["direct", "archive"] {
             for phase in ["before", "after", "readback", "cancel", "start", "completion", "persistent", "outer"] {
-                let bundle = try bundle(), source = Store(), store = Store(phase), audit = Audit(phase, route: route)
-                for item in bundle.items { try source.insert(item) }
+                let bundle = try bundle(), store = Store(phase), audit = Audit(phase, route: route)
                 let engine = PlatformTests.RecoverySpy(); engine.bytes = try Codec.encode(bundle)
                 let access = AccessController(store: store, audit: audit, recovery: engine)
                 do {
-                    _ = try restore(route, bundle, access, source: source)
+                    _ = try restore(route, bundle, access)
                     XCTFail("Expected interrupted restore: \(route), \(phase)")
                 } catch let failure as RecoveryRestoreFailure {
                     let problem = MachineError(failure, mayHaveCommitted: false)
@@ -90,11 +88,10 @@ final class RestoreFailureTests: XCTestCase {
                     // Recover only by a fresh preview and idempotent insert; no rollback.
                     store.phase = "none"; audit.phase = "none"
                     XCTAssertEqual(try access.restorePlan(bundle, caller: .human).unchanged.count, try store.summaries().count)
-                    _ = try restore(route, bundle, access, source: source)
+                    _ = try restore(route, bundle, access)
                     XCTAssertEqual(try store.summaries().count, 3)
                     for item in bundle.items {
                         XCTAssertEqual(try Codec.encode(store.read(item.summary.id)), try Codec.encode(item))
-                        XCTAssertEqual(try Codec.encode(source.read(item.summary.id)), try Codec.encode(item))
                     }
                     XCTAssertTrue(try store.grants().isEmpty)
                 }

@@ -791,14 +791,13 @@ fn tools(store: &mut Store, id: Uuid, quick: &mut Quick) -> io::Result<()> {
         drop(password);
         if action == "space" {
             let space = store.access(id, &session)?.history_space(&session)?;
-            let access = space.access_remaining.map_or_else(
-                || "Encrypted database".into(),
-                |n| format!("{n} receipt slots left in this vault"),
-            );
-            notice!(
-                "Access: {access}\nEdits: {} receipt slots left in this catalog\nA read needs two receipts. Chain keeps existing history when full.",
-                space.edits_remaining
-            );
+            if let (Some(access), Some(edits)) = (space.access_remaining, space.edits_remaining) {
+                notice!(
+                    "Access: {access} receipt slots left in this vault\nEdits: {edits} receipt slots left in this catalog\nA read needs two receipts. Chain keeps existing history when full."
+                );
+            } else if let Some(used) = space.capacity_percent {
+                notice!("Encrypted history on this Mac: {used}% used.\nAccess and edits share this limit.");
+            }
             continue;
         }
         if action == "backup" {

@@ -12,6 +12,6 @@ final class NativeStoragePolicyTests: XCTestCase {
         XCTAssertEqual(local[kSecAttrSynchronizable as String] as? Bool, false)
         XCTAssertEqual(local[kSecAttrAccessible as String] as? String, kSecAttrAccessibleWhenUnlockedThisDeviceOnly as String)
         XCTAssertEqual(try store.storageAttributes(.iCloud)[kSecAttrSynchronizable as String] as? Bool, true)
-        XCTAssertThrowsError(try KeychainStore(storage: .legacy).storageAttributes(.localOnly))
+        XCTAssertThrowsError(try KeychainStore(disposableFixture: "chain.fixture.v1").storageAttributes(.localOnly))
     }
 }
