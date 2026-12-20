@@ -4,6 +4,7 @@ import { buttonVariants } from "fumadocs-ui/components/ui/button";
 import { Bot, Check, Copy } from "lucide-react";
 import type { MouseEvent } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { reportInstallCopy } from "@/lib/measurement";
 
 const styles = {
   command: "copy",
@@ -79,8 +80,11 @@ export function CopyAction({
         }
       }
       setStatus("Copied");
+      if (kind === "command") {
+        reportInstallCopy();
+      }
     },
-    [value]
+    [kind, value]
   );
 
   return (

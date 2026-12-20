@@ -7,14 +7,28 @@ import {
 } from "fumadocs-ui/layouts/docs/page";
 import components from "fumadocs-ui/mdx";
 import { notFound } from "next/navigation";
+import type { ComponentProps } from "react";
+import { Consent } from "@/components/analytics";
 import { CopyAction } from "@/components/copy-action";
 import { renderPage } from "@/lib/markdown";
-import { branch, metadata, repo } from "@/lib/site";
+import { apps, branch, metadata, repo } from "@/lib/site";
 import { source } from "@/lib/source";
 
 interface Props {
   params: Promise<{ slug?: string[] }>;
 }
+function GuideLink({ href, ...props }: ComponentProps<"a">) {
+  if (href?.startsWith("https://chainpasswords.com/")) {
+    return (
+      <a
+        {...props}
+        href={apps + href.slice("https://chainpasswords.com".length)}
+      />
+    );
+  }
+  return <components.a {...props} href={href} />;
+}
+
 export const generateStaticParams = () => source.generateParams();
 
 async function resolvePage({ params }: Props) {
@@ -54,7 +68,7 @@ export default async function Page(props: Props) {
         />
       </div>
       <DocsBody>
-        <Content components={components} />
+        <Content components={{ ...components, a: GuideLink, Consent }} />
       </DocsBody>
     </DocsPage>
   );

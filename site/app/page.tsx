@@ -47,7 +47,7 @@ const schema = {
   description,
   applicationCategory: "SecurityApplication",
   operatingSystem: "macOS 15 or later",
-  license: `${repo}/blob/main/LICENSE`,
+  license: `${repo}/blob/production/LICENSE`,
   publisher: { "@type": "Organization", name: "Polyphonic" },
   softwareHelp: `${origin}/docs`,
   sameAs: repo,
@@ -124,10 +124,11 @@ export default function Home() {
       </section>
       <footer>
         <div className="wrap">
-          <Logo placement="footer" />
+          <Logo />
+          <Link href="/docs/guide/privacy">Website privacy</Link>
           <Link href="/docs/guide/contributing">Contributing</Link>
           <a href="/llms.txt">llms.txt</a>
-          <a href={`${repo}/blob/main/LICENSE`}>GPL-3.0-only</a>
+          <a href={`${repo}/blob/production/LICENSE`}>GPL-3.0-only</a>
           <a href={repo}>
             GitHub <ArrowUpRight size={14} />
           </a>

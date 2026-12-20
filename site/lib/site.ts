@@ -1,12 +1,16 @@
 import type { Metadata } from "next";
 
 export const origin = "https://chainpass.dev";
+export const apps =
+  process.env.VERCEL_ENV === "preview" && process.env.CHAIN_APPS_PREVIEW
+    ? process.env.CHAIN_APPS_PREVIEW
+    : "https://chainpasswords.com";
 export const repo = "https://github.com/polyphonic/chain";
 export const branch =
-  process.env.VERCEL_GIT_COMMIT_REF === "preview" ? "preview" : "main";
+  process.env.VERCEL_GIT_COMMIT_REF === "preview" ? "preview" : "production";
 export const description =
   "Chain is a terminal password manager for humans and AI agents. Open KeePass files or Chain vaults in Apple Keychain and grant field-level access over MCP.";
-export const title = "Chain | Passwords and secrets for humans and agents";
+export const title = "Chain | CLI password manager and MCP server for Mac";
 
 export function metadata(
   path: string,
