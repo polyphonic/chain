@@ -1,6 +1,6 @@
 # Native npm release
 
-Build both macOS architectures with `npm run build:universal`. Sign the host and terminal with Developer ID and the correct entitlements, notarize and staple the bundle, and verify a clean installation. The package includes both executables and the license notices. Validate locally before packaging:
+Increment the [Apple build number](apple-signing.md) and build both macOS architectures with `npm run build:universal`. Sign the host and terminal with Developer ID and the correct entitlements, notarize and staple the bundle, and verify a clean installation. Check that the shared folder still reads **Chain** in Finder after an upgrade. The package includes both executables and the license notices. Validate locally before packaging:
 
 ```sh
 CHAIN_PUBLISH_APPROVED=1 node scripts/check-release.mjs

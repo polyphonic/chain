@@ -13,7 +13,13 @@ bin="$PWD/.build/Acceptance.app/Contents/MacOS"
 "$bin/chain" engine self-test --require-rust
 ```
 
-The signed `chain` command and Chain Bar check the Polyphonic signing team and the identifier `chain.tui` on the bundled `chain-tui` executable. The terminal has no separate provisioning profile or shared entitlements. It uses the signed `chain.cli` host to record encrypted history in `group.chain.hub`. Both the GUI and CLI display the name Chain and resolve `iCloud.chain`. Run `"$bin/chain" vault drive-folder` to check the folder on a Mac with iCloud Drive enabled.
+The signed `chain` command checks the Polyphonic signing team and the identifier `chain.tui` on the bundled `chain-tui` executable. The terminal has no separate provisioning profile or shared entitlements. It asks `chain.cli` for the iCloud Drive folder and uses that host to record encrypted history in `group.chain.hub`. Run `"$bin/chain" vault drive-folder` to check the shared `iCloud.chain` location on a Mac with iCloud Drive enabled.
+
+Increment `BUNDLE_BUILD` in `scripts/build-signed.py` for each shipping build. This sets `CFBundleVersion` independently of the npm version. [iCloud reads updated container metadata when it detects a newer build](https://developer.apple.com/library/archive/qa/qa1893/_index.html). Keep `CFBundleName`, `CFBundleDisplayName` and `NSUbiquitousContainerName` set to **Chain**. `python3 scripts/verify-bundle.py --release dist/Chain.app` checks the signed host against the current build and container declaration.
+
+CloudDocs can retain a separate name for each bundle ID after an app leaves the Mac. Before retiring an ID, correct any previous display name with a higher signed build under that same ID. Confirm the metadata sync and verify the replacement apps have access before disabling the retired ID’s iCloud capability. Keep `iCloud.chain` registered.
+
+Test a fresh install and an upgrade alongside Chain for Mac in both installation orders. Use a synthetic vault. Check that Finder displays **Chain** on the folder and in its window title after each client uses it, then check another device after sync. The folder path alone cannot establish what Finder displays. A different name blocks release.
 
 Use a fresh output path for each run. `Tests/signed-host.test.py` creates a synthetic vault and retains it for the terminal and recovery checks. Approve the native macOS authentication dialogs. A signed Keychain owner uses its provisioned history location even when `CHAIN_HOME` points to a temporary terminal catalog. Use a disposable macOS account for these checks. Only an unentitled development binary can redirect Keychain test receipts to `CHAIN_HOME`.
 
