@@ -198,6 +198,7 @@ unsafe extern "C" fn chain_document_list(
             .map(|(id, title)| {
                 let item = session.record(id).ok();
                 let category = item.as_ref().map(|r| r.summary.category);
+                let trash = item.as_ref().and_then(|r| record::trash_marker(r).ok());
                 let group = session.entry_group(id).filter(|id| *id != session.root_id());
                 let revision = item.as_ref().filter(|r| {
                     r.summary.category == Category::Deleted || record::require_user_record(r).is_ok()
@@ -217,6 +218,9 @@ unsafe extern "C" fn chain_document_list(
                     // Older clients use this value to enable password editing.
                     "revision": revision.as_ref().filter(|_| category == Some(Category::Password)),
                     "recordRevision": revision, "category": category.map(record::category_name),
+                    "originalCategory": trash.as_ref().map(|t| record::category_name(t.category)),
+                    "deletedSeconds": trash.as_ref().map(|t| t.deleted_at),
+                    "expirySeconds": trash.as_ref().map(|t| t.expires_at),
                     "recoveryUsed": recovery.map(|r| r.field("state") == Some("used")),
                     "recoveryFile": recovery.map(|r| r.field("sourceFile").is_some()),
                     "recoveryService": hint("service"),
@@ -592,6 +596,19 @@ unsafe extern "C" fn chain_document_transition(
         let id =
             Uuid::parse_str(unsafe { text(id)? }).map_err(|_| invalid("Invalid identifier"))?;
         let action = match unsafe { text(action)? } {
+            "trash.expire" => {
+                let marker = record::trash_marker(&session.record(id)?).map_err(edit_error)?;
+                let now = keepass::db::Times::now().and_utc().timestamp() as f64;
+                if now < marker.expires_at {
+                    return Err(invalid("Record still recoverable"));
+                }
+                session.purge(id, unsafe { text(revision)? })?;
+                return Ok(String::new());
+            }
+            "trash.purge" => {
+                session.purge(id, unsafe { text(revision)? })?;
+                return Ok(String::new());
+            }
             "favorite.add" => Action::Favorite(true),
             "favorite.remove" => Action::Favorite(false),
             "trash.move" => Action::Trash,
