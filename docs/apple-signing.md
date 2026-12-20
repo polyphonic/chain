@@ -13,7 +13,7 @@ bin="$PWD/.build/Acceptance.app/Contents/MacOS"
 "$bin/chain" engine self-test --require-rust
 ```
 
-The signed `chain` command and Chain Bar check the Polyphonic signing team and the identifier `chain.tui` on the bundled `chain-tui` executable. The terminal has no separate provisioning profile or shared entitlements. It uses the signed `chain.cli` host to record encrypted history in `group.chain.hub`. Both the GUI and CLI display the name Chain and resolve `iCloud.chain`. Run `"$bin/chain" vault drive-folder` to check the folder on a Mac with iCloud Drive enabled.
+The signed `chain` command checks the Polyphonic signing team and the identifier `chain.tui` on the bundled `chain-tui` executable. The terminal has no separate provisioning profile or shared entitlements. It uses the signed `chain.cli` host to record encrypted history in `group.chain.hub`. Both the GUI and CLI display the name Chain and resolve `iCloud.chain`. Run `"$bin/chain" vault drive-folder` to check the folder on a Mac with iCloud Drive enabled.
 
 Use a fresh output path for each run. `Tests/signed-host.test.py` creates a synthetic vault and retains it for the terminal and recovery checks. Approve the native macOS authentication dialogs. A signed Keychain owner uses its provisioned history location even when `CHAIN_HOME` points to a temporary terminal catalog. Use a disposable macOS account for these checks. Only an unentitled development binary can redirect Keychain test receipts to `CHAIN_HOME`.
 

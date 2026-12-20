@@ -311,8 +311,7 @@ def main():
         if 'CFBundleIconFile' in info:
             resources = contents / 'Resources'
             resources.mkdir()
-            # Match Chain Bar in Finder while retaining the CLI's single .icns resource.
-            artwork = ROOT / 'Bar/Resources/AppIcon.icon'
+            artwork = ROOT / 'brand/AppIcon.icon'
             subprocess.run(['xcrun', 'actool', '--compile', temporary, '--platform', 'macosx',
                             '--target-device', 'mac', '--minimum-deployment-target', info['LSMinimumSystemVersion'],
                             '--app-icon', 'AppIcon', '--output-partial-info-plist', str(Path(temporary) / 'icons.plist'),
