@@ -25,7 +25,7 @@ def check(binary, directory):
         subprocess.run(["git", "update-ref", f"refs/tags/{name}", "HEAD"],
                        cwd=directory, check=True)
 
-    tag("bar-v5.0.0")
+    tag("mac-v5.0.0")
     tag("v0.5.0-beta.1")
     assert cliff(bump=True) == "v1.0.1"
     tag("v1.0.1")

@@ -1,5 +1,7 @@
 # Native npm release
 
+This guide covers the CLI. Chain for Mac is in development and is planned as a direct download signed with Developer ID.
+
 ## Prepare release notes
 
 The [notes workflow](../.github/workflows/release-plan.yml) drafts changes since the previous native CLI tag, including prerelease tags. Git-cliff separately proposes a stable version from stable `vX.Y.Z` tags. With no native stable tag it proposes `v1.0.1`, since npm already has `chain@1.0.0`. Choose prerelease versions on `next` separately. The draft uses the actual package version. Rerun the workflow on the release revision after a version change.
@@ -11,7 +13,7 @@ python3 Tests/release-plan.test.py "$(command -v git-cliff)"
 git cliff --config cliff.toml --no-exec --unreleased --bumped-version
 ```
 
-The test uses a temporary clone. The proposal covers changes under `Sources/`, `rust/`, `bin/` and the root `package.json`. A site-only change or a change confined to `Bar/` leaves the CLI version alone. Omit `--bumped-version` to inspect the changes. The summary lists each identical line once per section. Check for overlapping changes and distinct migration instructions before updating the manifest.
+The test uses a temporary clone. The proposal covers changes under `Sources/`, `rust/`, `bin/` and the root `package.json`. A site-only change leaves the CLI version alone. Omit `--bumped-version` to inspect the changes. The summary lists each identical line once per section. Check for overlapping changes and distinct migration instructions before updating the manifest.
 
 The `release-notes` GitHub environment supplies `AI_GATEWAY_API_KEY` to the drafting step only. The job sends filtered change subjects, short body excerpts and component names through Vercel AI Gateway. It includes excerpts from the relevant CLI and terminal guides so the writer can check commands and shortcuts. Keep secrets out of Git history. Download the private `review-cli-notes` artifact from the workflow run. Check its claims against the signed build, edit the wording with Humanizer and remove anything that did not ship.
 

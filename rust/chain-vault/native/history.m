@@ -10,7 +10,11 @@ int32_t chain_kdbx_history_root(const char *catalog, const char *scope, char *ou
         NSFileManager *fm = NSFileManager.defaultManager;
         NSURL *location = [NSURL fileURLWithFileSystemRepresentation:catalog isDirectory:YES relativeToURL:nil];
         NSString *bundle = NSBundle.mainBundle.bundleIdentifier;
-        BOOL app = [bundle isEqual:@"chain.gui"] || [bundle isEqual:@"chain.gui.autofill"];
+#if TARGET_OS_OSX
+        BOOL app = [bundle isEqual:@"chain.mac"] || [bundle isEqual:@"chain.mac.autofill"];
+#else
+        BOOL app = [bundle isEqual:@"chain.ios"] || [bundle isEqual:@"chain.ios.autofill"];
+#endif
         BOOL cli = [bundle isEqual:@"chain.cli"];
         if (!app && !cli && ![location.lastPathComponent isEqual:@"KeePass Access"]) return 3;
         NSString *group = @"group.chain.hub";
