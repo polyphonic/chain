@@ -8,7 +8,7 @@ npm pack
 shasum -a 256 chain-*.tgz
 ```
 
-Attach the reviewed tarball to a GitHub release tagged `v<package version>`. Protect `main` and require review on the GitHub `npm` environment. The workflow runs only on manual dispatch from protected `main`.
+Attach the reviewed tarball to a GitHub release tagged `v<package version>`. Protect `production` and require review on the GitHub `npm` environment. The workflow runs only on manual dispatch from protected `production`.
 
 On npm, enable account 2FA for each maintainer and register a security key. In **chain → Settings → Publishing access**, choose **Require two-factor authentication and disallow tokens**. Review existing trusted publishers separately: OIDC can still publish directly if granted that permission.
 
