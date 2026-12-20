@@ -1,7 +1,7 @@
 //! Owner-only ABI. No callbacks outlive a call and no secret values are listed.
 use super::{edit_error, key, Session};
 use crate::invalid;
-use chain_engine::policy::Category;
+use chain_engine::policy::{Category, FieldType};
 use chain_engine::record::{
     self, edit::Mutation, lifecycle::Action, Interchange, Map, StoragePolicy,
 };
@@ -206,18 +206,21 @@ unsafe extern "C" fn chain_document_list(
                     && r.summary.category == Category::Password && r.storage_policy() != StoragePolicy::LocalOnly)
                     .and_then(|_| session.attachments(id).ok())
                     .map(|files| files.into_iter().map(|(name, _)| name).collect::<Vec<_>>());
+                // Only public matching hints. The full record stays unavailable until consumption.
+                let recovery = item.as_ref().filter(|r| revision.is_some()
+                    && r.summary.category == Category::RecoveryCode && r.storage_policy() != StoragePolicy::LocalOnly);
+                let hint = |name: &str| recovery.filter(|r| r.field_type(name) == FieldType::Plaintext)
+                    .and_then(|r| r.field(name));
                 serde_json::json!({
                     "id": id, "title": title, "groupID": group,
                     "loginAttachments": attachments,
                     // Older clients use this value to enable password editing.
                     "revision": revision.as_ref().filter(|_| category == Some(Category::Password)),
                     "recordRevision": revision, "category": category.map(record::category_name),
-                    "recoveryUsed": item.as_ref().filter(|r| revision.is_some()
-                        && r.summary.category == Category::RecoveryCode && r.storage_policy() != StoragePolicy::LocalOnly)
-                        .map(|r| r.field("state") == Some("used")),
-                    "recoveryFile": item.as_ref().filter(|r| revision.is_some()
-                        && r.summary.category == Category::RecoveryCode && r.storage_policy() != StoragePolicy::LocalOnly)
-                        .map(|r| r.field("sourceFile").is_some()),
+                    "recoveryUsed": recovery.map(|r| r.field("state") == Some("used")),
+                    "recoveryFile": recovery.map(|r| r.field("sourceFile").is_some()),
+                    "recoveryService": hint("service"),
+                    "recoveryAccount": hint("account"),
                     "tags": item.as_ref().filter(|r| revision.is_some()
                         && r.summary.category != Category::Deleted
                         && r.storage_policy() != StoragePolicy::LocalOnly).map(|r| &r.tags),
