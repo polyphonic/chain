@@ -1,6 +1,8 @@
 # Release the Chain CLI to npm and Homebrew
 
-Both installers use the same signed macOS CLI tarball. After publication, the [Homebrew tap](https://github.com/polyphonic/homebrew-chain) will track `chain@next`, including prereleases. The formula keeps `chain` and `chain-tui` together in `libexec/Chain.app` and links only `chain` into `bin`. Homebrew users don't need Node.js. Chain Bar and the graphical apps have separate releases.
+Both installers use the same signed macOS CLI tarball. After publication, the [Homebrew tap](https://github.com/polyphonic/homebrew-chain) will track `chain@next`, including prereleases. The formula keeps `chain` and `chain-tui` together in `libexec/Chain.app` and links only `chain` into `bin`. Homebrew users don't need Node.js.
+
+Chain for Mac is in development and is planned as a direct download signed with Developer ID.
 
 ## Prepare the release
 
