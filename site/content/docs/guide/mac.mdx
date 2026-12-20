@@ -1,9 +1,11 @@
 ---
 title: Mac clients
-description: Choose a vault in the CLI or Chain Bar and check what the signed clients share on this Mac.
+description: Use a vault in the signed CLI and see what’s planned for Chain for Mac.
 ---
 
-The signed `chain` CLI runs on macOS 15 or later. You can open the terminal library, copy a field and manage agent access with the graphical app closed. Chain Bar is a separate, free menu bar app for macOS 26 or later. Both are in developer preview. See [package availability](/docs/guide) before installing.
+The signed `chain` CLI runs on macOS 15 or later. You can open the terminal library, copy a field and manage agent access with the graphical app closed. The CLI is in developer preview. See [package availability](/docs/guide) before installing.
+
+Chain for Mac is in development. The plan is to offer it as a direct download signed with Developer ID.
 
 ## Find the same vault
 
@@ -22,21 +24,16 @@ The first command lists Chain vaults in Apple Keychain and known KeePass files. 
 
 If `nativeOnly` is true, the Mac app knows about the file. [Open it in the terminal](/docs/tui/keepass#register-a-file) to register it there. The Mac app may also ask you to select a file once to allow access. Each registration keeps its own agent permissions and write approvals. Signed clients can share [encrypted activity on this Mac](/docs/guide/security#local-history). Each client still requires its own unlock.
 
-## Copy a code with Chain Bar
+## Copy a code from the menu bar
 
-Choose a vault, unlock it and click an entry title to copy its current code. The checkmark follows the clipboard. Chain Bar clears its copy after 30 seconds or when the code expires, whichever comes first. Copying something else cancels the cleanup.
-
-Use the eye beside search to show codes. Closing the panel hides the digits and leaves the session open. Right-click the link icon to set **Show Codes For** and **Lock After** separately. Both default to one minute. Lock the vault before stepping away.
-
-Chain Bar includes its own signed CLI. For KeePass it accepts a password and any required key file. The standalone companion doesn't offer YubiKey slots. If it finds the signed full app in Applications, it opens Chain and quits once Chain is running. Both apps stay installed.
+Chain for Mac will include a free codes menu in the menu bar. You’ll be able to copy one-time codes there and lock the menu independently of the main app.
 
 ## Identify a development build
 
 | Component | Identifier |
 | --- | --- |
-| Chain and AutoFill | `chain.gui`, `chain.gui.autofill` |
+| Chain for Mac and AutoFill | `chain.mac`, `chain.mac.autofill` |
 | CLI and bundled `chain-tui` | `chain.cli`, `chain.tui` |
-| Chain Bar | `chain.bar` |
 | Shared App Group and iCloud container | `group.chain.hub`, `iCloud.chain` |
 
 The terminal uses its signed CLI host to record encrypted history. Keep the executables together. For contributors, the [signing guide](https://github.com/polyphonic/chain/blob/production/docs/apple-signing.md) covers the profile and helper checks.
