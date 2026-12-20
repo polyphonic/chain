@@ -459,6 +459,30 @@ fn command(name: &str, args: &mut Args, after_scan: &mut bool) -> Result<Stage> 
             args.flag("--mac-password");
             args.finish()?;
         }
+        "key" => {
+            let verb = args.positional()?;
+            uuid(&args.positional()?)?;
+            if verb == "aws-process" {
+                let profile = args.require("--profile")?;
+                check(
+                    !profile.is_empty()
+                        && profile.len() <= 128
+                        && profile
+                            .bytes()
+                            .all(|c| c.is_ascii_alphanumeric() || b"_.-".contains(&c)),
+                )?;
+            } else {
+                check(verb == "ssh-add")?;
+            }
+            if let Some(file) = args.option("--file")? {
+                check(
+                    file.starts_with('/')
+                        && file.to_ascii_lowercase().ends_with(".kdbx")
+                        && !file.contains('\0'),
+                )?;
+            }
+            args.finish()?;
+        }
         "attachment" => {
             let verb = args.positional()?;
             if verb == "import" {
@@ -1051,6 +1075,9 @@ fn plan_for(argv: &[String], interactive: bool) -> Plan {
         args.values.insert(0, route.1.to_owned());
     }
     let mut after_scan = false;
+    if name == "key" && vault.is_some() == args.values.iter().any(|v| v == "--file") {
+        return reject(Stage::Command, Code::InvalidInput);
+    }
     let early = [
         "capabilities",
         "engine",
@@ -1368,6 +1395,29 @@ mod tests {
                 .map(str::to_owned)
                 .collect::<Vec<_>>(),
         )
+    }
+    #[test]
+    fn key_commands_require_one_explicit_store_and_one_consumer() {
+        let id = "6f9619ff-8b86-d011-b42d-00c04fc964ff";
+        for line in [
+            format!("key aws-process {id} --profile work --vault {id}"),
+            format!("key ssh-add {id} --file /fixture.kdbx"),
+            format!("--vault {id} key ssh-add {id}"),
+            format!("key aws-process {id} --file /fixture.kdbx --profile default"),
+        ] {
+            assert!(matches!(p(&line), Plan::Command { .. }), "{line}");
+        }
+        for line in [
+            format!("key ssh-add {id}"),
+            format!("key ssh-add {id} --file /fixture.kdbx --vault {id}"),
+            format!("key ssh-add {id} --file relative.kdbx"),
+            format!("key ssh-add {id} --vault {id} --reveal"),
+            format!("key aws-process {id} --vault {id}"),
+            format!("key aws-process {id} --vault {id} --profile a/b"),
+            format!("key aws-process {id} --vault {id} --profile work --output file"),
+        ] {
+            assert!(matches!(p(&line), Plan::Reject { .. }), "{line}");
+        }
     }
     #[test]
     fn agent_setup_never_uses_an_implicit_or_mismatched_vault() {

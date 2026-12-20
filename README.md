@@ -88,6 +88,25 @@ chain --vault /absolute/path/Example.kdbx attachment import /absolute/path/.env 
 
 Add `--local-only` to the Apple command to exclude the record from iCloud Keychain. Both commands preserve the filename and up to 8 KiB of data. The original file stays on disk. Chain treats `.env` as a file without interpreting or encrypting individual variables.
 
+## Use a stored SSH key or AWS profile on Mac
+
+Use the ID of a file item with an `attachment` field. Select a Keychain vault with `--vault UUID` or a KeePass file with `--file /absolute/path/to/vault.kdbx`. KeePass asks for the master password and optional key file in a terminal. Both commands require the owner. MCP has no access to these commands.
+
+```sh
+chain key ssh-add ID --vault UUID
+```
+
+This passes the selected key to `/usr/bin/ssh-add` over a pipe. Check that `SSH_AUTH_SOCK` points to an agent you trust. The agent can use the key for 15 minutes, even if you lock Chain. Keep your original key until you’ve tested access and recovery.
+
+For a file of static AWS credentials, create a separate profile in `~/.aws/config`. Replace the executable path, item ID, stored profile name and vault UUID:
+
+```ini
+[profile chain-example]
+credential_process = /absolute/path/to/chain key aws-process ID --profile work --vault UUID
+```
+
+AWS receives usable credentials for the selected profile. Only use this with a trusted consumer: any process reading the pipe can see the JSON. Existing static credentials can take precedence. The file may contain access key IDs, secret access keys and optional session tokens. Chain won’t run another provider or refresh expired tokens. Remove the new profile to undo this change.
+
 [Vault files](docs/keepass-vaults.md) · [Agent access](docs/mcp.md) · [Backup and restore](docs/recovery.md) · [Security boundaries](docs/threat-model.md) · [Contributing](CONTRIBUTING.md) · [Design guide](brand/GUIDE.md)
 
 ## License

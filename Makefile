@@ -17,7 +17,7 @@ brand-prepare-deploy: brand-build brand-check
 RUST_TUI = rust/target/release/chain-tui
 # keepass 0.17 requires Rust 1.89; core source retains its 1.81 MSRV.
 RUST_CARGO = cargo +1.89.0
-preview demo-rust-tui test-rust test-tui test-tui-performance: export OPENTUI_LIB_DIR = $(shell sh scripts/opentui-native.sh)
+preview demo-rust-tui test-rust test-tui test-tui-performance test-key-use: export OPENTUI_LIB_DIR = $(shell sh scripts/opentui-native.sh)
 ifneq ($(filter production signed signed-dry-run run-rust,$(MAKECMDGOALS)),)
 ifneq ($(strip $(SIGNING)),)
 $(error Remove SIGNING; these targets use the Polyphonic configuration)
@@ -28,7 +28,7 @@ help:
 	@echo "  make preview                     Rust terminal app on synthetic data (no signing)"
 	@echo "  make production                  signed Polyphonic CLI on your vault"
 	@echo "Also: build, signed, signed-dry-run, demo, demo-tui, demo-rust-tui, rust-engine,"
-	@echo "      test, test-rust, test-owner, test-mcp, test-tui, check, package, brand-*"
+	@echo "      test, test-rust, test-owner, test-key-use, test-mcp, test-tui, check, package, brand-*"
 preview:
 	$(RUST_CARGO) build --locked --release --manifest-path rust/Cargo.toml -p chain-tui
 	$(RUST_TUI) --demo
@@ -64,6 +64,11 @@ signed-dry-run:
 	python3 scripts/build-signed.py --dry-run $(SIGNED_ARGS)
 test: engine
 	swift test --force-resolved-versions
+.PHONY: test-key-use
+test-key-use: engine
+	$(RUST_CARGO) build --locked --manifest-path rust/Cargo.toml -p chain-tui
+	swift build --force-resolved-versions --product chain
+	python3 Tests/key-use.test.py
 test-tui:
 	$(RUST_CARGO) build --release --locked --manifest-path rust/Cargo.toml -p chain-tui
 	python3 -m venv .build/tui-venv

@@ -290,6 +290,9 @@ const MAC: &[Section] = &[
             .example("chain import generic-csv --file logins.csv"),
         cmd("export", "--json --reveal --output PATH [--format snapshot-json|chain-json]", "Export plaintext records to a new file")
             .note("The file contains secrets. Choose chain-json to import the records again."),
+        cmd("key ssh-add", "ID (--vault UUID | --file PATH)", "Load a selected SSH key into your current SSH agent for 15 minutes"),
+        cmd("key aws-process", "ID --profile NAME (--vault UUID | --file PATH)", "Supply one static profile to an AWS credential_process pipe")
+            .note("AWS receives usable credentials. Requires owner authentication. Standard output must be a pipe."),
         cmd("attachment export", "ID --field FIELD --output PATH --reveal", "Save an attachment to a new file"),
         cmd("attachment import", "SOURCE --label NAME [--local-only]", "Store a file up to 8 KiB as a new item"),
         cmd("attachment read", "ID --field FIELD --reveal", "Read a small attachment as JSON with a name and base64 data"),

@@ -268,6 +268,11 @@ struct Arguments {
             try RustTerminal.run(demo: demo, vault: requestedVaultID, file: file, startup: input.isEmpty)
         }
         try plan.require(at: "command")
+        if command == "key" {
+            let use = try KeyUse(&args, vault: requestedVaultID)
+            try await use.run()
+            return
+        }
         // Discovery runs before the first vault exists. An empty result and a
         // document folder lookup must not enroll a device history key.
         if command == "vault", args.values == ["drive-folder"] {
