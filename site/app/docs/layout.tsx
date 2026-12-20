@@ -6,8 +6,7 @@ import {
   Terminal,
   Waypoints,
 } from "lucide-react";
-import { navigation } from "@/lib/navigation";
-import { apps } from "@/lib/site";
+import { appsLink, navigation } from "@/lib/navigation";
 import { source } from "@/lib/source";
 
 const sections = [
@@ -51,10 +50,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
   return (
     <DocsLayout
       {...navigation}
-      links={[
-        { text: "Releases", url: "/docs/guide/releases" },
-        { text: "Mac & iOS apps", url: `${apps}/#apps`, external: true },
-      ]}
+      links={[{ text: "Releases", url: "/docs/guide/releases" }, appsLink]}
       searchToggle={{ full: { className: "order-last" } }}
       tabs={sections}
       tree={source.pageTree}
