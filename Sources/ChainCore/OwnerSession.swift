@@ -195,6 +195,14 @@ public struct OwnerQRSymbol: Sendable {
         }
     }
 
+    /// Manual backup for an authenticated, embedded owner. Do not add this
+    /// to the wire protocol: the archive includes device-only records.
+    public func manualBackup() async throws -> RecoveryBundle {
+        try await withUnlockedOperation { gate in
+            try await backend.manualBackup(gate: gate)
+        }
+    }
+
     private func withUnlockedOperation<T: Sendable>(_ run: (OwnerOperationGate) async throws -> T) async throws -> T {
         try Task.checkCancellation()
         try requireUnlocked()
@@ -319,6 +327,12 @@ private actor OwnerSessionBackend {
         try result(access.withHumanRecord(receipt.item.id, expectedRevision: RecordRevision.token(receipt.item), caller: .human) {
             try RecordEnvelope($0)
         })
+    }
+
+    func manualBackup(gate: OwnerOperationGate) throws -> RecoveryBundle {
+        try access.withOperationCheckpoint({ try gate.check() }) {
+            try access.recoveryBundle(caller: .human)
+        }
     }
 
     func activityPage(before cursor: RustAuditStore.Cursor?, gate: OwnerOperationGate) throws -> RustAuditStore.Page {

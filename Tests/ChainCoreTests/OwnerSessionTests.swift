@@ -99,6 +99,26 @@ import XCTest
         return try XCTUnwrap(try Codec.decode(JSONValue.self, response).object)
     }
     private func code(_ response: [String: JSONValue]) -> String? { response["error"]?.object?["data"]?.object?["code"]?.string }
+    func testManualBackupStaysInsideTheUnlockedOwner() async throws {
+        let store = MemoryStore(), vault = OwnedVault(store: store, audit: MemoryAudit())
+        try vault.initialize(caller: .human)
+        let record = try SecretItem(label: "Synthetic", category: .password,
+                                    fields: ["password": "synthetic-value"], storagePolicy: .localOnly)
+        try store.insert(record)
+        let session = try OwnerSession(vault: vault, authenticate: {})
+        defer { session.close() }
+        try await session.unlock()
+        let backup = try await session.manualBackup()
+        XCTAssertTrue(backup.items.contains { $0.summary.id == record.summary.id })
+        let wire = try await rpc(session, "vault.manualBackup")
+        XCTAssertNil(wire["result"])
+        session.lock()
+        do {
+            _ = try await session.manualBackup()
+            XCTFail("Locked owner exported records")
+        } catch ChainError.authenticationRequired {}
+    }
+
     func testCatalogRepairRequiresUnlockAndPreservesCollisionThroughOwnerProtocol() async throws {
         let store = MemoryStore(), vault = OwnedVault(store: store, audit: MemoryAudit())
         try vault.initialize(caller: .human)
