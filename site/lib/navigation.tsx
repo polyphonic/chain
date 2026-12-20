@@ -28,6 +28,14 @@ export function Logo() {
   );
 }
 
+// The Fumadocs external renderer forces noreferrer. Use normal navigation so
+// the site's strict-origin-when-cross-origin policy sends only the origin.
+export const appsLink = {
+  text: "Mac & iOS apps",
+  url: `${apps}/#apps`,
+  external: false,
+};
+
 export const navigation: BaseLayoutProps = {
   nav: { title: <Logo /> },
   githubUrl: repo,
@@ -35,6 +43,6 @@ export const navigation: BaseLayoutProps = {
     { text: "Docs", url: "/docs", active: "nested-url" },
     { text: "Security", url: "/docs/guide/security" },
     { text: "Releases", url: "/docs/guide/releases" },
-    { text: "Mac & iOS apps", url: `${apps}/#apps`, external: true },
+    appsLink,
   ],
 };

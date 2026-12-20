@@ -39,6 +39,22 @@ async function intercept(page: Page, baseURL: string | undefined) {
   return { events, scripts };
 }
 
+test("navigation sends the developer origin without the guide path or query", async ({
+  page,
+  baseURL,
+}) => {
+  await intercept(page, baseURL);
+  const referrers: string[] = [];
+  await page.route("https://chainpasswords.com/**", async (route) => {
+    referrers.push(route.request().headers().referer);
+    await route.fulfill({ body: "Chain apps", contentType: "text/html" });
+  });
+  await page.goto(`${origin}/docs/guide/keepass?secret=private`);
+  await page.getByRole("link", { name: "Mac & iOS apps" }).first().click();
+  await expect(page).toHaveURL("https://chainpasswords.com/#apps");
+  expect(referrers).toEqual([`${origin}/`]);
+});
+
 test("the two domains share reporting only after local consent", async ({
   page,
   baseURL,
