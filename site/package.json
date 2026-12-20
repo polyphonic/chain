@@ -6,6 +6,7 @@
   "scripts": {
     "prebuild": "node scripts/artwork.mjs && node scripts/releases.mjs",
     "build": "next build",
+    "build:test": "NEXT_PUBLIC_GTM_ID=GTM-TESTONLY NEXT_PUBLIC_GA_ID=G-TESTONLY NEXT_PUBLIC_POSTHOG_KEY=phc_testonly npm run build",
     "catalog": "node scripts/catalog.mjs",
     "check": "next typegen && tsc --noEmit",
     "predev": "node scripts/artwork.mjs && node scripts/releases.mjs",

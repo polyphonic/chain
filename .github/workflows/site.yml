@@ -1,9 +1,7 @@
 name: Check developer site
 on:
   push:
-    branches: [preview, main]
-  pull_request:
-    paths: ['site/**', 'brand/assets/**', 'rust/chain-engine/src/cli/catalog.rs', 'package.json', '.github/workflows/site.yml']
+    branches: [preview]
 permissions:
   contents: read
 jobs:
@@ -21,8 +19,8 @@ jobs:
       - run: npm ci --prefix site --no-audit --no-fund
       - run: npm run catalog --prefix site
       - run: npm test --prefix site
-      - run: npm run build --prefix site
-      - name: Check guide links, discovery and clipboard behavior in Chromium
+      - run: npm run build:test --prefix site
+      - name: Check guide links, discovery, analytics and clipboard behavior in Chromium
         working-directory: site
         run: |
           npx playwright install chromium --only-shell

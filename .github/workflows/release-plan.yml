@@ -1,7 +1,7 @@
 name: Draft CLI release notes
 on:
   push:
-    branches: [main, preview]
+    branches: [production, preview]
     paths:
       - 'Sources/**'
       - 'rust/**'
@@ -15,7 +15,7 @@ permissions:
   contents: read
 jobs:
   notes:
-    if: github.repository == 'polyphonic/chain' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/preview')
+    if: github.repository == 'polyphonic/chain' && (github.ref == 'refs/heads/production' || github.ref == 'refs/heads/preview')
     environment: release-notes
     runs-on: ubuntu-24.04
     timeout-minutes: 5

@@ -31,4 +31,4 @@ When the client already knows the permitted item and field, replace the empty ca
 
 Check `result.capabilities.experimental["chain/scoped-read"]` for `{"version":"1"}` before sending an item reference. Stop if the profile is absent or different. The server rejects unsupported versions. After `notifications/initialized`, `tools/list` should contain only `chain_read`. Skip the `chain_list` example above.
 
-The owner still needs to [grant the field](/docs/mcp/grants). The host receives its plaintext on success. See [client errors](/docs/mcp/errors) and the [interoperability fixtures](https://github.com/polyphonic/chain/tree/main/Tests/mcp-interop).
+The owner still needs to [grant the field](/docs/mcp/grants). The host receives its plaintext on success. See [client errors](/docs/mcp/errors) and the [interoperability fixtures](https://github.com/polyphonic/chain/tree/production/Tests/mcp-interop).

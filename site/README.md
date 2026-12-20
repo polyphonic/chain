@@ -6,13 +6,19 @@ Use Node 24.2 or newer. From `site/`, run `npm ci` and `npm run dev`. Before com
 
 - Edit `content/docs` and the section `meta.json` files. Fumadocs indexes these pages and provides the Markdown behind Copy Markdown and Open. Each page has a `.md` URL. The homepage and docs also accept `Accept: text/markdown`.
 - Run `npm run catalog` with the Rust toolchain in `../rust-toolchain.toml`. It compiles the same command table as `chain help` from this checkout. Edit section introductions in `scripts/catalog.rs`, then commit the regenerated MDX. CI regenerates the reference and checks the diff. Both editions share the KeePass pages. The separate environment and file-mount integrations are outside this reference.
-- Run `npx playwright install chromium --only-shell` once, then `npm run test:browser` after the build. It checks links and headings, search, Markdown, package availability warnings, clipboard behavior and the setup archive digest.
+- Run `npx playwright install chromium --only-shell` once. Use `npm run build:test` and `npm run test:browser` to check links and headings, search, Markdown, package availability warnings, clipboard behavior, privacy controls and the setup archive digest. This build uses synthetic analytics settings. Playwright intercepts requests locally.
 - Follow the [release workflow](../docs/releasing.md). The checked-in source for release notes is `releases/<version>.json`. The build never reads private drafts or contacts AI Gateway.
 - The CLI and tap are pending publication. Check the package binary, dist-tag and Homebrew install on a clean Mac before changing the planned methods in `components/install.tsx`. Update the installation guide, setup prompt, skill and `lib/markdown.ts` together.
 
 ## Preview
 
-Vercel uses `site` as the project root with access to source files outside it. Only `preview` builds automatically. The project ignore command also skips other Git branches. Keep the preview unindexed. Canonicals and the sitemap use `https://chainpass.dev`. Changing the production branch, aliases or protection requires a separate launch decision.
+The default branch is `production`. From a reviewed revision of the developer site, run `git push origin HEAD:preview` to trigger site CI and the protected Vercel preview. Pull requests and other branches skip both site builds. Keep `site/vercel.json` and the project ignore command restricted to `preview`. The project root is `site` and the build reads assets from its parent. On the preview branch, `CHAIN_APPS_PREVIEW` points to the protected consumer preview. Canonical URLs and the sitemap use `https://chainpass.dev`. Launch requires separate approval.
+
+## Website analytics
+
+The developer and consumer sites use the same Chain GA4 stream, Tag Manager container and PostHog project. Configure `NEXT_PUBLIC_GTM_ID`, `NEXT_PUBLIC_GA_ID` (fallback), `NEXT_PUBLIC_POSTHOG_KEY` and `NEXT_PUBLIC_POSTHOG_REGION` for production builds only. `GOOGLE_SITE_VERIFICATION` belongs to the separate `https://chainpass.dev/` Search Console property.
+
+Visitors opt in separately on each site. On the developer site the control is at `/docs/guide/privacy`. Google’s linker runs only after opt-in. Check for `_gl` on links in both directions after launch. Group GA4 events by Hostname and PostHog events by `$host`. PostHog gets a fresh ID per page. `from_consumer` counts a matching referrer, `to_consumer` an outgoing click and `install_copy` a successful installer copy. A copy does not prove installation. Google uses the `chain_` prefix for these events. Keep the Tag Manager event allowlist in sync.
 
 ## Discovery checks
 

@@ -1,4 +1,4 @@
-import { description, origin, repo } from "./site";
+import { apps, description, origin, repo } from "./site";
 import type { source } from "./source";
 
 export const address =
@@ -18,6 +18,7 @@ New vaults deny agent access by default. The owner controls access on the Mac an
 - [Agent access](${address}/docs/mcp.md)
 - [Mac clients](${address}/docs/guide/mac.md)
 - [Local history](${address}/docs/guide/security.md)
+- [Mac and iOS app preview](${apps}/#apps)
 - [Documentation index](${address}/llms.txt)
 - [Complete documentation](${address}/llms-full.txt)
 - [Source](${repo})
@@ -33,5 +34,11 @@ export async function renderPage(
   page: ReturnType<typeof source.getPages>[number]
 ) {
   const body = await page.data.getText("processed");
-  return `# ${page.data.title}\n\n${page.data.description}\n\nSource: ${address}${page.url}\n\n${body.replaceAll("](/docs", `](${address}/docs`).replaceAll("](./", `](${address}${page.url.slice(0, page.url.lastIndexOf("/"))}/`)}`;
+  return `# ${page.data.title}\n\n${page.data.description}\n\nSource: ${address}${page.url}\n\n${body
+    .replaceAll("](/docs", `](${address}/docs`)
+    .replaceAll(
+      "](./",
+      `](${address}${page.url.slice(0, page.url.lastIndexOf("/"))}/`
+    )
+    .replaceAll("](https://chainpasswords.com/", `](${apps}/`)}`;
 }
