@@ -12,6 +12,7 @@ use serde_json::Value as Json;
 use std::{collections::BTreeMap, io};
 
 pub(super) const DESCRIPTOR: &str = "chain.v1.keepass.record";
+pub(super) const STANDARD_FIELDS: [&str; 4] = ["Password", "UserName", "URL", "Notes"];
 #[derive(Serialize, Deserialize, PartialEq, Eq)]
 enum Binding {
     Text(String),
@@ -247,9 +248,7 @@ pub(super) fn transfer_fields(
         if key == DESCRIPTOR || key == "Title" {
             continue;
         }
-        if ["Password", "UserName", "URL", "Notes"].contains(&key.as_str())
-            && value.get().is_empty()
-        {
+        if STANDARD_FIELDS.contains(&key.as_str()) && value.get().is_empty() {
             continue;
         }
         if out.fields.contains(key) {

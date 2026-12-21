@@ -260,8 +260,16 @@ impl Portable {
                 continue;
             }
             let field = keyed(entry, "String", name)?;
-            if field.is_some() && !old.fields.contains_key(name) {
-                return Err(structure());
+            if let Some(existing) = field.filter(|_| !old.fields.contains_key(name)) {
+                // KeePassXC inserts empty standard fields even on unrelated edits.
+                // Never overwrite an unbound value or claim a custom field.
+                let node = required(existing, "Value")?;
+                if !records::STANDARD_FIELDS.contains(&name.as_str())
+                    || node.has_children()
+                    || node.attributes().any(|attr| attr.name() != "Protected")
+                {
+                    return Err(structure());
+                }
             }
             set_string(
                 field,
@@ -688,6 +696,80 @@ impl Portable {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bank_edits_reuse_only_empty_standard_fields_and_keep_history() {
+        use chain_engine::record::{
+            edit::{prepare, Mutation},
+            Interchange, Map,
+        };
+        let id = Uuid::new_v4();
+        let before = Interchange::decode(
+            br#"{"version":1,"category":"bank-account","label":"Test","fields":{"accountNumber":"synthetic"}}"#,
+        )
+        .unwrap()
+        .item(&id.to_string(), &Uuid::new_v4().to_string(), 0.)
+        .unwrap();
+        let after = prepare(
+            &before,
+            Some(&before.summary.revision_token()),
+            Mutation::Fields {
+                values: Map(vec![
+                    ("url".into(), "https://bank.example.org/".into()),
+                    ("bank".into(), "Synthetic Bank".into()),
+                ]),
+                label: None,
+            },
+            &Uuid::new_v4().to_string(),
+            1000.,
+        )
+        .unwrap();
+        let mut base = Portable {
+            config: DatabaseConfig::default(),
+            attachments: vec![],
+            xml: Zeroizing::new("<KeePassFile><Root><Group/></Root></KeePassFile>".into()),
+        };
+        base.insert_many(std::slice::from_ref(&before)).unwrap();
+        let with_field = |field: &str| {
+            let mut doc = base.clone();
+            doc.xml = Zeroizing::new(doc.xml.replacen("</Entry>", &format!("{field}</Entry>"), 1));
+            doc
+        };
+        let blank = "<String><Key>URL</Key><Value/></String>";
+        for field in [
+            "<String><Key>URL</Key><Value>https://external.example.org/</Value></String>",
+            "<String><Key>URL</Key><Value> </Value></String>",
+            "<String><Key>URL</Key><Value Ref='0'/></String>",
+            "<String><Key>URL</Key><Value/><Value/></String>",
+            "<String><Key>Chain.bank</Key><Value/></String>",
+            &blank.repeat(2),
+        ] {
+            let mut doc = with_field(field);
+            let original = doc.xml.clone();
+            assert!(doc.change(id, &before, &after).is_err());
+            assert_eq!(doc.xml, original);
+        }
+        for value in ["<Value/>", "<Value></Value>", "<Value Protected='True'/>"] {
+            let field = format!("<String><Key>URL</Key>{value}</String>");
+            let mut doc = with_field(&field);
+            doc.change(id, &before, &after).unwrap();
+            let xml = parse(&doc.xml).unwrap();
+            let entry = find_entry(&xml, id).unwrap();
+            let url = keyed(entry, "String", "URL").unwrap().unwrap();
+            let saved = required(url, "Value").unwrap();
+            if value.contains("Protected") {
+                assert_eq!(saved.attribute("Protected"), Some("True"));
+                assert_eq!(
+                    saved.text().unwrap(),
+                    STANDARD.encode("https://bank.example.org/")
+                );
+            } else {
+                assert_eq!(saved.text(), after.field("url"));
+            }
+            assert!(markup(required(entry, "History").unwrap()).contains(&field));
+        }
+    }
+
     #[test]
     fn unknown_protected_xml_and_binary_pool_survive_an_edit_and_factor_change() {
         let db = Database::new();

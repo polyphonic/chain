@@ -1,4 +1,5 @@
 //! Explicit external-engine proof. Run with KEEPASSXC_CLI and --ignored.
+use chain_engine::record::{edit::Mutation, Interchange, Map};
 use chain_vault::kdbx::{key, Session};
 use std::{
     io::Write,
@@ -16,6 +17,14 @@ fn external_engine_edits_and_reopens_a_chain_password_in_both_directions() {
     let mut session = Session::create(&path, "Synthetic", key(password, None).unwrap()).unwrap();
     let login = session
         .add_login("Synthetic login", "synthetic-user", "synthetic-secret")
+        .unwrap();
+    let bank = session
+        .add_record(
+            &Interchange::decode(
+                br#"{"version":1,"category":"bank-account","label":"Synthetic bank","fields":{"accountNumber":"synthetic-account"}}"#,
+            )
+            .unwrap(),
+        )
         .unwrap();
     let first = session.save().unwrap();
     drop(session);
@@ -67,10 +76,27 @@ fn external_engine_edits_and_reopens_a_chain_password_in_both_directions() {
     let db =
         keepass::Database::open(&mut external.as_slice(), key(password, None).unwrap()).unwrap();
     assert_eq!(
-        db.iter_all_entries().next().unwrap().get_title(),
+        db.entry(keepass::db::EntryId::from_uuid(login))
+            .unwrap()
+            .get_title(),
         Some("Renamed externally")
     );
+    // KeePassXC writes a blank standard URL even on unrelated entries.
+    let row = db.entry(keepass::db::EntryId::from_uuid(bank)).unwrap();
+    assert_eq!(row.get("URL"), Some(""));
     let mut reopened = Session::open(&path, key(password, None).unwrap(), Some(&receipt)).unwrap();
+    let website = "https://bank.example.org/account?x=1&y=2";
+    let revision = reopened.record(bank).unwrap().summary.revision_token();
+    reopened
+        .edit(
+            bank,
+            &revision,
+            Mutation::Fields {
+                values: Map(vec![("url".into(), website.into())]),
+                label: None,
+            },
+        )
+        .unwrap();
     let expected = reopened.password_revision(login).unwrap();
     reopened
         .set_password(login, &expected, "synthetic-after-external-edit")
@@ -89,6 +115,17 @@ fn external_engine_edits_and_reopens_a_chain_password_in_both_directions() {
     assert!(
         fresh.record(login).unwrap().field("password") == Some("synthetic-after-external-edit")
     );
+    let account = fresh.record(bank).unwrap();
+    assert_eq!(account.field("url"), Some(website));
+    assert_eq!(account.field("accountNumber"), Some("synthetic-account"));
+    let output = call(&[
+        "show",
+        "-a",
+        "URL",
+        path.to_str().unwrap(),
+        "Synthetic bank",
+    ]);
+    assert_eq!(String::from_utf8(output).unwrap().trim_end(), website);
     // Start the reverse journey from a KeePassXC-created database and entry.
     let other = dir.path().join("xc-origin.kdbx");
     let other = other.to_str().unwrap();
