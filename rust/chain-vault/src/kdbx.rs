@@ -26,7 +26,7 @@ use uuid::Uuid;
 pub use versions::{versions, Comparison};
 
 const REVISION_KEY: &str = "chain.v1.revision";
-const MAX_FILE: u64 = 32 * 1024 * 1024;
+pub(crate) const MAX_FILE: u64 = 32 * 1024 * 1024;
 // Deliberately no Debug implementation: neither keys nor decrypted records log.
 pub struct Session {
     path: PathBuf,

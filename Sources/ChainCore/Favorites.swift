@@ -45,6 +45,14 @@ struct LibraryRow: Encodable {
 }
 
 public extension AccessController {
+    /// List timers without generating codes or returning the reusable factors.
+    func codeTimers(caller: Caller) throws -> [(summary: ItemSummary, period: Int)] {
+        try mapLibrary(caller, limit: 10_000) { item in
+            guard item.summary.category == .totp || item.hasInlineCode,
+                  let profile = try? item.codeProfile() else { return nil }
+            return (item.summary, profile.period)
+        }
+    }
     func codeItems(caller: Caller) throws -> [ItemSummary] {
         try mapLibrary(caller, limit: 10_000) { item in
             item.summary.category == .totp || item.hasInlineCode ? item.summary : nil

@@ -10,6 +10,7 @@ typedef struct ChainDocument ChainDocument;
 typedef struct ChainDocumentUnlock ChainDocumentUnlock;
 typedef struct ChainDocumentBinding ChainDocumentBinding;
 typedef struct ChainDocumentEdit ChainDocumentEdit;
+typedef struct ChainCodes ChainCodes;
 typedef void (*ChainReceiveJSON)(void *, const uint8_t *, size_t);
 #ifdef __APPLE__
 // Signed CLI only. Verify the terminal parent before supplying the App Group root.
@@ -34,6 +35,11 @@ bool chain_document_authorized_read(const ChainDocumentBinding *, const ChainDoc
 // 0: ordinary read, 1: attachment preview, 2: attachment share. Attachments require an item ID.
 bool chain_document_authorized_read_for(const ChainDocumentBinding *, const ChainDocument *, const char *optional_id,
                                         uint8_t purpose, void *context, bool (*read)(void *));
+// Owner only. A code session outlives its document, but fails on changes to
+// the registered provider image. Serialize reads, coordinate and close once.
+ChainCodes *chain_document_codes(const ChainDocumentBinding *, const ChainDocument *, void *, ChainReceiveJSON);
+bool chain_document_codes_current(const ChainCodes *, const char *id, void *, ChainReceiveJSON);
+void chain_document_codes_close(ChainCodes *);
 bool chain_document_replace_grants(const ChainDocumentBinding *, const ChainDocument *, const char *id, const char *revision,
                                    const uint8_t *review, size_t length);
 // Hold this device's permission lock across working-image save and provider installation.

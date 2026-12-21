@@ -555,7 +555,38 @@ impl Access {
         context: ReceiptContext<'_>,
         read: impl FnOnce() -> io::Result<T>,
     ) -> io::Result<T> {
-        self.check(session)?;
+        self.audited_read(|| self.check(session), operation, item, context, read)
+    }
+
+    // The codes-only handle has no working copy, database key or other fields.
+    // Check the registered provider image itself on both sides of the receipt.
+    pub(crate) fn owner_code<T>(
+        &self,
+        id: Uuid,
+        read: impl FnOnce(f64) -> io::Result<T>,
+    ) -> io::Result<T> {
+        let check = || {
+            self.catalog_binding()?;
+            let bytes = files::read(&self.vault_path, crate::kdbx::MAX_FILE)?;
+            if files::digest(&bytes) != self.image {
+                return Err(denied());
+            }
+            Ok(())
+        };
+        self.audited_read(check, "read", Some(id), ReceiptContext::Ordinary, || {
+            read(now()?)
+        })
+    }
+
+    fn audited_read<T>(
+        &self,
+        check: impl Fn() -> io::Result<()>,
+        operation: &str,
+        item: Option<Uuid>,
+        context: ReceiptContext<'_>,
+        read: impl FnOnce() -> io::Result<T>,
+    ) -> io::Result<T> {
+        check()?;
         let request = Uuid::new_v4();
         let receipt = |outcome| {
             self.receipt_with_context("human", operation, item, outcome, request, context)
@@ -569,7 +600,7 @@ impl Access {
             }
         };
         receipt("succeeded")?;
-        if let Err(error) = self.check(session) {
+        if let Err(error) = check() {
             receipt("denied")?;
             return Err(error);
         }

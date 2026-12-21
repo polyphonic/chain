@@ -14,6 +14,7 @@ use std::{
 };
 use uuid::Uuid;
 mod access;
+mod codes;
 
 // All borrowed pointers are supplied by the owner under the header's lifetime contract.
 unsafe fn text<'a>(value: *const c_char) -> io::Result<&'a str> {
