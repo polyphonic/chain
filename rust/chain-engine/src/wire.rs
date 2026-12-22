@@ -126,6 +126,8 @@ pub enum Collection {
     Secret,
     File,
     BinaryFile,
+    KeyFile,
+    SigningLink,
     Environment,
     LoginWithCode,
     RecoveryFile,

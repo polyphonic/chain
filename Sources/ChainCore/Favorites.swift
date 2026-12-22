@@ -25,13 +25,25 @@ struct LibraryRow: Encodable {
     let favorite: Bool
     let collection: String?
 
+    // A presentation hint only. Never infer identity or permission from a filename.
+    static func keyFilename(_ name: String) -> Bool {
+        let base = (name as NSString).lastPathComponent.lowercased()
+        return [".p8", ".mobileprovision", ".provisionprofile", ".pub", ".ppk", ".ssh",
+                ".asc", ".pgp", ".gpg"].contains(where: base.hasSuffix)
+            || ["id_ed25519", "id_ed25519_sk", "id_ecdsa", "id_ecdsa_sk", "id_rsa", "id_dsa"].contains(base)
+    }
+
     init(_ record: SecretItem) throws {
         item = record.summary
         favorite = try FavoriteMetadata.isFavorite(record)
-        if item.category == .secureNote, record.fieldType("attachment") == .attachment,
+        if item.category == .secureNote, record.metadata["openPGPSignerV1"] != nil {
+            collection = "signingLink"
+        } else if item.category == .secureNote, record.fieldType("attachment") == .attachment,
            let raw = record.fields["attachment"], let file = try? CredentialAttachment(value: raw) {
             let name = file.name.lowercased()
-            if String(data: file.data, encoding: .utf8) == nil { collection = "binaryFile" }
+            if record.metadata["chain"]?.object?["keySourceV1"] != nil || Self.keyFilename(name) {
+                collection = "keyFile"
+            } else if String(data: file.data, encoding: .utf8) == nil { collection = "binaryFile" }
             else if name.hasSuffix(".md") || name.hasSuffix(".markdown"), !name.hasPrefix(".env.") { collection = nil }
             else { collection = name == ".env" || name.hasPrefix(".env.") ? "environment" : "file" }
         } else if item.category == .apiKey && record.metadata["chain"]?.object?["kind"]?.string == "secret" {

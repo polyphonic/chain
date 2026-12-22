@@ -105,6 +105,23 @@ class WorkspaceTests(Harness):
     marker = "Item details"
 
     @terminal_test
+    def test_demo_editor_keeps_library_and_pinned_trash(self):
+        self.resize(120, 45)
+        self.drain(0.4)
+        def sidebar():
+            return [line[:20] for line in self.screen.display]
+        bottom = next(i for i, row in enumerate(sidebar()) if "Trash" in row)
+        self.assertTrue(sidebar()[bottom+1].startswith("╰"))
+        self.send(b"e")
+        self.until("Edit demo title")
+        self.assertIn("Trash", sidebar()[bottom])
+        self.assertIn("Keys", "\n".join(sidebar()))
+        self.send(b"\x1b")
+        self.until("All items · 5")
+        self.assertIn("Trash", sidebar()[bottom])
+        self.finish()
+
+    @terminal_test
     def test_terminate_in_library_restores_terminal(self):
         self.process.terminate()
         self.finish(key=None)
@@ -176,24 +193,85 @@ class OwnerWorkspaceTests(Harness):
         self.send(b"\r")
         self.until("Synthetic Login")
         labels = ["All items", "Favorites", "Logins", "Wallet", "Secrets",
-                  "Files", "Codes", "Notes", "Passkeys", "Licenses", "Folders", "Review", "Trash"]
+                  "Files", "Codes", "Notes", "Passkeys", "Keys", "Licenses", "Folders",
+                  "Manage folders", "Review", "Overview", "Password health", "Access activity", "Agent access", "Trash"]
         rail = [line[:20] for line in self.screen.display]
         positions = [next(i for i, line in enumerate(rail) if label in line) for label in labels]
         self.assertEqual(positions, sorted(positions))
-        self.assertGreater(positions[-1] - positions[-2], 1)
+        self.assertEqual(positions[-1], 25)
+        self.assertTrue(rail[positions[-1]+1].startswith("╰"))
+        cell = self.screen.buffer[positions[-1]][rail[positions[-1]].index("Trash")]
+        self.assertGreater(int(cell.fg[:2], 16), int(cell.fg[2:4], 16))
         self.send(b"\x1b[D" + b"\x1b[B" * 9)
+        self.until("Keys · 0")
+        self.send(b"\x1b[B")
         self.until("Licenses · 0")
         self.send(b"\x1b[B")
-        self.until("Manage folders")
+        self.until("Manage folders · 0")
+        self.send(b"\x1b[B")
+        self.until("Vault overview")
         self.send(b"\x1b[B")
         self.until("Password health · 0")
-        self.send(b"\x1b[B")
+        self.send(b"\x1b[B" * 3)
         self.until("Trash · 0")
         self.send(b"\x1b[A")
-        self.until("Password health · 0")
-        self.send(b"\x1b[A\r")
+        self.until("Agent access ·")
+        self.send(b"\x1b[A" * 4 + b"\r")
         self.until("FOLDERS")
         self.send(b"\x0c")
+        self.finish()
+
+    @terminal_test
+    def test_reveal_and_compact_library_keep_trash_in_place(self):
+        self.send(b"\r")
+        self.until("synthetic-user")
+        def row(label):
+            return next(i for i, line in enumerate(self.screen.display) if label in line[:20])
+        bottom = row("Trash")
+        self.send(b"r")
+        self.until("synthetic-live-secret")
+        self.assertEqual(row("Trash"), bottom)
+        self.assertLess(row("Keys"), bottom)
+        self.send(b"\x1b")
+        self.until("Fields hidden")
+        self.resize(58, 16)
+        self.drain(0.3)
+        self.send(b"\x1b[D")
+        self.until("─ Library ")
+        y = row("Trash") + 1
+        self.send(f"\x1b[<0;7;{y}M\x1b[<0;7;{y}m".encode())
+        self.drain(0.3)
+        if "─ Library " in self.text():
+            self.send(b"\x1b[C")
+        self.until("Trash · 0")
+        self.assertNotIn("synthetic-live-secret", self.text())
+        self.finish()
+
+    @terminal_test
+    def test_short_rail_pins_trash_while_scrolling(self):
+        self.send(b"\r")
+        self.until("Synthetic Login")
+        self.resize(100, 18)
+        self.drain(0.4)
+        def trash_row():
+            return next(i for i, line in enumerate(self.screen.display) if "Trash" in line[:20])
+        bottom = trash_row()
+        self.assertGreater(bottom, 9)
+        self.send(b"\x1b[D" + b"\x1b[B" * 9)
+        self.until("Keys · 0")
+        self.assertEqual(bottom, trash_row())
+        self.send(b"\x1b[B" * 7)
+        self.until("Trash · 0")
+        self.assertEqual(bottom, trash_row())
+        selected = self.screen.buffer[bottom][self.screen.display[bottom].index("Trash")]
+        self.assertEqual(selected.fg, "ffffff")
+        self.assertGreater(int(selected.bg[:2], 16), int(selected.bg[2:4], 16))
+        self.send(b"\x1b[A")
+        self.until("Agent access ·")
+        self.assertEqual(bottom, trash_row())
+        self.send(b"\x1b[A\r")
+        self.until("ACCESS ACTIVITY")
+        self.send(b"\x1b")
         self.finish()
 
     @terminal_test
@@ -467,6 +545,22 @@ class KeePassWorkspaceTests(Harness):
         (".env.dev.md", "Test environment", b"KEY=private-payload"),
         ("fixture.bin", "Test binary", b"\xffprivate-payload"),
         ("fixture.md", "Test markdown", b"# private-payload"),
+    ]
+
+    @terminal_test
+    def test_keys_preserve_file_membership_and_hide_contents(self):
+        self.unlock()
+        self.send(b"\x1b[D" + b"\x1b[B" * 5)
+        self.until("Files · 2")
+        self.send(b"\x1b[B" * 4)
+        self.until("Keys · 1")
+        self.assertIn("SSH fixture", self.text())
+        self.assertNotIn("Ordinary fixture", self.text())
+        self.assertNotIn(b"private-payload", self.output)
+        self.finish()
+    test_keys_preserve_file_membership_and_hide_contents.files = [
+        ("id_ed25519", "SSH fixture", b"private-payload"),
+        ("fixture.txt", "Ordinary fixture", b"private-payload"),
     ]
 
     @terminal_test

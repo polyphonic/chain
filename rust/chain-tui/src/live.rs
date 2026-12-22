@@ -212,7 +212,6 @@ pub struct App {
     sidebar_area: Rect,
     detail_area: Rect,
     search_area: Rect,
-    sidebar_state: Selection,
     help: bool,
     /// Help scroll position and the limits measured at the last draw.
     help_offset: usize,
@@ -288,7 +287,6 @@ impl App {
             sidebar_area: Rect::default(),
             detail_area: Rect::default(),
             search_area: Rect::default(),
-            sidebar_state: Selection::default(),
             help: false,
             help_offset: 0,
             help_max: 0,
@@ -1871,14 +1869,25 @@ impl App {
             match key.code {
                 KeyCode::Enter | KeyCode::Right
                     if self.focus == Focus::Categories
-                        && matches!(self.section, Section::Folders | Section::Review) =>
+                        && matches!(
+                            self.section,
+                            Section::Folders | Section::Review | Section::Activity
+                        ) =>
                 {
-                    let key = if self.section == Section::Folders {
-                        'J'
-                    } else {
-                        'h'
+                    let key = match self.section {
+                        Section::Folders => 'J',
+                        Section::Activity => 'Y',
+                        _ => 'h',
                     };
                     return self.event(Event::Key(KeyCode::Char(key).into()), now);
+                }
+                KeyCode::Enter | KeyCode::Right
+                    if self.focus == Focus::Categories && self.section == Section::Overview =>
+                {
+                    self.focus = Focus::Details;
+                }
+                KeyCode::Enter if self.focus == Focus::Items && self.section == Section::Agents => {
+                    return self.event(Event::Key(KeyCode::Char('A').into()), now);
                 }
                 KeyCode::Right if self.focus == Focus::Details => {}
                 KeyCode::Left if self.focus == Focus::Categories => {}
@@ -2059,7 +2068,14 @@ impl App {
                     self.hide();
                     if matches!(
                         self.section,
-                        Section::Search | Section::Favorites | Section::Folders | Section::Review
+                        Section::Search
+                            | Section::Favorites
+                            | Section::Folders
+                            | Section::Review
+                            | Section::Overview
+                            | Section::Activity
+                            | Section::Agents
+                            | Section::Keys
                     ) {
                         self.panel = Some(panel::Panel::new(panel::Kind::New(
                             crate::workspace::categories(false),
@@ -2280,7 +2296,12 @@ impl App {
                 }
                 let inner = self.sidebar_area.inset();
                 if inner.contains((mouse.column, mouse.row)) {
-                    let i = self.sidebar_state.offset() + usize::from(mouse.row - inner.y);
+                    let i = crate::workspace::rail_section(
+                        usize::from(mouse.row - inner.y),
+                        self.section.index(),
+                        SECTIONS.len(),
+                        usize::from(inner.height),
+                    );
                     if let Some(section) = SECTIONS.get(i) {
                         self.section(*section);
                     }
@@ -2360,6 +2381,12 @@ impl App {
                 "Password health",
                 "",
                 "Press Enter to check for weak or reused passwords locally.",
+            ]
+        } else if self.section == Section::Activity {
+            vec![
+                "Access activity",
+                "",
+                "Press Enter to review recent access on this Mac.",
             ]
         } else if self.section == Section::Deleted {
             vec![

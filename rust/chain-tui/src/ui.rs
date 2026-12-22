@@ -114,7 +114,11 @@ impl App {
             .filter(|s| {
                 !matches!(
                     s,
-                    crate::browser::Section::Folders | crate::browser::Section::Review
+                    crate::browser::Section::Folders
+                        | crate::browser::Section::Overview
+                        | crate::browser::Section::Review
+                        | crate::browser::Section::Activity
+                        | crate::browser::Section::Agents
                 )
             })
             .map(|s| s.title().to_owned())
@@ -531,7 +535,7 @@ impl App {
         };
         self.sidebar_area = columns[0];
         self.list_area = columns[1];
-        if frame.widgets {
+        if frame.widgets && matches!(self.mode, Mode::Browse | Mode::Search) {
             if wide || sidebar {
                 frame.paint(
                     pane(
@@ -550,28 +554,15 @@ impl App {
             );
         } else {
             if wide || sidebar {
-                let mut categories: Vec<(Category, usize)> = Vec::new();
-                for entry in &self.entries {
-                    match categories.iter_mut().find(|(c, _)| *c == entry.category) {
-                        Some((_, n)) => *n += 1,
-                        None => categories.push((entry.category, 1)),
-                    }
-                }
-                let mut lines = vec![Line::styled(
-                    format!("› All  {}", self.entries.len()),
-                    theme.selected(false),
-                )];
-                for (category, count) in categories {
-                    lines.push(Line::from(format!(
-                        "  {}  {count}",
-                        category_title(category)
-                    )));
-                }
                 frame.paint(
-                    TextRows::new(lines).style(theme.panel()).block(pane(
-                        " Library ".into(),
-                        self.focus == crate::browser::Focus::Categories,
-                    )),
+                    crate::workspace::review_rail(
+                        &self.sections,
+                        self.section,
+                        columns[0],
+                        theme,
+                        sidebar,
+                    )
+                    .block(pane(" Library ".into(), sidebar)),
                     columns[0],
                 );
             }

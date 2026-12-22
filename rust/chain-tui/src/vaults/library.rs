@@ -80,6 +80,7 @@ fn snapshot(session: &kdbx::Session) -> (Vec<Row>, Vec<Option<Reviewed>>) {
                 search: zeroize::Zeroizing::new(vec![title.clone()]),
                 title,
                 kind: "KeePass entry".into(),
+                key: false,
                 collection: "KeePass entry".into(),
                 favorite: false,
                 deleted: false,
@@ -97,39 +98,76 @@ fn snapshot(session: &kdbx::Session) -> (Vec<Row>, Vec<Option<Reviewed>>) {
             linked.insert(id.to_string());
         }
         let mut collection = crate::browser::collection(category);
-        let hint = if category == Category::SecureNote
-            && item.field_type("attachment") == FieldType::Attachment
-        {
-            item.field("attachment")
-                .and_then(|value| record::validate::attachment(value).ok())
-                .and_then(|(name, bytes)| {
-                    let name = name.to_lowercase();
-                    let text = std::str::from_utf8(&bytes).is_ok();
-                    if text
-                        && !name.starts_with(".env.")
-                        && (name.ends_with(".md") || name.ends_with(".markdown"))
-                    {
-                        return None;
-                    }
-                    collection = crate::browser::Section::Files;
-                    Some(if text {
-                        Collection::File
-                    } else {
-                        Collection::BinaryFile
+        let hint =
+            if category == Category::SecureNote && item.metadata.get("openPGPSignerV1").is_some() {
+                collection = crate::browser::Section::Keys;
+                Some(Collection::SigningLink)
+            } else if category == Category::SecureNote
+                && item.field_type("attachment") == FieldType::Attachment
+            {
+                item.field("attachment")
+                    .and_then(|value| record::validate::attachment(value).ok())
+                    .and_then(|(name, bytes)| {
+                        let name = name.to_lowercase();
+                        let base = name.rsplit('/').next().unwrap_or_default();
+                        if item
+                            .metadata
+                            .get("chain")
+                            .and_then(|app| app.as_object())
+                            .and_then(|app| app.get("keySourceV1"))
+                            .is_some()
+                            || [
+                                ".p8",
+                                ".mobileprovision",
+                                ".provisionprofile",
+                                ".pub",
+                                ".ppk",
+                                ".ssh",
+                                ".asc",
+                                ".pgp",
+                                ".gpg",
+                            ]
+                            .iter()
+                            .any(|suffix| base.ends_with(suffix))
+                            || [
+                                "id_ed25519",
+                                "id_ed25519_sk",
+                                "id_ecdsa",
+                                "id_ecdsa_sk",
+                                "id_rsa",
+                                "id_dsa",
+                            ]
+                            .contains(&base)
+                        {
+                            collection = crate::browser::Section::Files;
+                            return Some(Collection::KeyFile);
+                        }
+                        let text = std::str::from_utf8(&bytes).is_ok();
+                        if text
+                            && !name.starts_with(".env.")
+                            && (name.ends_with(".md") || name.ends_with(".markdown"))
+                        {
+                            return None;
+                        }
+                        collection = crate::browser::Section::Files;
+                        Some(if text {
+                            Collection::File
+                        } else {
+                            Collection::BinaryFile
+                        })
                     })
-                })
-        } else if item
-            .metadata
-            .get("chain")
-            .and_then(|app| app.as_object())
-            .and_then(|app| app.get("kind"))
-            .and_then(|kind| kind.as_str())
-            == Some("secret")
-        {
-            Some(Collection::Secret)
-        } else {
-            None
-        };
+            } else if item
+                .metadata
+                .get("chain")
+                .and_then(|app| app.as_object())
+                .and_then(|app| app.get("kind"))
+                .and_then(|kind| kind.as_str())
+                == Some("secret")
+            {
+                Some(Collection::Secret)
+            } else {
+                None
+            };
         let favorite = record::is_favorite(&item).unwrap_or(false);
         let fields: Vec<_> = item
             .fields
@@ -148,6 +186,7 @@ fn snapshot(session: &kdbx::Session) -> (Vec<Row>, Vec<Option<Reviewed>>) {
             details.push_str(&crate::ui::display_safe(&item.tags.join(" · ")));
         }
         rows.push(Row {
+            key: matches!(hint, Some(Collection::KeyFile | Collection::SigningLink)),
             recovery_file: category == Category::RecoveryCode && item.field("sourceFile").is_some(),
             inline_code: category == Category::Password && kdbx::code_field(&item).is_some(),
             filter_label: crate::browser::filter_label(category, hint, false),

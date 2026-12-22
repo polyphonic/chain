@@ -34,7 +34,8 @@ BINARY = ROOT / 'rust/target/release/chain-tui'
 FIXTURE = ROOT / '.build/debug/ChainOwnerFixture'
 LAUNCHER = ROOT / '.build/rust-tui-launch'
 SECRETS = ['synthetic-live-secret', 'synthetic-wifi-pass', 'synthetic-test-only', 'GEZDGNBVGY3TQOJQ', 'synthetic note body']
-# Quit keys are excluded so a run explores rather than exits; Ctrl-L is the probe.
+# Keep the random stream inside the synthetic library. V opens the real vault
+# manager, where a later Escape can exit. Preserve seed positions for replay.
 PRINTABLE = 'abcdefghijkmnoprstuvwxyzABCDEFGHIJKLMNOPRSTUVWXYZ0123456789/*#,?- .:_@'
 SPECIAL = [b'\r', b'\t', b'\x1b[Z', b'\x7f', b'\x1b[A', b'\x1b[B', b'\x1b[C', b'\x1b[D', b'\x1b[5~', b'\x1b[6~',
            b'\x1b[H', b'\x1b[F', b'\x1bOP', b'\x1bOQ', b'\x1bOR', b'\x1bOS', b'\x1b[15~', b'\x1b[17~', b'\x1b[24~',
@@ -102,7 +103,9 @@ class Run:
 
     def event(self):
         r = self.rng.random()
-        if r < 0.45: self.send(self.rng.choice(PRINTABLE).encode())
+        if r < 0.45:
+            key = self.rng.choice(PRINTABLE)
+            self.send(b'v' if key == 'V' and self.mode == 'owner' else key.encode())
         elif r < 0.75: self.send(self.rng.choice(SPECIAL))
         elif r < 0.80: self.send(ESCAPE); self.drain(0.06)
         elif r < 0.86:
@@ -198,7 +201,11 @@ def run_seed(mode, seed, bursts, events):
                     if time.monotonic() > deadline: raise Failure('startup: unlock did not complete')
             for burst in range(bursts):
                 where = f'seed {seed} burst {burst}'
-                for _ in range(events): run.event()
+                for i in range(events):
+                    try:
+                        run.event()
+                    except OSError as error:
+                        raise Failure(f'{where} event {i}: PTY error {error.errno}, exit {run.process.poll()}') from error
                 run.drain(0.2); run.alive(where); run.responsive(where)
                 if burst % 5 == 4: run.idle(where); run.locked_clean(where)
             run.finish()

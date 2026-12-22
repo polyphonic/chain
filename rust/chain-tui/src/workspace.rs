@@ -47,25 +47,38 @@ pub(crate) fn fits() -> bool {
     crossterm::terminal::size().is_ok_and(|(cols, lines)| cols >= 50 && lines >= 12)
 }
 
-// Keep Trash at the foot of a tall rail. The gap is never a destination:
-// stepping down/up crosses it in a single keypress. Short rails scroll normally.
-fn rail_rows(sections: &[String], height: u16) -> Vec<String> {
+// Keep the last row outside the scrolling window. The widget receives exactly
+// one screenful so its mouse coordinates and the visible rows always agree.
+fn rail_window(section: usize, count: usize, sections: usize) -> usize {
+    let body = count.saturating_sub(1);
+    let last = sections - 2;
+    let index = |i| i + (0..=i).filter(|&n| rail_heading(n).is_some()).count();
+    index(section.min(last))
+        .saturating_sub(body / 2)
+        .min((index(last) + 1).saturating_sub(body))
+}
+fn rail_rows(sections: &[String], height: u16, current: usize) -> Vec<String> {
+    let count = usize::from(height.max(1));
+    let offset = rail_window(current, count, sections.len());
     let mut rows = Vec::new();
-    for (i, label) in sections.iter().enumerate() {
-        if i + 1 == sections.len() {
-            rows.resize(
-                rows.len().max(usize::from(height.saturating_sub(1))),
-                String::new(),
-            );
-            rows.push(label.clone());
-            break;
-        }
+    for (i, label) in sections[..sections.len() - 1].iter().enumerate() {
         if let Some(heading) = rail_heading(i) {
             rows.push(heading.into());
         }
-        rows.push(format!("  {label}"));
+        rows.push(if label.len() >= 15 {
+            label.clone()
+        } else {
+            format!(" {label}")
+        });
     }
+    rows.drain(..offset);
+    rows.resize(count - 1, String::new());
+    rows.push(sections.last().unwrap().clone());
     rows
+}
+fn refresh_rail(rail: &Select, sections: &[String], height: u16, current: usize) {
+    rail.options(rail_rows(sections, height, current));
+    rail.select(rail_index(current, rail.option_count(), sections.len()));
 }
 fn rail_heading(i: usize) -> Option<&'static str> {
     use crate::browser::{Section, SECTIONS};
@@ -73,7 +86,7 @@ fn rail_heading(i: usize) -> Option<&'static str> {
         Section::Search => Some("Vault"),
         Section::Logins => Some("Categories"),
         Section::Folders => Some("Folders"),
-        Section::Review => Some("Review"),
+        Section::Overview => Some("Review"),
         _ => None,
     }
 }
@@ -81,11 +94,16 @@ fn rail_index(section: usize, count: usize, sections: usize) -> usize {
     if section + 1 == sections {
         count - 1
     } else {
-        section + (0..=section).filter(|&i| rail_heading(i).is_some()).count()
+        (section + (0..=section).filter(|&i| rail_heading(i).is_some()).count())
+            .saturating_sub(rail_window(section, count, sections))
     }
 }
-fn rail_section(index: usize, current: usize, sections: usize) -> usize {
+pub(crate) fn rail_section(index: usize, current: usize, sections: usize, count: usize) -> usize {
     let trash = sections - 1;
+    if index + 1 == count {
+        return trash;
+    }
+    let index = index + rail_window(current, count, sections);
     let mut row = 0;
     for i in 0..trash {
         row += usize::from(rail_heading(i).is_some());
@@ -103,15 +121,79 @@ fn rail_section(index: usize, current: usize, sections: usize) -> usize {
         trash
     }
 }
+// Reviews and editors replace the interactive widgets. Keep the same
+// window, hit positions and Trash styling while they are open.
+pub(crate) fn review_rail(
+    sections: &[String],
+    current: usize,
+    area: crate::surface::Rect,
+    theme: crate::theme::Theme,
+    focused: bool,
+) -> crate::surface::TextRows {
+    use crate::surface::{Line, TextRows};
+    let body = area.inset();
+    let rows = rail_rows(sections, body.height, current);
+    let selected = rail_index(current, rows.len(), sections.len());
+    let last = rows.len() - 1;
+    let lines = rows
+        .into_iter()
+        .enumerate()
+        .map(|(i, label)| {
+            let active = i == selected;
+            let prefix = if active { " ▶ " } else { "   " };
+            let style = if i == last && !theme.basic() {
+                if active {
+                    theme.trash_selected()
+                } else {
+                    theme.panel().fg(theme.danger())
+                }
+            } else if active {
+                theme.selected(focused)
+            } else {
+                theme.panel()
+            };
+            let width = usize::from(body.width.saturating_sub(3));
+            Line::styled(format!("{prefix}{label:<width$}"), style)
+        })
+        .collect::<Vec<_>>();
+    TextRows::new(lines).style(theme.panel())
+}
+#[cfg(test)]
+#[test]
+fn rail_preserves_selection_and_trash_on_every_library_height() {
+    let sections = crate::browser::SECTIONS.map(|s| s.title().to_owned());
+    let trash = sections.len() - 1;
+    for height in 4..64 {
+        for current in 0..sections.len() {
+            let rows = rail_rows(&sections, height, current);
+            assert_eq!(rows.last().unwrap(), "Trash");
+            let selected = rail_index(current, rows.len(), sections.len());
+            assert_eq!(rows[selected].trim(), sections[current]);
+            assert_eq!(
+                rail_section(selected, current, sections.len(), rows.len()),
+                current
+            );
+            assert_eq!(
+                rail_section(rows.len() - 1, current, sections.len(), rows.len()),
+                trash
+            );
+        }
+    }
+}
 fn style_rail(rail: &Select, theme: crate::theme::Theme) {
     let widget = rail.clone();
     rail.filter(opentui::post::from_fn(move |surface, _| {
-        if surface.height() as usize == widget.option_count()
-            && widget.selected() + 1 != widget.option_count()
-        {
+        if surface.height() > 0 && !theme.basic() {
+            let selected = widget.selected() + 1 == widget.option_count();
+            let highlight = theme.trash_selected();
             let y = surface.height() - 1;
             for x in 0..surface.width() {
-                surface.set_fg(x, y, theme.danger());
+                if selected {
+                    surface.set_fg(x, y, highlight.fg.unwrap());
+                    surface.set_bg(x, y, highlight.bg.unwrap());
+                } else {
+                    surface.set_fg(x, y, theme.danger());
+                }
             }
         }
     }));
@@ -368,7 +450,22 @@ pub fn wifi_qr(payload: &str) -> io::Result<()> {
     lifecycle::run(app)
 }
 
+pub(crate) fn overview(rows: impl Iterator<Item = (bool, bool, bool)>) -> String {
+    let (mut total, mut favorites, mut keys, mut trash) = (0, 0, 0, 0);
+    for (deleted, favorite, key) in rows {
+        if deleted {
+            trash += 1;
+        } else {
+            total += 1;
+            favorites += usize::from(favorite);
+            keys += usize::from(key);
+        }
+    }
+    format!("Vault overview\n\nAll items   {total}\nFavorites   {favorites}\nKeys        {keys}\nTrash       {trash}")
+}
+
 pub struct Row {
+    pub key: bool,
     pub recovery_file: bool,
     pub inline_code: bool,
     pub filter_label: &'static str,
@@ -479,6 +576,9 @@ impl Library {
                 let section = match self.section {
                     0 => !row.deleted,
                     1 => row.favorite && !row.deleted,
+                    n if crate::browser::SECTIONS[n] == crate::browser::Section::Keys => {
+                        row.key && !row.deleted
+                    }
                     n if crate::browser::SECTIONS[n] == crate::browser::Section::Files
                         && row.recovery_file =>
                     {
@@ -534,6 +634,17 @@ impl Library {
                 format!("{}\n{}\n\n{}", row.title, row.kind, row.details)
             })
             .unwrap_or_else(|| {
+                use crate::browser::{Section, SECTIONS};
+                match SECTIONS[self.section] {
+                    Section::Overview => {
+                        return overview(self.rows.iter().map(|r| (r.deleted, r.favorite, r.key)))
+                    }
+                    Section::Activity => {
+                        return "Press Enter to review recent access on this Mac.".into()
+                    }
+                    Section::Agents => return "Press Enter to review agent permissions.".into(),
+                    _ => {}
+                }
                 if crate::browser::SECTIONS[self.section] == crate::browser::Section::Folders {
                     "Press Enter to manage folders.".into()
                 } else if crate::browser::SECTIONS[self.section] == crate::browser::Section::Review
@@ -648,13 +759,19 @@ pub fn library(
         let (state, input, rail) = (state.clone(), input.clone(), rail.clone());
         move |_, index, _| {
             let mut model = state.borrow_mut();
-            model.section = rail_section(index, model.section, model.sections.len());
-            model.kind_filter = None;
-            rail.select(rail_index(
+            model.section = rail_section(
+                index,
                 model.section,
-                rail.option_count(),
                 model.sections.len(),
-            ));
+                rail.option_count(),
+            );
+            model.kind_filter = None;
+            refresh_rail(
+                &rail,
+                &model.sections,
+                rail.option_count() as u16,
+                model.section,
+            );
             model.filter(&input.value());
         }
     });
@@ -731,11 +848,12 @@ pub fn library(
             let Some(model) = model.upgrade() else { return };
             let current = model.borrow().section;
             let show_actions = width >= 76;
-            rail.options(rail_rows(
+            refresh_rail(
+                &rail,
                 &sections,
                 height.saturating_sub(if show_actions { 6 } else { 5 }),
-            ));
-            rail.select(rail_index(current, rail.option_count(), sections.len()));
+                current,
+            );
             let usable = width >= 50 && height >= 12;
             page.visible(usable);
             small.visible(!usable);
@@ -1022,12 +1140,21 @@ pub fn library(
                 filters.visible(true);
                 rail.focus();
             }
+        } else if rail.is_focused() && key.matches("home") {
+            let mut model = state.borrow_mut();
+            model.section = 0;
+            model.kind_filter = None;
+            refresh_rail(&rail, &model.sections, rail.option_count() as u16, 0);
+            model.filter(&input.value());
         } else if !editing && (key.matches("right") || key.matches("enter")) {
             if rail.is_focused() {
                 let section = crate::browser::SECTIONS[state.borrow().section];
                 match section {
                     crate::browser::Section::Folders => choose(cx, Command::Folders),
                     crate::browser::Section::Review => choose(cx, Command::Review),
+                    crate::browser::Section::Activity => choose(cx, Command::Activity),
+                    crate::browser::Section::Agents => choose(cx, Command::Agents),
+                    crate::browser::Section::Overview => scroll.focus(),
                     _ => focus_items(),
                 }
             } else if scroll.is_focused() {
@@ -1051,12 +1178,8 @@ pub fn library(
             } else {
                 crate::browser::SECTIONS.len() - 1
             };
-            rail.select(rail_index(
-                section,
-                rail.option_count(),
-                crate::browser::SECTIONS.len(),
-            ));
             let mut model = state.borrow_mut();
+            refresh_rail(&rail, &model.sections, rail.option_count() as u16, section);
             model.section = section;
             model.kind_filter = None;
             model.filter(&input.value());

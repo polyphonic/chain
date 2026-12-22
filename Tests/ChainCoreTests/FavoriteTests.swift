@@ -2,6 +2,22 @@ import XCTest
 @testable import ChainCore
 
 final class FavoriteTests: XCTestCase {
+    func testOwnerKeyHintsNeverSendAttachmentNamesOrContents() throws {
+        for (name, expected) in [("id_ed25519", "keyFile"), ("test.P8", "keyFile"),
+                                 ("test.pub", "keyFile"), ("test.gpg", "keyFile"),
+                                 ("test.pub.txt", "file"), ("credentials", "file")] {
+            let file = try CredentialAttachment(name: name, data: Data("private-fixture".utf8))
+            let item = try CredentialRecord(label: "Fixture", category: .secureNote,
+                fields: ["value": "fixture", "attachment": file.value()],
+                fieldTypes: ["attachment": .attachment]).item()
+            let row = try LibraryRow(item)
+            XCTAssertEqual(row.collection, expected)
+            let json = String(decoding: try Codec.encode(row), as: UTF8.self)
+            XCTAssertFalse(json.contains(name))
+            XCTAssertFalse(json.contains("private-fixture"))
+        }
+    }
+
     func testFavoriteMutationPreservesPayloadCustodyLinksAndUnrelatedMetadata() throws {
         let store = MemoryStore(), access = AccessController(store: store, audit: MemoryAudit())
         let created = Date(timeIntervalSince1970: 100)
