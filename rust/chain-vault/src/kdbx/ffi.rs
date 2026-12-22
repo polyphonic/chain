@@ -1,7 +1,7 @@
 //! Owner-only ABI. No callbacks outlive a call and no secret values are listed.
 use super::{edit_error, key, Session};
 use crate::invalid;
-use chain_engine::policy::Category;
+use chain_engine::policy::{Category, FieldType};
 use chain_engine::record::{
     self, edit::Mutation, lifecycle::Action, Interchange, Map, StoragePolicy,
 };
@@ -14,6 +14,7 @@ use std::{
 };
 use uuid::Uuid;
 mod access;
+mod codes;
 
 // All borrowed pointers are supplied by the owner under the header's lifetime contract.
 unsafe fn text<'a>(value: *const c_char) -> io::Result<&'a str> {
@@ -198,6 +199,7 @@ unsafe extern "C" fn chain_document_list(
             .map(|(id, title)| {
                 let item = session.record(id).ok();
                 let category = item.as_ref().map(|r| r.summary.category);
+                let trash = item.as_ref().and_then(|r| record::trash_marker(r).ok());
                 let group = session.entry_group(id).filter(|id| *id != session.root_id());
                 let revision = item.as_ref().filter(|r| {
                     r.summary.category == Category::Deleted || record::require_user_record(r).is_ok()
@@ -206,18 +208,24 @@ unsafe extern "C" fn chain_document_list(
                     && r.summary.category == Category::Password && r.storage_policy() != StoragePolicy::LocalOnly)
                     .and_then(|_| session.attachments(id).ok())
                     .map(|files| files.into_iter().map(|(name, _)| name).collect::<Vec<_>>());
+                // Only public matching hints. The full record stays unavailable until consumption.
+                let recovery = item.as_ref().filter(|r| revision.is_some()
+                    && r.summary.category == Category::RecoveryCode && r.storage_policy() != StoragePolicy::LocalOnly);
+                let hint = |name: &str| recovery.filter(|r| r.field_type(name) == FieldType::Plaintext)
+                    .and_then(|r| r.field(name));
                 serde_json::json!({
                     "id": id, "title": title, "groupID": group,
                     "loginAttachments": attachments,
                     // Older clients use this value to enable password editing.
                     "revision": revision.as_ref().filter(|_| category == Some(Category::Password)),
                     "recordRevision": revision, "category": category.map(record::category_name),
-                    "recoveryUsed": item.as_ref().filter(|r| revision.is_some()
-                        && r.summary.category == Category::RecoveryCode && r.storage_policy() != StoragePolicy::LocalOnly)
-                        .map(|r| r.field("state") == Some("used")),
-                    "recoveryFile": item.as_ref().filter(|r| revision.is_some()
-                        && r.summary.category == Category::RecoveryCode && r.storage_policy() != StoragePolicy::LocalOnly)
-                        .map(|r| r.field("sourceFile").is_some()),
+                    "originalCategory": trash.as_ref().map(|t| record::category_name(t.category)),
+                    "deletedSeconds": trash.as_ref().map(|t| t.deleted_at),
+                    "expirySeconds": trash.as_ref().map(|t| t.expires_at),
+                    "recoveryUsed": recovery.map(|r| r.field("state") == Some("used")),
+                    "recoveryFile": recovery.map(|r| r.field("sourceFile").is_some()),
+                    "recoveryService": hint("service"),
+                    "recoveryAccount": hint("account"),
                     "tags": item.as_ref().filter(|r| revision.is_some()
                         && r.summary.category != Category::Deleted
                         && r.storage_policy() != StoragePolicy::LocalOnly).map(|r| &r.tags),
@@ -589,6 +597,19 @@ unsafe extern "C" fn chain_document_transition(
         let id =
             Uuid::parse_str(unsafe { text(id)? }).map_err(|_| invalid("Invalid identifier"))?;
         let action = match unsafe { text(action)? } {
+            "trash.expire" => {
+                let marker = record::trash_marker(&session.record(id)?).map_err(edit_error)?;
+                let now = keepass::db::Times::now().and_utc().timestamp() as f64;
+                if now < marker.expires_at {
+                    return Err(invalid("Record still recoverable"));
+                }
+                session.purge(id, unsafe { text(revision)? })?;
+                return Ok(String::new());
+            }
+            "trash.purge" => {
+                session.purge(id, unsafe { text(revision)? })?;
+                return Ok(String::new());
+            }
             "favorite.add" => Action::Favorite(true),
             "favorite.remove" => Action::Favorite(false),
             "trash.move" => Action::Trash,

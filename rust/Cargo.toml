@@ -13,9 +13,7 @@ license = "GPL-3.0-only"
 lto = "thin"
 codegen-units = 1
 
-# Keep Apple's loader from rejecting stripped host macro dylibs on macOS 26.
-[profile.release.package.proc-macro-hack-impl]
-strip = "none"
-
-[profile.release.package.structure-macro-impl]
+# Stripping host proc macros can leave a misaligned LINKEDIT string pool
+# that macOS refuses to load. This does not change the shipped libraries.
+[profile.release.build-override]
 strip = "none"

@@ -122,6 +122,29 @@ fn item_id(value: &str) -> Result<String> {
     Ok(id)
 }
 
+fn signing_name(value: &str) -> Result<()> {
+    check(
+        value.len() <= 48
+            && value.starts_with(|c: char| c.is_ascii_alphanumeric())
+            && value
+                .bytes()
+                .all(|c| c.is_ascii_alphanumeric() || b"._-".contains(&c)),
+    )
+}
+
+fn gpg_location(args: &mut Args) -> Result<()> {
+    if let Some(home) = args.option("--home")? {
+        check(home.starts_with('/') && home.len() <= 4096 && !home.chars().any(char::is_control))?;
+    }
+    if let Some(provider) = args.option("--provider")? {
+        check(matches!(
+            provider.as_str(),
+            "homebrew" | "macgpg" | "macports"
+        ))?;
+    }
+    args.finish()
+}
+
 // Both owners inspect by default. A disclosure must select exactly one value.
 enum Show {
     Inspect(String),
@@ -459,6 +482,69 @@ fn command(name: &str, args: &mut Args, after_scan: &mut bool) -> Result<Stage> 
             args.flag("--mac-password");
             args.finish()?;
         }
+        "git" => {
+            match args.positional()?.as_str() {
+                "commit" => {
+                    signing_name(&args.require("--key")?)?;
+                    check(crate::mcp::commit_subject(&args.require("-m")?))?;
+                }
+                "mcp" => {
+                    item_id(&args.require("--key")?)?;
+                    check(valid_agent(args.require("--agent")?.as_bytes()))?;
+                    let repo = args.require("--repo")?;
+                    check(
+                        repo.starts_with('/')
+                            && repo.len() <= 4096
+                            && !repo.chars().any(char::is_control),
+                    )?;
+                }
+                _ => return Err(Code::InvalidInput),
+            }
+            args.finish()?;
+        }
+        "key"
+            if args
+                .values
+                .first()
+                .is_some_and(|action| matches!(action.as_str(), "discover" | "link" | "list")) =>
+        {
+            match args.positional()?.as_str() {
+                "discover" => gpg_location(args)?,
+                "link" => {
+                    signing_name(&args.positional()?)?;
+                    let fp = args.require("--fingerprint")?;
+                    check(
+                        matches!(fp.len(), 40 | 64) && fp.bytes().all(|c| c.is_ascii_hexdigit()),
+                    )?;
+                    gpg_location(args)?;
+                }
+                _ => args.finish()?,
+            }
+        }
+        "key" => {
+            let verb = args.positional()?;
+            uuid(&args.positional()?)?;
+            if verb == "aws-process" {
+                let profile = args.require("--profile")?;
+                check(
+                    !profile.is_empty()
+                        && profile.len() <= 128
+                        && profile
+                            .bytes()
+                            .all(|c| c.is_ascii_alphanumeric() || b"_.-".contains(&c)),
+                )?;
+            } else {
+                check(verb == "ssh-add")?;
+            }
+            if let Some(file) = args.option("--file")? {
+                check(
+                    file.starts_with('/')
+                        && file.to_ascii_lowercase().ends_with(".kdbx")
+                        && !file.contains('\0'),
+                )?;
+            }
+            args.finish()?;
+        }
         "attachment" => {
             let verb = args.positional()?;
             if verb == "import" {
@@ -544,6 +630,12 @@ fn command(name: &str, args: &mut Args, after_scan: &mut bool) -> Result<Stage> 
                 "list" | "status" | "drive-folder" => {}
                 "create" | "rename" => {
                     args.require("--name")?;
+                }
+                "alias" => {
+                    args.require("--name")?;
+                    if let Some(db) = args.option("--db")? {
+                        uuid(&db)?;
+                    }
                 }
                 "delete" => check(args.flag("--yes"))?,
                 _ => return Err(Code::InvalidInput),
@@ -1051,6 +1143,16 @@ fn plan_for(argv: &[String], interactive: bool) -> Plan {
         args.values.insert(0, route.1.to_owned());
     }
     let mut after_scan = false;
+    let valid_store = match (name.as_str(), args.values.first().map(String::as_str)) {
+        ("vault", Some("alias")) => vault.is_some() != args.values.iter().any(|v| v == "--db"),
+        ("key", Some("discover")) => vault.is_none(),
+        ("key", Some("link" | "list")) | ("git", _) => vault.is_some(),
+        ("key", _) => vault.is_some() != args.values.iter().any(|v| v == "--file"),
+        _ => true,
+    };
+    if !valid_store {
+        return reject(Stage::Command, Code::InvalidInput);
+    }
     let early = [
         "capabilities",
         "engine",
@@ -1111,7 +1213,18 @@ fn machine_message(code: &str) -> String {
             "Local-only credential custody is not supported by this backend.".into()
         }
         "vaultNotInitialized" => "Initialize the selected vault first.".into(),
-        other => format!("Chain operation failed: {other}"),
+        "invalidInput" => "Check the arguments and input format with chain help COMMAND.".into(),
+        "notFound" => "Check the selected vault, item ID and source location.".into(),
+        "denied" => "Access denied. Ask the owner to check permissions and approval.".into(),
+        "expired" => "The request expired. Ask the owner to review access again.".into(),
+        "unsupported" => "Check chain capabilities and the selected vault type.".into(),
+        "dependencyMissing" => {
+            "Check that the required program is installed and accessible.".into()
+        }
+        "terminalRequired" => "Run this command in an interactive terminal.".into(),
+        "cancelled" => "Cancelled. Check the current state before starting again.".into(),
+        "confirmationMismatch" => "Review the action and confirm it exactly as requested.".into(),
+        _ => "Run chain doctor and check whether the operation finished before retrying.".into(),
     }
 }
 
@@ -1223,9 +1336,9 @@ pub fn human_error(code: &str, sync_message: &str, invalid_rows: Option<&[i64]>)
                     shown.join(", ")
                 )
             }
-            None => String::new(),
+            None => format!("; {}", machine_message(code)),
         },
-        _ => String::new(),
+        _ => format!("; {}", machine_message(code)),
     };
     format!("chain: {code}{suffix}\n")
 }
@@ -1368,6 +1481,63 @@ mod tests {
                 .map(str::to_owned)
                 .collect::<Vec<_>>(),
         )
+    }
+    #[test]
+    fn openpgp_discovery_links_and_signed_commits_have_distinct_inputs() {
+        let id = "6f9619ff-8b86-d011-b42d-00c04fc964ff";
+        let fp = "0123456789ABCDEF".repeat(4);
+        for line in [
+            "key discover --json".to_string(),
+            "key discover --provider macgpg --home /example".to_string(),
+            format!("key link work --fingerprint {fp} --vault {id}"),
+            format!("--vault {id} key list --json"),
+            format!("git commit --key work -m example --vault {id}"),
+            format!("git mcp --key {id} --repo /example --agent build --vault {id}"),
+        ] {
+            assert!(matches!(p(&line), Plan::Command { .. }), "{line}");
+        }
+        for line in [
+            format!("key discover --vault {id}"),
+            "key discover --provider /tmp/gpg".to_string(),
+            "key discover --home relative".to_string(),
+            format!("key link work --fingerprint abcdef01 --vault {id}"),
+            format!("key link work --fingerprint {fp}"),
+            format!("key link work --fingerprint {fp} --vault {id} --move"),
+            format!("key link ../work --fingerprint {fp} --vault {id}"),
+            format!("key list --file /example.kdbx --vault {id}"),
+            format!("git commit --key work -m example --vault {id} --amend"),
+            format!("git commit --key work -m example --vault {id} --yes"),
+            "git commit --key work -m example".to_string(),
+            format!("git mcp --key {id} --repo /example --agent build"),
+            format!("git mcp --key {id} --repo relative --agent build --vault {id}"),
+            format!("git mcp --key {id} --repo /example --agent build --vault {id} --no-prompt"),
+            format!("git mcp --key work --repo /example --agent build --vault {id}"),
+        ] {
+            assert!(matches!(p(&line), Plan::Reject { .. }), "{line}");
+        }
+    }
+    #[test]
+    fn key_commands_require_one_explicit_store_and_one_consumer() {
+        let id = "6f9619ff-8b86-d011-b42d-00c04fc964ff";
+        for line in [
+            format!("key aws-process {id} --profile work --vault {id}"),
+            format!("key ssh-add {id} --file /fixture.kdbx"),
+            format!("--vault {id} key ssh-add {id}"),
+            format!("key aws-process {id} --file /fixture.kdbx --profile default"),
+        ] {
+            assert!(matches!(p(&line), Plan::Command { .. }), "{line}");
+        }
+        for line in [
+            format!("key ssh-add {id}"),
+            format!("key ssh-add {id} --file /fixture.kdbx --vault {id}"),
+            format!("key ssh-add {id} --file relative.kdbx"),
+            format!("key ssh-add {id} --vault {id} --reveal"),
+            format!("key aws-process {id} --vault {id}"),
+            format!("key aws-process {id} --vault {id} --profile a/b"),
+            format!("key aws-process {id} --vault {id} --profile work --output file"),
+        ] {
+            assert!(matches!(p(&line), Plan::Reject { .. }), "{line}");
+        }
     }
     #[test]
     fn agent_setup_never_uses_an_implicit_or_mismatched_vault() {
@@ -1520,7 +1690,8 @@ mod tests {
                 .split_ascii_whitespace()
                 .map(|word| {
                     match word {
-                        "ID" | "UUID" => "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+                        // The host resolves local aliases before planning commands.
+                        "ID" | "UUID" | "my-company" => "6F9619FF-8B86-D011-B42D-00C04FC964FF",
                         word => word,
                     }
                     .to_owned()
@@ -1825,7 +1996,7 @@ mod tests {
         assert_eq!(human_error("auditFailure", "", None), "chain: auditFailure; audit could not be completed; a write may have succeeded. Inspect saved item metadata before retrying.\n");
         assert_eq!(
             human_error("secret detail", "", None),
-            "chain: operationFailed\n"
+            "chain: operationFailed; Run chain doctor and check whether the operation finished before retrying.\n"
         );
         assert_eq!(
             human_error("invalidInput", "", Some(&[4])),
@@ -1842,14 +2013,18 @@ mod tests {
         for rows in [&[][..], &[1], &[10_002]] {
             assert_eq!(
                 human_error("invalidInput", "", Some(rows)),
-                "chain: invalidInput\n"
+                "chain: invalidInput; Check the arguments and input format with chain help COMMAND.\n"
             );
         }
-        assert_eq!(human_error("conflict", "", Some(&[3])), "chain: conflict\n");
-        assert_eq!(json_error("invalidInput", None, None, None, None, None), "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n");
+        assert!(human_error("conflict", "", Some(&[3])).contains("Refresh"));
+        for code in crate::mcp::ERROR_CODES {
+            assert!(human_error(code, "Check the host", None).contains("; "));
+            assert!(!machine_message(code).contains("operation failed:"));
+        }
+        assert_eq!(json_error("invalidInput", None, None, None, None, None), "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Check the arguments and input format with chain help COMMAND.\"}}\n");
         assert!(json_error("storageFailure", None, None, None, None, None)
             .contains("\"mayHaveCommitted\":true"));
-        assert_eq!(json_error("invalidInput", None, None, Some("expiryMonth"), None, None), "{\"error\":{\"code\":\"invalidInput\",\"field\":\"expiryMonth\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n");
+        assert_eq!(json_error("invalidInput", None, None, Some("expiryMonth"), None, None), "{\"error\":{\"code\":\"invalidInput\",\"field\":\"expiryMonth\",\"mayHaveCommitted\":false,\"message\":\"Check the arguments and input format with chain help COMMAND.\"}}\n");
         // Never a value, never on another code.
         for hostile in [
             "",
@@ -1871,7 +2046,7 @@ mod tests {
         );
         assert_eq!(
             json_error("invalidInput", None, None, None, Some(&[3, 7]), None),
-            "{\"error\":{\"code\":\"invalidInput\",\"invalidRows\":[3,7],\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+            "{\"error\":{\"code\":\"invalidInput\",\"invalidRows\":[3,7],\"mayHaveCommitted\":false,\"message\":\"Check the arguments and input format with chain help COMMAND.\"}}\n"
         );
         for rows in [&[][..], &[1], &[0], &[-4], &[10_002]] {
             assert!(

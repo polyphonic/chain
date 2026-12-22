@@ -70,6 +70,27 @@ private final class FixtureStore: SecretStore {
 }
 private func main() throws {
     let mode = CommandLine.arguments.dropFirst().first ?? "automatic"
+    if mode == "git-only", CommandLine.arguments.count == 2 {
+        let access = AccessController(store: MemoryStore(), audit: MemoryAudit())
+        let cancellation = MCPCancellation()
+        let server = try MCPServer(accessResult: .success(access), agent: "proof-agent", requireAgentAccess: {}, gitCommit: { message in
+            if message == "stale" { throw ChainError.conflict }
+            if message == "wait for approval" {
+                try FileHandle.standardError.write(contentsOf: Data("fixture-approval-started\n".utf8))
+                let deadline = ProcessInfo.processInfo.systemUptime + 3
+                while !cancellation.isCancelled {
+                    guard ProcessInfo.processInfo.systemUptime < deadline else { throw ChainError.expired }
+                    Thread.sleep(forTimeInterval: 0.01)
+                }
+                try FileHandle.standardError.write(contentsOf: Data("fixture-approval-cancelled\n".utf8))
+                throw ChainError.cancelled
+            }
+            guard message == "synthetic subject" else { throw ChainError.denied }
+            return String(repeating: "a", count: 40)
+        })
+        try MCPStdio.serve(server, cancellation: cancellation)
+        return
+    }
     if mode == "unavailable-audit", CommandLine.arguments.count == 2 {
         try MCPStdio.serve(MCPServer(accessResult: .failure(.auditFailure), agent: "proof-agent"))
         return

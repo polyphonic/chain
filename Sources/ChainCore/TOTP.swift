@@ -4,6 +4,12 @@ extension SecretItem {
     var hasInlineCode: Bool {
         summary.category == .password && fields["otp"] != nil && fieldType("otp") == .mfa
     }
+    func codeProfile() throws -> TOTPCredential {
+        if hasInlineCode, let value = fields["otp"] {
+            return try value.hasPrefix("otpauth://") ? TOTPCredential(uri: value) : TOTPCredential(secret: value)
+        }
+        return try TOTPCredential(item: self)
+    }
 }
 
 public struct TOTPReceipt: Codable, Sendable {

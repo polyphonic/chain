@@ -6,6 +6,8 @@ import ChainApple
 struct ListedVault: Encodable {
     let id: UUID
     let name: String
+    var alias: String?
+    var selector: VaultAliases.Entry { .init(id: id, name: name, keepass: backend == "keepass") }
     let backend: String
     let path: String?
     var nativeOnly: Bool?
@@ -16,8 +18,8 @@ struct ListedVault: Encodable {
         id = vault.id; name = vault.name; backend = "keychain"; path = nil
         createdAt = vault.createdAt; schemaVersion = vault.schemaVersion
     }
-    init(_ file: TerminalVaultIndex.File, alias: String? = nil) {
-        id = file.id; name = alias ?? file.name; backend = "keepass"; path = file.path
+    init(_ file: TerminalVaultIndex.File, displayName: String? = nil) {
+        id = file.id; name = displayName ?? file.name; backend = "keepass"; path = file.path
         createdAt = nil; schemaVersion = nil
     }
 }
@@ -50,7 +52,7 @@ enum Vaults {
         return try TerminalVaultIndex.read(at: URL(filePath: base))
     }
 
-    @discardableResult static func registeredFiles() throws -> [ListedVault] {
+    @discardableResult static func registeredFiles(publish: Bool = true) throws -> [ListedVault] {
         let index = try terminalIndex()
         let env = ProcessInfo.processInfo.environment
         var native: [TerminalVaultIndex.File] = []
@@ -58,7 +60,7 @@ enum Vaults {
         if env["CHAIN_HOME"] == nil, env["HOME"] == FileManager.default.homeDirectoryForCurrentUser.path,
            AppleAuditLocation.hostHasKeychainEntitlement,
            let group = Bundle.main.object(forInfoDictionaryKey: "ChainAuditAppGroup") as? String {
-            try? index.share(in: group)
+            if publish { try? index.share(in: group) }
             native = (try? TerminalVaultIndex.nativeFiles(in: group)) ?? []
         }
         return listedFiles(index.files, native: native)
@@ -71,7 +73,7 @@ enum Vaults {
         var paths = Set<String>()
         for file in native where paths.insert(file.path).inserted {
             if let i = terminal.firstIndex(where: { $0.path == file.path }) {
-                rows[i] = ListedVault(terminal[i], alias: file.name)
+                rows[i] = ListedVault(terminal[i], displayName: file.name)
                 rows[i].nativeOnly = false
             } else {
                 var row = ListedVault(file)
@@ -80,6 +82,96 @@ enum Vaults {
             }
         }
         return rows
+    }
+
+    enum AliasError: Error { case unknown, unavailable, conflict }
+
+    /// The signed Keychain namespace never follows a launcher-supplied HOME.
+    /// An explicit terminal catalog gets an independent file-only namespace.
+    static func aliasDirectory(keepass: Bool) throws -> URL {
+        let env = ProcessInfo.processInfo.environment
+        if AppleAuditLocation.hostHasKeychainEntitlement {
+            guard let group = Bundle.main.object(forInfoDictionaryKey: "ChainAuditAppGroup") as? String,
+                  group == "group.chain.hub",
+                  let shared = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group)
+            else { throw AliasError.unavailable }
+            if !keepass || env["CHAIN_HOME"] == shared.appending(path: "KeePass Access").path { return shared }
+            if env["CHAIN_HOME"] == nil {
+                guard env["HOME"] == FileManager.default.homeDirectoryForCurrentUser.path else { throw AliasError.unavailable }
+                return shared
+            }
+        }
+        guard let root = env["CHAIN_HOME"] ?? env["HOME"].map({ $0 + "/Library/Application Support/Chain" }),
+              root.hasPrefix("/") else { throw AliasError.unavailable }
+        return URL(filePath: root)
+    }
+
+    static func named(_ rows: [ListedVault], change: (VaultAliases.Entry, String)? = nil) throws -> [ListedVault] {
+        var result = rows
+        let groups = try Dictionary(grouping: rows.indices) { try aliasDirectory(keepass: rows[$0].backend == "keepass") }
+        for (folder, indices) in groups {
+            let entries = indices.map { rows[$0].selector }
+            let edit = change.flatMap { edit in entries.contains { $0.key == edit.0.key } ? edit : nil }
+            let names: [String: String]
+            do { names = try VaultAliases(directory: folder).names(for: entries, changing: edit) }
+            catch { throw edit == nil ? AliasError.unavailable : AliasError.conflict }
+            for i in indices { result[i].alias = names[rows[i].selector.key] }
+        }
+        return result
+    }
+
+    @MainActor static func inventory(keepass: Bool) throws -> [ListedVault] {
+        if keepass { return try registeredFiles(publish: false) }
+        guard AppleAuditLocation.hostHasKeychainEntitlement else { throw AliasError.unknown }
+        return try ChainCLI.keychainStore().vaults().map(ListedVault.init)
+    }
+
+    static func forDisplay(_ rows: [ListedVault]) -> [ListedVault] {
+        do { return try named(rows) }
+        catch {
+            // Leave the UUIDs available for recovery, including grant revocation.
+            try? FileHandle.standardError.write(contentsOf: Data("Local aliases unavailable. Use the listed UUIDs and check the alias directory.\n".utf8))
+            return rows
+        }
+    }
+
+    /// Resolve only vault selectors, once, before the UUID-only grammar checks
+    /// references and command scope. Do not rewrite item IDs, file paths or URIs.
+    @MainActor static func resolve(_ input: [String]) throws -> [String] {
+        try resolve(input) { files in
+            guard getenv("CHAIN_NAMESPACE") == nil, getenv("CHAIN_ACCESS_GROUP") == nil,
+                  !input.contains(where: { JSONInput.matches($0, "--namespace") || JSONInput.matches($0, "--access-group") })
+            else { throw ChainError.invalidInput }
+            return try named(inventory(keepass: files))
+        }
+    }
+
+    static func resolve(_ input: [String], lookup: (Bool) throws -> [ListedVault]) throws -> [String] {
+        var words = input
+        let flags = ["--vault", "--db", "--kdbx-vault"]
+        let selectors = input.indices.filter { input[$0].utf8.count <= 12 && flags.contains(input[$0]) }
+        guard selectors.count <= 1 else { throw ChainError.invalidInput }
+        if let i = selectors.first, i + 1 < input.count {
+            let value = input[i + 1]
+            guard (1...64).contains(value.utf8.count), !value.hasPrefix("/"), !value.hasPrefix("--"),
+                  UUID(uuidString: value) == nil else { return words }
+            guard value.utf8.allSatisfy({ (97...122).contains($0) || (48...57).contains($0) || $0 == 45 }),
+                  !value.hasPrefix("-"), !value.hasSuffix("-"), !value.contains("--") else { throw AliasError.unknown }
+            let files = input[i] != "--vault"
+            let rows = try lookup(files)
+            guard let row = rows.first(where: { $0.alias == value }) else { throw AliasError.unknown }
+            words[i + 1] = row.id.uuidString
+        }
+        return words
+    }
+
+    @MainActor static func initialized(_ descriptor: VaultDescriptor) -> ListedVault {
+        let row = ListedVault(descriptor)
+        // The vault was already created. A metadata failure must not encourage
+        // the owner to create another vault or block access by UUID.
+        if let registered = try? named([row]).first { return registered }
+        try? FileHandle.standardError.write(contentsOf: Data("Vault saved. Use its UUID and check chain vault list for the alias.\n".utf8))
+        return row
     }
 
     static func documentContainer() throws -> URL {

@@ -729,6 +729,11 @@ pub fn record(item: &Item) -> Result<()> {
         | Category::ServerConnection
         | Category::DatabaseConnection
         | Category::SoftwareLicense => {
+            if item.summary.category == Category::BankAccount {
+                if let Some(url) = item.field("url") {
+                    validate_website(url)?;
+                }
+            }
             let template = super::edit::template(item.summary.category);
             if template.iter().any(|(name, _, _)| {
                 item.field(name).is_some()

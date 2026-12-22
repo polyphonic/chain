@@ -59,8 +59,12 @@ def main():
     args = parser.parse_args()
     stamp = ROOT / 'Artifacts/ChainRustEngine.inputs'
     digest = inputs_digest(args.apple)
-    if args.if_stale and (ROOT / 'Artifacts/ChainRustEngine.xcframework').is_dir() and stamp.is_file() and stamp.read_text() == digest:
-        return
+    if args.if_stale and (ROOT / 'Artifacts/ChainRustEngine.xcframework').is_dir() and stamp.is_file():
+        # Terminal tests can use the Mac slice of an existing Apple build.
+        # Replacing it would drop the iOS libraries used by Xcode.
+        previous = stamp.read_text()
+        if previous == digest or (not args.apple and previous == inputs_digest(True)):
+            return
     if shutil.which('cargo') is None or shutil.which('rustup') is None:
         parser.error('Chain builds its Rust engine with cargo. Install Rust with rustup (https://rustup.rs), then build again.')
     groups = [('macos', ['aarch64-apple-darwin', 'x86_64-apple-darwin'])]

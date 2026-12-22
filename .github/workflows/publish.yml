@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   verify:
-    if: github.repository == 'polyphonic/chain' && github.ref == 'refs/heads/main' && github.ref_protected
+    if: github.repository == 'polyphonic/chain' && github.ref == 'refs/heads/production' && github.ref_protected
     runs-on: macos-15
     timeout-minutes: 15
     permissions:

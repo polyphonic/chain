@@ -2,7 +2,9 @@
 
 Each server process uses one vault and one agent name. Configure a separate named connection in the host for each vault. The agent cannot list vaults or switch between them through a tool call.
 
-For a Chain vault in Apple Keychain, find the UUID with `chain vault list`. Set the trusted launcher to run `chain --vault UUID mcp --agent NAME`. For a registered KeePass vault, open the sharing window in the terminal and use the exact `chain mcp --db UUID --agent NAME` command it displays. This UUID identifies the local registration. Older configurations using `--kdbx-vault` still work.
+Run `chain vault list` in the same environment as the launcher. Use `chain --vault my-company mcp --agent build` for a Keychain vault. For a registered KeePass vault, open its sharing window and use `chain mcp --db my-company-2 --agent build`. `--vault`, `--db` and the legacy `--kdbx-vault` accept a UUID or local alias wherever they select a vault by ID. File paths and item IDs keep their existing syntax.
+
+Aliases are local to the device and catalog. A vault rename leaves the alias unchanged. Change the alias separately with `chain vault alias --db my-company-2 --name work-file`. For saved launchers, prefer `chain agent config` on Mac. It writes the resolved UUID into the preview, so later alias edits cannot change the connection.
 
 ## Control access on Mac
 
@@ -19,6 +21,8 @@ For a KeePass file, use `--db UUID` with the terminal registration ID. Each chan
 
 `active` means both settings allow access. The owner must still grant specific items and fields. Disabling access stops further reads on open connections and preserves the grants. Revoke a grant to remove it permanently. Grants can expire or require approval on each read. `--no-prompt` denies reads that require approval.
 
+For a Keychain read that needs approval, the **ChainPass** prompt shows the configured agent name, field, item title and a short item ID. The name comes from the launcher. It cannot prove which application sent the request. Check the item and field before you approve. Cancel an unexpected request. The Mac app also has **ChainPass: Agent Access** in the menu bar icon’s secondary-click menu. It opens the controls for pausing access across vaults.
+
 ## Find and read a granted field
 
 After `initialize` and `notifications/initialized`, the host uses `tools/list` for discovery. The default tools support this sequence:
@@ -31,6 +35,28 @@ Clients that negotiate `chain/scoped-read` version `1` get only `chain_read` and
 
 The server supports stdio protocol versions `2025-06-18` and `2025-11-25`. See the [interoperability tests](../Tests/mcp-interop/README.md) for version negotiation.
 
+## Request a signed Git commit on Mac
+
+Use a separate stdio connection for a trusted worktree. First [link an existing signer](../README.md#sign-a-git-commit-with-an-existing-openpgp-key-on-mac). Run `chain key list --vault UUID` and use the link’s item ID for `ID`. Set the launcher’s arguments yourself:
+
+```sh
+chain git mcp --agent build --vault UUID --key ID --repo /absolute/path/to/project
+```
+
+Use the worktree root. Both device and vault agent access must be active. This connection offers one tool, `chain_git_commit`, with one argument:
+
+```json
+{ "message": "Update the examples" }
+```
+
+The message must fit in 120 UTF-8 bytes on one line. The client cannot stage files, select a different repository or signer, pass Git flags, read vault fields or sign arbitrary data. Ordinary `chain mcp` connections cannot request a commit. Field grants give no signing permission.
+
+Review `git diff --cached` yourself. Approve the first prompt only if you trust the worktree, Git configuration and hooks. They can run code on your Mac before you review the signature. Check the agent name and exact signing request at the second prompt. GnuPG may also ask for your passphrase or hardware token.
+
+On success, parse `result.content[0].text` as JSON. The only field is `commit`, the new object ID. Each connection allows up to five signing requests per minute. The 60-second request deadline includes both approvals and GnuPG. A timeout, cancellation, connection loss or late failure can leave a commit in place. Check Git history before any retry.
+
+To stop signing requests, close the connection and remove its launcher entry. Disabling agent access for the vault or pausing this Mac also blocks requests. After restoring or replacing a link, check the link ID and restart the connection.
+
 ## Configure a client
 
 On Mac, run `chain agent config --client opencode --agent build --vault UUID` to print a server entry. Replace `--vault UUID` with `--db UUID` for a registered KeePass vault. If the Mac app gave you a `CHAIN_HOME` directory for file sharing, set it in the server environment as well. Keep the file sharing window open.
@@ -42,3 +68,13 @@ The [Chain skill](../skills/chain/SKILL.md) includes an optional setup script. W
 `chain agent reference ITEM --field value --vault UUID` returns a `chain://keychain/UUID/ITEM/value` reference. `chain agent resolve URI --vault UUID` checks the backend and vault, then prints the exact `chain_read` arguments. For files, use `--db UUID` on both commands. References contain identifiers and a field name. They confer no permission. Only the MCP request reads a value.
 
 Run `chain agent instructions` for client guidance. `chain agent monitor --vault UUID --agent build --limit 20` shows one snapshot of the agent's Keychain activity. For files use `chain db audit FILE`. Match the start and completion by request ID. A successful read confirms delivery to the host only.
+
+## Install the Chain skill
+
+From a reviewed checkout, run `npx skills add . --skill chain` and choose the clients you want. For Claude Code, run `/plugin marketplace add ./` from the checkout, then `/plugin install chain@polyphonic-chain`. Start a new session and use `/chain:chain`. The `claude` setup script target is Claude Desktop, a different client.
+
+For Cursor, choose Cursor in the Skills CLI. The repository also includes a [single-plugin manifest](../.cursor-plugin/plugin.json) for review in a Cursor marketplace. It points to the same skill directory by convention. No public listing is required for local use.
+
+Once this revision is on the public default branch, the remote commands are `npx skills add polyphonic/chain --skill chain` and `/plugin marketplace add polyphonic/chain`. For a release that includes the skill, use the local directory `$(npm root -g)/chain` or `$(brew --prefix polyphonic/chain/tap)/share/chain` in place of `.` with the Skills CLI. Pass the expanded absolute directory to Claude Code.
+
+Installing the skill adds instructions only. It starts no server, creates no grant and makes no edits to your MCP configuration. Set up a connection separately and keep the vault UUID in saved launchers.

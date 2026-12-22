@@ -62,7 +62,7 @@ final class ImportInvalidRowsTests: XCTestCase {
         #if CHAIN_RUST_ENGINE
         let failure = ImportRowsFailure(rows: [3, 7])
         XCTAssertEqual(RustCLI.errorLine(failure).map { String(decoding: $0, as: UTF8.self) }, "chain: invalidInput; " + failure.guidance + "\n")
-        XCTAssertEqual(RustCLI.errorLine(ChainError.invalidInput).map { String(decoding: $0, as: UTF8.self) }, "chain: invalidInput\n")
+        XCTAssertEqual(RustCLI.errorLine(ChainError.invalidInput).map { String(decoding: $0, as: UTF8.self) }, "chain: invalidInput; Check the arguments and input format with chain help COMMAND.\n")
         #endif
     }
 }

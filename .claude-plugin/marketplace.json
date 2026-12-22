@@ -1,0 +1,14 @@
+{
+  "name": "polyphonic-chain",
+  "owner": { "name": "Polyphonic" },
+  "metadata": {
+    "description": "Chain tools for owner-approved access to vault fields and Git signing."
+  },
+  "plugins": [
+    {
+      "name": "chain",
+      "source": "./",
+      "description": "Use an owner-configured Chain connection to request a granted field or an approved Git commit."
+    }
+  ]
+}

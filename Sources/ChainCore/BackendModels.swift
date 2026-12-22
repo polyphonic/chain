@@ -118,7 +118,16 @@ public struct MachineError: Codable, Sendable {
         case .auditFailure, .storageFailure: message = "The operation could not be verified. Inspect its ID before retrying a write."
         case .localCustodyUnsupported: message = "Local-only credential custody is not supported by this backend."
         case .vaultNotInitialized: message = "Initialize the selected vault first."
-        default: message = "Chain operation failed: " + kind.rawValue
+        case .invalidInput: message = "Check the arguments and input format with chain help COMMAND."
+        case .notFound: message = "Check the selected vault, item ID and source location."
+        case .denied: message = "Access denied. Ask the owner to check permissions and approval."
+        case .expired: message = "The request expired. Ask the owner to review access again."
+        case .unsupported: message = "Check chain capabilities and the selected vault type."
+        case .dependencyMissing: message = "Check that the required program is installed and accessible."
+        case .terminalRequired: message = "Run this command in an interactive terminal."
+        case .cancelled: message = "Cancelled. Check the current state before starting again."
+        case .confirmationMismatch: message = "Review the action and confirm it exactly as requested."
+        case .processFailed: message = "Run chain doctor and check whether the operation finished before retrying."
         }
         // An import refused for invalid rows, or an audit that never opened, is decided before any write.
         self.mayHaveCommitted = refusedRows == nil && !(error is AuditUnavailable) && (importProgress != nil || restoreProgress != nil ||

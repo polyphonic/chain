@@ -55,6 +55,52 @@ final class ConsoleTests: XCTestCase {
         XCTAssertEqual(combined.map(\.nativeOnly), [false, true])
     }
 
+    func testAliasesShareOneNamespaceButNeverConflateBackends() throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let registry = VaultAliases(directory: root)
+        let id = UUID()
+        let apple = VaultAliases.Entry(id: id, name: "My Company", keepass: false)
+        let db = VaultAliases.Entry(id: id, name: "My Company", keepass: true)
+        let names = try registry.names(for: [apple, db])
+        XCTAssertEqual(names[apple.key], "my-company")
+        XCTAssertEqual(names[db.key], "my-company-2")
+        XCTAssertThrowsError(try registry.names(for: [db], changing: (db, "my-company")))
+        XCTAssertEqual(try registry.names(for: [apple], changing: (apple, "work"))[apple.key], "work")
+        let renamed = VaultAliases.Entry(id: id, name: "New name", keepass: false)
+        XCTAssertEqual(try registry.names(for: [renamed])[apple.key], "work")
+        XCTAssertEqual(try registry.names(for: [db])[db.key], "my-company-2")
+        XCTAssertThrowsError(try registry.names(for: [db], changing: (db, "my-company")))
+    }
+
+    func testKeychainAliasResolvesOnlyAtTheVaultSelector() throws {
+        var apple = ListedVault(try VaultDescriptor(name: "My Company"))
+        apple.alias = "my-company"
+        let id = apple.id.uuidString
+        let item = UUID().uuidString
+        let console = Console(interactive: false, columns: 80, color: false)
+        func resolve(_ words: [String]) throws -> [String] {
+            try Vaults.resolve(words) { files in files ? [] : [apple] }
+        }
+        for words in [
+            ["--vault", "my-company", "list"],
+            ["tui", "--vault", "my-company"],
+            ["key", "list", "--vault", "my-company"],
+            ["git", "mcp", "--agent", "build", "--key", item, "--repo", "/Synthetic", "--vault", "my-company"],
+            ["agent", "config", "--client", "opencode", "--agent", "build", "--vault", "my-company"],
+            ["--vault", "my-company", "mcp", "--agent", "build"],
+            ["vault", "alias", "--vault", "my-company", "--name", "work"]
+        ] {
+            let resolved = try resolve(words)
+            XCTAssertEqual(resolved, words.map { $0 == "my-company" ? id : $0 })
+            XCTAssertEqual(try RustCLI.plan(resolved, console: console).kind, "command")
+        }
+        XCTAssertThrowsError(try resolve(["mcp", "--db", "my-company", "--agent", "build"]))
+        let untouched = ["--vault", "/Synthetic/File.kdbx", "search", "my-company"]
+        XCTAssertEqual(try resolve(untouched), untouched)
+        XCTAssertEqual(try resolve(["--vault", id, "get", "my-company"]), ["--vault", id, "get", "my-company"])
+    }
+
     func testFileVaultInventoryIgnoresAppleRegistrationIDsAndRejectsUnsafeCatalogs() throws {
         let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)

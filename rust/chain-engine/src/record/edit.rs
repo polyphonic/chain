@@ -48,6 +48,7 @@ pub fn template(category: Category) -> Vec<(&'static str, bool, &'static str)> {
         ],
         Category::BankAccount => vec![
             ("bank", false, ""),
+            ("url", false, ""),
             ("accountHolder", false, ""),
             ("accountNumber", true, ""),
             ("routingNumber", false, ""),

@@ -33,6 +33,8 @@ def verify(bundle, *, storage_probe=False, release=False):
     team = expected['com.apple.developer.team-identifier']
     if release and signing.DOCUMENT_CONTAINER not in expected_info.get('NSUbiquitousContainers', {}):
         raise ValueError('Public releases require the shared Chain document container.')
+    if release and info.get('CFBundleVersion') != expected_info['CFBundleVersion']:
+        raise ValueError('Rebuild the CLI with the current Apple build number before release.')
     def requirement(bundle_id):
         return f'=anchor apple generic and identifier "{bundle_id}" and certificate leaf[subject.OU] = "{team}"'
     run(['/usr/bin/codesign', '--verify', '--strict', '-R', requirement(identifier), str(bundle)])

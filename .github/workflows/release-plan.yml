@@ -1,7 +1,7 @@
 name: Draft CLI release notes
 on:
   push:
-    branches: [main]
+    branches: [production]
   workflow_dispatch:
 permissions:
   contents: read

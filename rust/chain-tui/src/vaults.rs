@@ -4,12 +4,15 @@ macro_rules! notice {
         crate::workspace::dialog::message("Vault", &format!($($arg)*), false)?
     };
 }
+pub(crate) mod aliases;
 mod breach;
 pub(crate) mod command;
 mod draft;
 mod groups;
 mod home;
 mod library;
+#[cfg(target_os = "macos")]
+mod openpgp;
 mod permissions;
 mod picker;
 mod records;
@@ -138,6 +141,8 @@ pub fn run(args: &[OsString]) -> io::Result<Option<Vec<OsString>>> {
                 }
                 "q" => return Ok(Some(vec![])),
                 "appearance" => home::appearance()?,
+                #[cfg(target_os = "macos")]
+                "openpgp" if helper.is_some() => openpgp::run(&store, helper.as_ref().unwrap())?,
                 "default" => {
                     let mut rows = vec![("Vault manager".into(), "Choose on each launch".into())];
                     rows.extend(
@@ -423,14 +428,13 @@ fn file_addresses(store: &Store) -> Vec<(Uuid, std::path::PathBuf)> {
 
 #[cfg(target_os = "macos")]
 fn refresh_shared_files() {
-    if std::env::var_os("CHAIN_HOME").is_some() {
-        return;
-    }
     if let Some(helper) = std::env::current_exe()
         .ok()
         .and_then(|exe| catalog::bundled_apple_helper(&exe).ok().flatten())
     {
-        let _ = chain_owner_client::list_vaults(&helper);
+        if let Ok(inventory) = chain_owner_client::list_vaults(&helper) {
+            aliases::remember(inventory.selectors);
+        }
     }
 }
 
@@ -448,6 +452,7 @@ fn discover_apple(
             error.message()
         ))
     })?;
+    aliases::remember(descriptors.selectors);
     // A partial response never replaces the catalog. Keep offline or renamed
     // registrations and preserve the owner's selection, including an empty one.
     let mut candidate = store.catalog.clone();
@@ -527,8 +532,7 @@ pub fn explicit(path: &Path) -> io::Result<bool> {
     };
     store.catalog.selected = Some(id);
     store.save()?;
-    #[cfg(target_os = "macos")]
-    refresh_shared_files();
+    aliases::registered(&store);
     manage(&mut store, id, false)
 }
 

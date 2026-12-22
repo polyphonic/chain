@@ -147,7 +147,7 @@ public final class KeychainStore: VaultStore, VaultCatalog, ConditionalSecretSto
         _ = try vaultDescriptor()
         let rows = try summaries()
         return rows.lazy.filter {
-            $0.id != FolderCatalog.recordID && $0.category != .deleted && $0.linkedLoginID == nil
+            $0.id != FolderCatalog.recordID && $0.linkedLoginID == nil
         }.count
     }
 

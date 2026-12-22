@@ -30,7 +30,13 @@
     "LICENSE",
     "NOTICE",
     "THIRD_PARTY_NOTICES.txt",
-    "rust/THIRD_PARTY_NOTICES.md"
+    "rust/THIRD_PARTY_NOTICES.md",
+    "skills/chain/SKILL.md",
+    "skills/chain/scripts/setup.mjs",
+    ".claude-plugin/marketplace.json",
+    ".claude-plugin/plugin.json",
+    ".cursor-plugin/plugin.json",
+    "brand/assets/chain-mark-flat-gold.svg"
   ],
   "scripts": {
     "brand:build": "make brand-build",

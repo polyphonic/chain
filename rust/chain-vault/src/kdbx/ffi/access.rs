@@ -9,6 +9,23 @@ use std::{
 };
 type Receive = extern "C" fn(*mut c_void, *const u8, usize);
 
+#[no_mangle]
+unsafe extern "C" fn chain_document_vault_aliases(
+    directory: *const c_char,
+    request: *const c_char,
+    context: *mut c_void,
+    receive: Receive,
+) -> bool {
+    call(|| {
+        let request = serde_json::from_str(unsafe { text(request)? })?;
+        let result = crate::aliases::apply(Path::new(unsafe { text(directory)? }), request)?;
+        let bytes = serde_json::to_vec(&result)?;
+        receive(context, bytes.as_ptr(), bytes.len());
+        Ok(())
+    })
+    .is_some()
+}
+
 #[cfg(target_vendor = "apple")]
 #[no_mangle]
 unsafe extern "C" fn chain_document_activity_page(

@@ -1,16 +1,27 @@
 # Release the Chain CLI to npm and Homebrew
 
-The Homebrew template expects the reviewed npm archive to include `skills/chain`, `.claude-plugin`, `.cursor-plugin` and `brand/assets/chain-mark-flat-gold.svg`. Check both plugin versions against the npm version before packaging. The formula installs those files in `share/chain`. It does not register an agent, run setup or change client permissions.
-
-Both installers use the same signed macOS CLI tarball. After publication, the [Homebrew tap](https://github.com/polyphonic/homebrew-chain) will track `chain@next`, including prereleases. The formula keeps `chain` and `chain-tui` together in `libexec/Chain.app` and links only `chain` into `bin`. Homebrew users don't need Node.js.
+Both installers use the same signed macOS CLI tarball. After publication, the [Homebrew tap](https://github.com/polyphonic/homebrew-chain) will track `chain@next`, including prereleases. The formula keeps `chain` and `chain-tui` together in `libexec/Chain.app` and links only `chain` into `bin`. The Homebrew CLI runs without Node.js. The optional skill setup script uses Node.js.
 
 Chain for Mac is in development and is planned as a direct download signed with Developer ID.
 
 ## Prepare the release
 
-Before the first release, [create the release keys](release-keys.md) and review both public keys on protected `main`. The workflow stops if either key or signature is missing.
+Before the first release, [verify both public keys](release-keys.md) on protected `production`. The workflow stops if either key or signature is missing.
 
-Build both macOS architectures with `npm run build:universal`. Sign the host and terminal with Developer ID and the correct entitlements, notarize and staple the bundle, and verify a clean installation. The package includes both executables and the license notices. Validate locally before packaging:
+Match the Claude Code and Cursor plugin versions to `package.json`. The install test uses `.build/debug/chain` by default. Rebuild it in the release checkout before testing:
+
+```sh
+make engine
+swift build --force-resolved-versions --product chain
+npm run test:install
+npx skills add . --list
+claude plugin validate .claude-plugin/marketplace.json
+claude plugin validate .claude-plugin/plugin.json
+```
+
+Check that the archive includes `skills/chain`, `.claude-plugin`, `.cursor-plugin` and `brand/assets/chain-mark-flat-gold.svg`. The formula installs those files in `share/chain`. Neither installer should register an agent, run setup or change client permissions.
+
+Increment the [Apple build number](apple-signing.md) and build both macOS architectures with `npm run build:universal`. Sign the host and terminal with Developer ID and the correct entitlements, notarize and staple the bundle, and verify a clean installation. Check that the shared folder still reads **Chain** in Finder after an upgrade. The package includes both executables and the license notices. Validate locally before packaging:
 
 ```sh
 CHAIN_PUBLISH_APPROVED=1 node scripts/check-release.mjs
@@ -34,7 +45,7 @@ The signer checks the digest before prompting and verifies both signatures befor
 
 ## Configure publishing
 
-Require review on the GitHub `npm` environment. Restrict the `npm` and `homebrew` environments to `main` in `polyphonic/chain`. In `homebrew`, set `HOMEBREW_TAP_TOKEN` to a fine-grained GitHub token with **Contents: Read and write** only for `polyphonic/homebrew-chain`. The source repository's `GITHUB_TOKEN` cannot update another repository. Make the tap public at launch so Homebrew can clone it.
+Require review on the GitHub `npm` environment. Restrict the `npm` and `homebrew` environments to protected `production` in `polyphonic/chain`. In `homebrew`, set `HOMEBREW_TAP_TOKEN` to a fine-grained GitHub token with **Contents: Read and write** only for `polyphonic/homebrew-chain`. The source repository's `GITHUB_TOKEN` cannot update another repository. Make the tap public at launch so Homebrew can clone it.
 
 On npm, enable account 2FA for each maintainer and register a security key. In **chain → Settings → Publishing access**, choose **Require two-factor authentication and disallow tokens**. Review existing trusted publishers separately: OIDC can still publish directly if granted that permission.
 
@@ -46,7 +57,7 @@ The macOS build statically links libusb under LGPL 2.1 or later. Include the exa
 
 ## Publish
 
-Dispatch `publish.yml` from protected `main` with the SHA-256 recorded at review. Before unpacking, the macOS job checks that digest, the exact filename and both signatures against the keys in `signing/`. It checks the package against the checkout and verifies both architectures, Developer ID signing, Gatekeeper and the stapled ticket.
+Manually dispatch `publish.yml` from protected `production` with the SHA-256 recorded at review. Before unpacking, the macOS job checks that digest, the exact filename and both signatures against the keys in `signing/`. It checks the package against the checkout and verifies both architectures, Developer ID signing, Gatekeeper and the stapled ticket.
 
 The job installs the formula from the reviewed tarball, compares the installed bundle byte for byte and runs `brew test polyphonic/chain/tap`. The next job stages those same bytes for `next` using OIDC. The runner needs npm 11.15.0 or newer. npm provenance requires a public source repository.
 

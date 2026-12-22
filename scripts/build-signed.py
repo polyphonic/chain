@@ -25,6 +25,9 @@ DEFAULT_BUNDLE_ID = 'chain.cli'
 TUI_IDENTIFIER = 'chain.tui'
 TUI_EXECUTABLE = 'chain-tui'
 DOCUMENT_CONTAINER = 'iCloud.chain'
+# iCloud tracks container metadata by Apple build number, even when a
+# prerelease keeps the same npm version. Increment for each shipping build.
+BUNDLE_BUILD = '5'
 DEFAULT_NAMESPACE = 'chain.v1'
 ACCESS_GROUP = TEAM + '.chain.key'
 # Synthetic acceptance probes need an independent app identity for denial tests.
@@ -62,7 +65,7 @@ def configuration(profile, bundle_id, access_group, namespace, sandbox_inherit, 
         entitlements.update({'com.apple.security.app-sandbox': True, 'com.apple.security.inherit': True})
     info = {'CFBundleIdentifier': bundle_id, 'CFBundleExecutable': 'chain', 'CFBundleName': 'Chain',
             'CFBundleDisplayName': 'Chain',
-            'CFBundlePackageType': 'APPL', 'CFBundleVersion': core_version, 'CFBundleShortVersionString': core_version,
+            'CFBundlePackageType': 'APPL', 'CFBundleVersion': BUNDLE_BUILD, 'CFBundleShortVersionString': core_version,
             'ChainVersion': version,
             'LSMinimumSystemVersion': '15.0', 'LSUIElement': True,
             'ChainKeychainNamespace': namespace, 'ChainKeychainAccessGroup': group}

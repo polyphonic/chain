@@ -76,6 +76,8 @@ class SigningTests(unittest.TestCase):
         # Finder can use the name of whichever client registered the container last.
         self.assertEqual(info['CFBundleName'], 'Chain')
         self.assertEqual(info['CFBundleDisplayName'], 'Chain')
+        # The original host published its old bundle name at build 0.1.0.
+        self.assertGreater(tuple(map(int, info['CFBundleVersion'].split('.'))), (0, 1, 0))
         self.assertTrue(info['NSUbiquitousContainers'][container]['NSUbiquitousContainerIsDocumentScopePublic'])
         self.assertEqual(authorized['com.apple.developer.icloud-services'], ['CloudDocuments'])
         profile['Entitlements']['com.apple.developer.icloud-services'] = '*'

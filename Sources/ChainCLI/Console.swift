@@ -102,11 +102,11 @@ struct Console {
 
     func vaults(_ rows: [ListedVault]) -> String {
         guard !rows.isEmpty else { return "  No vaults yet. Run chain tui to create or open one." }
-        let apple = rows.filter { $0.path == nil }.map { ($0.id.uuidString, $0.name + ($0.id == VaultDefaults.defaultID ? " (default)" : "")) }
-        let files = rows.compactMap { row in row.path.map { (row.name, $0) } }
+        let apple = rows.filter { $0.path == nil }.map { ($0.alias ?? "-", $0.name + ($0.id == VaultDefaults.defaultID ? " (default)" : "") + "  " + $0.id.uuidString) }
+        let files = rows.filter { $0.path != nil }.map { ($0.alias ?? "-", "\($0.name)  \($0.id.uuidString)" + ($0.nativeOnly == true ? " (Mac app only)" : "")) }
         var sections: [String] = []
-        if !apple.isEmpty { sections.append(details("Apple Keychain", apple) + "\n    chain --vault UUID list") }
-        if !files.isEmpty { sections.append(details("KeePass vaults", files) + "\n    chain --vault /absolute/path/to/file.kdbx list") }
+        if !apple.isEmpty { sections.append(details("Apple Keychain · alias, name and UUID", apple) + "\n    Use --vault with a Keychain UUID or alias.") }
+        if !files.isEmpty { sections.append(details("KeePass · alias, name and UUID", files) + "\n    Use --db with a registered UUID or alias for agent access. File commands take an absolute path.") }
         return sections.joined(separator: "\n\n")
     }
 

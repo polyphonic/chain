@@ -24,6 +24,12 @@ final class TOTPTests: XCTestCase {
         }
         XCTAssertThrowsError(try access.totp(ordinary.summary.id, caller: .human))
         XCTAssertThrowsError(try access.codeItems(caller: .agent("test")))
+        let longer = try TOTPCredential(secret: seed, period: 60).item(label: "One minute")
+        try store.insert(longer)
+        let timers = try access.codeTimers(caller: .human)
+        XCTAssertEqual(timers.map(\.period).sorted(), [30, 30, 60])
+        XCTAssertEqual(timers.first { $0.period == 60 }?.summary.id, longer.summary.id)
+        XCTAssertThrowsError(try access.codeTimers(caller: .agent("test")))
         XCTAssertThrowsError(try access.totp(login.summary.id, caller: .agent("test")))
     }
 

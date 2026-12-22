@@ -7,6 +7,8 @@ public final class MCPServer {
     private let accessResult: Result<AccessController, ChainError>
     private let caller: Caller
     private let requireAgentAccess: () throws -> Void
+    private let gitCommit: ((String) throws -> String)?
+    private var signingLimiter = ApprovalLimiter()
     private var pendingValidation: (() throws -> Void)?
     private let uptime: () -> TimeInterval
     /// The serial transport calls this before each response write. It cannot
@@ -24,12 +26,21 @@ public final class MCPServer {
     }
     /// A failed audit enrollment still allows a protocol handshake. Every valid
     /// tool call receives the startup failure without touching the vault.
-    public init(accessResult: Result<AccessController, ChainError>, agent: String, requireAgentAccess: @escaping () throws -> Void = {}, uptime: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }) throws {
+    public convenience init(accessResult: Result<AccessController, ChainError>, agent: String, requireAgentAccess: @escaping () throws -> Void = {}, uptime: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }) throws {
+        try self.init(accessResult: accessResult, agent: agent, requireAgentAccess: requireAgentAccess,
+                      gitCommit: nil, uptime: uptime)
+    }
+    // Only a separate Chain launcher can supply a signer. A client cannot
+    // switch an existing read connection to this profile during negotiation.
+    package init(accessResult: Result<AccessController, ChainError>, agent: String,
+                 requireAgentAccess: @escaping () throws -> Void, gitCommit: ((String) throws -> String)?,
+                 uptime: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }) throws {
         guard Grant.validAgent(agent) else { throw ChainError.invalidInput }
         self.accessResult = accessResult; caller = .agent(agent)
         self.requireAgentAccess = requireAgentAccess
+        self.gitCommit = gitCommit
         self.uptime = uptime
-        rustState = try RustRecord.request(RustMCP.new, .object(["agent": .string(agent), "uptime": .number(uptime())]))
+        rustState = try RustRecord.request(RustMCP.new, .object(["agent": .string(agent), "uptime": .number(uptime()), "gitOnly": .bool(gitCommit != nil)]))
     }
     /// Protocol state owned by the Rust MCP core; opaque to this host.
     private var rustState = Data()
@@ -70,7 +81,10 @@ extension MCPServer {
         guard let id = step.id, let name = step.name, let arguments = step.arguments else { return nil }
         func failure(_ code: String) -> [String: Any]? {
             clearPendingValidation()
-            guard let data = try? RustRecord.request(RustMCP.toolError, .object(["id": id, "code": .string(code)])) else { return nil }
+            // A conflict may be detected *after* Git updated HEAD. Field-read
+            // guidance to refresh and retry would risk a second commit.
+            let reported = gitCommit != nil && ["conflict", "notFound"].contains(code) ? "operationFailed" : code
+            guard let data = try? RustRecord.request(RustMCP.toolError, .object(["id": id, "code": .string(reported), "tool": .string(name)])) else { return nil }
             return reply(data)
         }
         do {
@@ -82,6 +96,21 @@ extension MCPServer {
             guard let call = started.call else { throw ChainError(rawValue: started.error ?? "") ?? .invalidInput }
             try requireAgentAccess()
             let access = try accessResult.get()
+            if let gitCommit {
+                guard call["tool"]?.string == "chain_git_commit", let message = call["message"]?.string else { throw ChainError.denied }
+                try signingLimiter.reserve(uptime: uptime())
+                try checkpoint()
+                let oid = try gitCommit(message)
+                guard [40, 64].contains(oid.utf8.count), oid.allSatisfy({ $0.isASCII && $0.isHexDigit }) else { throw ChainError.processFailed }
+                try checkpoint()
+                try requireAgentAccess()
+                pendingValidation = requireAgentAccess
+                return reply(try Codec.encode(JSONValue.object([
+                    "id": id, "jsonrpc": .string("2.0"),
+                    "result": .object(["content": .array([.object(["type": .string("text"),
+                        "text": .string("{\"commit\":\"\(oid)\"}")])])])
+                ])))
+            }
             let output: Data
             switch call["tool"]?.string {
             case "chain_list":

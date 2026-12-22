@@ -24,6 +24,7 @@ struct Tile {
 
 fn tiles(store: &Store, apple: bool) -> Vec<Tile> {
     let mut rows = vec![];
+    let aliases = super::aliases::display(store).unwrap_or_default();
     for (i, e) in store.catalog.entries.iter().enumerate() {
         let backend = match e.location {
             Location::Kdbx { .. } => "KeePass",
@@ -38,7 +39,10 @@ fn tiles(store: &Store, apple: bool) -> Vec<Tile> {
             tab: 0,
             command: (i + 1).to_string(),
             title: display_safe(&e.name),
-            subtitle: format!("{backend}{suffix}"),
+            subtitle: match aliases.get(&super::aliases::key(e)) {
+                Some(alias) => format!("{backend}{suffix}  ·  Alias: {alias}"),
+                None => format!("{backend}{suffix}"),
+            },
             note: display_safe(&e.location_label()),
             id: Some(e.id),
         });
@@ -82,6 +86,7 @@ fn tiles(store: &Store, apple: bool) -> Vec<Tile> {
     );
     if apple {
         add(2,"autofill","AutoFill","macOS settings","Open AutoFill & Passwords in System Settings. The Chain provider requires the full app.");
+        add(2,"openpgp","OpenPGP signing","GnuPG  ·  Git","Find a signing key, link it to a Keychain vault on this Mac or sign staged changes. GnuPG keeps the private key.");
     }
     add(2,"import","Import","Transfer  ·  Recovery","Copy between vaults or restore a backup. To import a CSV, open the destination vault and press F2.");
     add(

@@ -10,6 +10,7 @@ extension ChainCLI {
             try args.finish()
             print("""
             Use only the Chain MCP connection the owner selected for this task.
+            Owner commands accept vault UUIDs or local aliases. Configurations and references use the fixed UUID. Renaming a vault leaves its alias unchanged.
             Explain why the task needs the field before requesting it. Keep secrets out of the explanation.
             Use chain_list with limit and includeFields=true to find granted field names.
             If discovery is unavailable, ask the owner for an exact item ID and field.

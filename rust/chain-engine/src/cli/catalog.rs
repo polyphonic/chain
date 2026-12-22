@@ -64,7 +64,7 @@ impl Command {
     }
 }
 
-const TUI: Command = cmd("tui", "[--demo]", "Open the vault manager")
+const TUI: Command = cmd("tui", "[--demo | --kdbx FILE]", "Open the vault manager")
     .note("Press d on a vault to set or clear the default for bare chain. Use --demo for sample data. To open a file directly, run chain /path/to/vault.kdbx.")
     .example("chain tui --demo");
 const MENU: Command = cmd("menu", "[--all] [--json]", "Find a command by typing a few words")
@@ -145,7 +145,7 @@ const KDBX: Section = ("Database files", &[
     cmd("db analyze", "FILE [--stdin-json]", "Check for weak and reused passwords locally").note("Returns login IDs and findings. No passwords or hashes leave the device."),
     cmd("db status", "FILE [--stdin-json]", "Check cloud upload and local history capacity").note(FACTORS),
     cmd("db audit", "FILE [--stdin-json]", "Show recent access receipts on this device").note(FACTORS),
-    cmd("db list", "FILE [--trash | [--folder ID] [--category CATEGORY | --codes] [--search TEXT]] [--stdin-json]", "List entries without values").shortcut("db ls").note(FACTORS),
+    cmd("db list", "FILE [--trash | [--folder ID | --group ID] [--category CATEGORY | --codes] [--search TEXT]] [--stdin-json] [--json]", "List entries without values").shortcut("db ls").note(FACTORS),
     cmd("db favorite list", "FILE [--stdin-json]", "List favorites").note("Or use chain --vault PATH favorite list."),
     cmd("db favorite get", "FILE ID [--stdin-json]", "Check if an entry is a favorite"),
     cmd("db favorite add", "FILE ID --expected-revision TOKEN [--stdin-json]", "Mark a reviewed entry as a favorite"),
@@ -153,9 +153,9 @@ const KDBX: Section = ("Database files", &[
     cmd("db folder list", "FILE [--stdin-json]", "List folder paths, IDs and revisions").note("Use IDs to distinguish folders with the same name. Any save invalidates these revisions."),
     cmd("db folder create", "FILE PARENT_ID --name NAME --expected-revision TOKEN [--stdin-json]", "Create a folder under the reviewed parent").note("Use the parent's revision from db folder list."),
     cmd("db folder rename", "FILE FOLDER_ID --name NAME --expected-revision TOKEN [--stdin-json]", "Rename a reviewed folder"),
-    cmd("db folder assign", "FILE ID FOLDER_ID --expected-revision TOKEN --yes [--stdin-json]", "Move an item to a folder").note("Use the item's revision from show and the destination ID from db folder list."),
+    cmd("db folder assign", "FILE ID [--folder] FOLDER_ID --expected-revision TOKEN --yes [--stdin-json]", "Move an item to a folder").note("Use the item's revision from show and the destination ID from db folder list."),
     cmd("db folder rm", "FILE FOLDER_ID --expected-revision TOKEN --yes [--stdin-json]", "Remove an empty folder other than the root").shortcut("db folder delete"),
-    cmd("db search", "FILE TEXT [--category CATEGORY] [--folder ID] [--stdin-json]", "Search titles, tags, usernames and domains").note(FACTORS),
+    cmd("db search", "FILE TEXT [--category CATEGORY] [--folder ID | --group ID] [--stdin-json] [--json]", "Search titles, tags, usernames and domains").note(FACTORS),
     cmd("db inspect", "FILE ID [--stdin-json]", "Show fields, native attachment names and the current revision").note(FACTORS),
     cmd("db show", "FILE ID [(--field FIELD | --totp) --reveal] [--stdin-json]", "Inspect an entry or reveal one value").note(SHOW),
     cmd("db get", "FILE ID --field FIELD --reveal [--stdin-json]", "Write one field to stdout as JSON").note(FACTORS),
@@ -168,10 +168,10 @@ const KDBX: Section = ("Database files", &[
     cmd("db edit", "FILE ID [--field FIELD] --expected-revision TOKEN --stdin-json", "Change one field or replace a reviewed item")
         .note("Use the revision from show. Pipe masterPassword and any keyFile with either a string value for --field or a complete record for replacement. Choose an existing field name."),
     cmd("db rm", "FILE ID --expected-revision TOKEN --yes [--stdin-json]", "Move an entry to the trash").shortcut("db delete").note(FACTORS),
-    cmd("db trash list", "FILE [--stdin-json]", "List trashed items and revisions").note(FACTORS),
+    cmd("db trash list", "FILE [--stdin-json] [--json]", "List trashed items and revisions").note(FACTORS),
     cmd("db trash restore", "FILE ID --expected-revision TOKEN [--stdin-json]", "Restore a trashed item").note(FACTORS),
     cmd("db trash purge", "FILE ID --expected-revision TOKEN --yes [--stdin-json]", "Permanently delete a trashed item").note(FACTORS),
-    cmd("db backup", "FILE NEW_FILE [--stdin-json]", "Verify and copy an encrypted vault").note(FACTORS),
+    cmd("db backup", "FILE [--output] NEW_FILE [--stdin-json]", "Verify and copy an encrypted vault").note(FACTORS),
     cmd("db recover", "BACKUP NEW_FILE [--stdin-json]", "Restore and register a new vault").note(FACTORS),
 ]);
 
@@ -215,9 +215,12 @@ const MAC: &[Section] = &[
             .note("Checks run locally. With --breaches, Chain sends five-character password hash prefixes to api.pwnedpasswords.com."),
     ]),
     ("Vaults", &[
-        cmd("vault list", "", "List Apple Keychain vaults and registered KeePass files").readable()
-            .note("Use --vault UUID for Apple Keychain or --vault /absolute/path/file.kdbx for a file. Without a selector, commands use the default Keychain vault.")
-            .example("chain --vault UUID list"),
+        cmd("vault list", "", "List vault names, local aliases and UUIDs").readable()
+            .note("Use --vault with a Keychain UUID or alias. Use --db with a registered KeePass UUID or alias for agent commands. Database commands still take file paths. Renaming a vault leaves its alias unchanged.")
+            .example("chain --vault my-company list"),
+        cmd("vault alias", "(--vault UUID|ALIAS | --db UUID|ALIAS) --name NEW", "Change a local alias without renaming the vault")
+            .note("Use 1 to 64 lowercase ASCII letters, digits and single hyphens. My Company becomes my-company, then my-company-2. Previous aliases stay reserved for that vault. Generated configurations keep the UUID.")
+            .example("chain vault alias --vault my-company --name work"),
         cmd("vault status", "", "Show the vault, item count and grants").shortcut("status").readable()
             .example("chain --vault UUID status"),
         cmd("vault init", "[--name NAME]", "Initialize the selected vault"),
@@ -262,23 +265,40 @@ const MAC: &[Section] = &[
         cmd("grant revoke-agent", "--agent NAME [--expected-revision TOKEN --yes [--include-any-agent]]", "Preview or revoke an agent's grants")
             .note("Preview first. Use the returned revision with --yes to revoke. Removing shared grants affects every agent."),
         cmd("agent instructions", "", "Print safe instructions for a Chain MCP client"),
-        cmd("agent access", "status|enable|disable (--vault UUID | --db UUID)", "Manage agent access for one vault on this Mac")
+        cmd("agent access", "((status|enable|disable) (--vault UUID|ALIAS | --db UUID|ALIAS) | (status|pause|resume) --device)", "Manage agent access for a vault or this Mac")
             .note("Use --vault for Keychain or --db for a KeePass registration. Changes require Mac authentication. Existing grants still apply. To check or pause all vaults, use chain agent access status|pause|resume --device.")
             .example("chain agent access enable --vault UUID"),
-        cmd("agent config", "(--vault UUID | --db UUID) --agent NAME --client CLIENT [--no-prompt]", "Print a scoped MCP configuration")
-            .note("Clients: opencode, hermes, claude, cursor, vscode. Review the JSON before installing. Configuring a server grants no access."),
-        cmd("agent reference", "ID --field FIELD (--vault UUID | --db UUID)", "Make a vault-scoped reference without reading a value"),
-        cmd("agent resolve", "URI (--vault UUID | --db UUID)", "Validate a reference and print chain_read arguments")
+        cmd("agent config", "(--vault UUID|ALIAS | --db UUID|ALIAS) --agent NAME --client CLIENT [--no-prompt]", "Print a scoped MCP configuration")
+            .note("Clients: opencode, hermes, claude, cursor, vscode. Aliases resolve to fixed UUIDs. Review the JSON before installing. Configuring a server grants no access."),
+        cmd("agent reference", "ID --field FIELD (--vault UUID|ALIAS | --db UUID|ALIAS)", "Make a vault-scoped reference without reading a value"),
+        cmd("agent resolve", "URI (--vault UUID|ALIAS | --db UUID|ALIAS)", "Validate a reference and print chain_read arguments")
             .note("Only accepts references for the specified vault. The agent still needs permission for this field."),
-        cmd("agent monitor", "--vault UUID --agent NAME [--limit N]", "Show recent Keychain receipts for one agent")
+        cmd("agent monitor", "--vault UUID|ALIAS --agent NAME [--limit N]", "Show recent Keychain receipts for one agent")
             .note("Returns one snapshot. For a KeePass file use chain db audit FILE."),
-        cmd("mcp", "[--db UUID] --agent NAME [--no-prompt]", "Start an MCP server over stdio")
-            .note("Start one server per vault. For Keychain, get the UUID from chain vault list. For a KeePass vault, use --db UUID with an open sharing window. Both the Mac and the vault must allow agent access. The agent can find granted fields with chain_list, read one with chain_read and check receipts with chain_audit. --no-prompt denies reads that need approval.")
+        cmd("mcp", "[--vault UUID|ALIAS | --db UUID|ALIAS | --kdbx-vault UUID|ALIAS] --agent NAME [--no-prompt]", "Start an MCP server over stdio")
+            .note("Start one server per vault. Use a UUID or local alias from chain vault list. For KeePass, use --db with an open sharing window. Both the Mac and the vault must allow agent access. The agent can find granted fields with chain_list, read one with chain_read and check receipts with chain_audit. --no-prompt denies reads that need approval.")
             .example("chain --vault UUID mcp --agent build"),
         cmd("audit", "[--actor human|agent:NAME] [--item ID] [--outcome OUTCOME] [--since ISO_DATE] [--until ISO_DATE] [--limit N]", "Show recent activity")
             .example("chain audit --outcome denied --limit 10"),
         cmd("audit verify", "", "Check receipts for gaps and unfinished operations"),
         cmd("audit rotate", "", "Start a new log segment and keep the old one"),
+    ]),
+    ("Developer keys", &[
+        cmd("key discover", "[--home DIR] [--provider homebrew|macgpg|macports]", "Show OpenPGP fingerprints and signing availability").readable()
+            .note("Inspect one existing GnuPG home. Defaults to GNUPGHOME or ~/.gnupg. Use --home for a trusted alternate directory. No private key export.")
+            .example("chain key discover --provider macgpg"),
+        cmd("key link", "NAME --fingerprint FINGERPRINT --vault UUID|ALIAS [--home DIR] [--provider homebrew|macgpg|macports]", "Link an existing GnuPG signer on this Mac")
+            .note("Choose the full fingerprint of a signing key or subkey from key discover. The local link contains public identifiers and the provider location. Keep the entire original keyring."),
+        cmd("key list", "--vault UUID|ALIAS", "List this Mac's linked OpenPGP signers").readable(),
+        cmd("git commit", "--key NAME -m MESSAGE --vault UUID|ALIAS", "Sign the staged changes with a linked OpenPGP key")
+            .note("Use a trusted repository. Review the staged changes first. Git runs its normal hooks. Chain asks for approval on each commit. GnuPG handles passphrases.")
+            .example("chain git commit --key work -m Update --vault UUID"),
+        cmd("git mcp", "--agent NAME --vault UUID|ALIAS --key ID --repo DIR", "Start a Git-only MCP connection for one trusted repository")
+            .note("Use a link ID from key list and the absolute worktree root. The only tool accepts a commit message. The owner must approve Git and local hooks, then the exact signing request. No read tools or unattended signing.")
+            .example("chain git mcp --agent build --vault UUID --key ID --repo /path/to/project"),
+        cmd("key ssh-add", "ID (--vault UUID|ALIAS | --file PATH)", "Load a selected SSH key into your current SSH agent for 15 minutes"),
+        cmd("key aws-process", "ID --profile NAME (--vault UUID|ALIAS | --file PATH)", "Supply one static profile to an AWS credential_process pipe")
+            .note("AWS receives usable credentials. Requires owner authentication. Standard output must be a pipe."),
     ]),
     ("Backup and transfer", &[
         cmd("backup", "--output PATH [--password-stdin]", "Create an encrypted backup")
@@ -333,9 +353,13 @@ const PORTABLE: &[Section] = &[KDBX, (
         GENERATE,
         TUI,
         MENU,
+        cmd("vault list", "", "List registered KeePass vault names, local aliases and UUIDs").readable(),
+        cmd("vault alias", "--db UUID|ALIAS --name NEW", "Change a local alias without renaming the vault")
+            .note("Use 1 to 64 lowercase ASCII letters, digits and single hyphens. Old aliases stay reserved for that vault.")
+            .example("chain vault alias --db my-company --name work"),
         cmd(
             "mcp",
-            "--db UUID --agent NAME [--no-prompt]",
+            "(--db UUID|ALIAS | --kdbx-vault UUID|ALIAS) --agent NAME [--no-prompt]",
             "Start an MCP server for a file vault over stdio",
         )
         .note("Open a sharing window first. Start one server per vault. The agent can find granted fields with chain_list, read one with chain_read and check receipts with chain_audit. --no-prompt denies reads that need approval.")
