@@ -102,6 +102,12 @@ struct Arguments {
     @MainActor static func vault(id: UUID = VaultDefaults.defaultID) throws -> OwnedVault {
         OwnedVault(store: try keychainStore(vaultID: id), audit: try audit(vaultID: id), recovery: AppleRecoveryEngine())
     }
+    /// Opening history can enroll a new database. A launcher-supplied UUID
+    /// must identify a registered Keychain vault before that can happen.
+    @MainActor static func agentVault(id: UUID) throws -> OwnedVault {
+        guard (try? keychainStore(vaultID: id).vaultDescriptor().id) == id else { throw ChainError.denied }
+        return try vault(id: id)
+    }
     static func boundedStdin(limit: Int) throws -> Data {
         guard isatty(STDIN_FILENO) == 0 else { throw ChainError.invalidInput }
         var data = Data()
@@ -255,9 +261,12 @@ struct Arguments {
             let cancellation = MCPCancellation()
             let access: Result<AccessController, ChainError>
             do {
-                access = .success(try vault(id: vaultID).access(approveAgentAccess: noPrompt ? nil : { request in
+                access = .success(try agentVault(id: vaultID).access(approveAgentAccess: noPrompt ? nil : { request in
                     try AppleAgentApproval.authorize(request, cancelled: { cancellation.isCancelled })
                 }))
+            } catch ChainError.denied {
+                // Preserve protocol discovery and ping without opening storage.
+                access = .failure(.denied)
             } catch is AuditUnavailable {
                 access = .failure(.auditFailure)
             }

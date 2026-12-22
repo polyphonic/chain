@@ -86,8 +86,7 @@ extension ChainCLI {
             guard db == nil, let limit = Int(try args.option("--limit") ?? "100") else { throw ChainError.invalidInput }
             try args.finish()
             if details {
-                guard (try? keychainStore(vaultID: scope).vaultDescriptor().id) == scope else { throw ChainError.denied }
-                let controller = try self.vault(id: scope).access
+                let controller = try agentVault(id: scope).access
                 try await HumanAuthentication.authorize(controller) {
                     let reason = "Show the tools and field names used by launcher \(name) in vault \(scope.uuidString.prefix(8))"
                     try await AppleDeviceAuthenticator().authenticate(reason: reason, cancelled: { Task.isCancelled })

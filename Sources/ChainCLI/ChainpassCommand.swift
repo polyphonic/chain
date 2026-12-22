@@ -24,9 +24,7 @@ extension ChainCLI {
         guard verb == "mcp" else { throw ChainError.invalidInput }
         try args.finish()
         let cancellation = MCPCancellation(), policy = try MacAgentAccess()
-        // Never enroll history for an arbitrary vault ID supplied by a launcher.
-        guard (try? keychainStore(vaultID: vault).vaultDescriptor().id) == vault else { throw ChainError.denied }
-        let server = try request.server(access: self.vault(id: vault).access, policy: {
+        let server = try request.server(access: agentVault(id: vault).access, policy: {
             guard !cancellation.isCancelled else { throw ChainError.cancelled }
             try policy.requireEnabled(for: vault, in: .keychain)
         }, approve: AppleAgentApproval.authorizeChainpass, execute: ChainpassProvider.execute)

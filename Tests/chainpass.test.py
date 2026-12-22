@@ -250,6 +250,7 @@ class Chainpass(unittest.TestCase):
         self.env["CHAIN_HOME"] = str(history)
         uid = "00000000-0000-0000-0000-000000000042"
         for verb in [["agent", "monitor", "--details"],
+                     ["git", "mcp", "--key", uid[:-1] + "3", "--repo", self.env["HOME"]],
                      ["pass", "mcp", "--item", uid[:-1] + "3", "--operation", "https-basic",
                       "--target", "staging.example.invalid"]]:
             result = subprocess.run([BUILD / "chain", *verb, "--agent", "proof", "--vault", uid, "--json-errors"],
@@ -258,6 +259,23 @@ class Chainpass(unittest.TestCase):
             self.assertEqual(result.stdout, b"")
             self.assertEqual(json.loads(result.stderr)["error"]["code"], "denied")
             self.assertFalse(history.exists())
+
+        # Existing read connections still negotiate and reply to ping, but
+        # must not allocate a history for an unknown launcher-supplied UUID.
+        frames = [
+            dict(id=1, method="initialize", params=dict(protocolVersion="2025-11-25", capabilities={},
+                                                       clientInfo=dict(name="fixture", version="1"))),
+            dict(method="notifications/initialized", params={}),
+            dict(id=2, method="tools/call", params=dict(name="chain_audit", arguments={})),
+            dict(id=3, method="ping", params={}),
+        ]
+        data = "".join(json.dumps(dict(jsonrpc="2.0", **frame)) + "\n" for frame in frames)
+        output = subprocess.check_output([BUILD / "chain", "mcp", "--agent", "proof", "--vault", uid],
+                                         env=self.env, input=data.encode(), timeout=5)
+        rows = {r["id"]: r["result"] for r in map(json.loads, output.splitlines())}
+        self.assertEqual(rows[2]["structuredContent"]["error"]["code"], "denied")
+        self.assertEqual(rows[3], {})
+        self.assertFalse(history.exists())
 
 
 if __name__ == "__main__":
