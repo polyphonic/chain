@@ -13,6 +13,8 @@ Tab moves between **My vaults**, **Add vault** and **Settings**. Press `/` to se
 
 On Mac, **Create in iCloud Drive** proposes a filename in the Chain folder. Choose another location to open the system save dialog. When entering a path by hand, use Tab to complete it. At a default KeePass vault's password prompt, press F3 to include a key file.
 
+On Mac, **Settings → OpenPGP signing** lets you link a signing key or subkey from an existing GnuPG home. Choose a Chain Keychain vault and review the full fingerprint. The private key stays with GnuPG or its token. To sign a commit, start `chain tui` in the trusted worktree root, review your staged changes and choose **Linked signers → your signer → Commit staged changes**. The Mac asks separately before running Git hooks and signing.
+
 At the Apple Keychain lock screen, press `p` to use your Mac login password instead of Touch ID. Enter the password in the macOS dialog. The first unlock and the first one after seven days require the password. KeePass uses the file's own master password and any required key file.
 
 On Windows, extract the matching `windows-x64` or `windows-arm64` native archive from [OpenTUI v0.9.17](https://github.com/anomalyco/opentui/releases/tag/v0.9.17). Set `OPENTUI_LIB_DIR` to the extracted directory before building with Cargo. Keep the archive’s license and FFmpeg source notices with redistributed builds.

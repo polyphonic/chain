@@ -82,6 +82,7 @@ fn tiles(store: &Store, apple: bool) -> Vec<Tile> {
     );
     if apple {
         add(2,"autofill","AutoFill","macOS settings","Open AutoFill & Passwords in System Settings. The Chain provider requires the full app.");
+        add(2,"openpgp","OpenPGP signing","GnuPG  ·  Git","Find a signing key, link it to a Keychain vault on this Mac or sign staged changes. GnuPG keeps the private key.");
     }
     add(2,"import","Import","Transfer  ·  Recovery","Copy between vaults or restore a backup. To import a CSV, open the destination vault and press F2.");
     add(

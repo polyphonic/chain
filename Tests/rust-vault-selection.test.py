@@ -307,6 +307,61 @@ class VaultSelection(unittest.TestCase):
             finally:
                 t.close()
 
+    @unittest.skipUnless(sys.platform == 'darwin', 'Mac signing links')
+    def test_review_an_openpgp_signer(self):
+        with tempfile.TemporaryDirectory(prefix='chain-openpgp-') as tmp:
+            root = Path(tmp)
+            helper = root / 'helper'
+            vault = '00000000-0000-4000-8000-000000000123'
+            fp = 'ABCDEF01' * 5
+            row = {'id': vault, 'name': 'Synthetic vault', 'createdAt': '2026-11-25T12:00:00Z', 'schemaVersion': 1}
+            source = {'provider': 'macgpg', 'program': '/usr/local/MacGPG2/bin/gpg', 'home': '/synthetic/ring'}
+            inventory = {'source': source, 'keys': [{'identity': 'Synthetic signer', 'fingerprint': fp, 'primary': 'A' * 40, 'status': 'signer'}]}
+            links = [{'id': '00000000-0000-4000-8000-000000000045', 'link': {'name': 'work', 'fingerprint': fp, 'source': source}}]
+            helper.write_text(f'''#!/bin/sh
+case "$*" in
+  "vault list") echo '{json.dumps([row])}' ;;
+  "key discover --json") echo '{json.dumps(inventory)}' ;;
+  "key link work --fingerprint {fp} --provider macgpg --home /synthetic/ring --vault {vault}")
+    echo linked > "$CHAIN_HOME/link-proof"
+    echo '{{}}' ;;
+  "key list --vault {vault} --json") echo '{json.dumps(links)}' ;;
+  "git commit --key work -m test message --vault {vault}")
+    echo committed > "$CHAIN_HOME/commit-proof"
+    echo '{{"commit":"{'b' * 40}"}}' ;;
+  *) exit 3 ;;
+esac
+''')
+            helper.chmod(0o700)
+            t = Terminal(root / 'catalog', '--vaults', '--helper', helper)
+            try:
+                t.menu('OpenPGP signing')
+                t.menu('Synthetic vault')
+                t.menu('Find a signer')
+                t.menu('Synthetic signer')
+                t.expect('Review OpenPGP link')
+                t.expect(fp)
+                self.assertFalse((root / 'catalog/link-proof').exists())
+                t.answer('Enter Continue')
+                t.answer('Signer name', 'work')
+                t.notice('Signer linked')
+                self.assertTrue((root / 'catalog/link-proof').exists())
+                t.menu('OpenPGP signing')
+                t.menu('Synthetic vault')
+                t.menu('Linked signers')
+                t.menu('work')
+                t.notice('OpenPGP signer')
+                self.assertFalse((root / 'catalog/commit-proof').exists())
+                t.menu('Commit staged changes')
+                t.answer('Commit message', 'test message')
+                t.notice('Signed commit')
+                self.assertTrue((root / 'catalog/commit-proof').exists())
+                t.expect('registered')
+                os.write(t.master, b'q')
+                self.assertEqual(t.wait_exit(), 0)
+            finally:
+                t.close()
+
     @unittest.skipUnless(sys.platform=='darwin','Mac discovery')
     def test_forgotten_apple_vault_requires_deliberate_refresh(self):
         with tempfile.TemporaryDirectory(prefix='chain-forget-') as tmp:

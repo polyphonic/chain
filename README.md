@@ -90,6 +90,8 @@ Add `--local-only` to the Apple command to exclude the record from iCloud Keycha
 
 ## Sign a Git commit with an existing OpenPGP key on Mac
 
+In `chain tui`, open **Settings → OpenPGP signing**. Choose a Keychain vault, then **Find a signer** or **Choose a GnuPG home**. To commit, start the terminal in the worktree root and choose **Linked signers → your signer → Commit staged changes**.
+
 Run `chain key discover` to inspect your existing GnuPG home. Choose a row marked `signer` or `token` and copy its full fingerprint. A certificate can have several subkeys with different uses. A token may need to be connected when you sign.
 
 ```sh

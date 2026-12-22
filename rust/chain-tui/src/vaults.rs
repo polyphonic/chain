@@ -10,6 +10,8 @@ mod draft;
 mod groups;
 mod home;
 mod library;
+#[cfg(target_os = "macos")]
+mod openpgp;
 mod permissions;
 mod picker;
 mod records;
@@ -138,6 +140,8 @@ pub fn run(args: &[OsString]) -> io::Result<Option<Vec<OsString>>> {
                 }
                 "q" => return Ok(Some(vec![])),
                 "appearance" => home::appearance()?,
+                #[cfg(target_os = "macos")]
+                "openpgp" if helper.is_some() => openpgp::run(&store, helper.as_ref().unwrap())?,
                 "default" => {
                     let mut rows = vec![("Vault manager".into(), "Choose on each launch".into())];
                     rows.extend(
