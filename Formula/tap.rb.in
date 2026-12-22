@@ -13,10 +13,13 @@ class Tap < Formula
     # The signed CLI host needs its provisioning profile and sibling terminal.
     libexec.install "dist/Chain.app"
     bin.install_symlink libexec/"Chain.app/Contents/MacOS/chain"
+    (share/"chain").install "skills", ".claude-plugin"
     prefix.install "LICENSE", "NOTICE", "THIRD_PARTY_NOTICES.txt", "rust/THIRD_PARTY_NOTICES.md"
   end
 
   test do
     assert_equal version.to_s, shell_output("#{bin}/chain --version").strip
+    assert_path_exists share/"chain/skills/chain/SKILL.md"
+    assert_path_exists share/"chain/.claude-plugin/plugin.json"
   end
 end

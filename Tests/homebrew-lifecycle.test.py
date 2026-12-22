@@ -17,6 +17,8 @@ import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
 NOTICES = ('LICENSE', 'NOTICE', 'THIRD_PARTY_NOTICES.txt', 'rust/THIRD_PARTY_NOTICES.md')
+SKILL = ('skills/chain/SKILL.md', 'skills/chain/scripts/setup.mjs',
+         '.claude-plugin/marketplace.json', '.claude-plugin/plugin.json')
 
 
 def main():
@@ -109,6 +111,9 @@ def main():
             'ChainKeychainNamespace': 'chain.synthetic.homebrew-proof',
         }))
         (payload / 'rust').mkdir()
+        for name in SKILL:
+            (payload / name).parent.mkdir(parents=True, exist_ok=True)
+            (payload / name).write_text(f'Synthetic {version} {name}')
         for name in NOTICES:
             shutil.copyfile(ROOT / name, payload / name)
         (payload / 'package.json').write_text(json.dumps({'name': 'chain', 'version': version}))
@@ -137,6 +142,8 @@ def main():
             assert (contents / path).read_bytes() == data, path
         assert os.access(installed_binary, os.X_OK) and os.access(contents / 'MacOS/chain-tui', os.X_OK)
         assert not os.path.lexists(prefix / 'bin/chain-tui')
+        for name in SKILL:
+            assert (cellar / version / 'share/chain' / name).read_text() == f'Synthetic {version} {name}'
         for name in NOTICES:
             assert (cellar / version / Path(name).name).read_bytes() == (ROOT / name).read_bytes()
         run([brew, 'test', token])

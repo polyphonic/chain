@@ -11,7 +11,7 @@ const digest = "a".repeat(64);
 const unwantedInstallSteps =
   /cask |Applications|node|system |post_install|:no_check|@VERSION@|@SHA256@/u;
 
-test("formula pins the reviewed archive and installs only the native CLI", () => {
+test("formula installs the reviewed CLI and optional skill without running setup", () => {
   const formula = renderFormula("0.1.0-alpha.1", digest);
   assert.ok(formula.includes('version "0.1.0-alpha.1"'));
   assert.ok(formula.includes(`sha256 "${digest}"`));
@@ -21,6 +21,9 @@ test("formula pins the reviewed archive and installs only the native CLI", () =>
     )
   );
   assert.ok(formula.includes('libexec.install "dist/Chain.app"'));
+  assert.ok(
+    formula.includes('(share/"chain").install "skills", ".claude-plugin"')
+  );
   assert.ok(
     formula.includes(
       'bin.install_symlink libexec/"Chain.app/Contents/MacOS/chain"'
