@@ -252,8 +252,8 @@ impl Edition {
             ("-h, --help", "Show help for a command"),
             ("-V, --version", "Print the installed version"),
             (
-                "--vault UUID|PATH",
-                "Select a Keychain vault or an absolute database path",
+                "--vault UUID|ALIAS|PATH",
+                "Select a Keychain vault by UUID or alias, or an absolute database path",
             ),
             ("--json-errors", "Write structured errors to stderr"),
         ];
@@ -427,7 +427,10 @@ impl Guide {
         self.row("chain tui", "Open the vault manager");
         self.row("chain menu", "Find a command by task");
         if edition == Edition::Mac {
-            self.row("chain vault list", "Find vault IDs for --vault");
+            self.row(
+                "chain vault list",
+                "Find UUIDs and aliases for --vault or --db",
+            );
             self.row("chain ls", "List entries without values");
             self.row("chain search TEXT", "Find an item");
             self.row("chain show ID", "Inspect an entry or reveal one field");

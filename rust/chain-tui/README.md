@@ -9,6 +9,8 @@ cargo run --locked --manifest-path rust/Cargo.toml -p chain-tui -- --demo
 
 The demo uses in-memory records. Cargo builds `rust/target/debug/chain-tui`. With the Mac CLI installed, run `chain tui` to open the manager or `chain /path/to/vault.kdbx` to open a KeePass vault. The provisioned Mac bundle also supports Chain-owned Apple Keychain records.
 
+**My vaults** shows the local alias beside the storage type. Run `chain vault list` to check UUIDs. To change only the alias, run `chain vault alias --db my-company --name work` for KeePass or use `--vault` for Keychain. Saved agent configurations keep the UUID.
+
 Tab moves between **My vaults**, **Add vault** and **Settings**. Press `/` to search across tabs. On a registered vault, `d` sets or clears the default for bare `chain`. Press `r` to remove the registration. The vault and its backups stay in place. **Refresh Apple vaults** brings hidden Keychain registrations back. To register a KeePass file again, choose **Open a KeePass file**.
 
 On Mac, **Create in iCloud Drive** proposes a filename in the Chain folder. Choose another location to open the system save dialog. When entering a path by hand, use Tab to complete it. At a default KeePass vault's password prompt, press F3 to include a key file.

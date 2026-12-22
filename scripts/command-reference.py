@@ -10,11 +10,17 @@ ROOT = Path(__file__).resolve().parents[1]
 DOC = ROOT / "docs/command-reference.md"
 
 
-def catalog(binary, edition):
+def catalog(binary, edition, check=False):
     data = json.loads(subprocess.check_output([binary, "help", "--json"], cwd=ROOT))
     assert data["edition"] == edition
     rows = {row["name"]: row for row in data["commands"]}
     assert len(rows) == len(data["commands"])
+    if check:
+        for name, row in rows.items():
+            assert row["path"] == name.split(), name
+            assert all(flag in row["usage"] for flag in row["flags"]), name
+            page = json.loads(subprocess.check_output([binary, "help", *row["path"], "--json"], cwd=ROOT))
+            assert page["edition"] == edition and row in page["commands"], (edition, name)
     return rows
 
 
@@ -51,9 +57,9 @@ def parameter(key, spec, required):
     return f"`{key}` ({'required' if key in required else 'optional'}, {kind})"
 
 
-def render():
-    mac = catalog("dist/chain", "macos")
-    portable = catalog("dist/chain-tui", "portable")
+def render(check=False):
+    mac = catalog("dist/chain", "macos", check)
+    portable = catalog("dist/chain-tui", "portable", check)
     assert portable.keys() <= mac.keys()
     normal, git = tools("automatic"), tools("git-only")
     assert set(normal) == {"chain_list", "chain_read", "chain_audit"}
@@ -96,7 +102,7 @@ if __name__ == "__main__":
     start, end = "<!-- catalog:start -->", "<!-- catalog:end -->"
     before, rest = text.split(start)
     _, after = rest.split(end)
-    updated = before + start + "\n\n" + render() + "\n\n" + end + after
+    updated = before + start + "\n\n" + render(args.check) + "\n\n" + end + after
     if args.check:
         if text != updated:
             raise SystemExit("Command reference is stale. Run python3 scripts/command-reference.py")

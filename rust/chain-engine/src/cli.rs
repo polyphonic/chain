@@ -631,6 +631,12 @@ fn command(name: &str, args: &mut Args, after_scan: &mut bool) -> Result<Stage> 
                 "create" | "rename" => {
                     args.require("--name")?;
                 }
+                "alias" => {
+                    args.require("--name")?;
+                    if let Some(db) = args.option("--db")? {
+                        uuid(&db)?;
+                    }
+                }
                 "delete" => check(args.flag("--yes"))?,
                 _ => return Err(Code::InvalidInput),
             }
@@ -1138,6 +1144,7 @@ fn plan_for(argv: &[String], interactive: bool) -> Plan {
     }
     let mut after_scan = false;
     let valid_store = match (name.as_str(), args.values.first().map(String::as_str)) {
+        ("vault", Some("alias")) => vault.is_some() != args.values.iter().any(|v| v == "--db"),
         ("key", Some("discover")) => vault.is_none(),
         ("key", Some("link" | "list")) | ("git", _) => vault.is_some(),
         ("key", _) => vault.is_some() != args.values.iter().any(|v| v == "--file"),
@@ -1683,7 +1690,8 @@ mod tests {
                 .split_ascii_whitespace()
                 .map(|word| {
                     match word {
-                        "ID" | "UUID" => "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+                        // The host resolves local aliases before planning commands.
+                        "ID" | "UUID" | "my-company" => "6F9619FF-8B86-D011-B42D-00C04FC964FF",
                         word => word,
                     }
                     .to_owned()

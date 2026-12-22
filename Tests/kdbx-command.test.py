@@ -41,6 +41,32 @@ class KeePassCommands(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         return json.loads(result.stdout)
 
+    @unittest.skipIf(SIGNED, "Standalone catalog. The signed helper uses the app group.")
+    def test_command_aliases_are_local_and_do_not_change_ciphertext(self):
+        files = [self.root / name for name in ('My Company.kdbx', 'My-Company.kdbx')]
+        ids = [self.command("create", path=file)["vault"] for file in files]
+        before = [file.read_bytes() for file in files]
+        def vault(*args):
+            return subprocess.run([BINARY, "vault", *args], capture_output=True, text=True,
+                                  env=dict(os.environ, CHAIN_HOME=str(self.home)), timeout=10)
+        def rows():
+            result = vault("list", "--json")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            return json.loads(result.stdout)
+        self.assertEqual([r["alias"] for r in rows()], ["my-company", "my-company-2"])
+        self.assertNotEqual(vault("alias", "--db", ids[1], "--name", "my-company").returncode, 0)
+        self.assertEqual(vault("alias", "--db", "my-company", "--name", "work").returncode, 0)
+        self.assertNotEqual(vault("alias", "--db", "my-company", "--name", "oops").returncode, 0)
+        self.assertEqual([r["id"] for r in rows()], ids)
+        self.assertEqual([r["alias"] for r in rows()], ["work", "my-company-2"])
+        registry = self.home / "Vault Aliases" / "aliases-v1.json"
+        registry.write_text("corrupt")
+        self.assertEqual([r["id"] for r in rows()], ids)
+        self.assertTrue(all(not row.get("alias") for row in rows()))
+        self.assertNotEqual(vault("alias", "--db", "work", "--name", "new").returncode, 0)
+        self.assertEqual(registry.read_text(), "corrupt")
+        self.assertEqual([file.read_bytes() for file in files], before)
+
     def test_shared_file_scope_and_reviewed_favorites(self):
         self.command("create")
         entry = self.command("add", record={"version": 1, "label": "Mail", "category": "password",

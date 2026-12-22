@@ -4,13 +4,13 @@
     {
       "args": ["--help"],
       "status": 0,
-      "stdout": "  ⣠⣾⣿⣿⠟⣡⣶⣄\n  ⣿⡿⠟⠁⠈⠻⡿⢋   Chain v0.1.0-alpha.1\n  ⣡⣾⣦⡀⢀⣴⣾⣿   Passwords and secrets\n  ⠙⠿⢋⣴⣿⣿⡿⠋\n\n  COMMANDS\n    chain                   Open your default vault or choose one\n    chain tui               Open the vault manager\n    chain menu              Find a command by task\n    chain vault list        Find vault IDs for --vault\n    chain ls                List entries without values\n    chain search TEXT       Find an item\n    chain show ID           Inspect an entry or reveal one field\n    chain add, edit, rm     Create, edit or trash an entry\n    chain help folder       Organize entries in folders\n    chain db info FILE      Inspect a database file\n    chain --vault PATH ls   List entries using an absolute file path\n\n  EXAMPLES\n    chain tui --demo        Explore a sample vault\n    chain help --all        Browse all commands and options\n\n  OPTIONS   -h, --help   -V, --version   --vault UUID|PATH   --json-errors\n",
+      "stdout": "  ⣠⣾⣿⣿⠟⣡⣶⣄\n  ⣿⡿⠟⠁⠈⠻⡿⢋   Chain v0.1.0-alpha.1\n  ⣡⣾⣦⡀⢀⣴⣾⣿   Passwords and secrets\n  ⠙⠿⢋⣴⣿⣿⡿⠋\n\n  COMMANDS\n    chain                   Open your default vault or choose one\n    chain tui               Open the vault manager\n    chain menu              Find a command by task\n    chain vault list        Find UUIDs and aliases for --vault or --db\n    chain ls                List entries without values\n    chain search TEXT       Find an item\n    chain show ID           Inspect an entry or reveal one field\n    chain add, edit, rm     Create, edit or trash an entry\n    chain help folder       Organize entries in folders\n    chain db info FILE      Inspect a database file\n    chain --vault PATH ls   List entries using an absolute file path\n\n  EXAMPLES\n    chain tui --demo        Explore a sample vault\n    chain help --all        Browse all commands and options\n\n  OPTIONS   -h, --help   -V, --version   --vault UUID|ALIAS|PATH   --json-errors\n",
       "stderr": ""
     },
     {
       "args": ["help"],
       "status": 0,
-      "stdout": "  ⣠⣾⣿⣿⠟⣡⣶⣄\n  ⣿⡿⠟⠁⠈⠻⡿⢋   Chain v0.1.0-alpha.1\n  ⣡⣾⣦⡀⢀⣴⣾⣿   Passwords and secrets\n  ⠙⠿⢋⣴⣿⣿⡿⠋\n\n  COMMANDS\n    chain                   Open your default vault or choose one\n    chain tui               Open the vault manager\n    chain menu              Find a command by task\n    chain vault list        Find vault IDs for --vault\n    chain ls                List entries without values\n    chain search TEXT       Find an item\n    chain show ID           Inspect an entry or reveal one field\n    chain add, edit, rm     Create, edit or trash an entry\n    chain help folder       Organize entries in folders\n    chain db info FILE      Inspect a database file\n    chain --vault PATH ls   List entries using an absolute file path\n\n  EXAMPLES\n    chain tui --demo        Explore a sample vault\n    chain help --all        Browse all commands and options\n\n  OPTIONS   -h, --help   -V, --version   --vault UUID|PATH   --json-errors\n",
+      "stdout": "  ⣠⣾⣿⣿⠟⣡⣶⣄\n  ⣿⡿⠟⠁⠈⠻⡿⢋   Chain v0.1.0-alpha.1\n  ⣡⣾⣦⡀⢀⣴⣾⣿   Passwords and secrets\n  ⠙⠿⢋⣴⣿⣿⡿⠋\n\n  COMMANDS\n    chain                   Open your default vault or choose one\n    chain tui               Open the vault manager\n    chain menu              Find a command by task\n    chain vault list        Find UUIDs and aliases for --vault or --db\n    chain ls                List entries without values\n    chain search TEXT       Find an item\n    chain show ID           Inspect an entry or reveal one field\n    chain add, edit, rm     Create, edit or trash an entry\n    chain help folder       Organize entries in folders\n    chain db info FILE      Inspect a database file\n    chain --vault PATH ls   List entries using an absolute file path\n\n  EXAMPLES\n    chain tui --demo        Explore a sample vault\n    chain help --all        Browse all commands and options\n\n  OPTIONS   -h, --help   -V, --version   --vault UUID|ALIAS|PATH   --json-errors\n",
       "stderr": ""
     },
     {
@@ -46,7 +46,7 @@
     {
       "args": ["--json-errors", "--help"],
       "status": 0,
-      "stdout": "  ⣠⣾⣿⣿⠟⣡⣶⣄\n  ⣿⡿⠟⠁⠈⠻⡿⢋   Chain v0.1.0-alpha.1\n  ⣡⣾⣦⡀⢀⣴⣾⣿   Passwords and secrets\n  ⠙⠿⢋⣴⣿⣿⡿⠋\n\n  COMMANDS\n    chain                   Open your default vault or choose one\n    chain tui               Open the vault manager\n    chain menu              Find a command by task\n    chain vault list        Find vault IDs for --vault\n    chain ls                List entries without values\n    chain search TEXT       Find an item\n    chain show ID           Inspect an entry or reveal one field\n    chain add, edit, rm     Create, edit or trash an entry\n    chain help folder       Organize entries in folders\n    chain db info FILE      Inspect a database file\n    chain --vault PATH ls   List entries using an absolute file path\n\n  EXAMPLES\n    chain tui --demo        Explore a sample vault\n    chain help --all        Browse all commands and options\n\n  OPTIONS   -h, --help   -V, --version   --vault UUID|PATH   --json-errors\n",
+      "stdout": "  ⣠⣾⣿⣿⠟⣡⣶⣄\n  ⣿⡿⠟⠁⠈⠻⡿⢋   Chain v0.1.0-alpha.1\n  ⣡⣾⣦⡀⢀⣴⣾⣿   Passwords and secrets\n  ⠙⠿⢋⣴⣿⣿⡿⠋\n\n  COMMANDS\n    chain                   Open your default vault or choose one\n    chain tui               Open the vault manager\n    chain menu              Find a command by task\n    chain vault list        Find UUIDs and aliases for --vault or --db\n    chain ls                List entries without values\n    chain search TEXT       Find an item\n    chain show ID           Inspect an entry or reveal one field\n    chain add, edit, rm     Create, edit or trash an entry\n    chain help folder       Organize entries in folders\n    chain db info FILE      Inspect a database file\n    chain --vault PATH ls   List entries using an absolute file path\n\n  EXAMPLES\n    chain tui --demo        Explore a sample vault\n    chain help --all        Browse all commands and options\n\n  OPTIONS   -h, --help   -V, --version   --vault UUID|ALIAS|PATH   --json-errors\n",
       "stderr": ""
     },
     {
@@ -2747,7 +2747,7 @@
       "args": ["--vault", "nope", "wifi", "list"],
       "status": 1,
       "stdout": "",
-      "stderr": "chain: invalidInput; Check the arguments and input format with chain help COMMAND.\n"
+      "stderr": "chain: invalidInput; Unknown vault UUID or alias. Run chain vault list. Use --vault for Keychain or --db for KeePass.\n"
     },
     {
       "args": ["--namespace"],

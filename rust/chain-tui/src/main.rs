@@ -55,6 +55,9 @@ fn run() -> io::Result<()> {
     if commands::discover(&args)? {
         return Ok(());
     }
+    if args.first().is_some_and(|word| word == "vault") {
+        return vaults::aliases::command(&args);
+    }
     if let Some(file) = args
         .iter()
         .map(|arg| arg.to_str().map(String::from))
@@ -99,10 +102,11 @@ fn run() -> io::Result<()> {
             && (vault_flag == "--db" || vault_flag == "--kdbx-vault")
             && agent_flag == "--agent"
         {
-            let vault = vault
-                .to_str()
-                .and_then(|v| uuid::Uuid::parse_str(v).ok())
-                .ok_or_else(|| io::Error::other("Invalid file vault UUID"))?;
+            let vault = vaults::aliases::resolve(
+                vault
+                    .to_str()
+                    .ok_or_else(|| io::Error::other("Use a vault UUID or alias"))?,
+            )?;
             return vaults::sharing::serve_stdio(
                 vault,
                 agent
@@ -346,7 +350,7 @@ fn configuration(args: &[std::ffi::OsString]) -> io::Result<Mode> {
     let invalid = || {
         io::Error::new(
             io::ErrorKind::InvalidInput,
-            "Usage: chain-tui --demo OR --live --helper /absolute/path/to/signed/chain [--vault UUID]",
+            "Usage: chain-tui --demo OR --live --helper /absolute/path/to/signed/chain [--vault UUID|ALIAS]",
         )
     };
     if args.len() == 1 && args[0] == "--demo" {
@@ -380,6 +384,22 @@ fn configuration(args: &[std::ffi::OsString]) -> io::Result<Mode> {
             } else {
                 None
             },
+        };
+        // Creation takes a freshly allocated ID. Never reinterpret an existing
+        // alias as a request to initialize a missing Keychain vault.
+        #[cfg(target_os = "macos")]
+        let config = if config.create.is_none() && !chain_engine::wire::valid_uuid(&config.vault) {
+            let helper = config.helper.canonicalize()?;
+            if !config.helper.is_absolute() {
+                return Err(invalid());
+            }
+            chain_owner_client::Config {
+                vault: vaults::aliases::keychain(&helper, &config.vault)?,
+                helper,
+                create: None,
+            }
+        } else {
+            config
         };
         config.validate().map_err(|_| invalid())?;
         Ok(Mode::Owner(config, args.len() >= 5))

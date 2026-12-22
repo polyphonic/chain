@@ -14,13 +14,33 @@ pub struct Inventory {
     pub keychain: Vec<(String, String)>,
     pub files: Vec<(String, String)>,
     pub aliases: Vec<(String, String)>,
+    pub selectors: std::collections::BTreeMap<String, String>,
 }
 
 pub fn list_vaults(helper: &Path) -> Result<Inventory, Failure> {
     let mut result = query(helper, "list")?;
     let mut files = vec![];
     let mut aliases = vec![];
+    let mut selectors = std::collections::BTreeMap::new();
     for row in result.as_array().ok_or(Failure::Protocol)? {
+        if let (Some(id), Some(alias), Some(kind)) = (
+            row["id"].as_str(),
+            row["alias"].as_str(),
+            row["backend"].as_str(),
+        ) {
+            if alias.len() > 64
+                || alias.is_empty()
+                || !alias
+                    .bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+            {
+                return Err(Failure::Protocol);
+            }
+            selectors.insert(
+                format!("{kind}:{}", id.to_ascii_lowercase()),
+                alias.to_owned(),
+            );
+        }
         if row["backend"] == "keepass" && row["nativeOnly"].is_boolean() {
             let name = row["name"].as_str().filter(|n| {
                 !n.trim().is_empty() && n.len() <= 256 && !n.chars().any(char::is_control)
@@ -53,6 +73,7 @@ pub fn list_vaults(helper: &Path) -> Result<Inventory, Failure> {
         keychain: named_rows(&result, 64, 128)?,
         files,
         aliases,
+        selectors,
     })
 }
 

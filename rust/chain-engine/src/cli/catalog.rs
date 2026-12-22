@@ -215,9 +215,12 @@ const MAC: &[Section] = &[
             .note("Checks run locally. With --breaches, Chain sends five-character password hash prefixes to api.pwnedpasswords.com."),
     ]),
     ("Vaults", &[
-        cmd("vault list", "", "List Apple Keychain vaults and registered KeePass files").readable()
-            .note("Use --vault UUID for Apple Keychain or --vault /absolute/path/file.kdbx for a file. Without a selector, commands use the default Keychain vault.")
-            .example("chain --vault UUID list"),
+        cmd("vault list", "", "List vault names, local aliases and UUIDs").readable()
+            .note("Use --vault with a Keychain UUID or alias. Use --db with a registered KeePass UUID or alias for agent commands. Database commands still take file paths. Renaming a vault leaves its alias unchanged.")
+            .example("chain --vault my-company list"),
+        cmd("vault alias", "(--vault UUID|ALIAS | --db UUID|ALIAS) --name NEW", "Change a local alias without renaming the vault")
+            .note("Use 1 to 64 lowercase ASCII letters, digits and single hyphens. My Company becomes my-company, then my-company-2. Previous aliases stay reserved for that vault. Generated configurations keep the UUID.")
+            .example("chain vault alias --vault my-company --name work"),
         cmd("vault status", "", "Show the vault, item count and grants").shortcut("status").readable()
             .example("chain --vault UUID status"),
         cmd("vault init", "[--name NAME]", "Initialize the selected vault"),
@@ -262,18 +265,18 @@ const MAC: &[Section] = &[
         cmd("grant revoke-agent", "--agent NAME [--expected-revision TOKEN --yes [--include-any-agent]]", "Preview or revoke an agent's grants")
             .note("Preview first. Use the returned revision with --yes to revoke. Removing shared grants affects every agent."),
         cmd("agent instructions", "", "Print safe instructions for a Chain MCP client"),
-        cmd("agent access", "((status|enable|disable) (--vault UUID | --db UUID) | (status|pause|resume) --device)", "Manage agent access for a vault or this Mac")
+        cmd("agent access", "((status|enable|disable) (--vault UUID|ALIAS | --db UUID|ALIAS) | (status|pause|resume) --device)", "Manage agent access for a vault or this Mac")
             .note("Use --vault for Keychain or --db for a KeePass registration. Changes require Mac authentication. Existing grants still apply. To check or pause all vaults, use chain agent access status|pause|resume --device.")
             .example("chain agent access enable --vault UUID"),
-        cmd("agent config", "(--vault UUID | --db UUID) --agent NAME --client CLIENT [--no-prompt]", "Print a scoped MCP configuration")
-            .note("Clients: opencode, hermes, claude, cursor, vscode. Review the JSON before installing. Configuring a server grants no access."),
-        cmd("agent reference", "ID --field FIELD (--vault UUID | --db UUID)", "Make a vault-scoped reference without reading a value"),
-        cmd("agent resolve", "URI (--vault UUID | --db UUID)", "Validate a reference and print chain_read arguments")
+        cmd("agent config", "(--vault UUID|ALIAS | --db UUID|ALIAS) --agent NAME --client CLIENT [--no-prompt]", "Print a scoped MCP configuration")
+            .note("Clients: opencode, hermes, claude, cursor, vscode. Aliases resolve to fixed UUIDs. Review the JSON before installing. Configuring a server grants no access."),
+        cmd("agent reference", "ID --field FIELD (--vault UUID|ALIAS | --db UUID|ALIAS)", "Make a vault-scoped reference without reading a value"),
+        cmd("agent resolve", "URI (--vault UUID|ALIAS | --db UUID|ALIAS)", "Validate a reference and print chain_read arguments")
             .note("Only accepts references for the specified vault. The agent still needs permission for this field."),
-        cmd("agent monitor", "--vault UUID --agent NAME [--limit N]", "Show recent Keychain receipts for one agent")
+        cmd("agent monitor", "--vault UUID|ALIAS --agent NAME [--limit N]", "Show recent Keychain receipts for one agent")
             .note("Returns one snapshot. For a KeePass file use chain db audit FILE."),
-        cmd("mcp", "[--vault UUID | --db UUID | --kdbx-vault UUID] --agent NAME [--no-prompt]", "Start an MCP server over stdio")
-            .note("Start one server per vault. For Keychain, get the UUID from chain vault list. For a KeePass vault, use --db UUID with an open sharing window. Both the Mac and the vault must allow agent access. The agent can find granted fields with chain_list, read one with chain_read and check receipts with chain_audit. --no-prompt denies reads that need approval.")
+        cmd("mcp", "[--vault UUID|ALIAS | --db UUID|ALIAS | --kdbx-vault UUID|ALIAS] --agent NAME [--no-prompt]", "Start an MCP server over stdio")
+            .note("Start one server per vault. Use a UUID or local alias from chain vault list. For KeePass, use --db with an open sharing window. Both the Mac and the vault must allow agent access. The agent can find granted fields with chain_list, read one with chain_read and check receipts with chain_audit. --no-prompt denies reads that need approval.")
             .example("chain --vault UUID mcp --agent build"),
         cmd("audit", "[--actor human|agent:NAME] [--item ID] [--outcome OUTCOME] [--since ISO_DATE] [--until ISO_DATE] [--limit N]", "Show recent activity")
             .example("chain audit --outcome denied --limit 10"),
@@ -284,17 +287,17 @@ const MAC: &[Section] = &[
         cmd("key discover", "[--home DIR] [--provider homebrew|macgpg|macports]", "Show OpenPGP fingerprints and signing availability").readable()
             .note("Inspect one existing GnuPG home. Defaults to GNUPGHOME or ~/.gnupg. Use --home for a trusted alternate directory. No private key export.")
             .example("chain key discover --provider macgpg"),
-        cmd("key link", "NAME --fingerprint FINGERPRINT --vault UUID [--home DIR] [--provider homebrew|macgpg|macports]", "Link an existing GnuPG signer on this Mac")
+        cmd("key link", "NAME --fingerprint FINGERPRINT --vault UUID|ALIAS [--home DIR] [--provider homebrew|macgpg|macports]", "Link an existing GnuPG signer on this Mac")
             .note("Choose the full fingerprint of a signing key or subkey from key discover. The local link contains public identifiers and the provider location. Keep the entire original keyring."),
-        cmd("key list", "--vault UUID", "List this Mac's linked OpenPGP signers").readable(),
-        cmd("git commit", "--key NAME -m MESSAGE --vault UUID", "Sign the staged changes with a linked OpenPGP key")
+        cmd("key list", "--vault UUID|ALIAS", "List this Mac's linked OpenPGP signers").readable(),
+        cmd("git commit", "--key NAME -m MESSAGE --vault UUID|ALIAS", "Sign the staged changes with a linked OpenPGP key")
             .note("Use a trusted repository. Review the staged changes first. Git runs its normal hooks. Chain asks for approval on each commit. GnuPG handles passphrases.")
             .example("chain git commit --key work -m Update --vault UUID"),
-        cmd("git mcp", "--agent NAME --vault UUID --key ID --repo DIR", "Start a Git-only MCP connection for one trusted repository")
+        cmd("git mcp", "--agent NAME --vault UUID|ALIAS --key ID --repo DIR", "Start a Git-only MCP connection for one trusted repository")
             .note("Use a link ID from key list and the absolute worktree root. The only tool accepts a commit message. The owner must approve Git and local hooks, then the exact signing request. No read tools or unattended signing.")
             .example("chain git mcp --agent build --vault UUID --key ID --repo /path/to/project"),
-        cmd("key ssh-add", "ID (--vault UUID | --file PATH)", "Load a selected SSH key into your current SSH agent for 15 minutes"),
-        cmd("key aws-process", "ID --profile NAME (--vault UUID | --file PATH)", "Supply one static profile to an AWS credential_process pipe")
+        cmd("key ssh-add", "ID (--vault UUID|ALIAS | --file PATH)", "Load a selected SSH key into your current SSH agent for 15 minutes"),
+        cmd("key aws-process", "ID --profile NAME (--vault UUID|ALIAS | --file PATH)", "Supply one static profile to an AWS credential_process pipe")
             .note("AWS receives usable credentials. Requires owner authentication. Standard output must be a pipe."),
     ]),
     ("Backup and transfer", &[
@@ -350,9 +353,13 @@ const PORTABLE: &[Section] = &[KDBX, (
         GENERATE,
         TUI,
         MENU,
+        cmd("vault list", "", "List registered KeePass vault names, local aliases and UUIDs").readable(),
+        cmd("vault alias", "--db UUID|ALIAS --name NEW", "Change a local alias without renaming the vault")
+            .note("Use 1 to 64 lowercase ASCII letters, digits and single hyphens. Old aliases stay reserved for that vault.")
+            .example("chain vault alias --db my-company --name work"),
         cmd(
             "mcp",
-            "(--db UUID | --kdbx-vault UUID) --agent NAME [--no-prompt]",
+            "(--db UUID|ALIAS | --kdbx-vault UUID|ALIAS) --agent NAME [--no-prompt]",
             "Start an MCP server for a file vault over stdio",
         )
         .note("Open a sharing window first. Start one server per vault. The agent can find granted fields with chain_list, read one with chain_read and check receipts with chain_audit. --no-prompt denies reads that need approval.")

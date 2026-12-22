@@ -160,7 +160,31 @@ struct Arguments {
         let values: [String]
         if input.count == 2 && JSONInput.matches(input.first, "--kdbx") { values = ["tui"] + input }
         else if input.count == 1 && input[0].utf8.count <= 4096 && URL(fileURLWithPath: input[0]).pathExtension.lowercased() == "kdbx" { values = ["tui", "--kdbx", input[0]] }
-        else { values = input }
+        else {
+            // Only use a placeholder to ask the grammar for help. It must never
+            // reach dispatch, even for a literal "-h" search or field value.
+            if input.contains(where: { JSONInput.matches($0, "--vault") || JSONInput.matches($0, "--db") || JSONInput.matches($0, "--kdbx-vault") }),
+               Console.current.interactive || input.contains(where: {
+                   JSONInput.matches($0, "--help") || JSONInput.matches($0, "-h") ||
+                   JSONInput.matches($0, "help") || JSONInput.matches($0, "menu")
+               }) {
+                var discovery = input
+                for i in input.indices.dropLast() where JSONInput.matches(input[i], "--vault") {
+                    if !input[i + 1].hasPrefix("/") { discovery[i + 1] = VaultDefaults.defaultID.uuidString }
+                }
+                let page = try RustCLI.plan(discovery, console: .current)
+                if let text = page.text {
+                    try FileHandle.standardOutput.write(contentsOf: Data(text.utf8))
+                    return
+                }
+                if page.kind == "menu" { try RustTerminal.commandMenu() }
+                if input.contains(where: { JSONInput.matches($0, "--help") }) {
+                    if let hint = page.hint { throw RustCLI.UsageError(hint: hint) }
+                    try page.require(at: "global")
+                }
+            }
+            values = try Vaults.resolve(input)
+        }
         var args = Arguments(values: values)
         // The Rust engine owns the command grammar, help and version text.
         var console = Console.current
@@ -254,7 +278,7 @@ struct Arguments {
                         "signedFor": signedFor,
                         "applePasswords": "No supported whole-store mirror implemented",
                         "mcp": "stdio; exact item/field grants; default deny",
-                        "vault": "Named vaults; --vault UUID scopes CLI and MCP; run chain setup",
+                        "vault": "Use a UUID or local alias with --vault for Keychain or --db for KeePass agent access. Run chain vault list.",
                         "sync": "Requires a provisioned signed executable and iCloud Keychain; replication is not observable through SecItem",
                         "localState": "Vault catalog, device-bound grants and audit receipts",
                          "assurance": "POC; no audit or production-security claim"], human: human, format: console.doctor)
@@ -295,10 +319,24 @@ struct Arguments {
             try output(["path": directory.path])
             return
         }
+        if command == "vault", args.values.first == "alias" {
+            try plan.require(at: "command")
+            _ = try args.command()
+            let db = try args.option("--db").map(uuid)
+            let name = try args.require("--name")
+            try args.finish()
+            guard let selected = db ?? requestedVaultID, (db == nil) != (requestedVaultID == nil),
+                  (1...64).contains(name.utf8.count) else { throw ChainError.invalidInput }
+            let rows = try Vaults.inventory(keepass: db != nil)
+            guard let index = rows.firstIndex(where: { $0.id == selected }) else { throw Vaults.AliasError.unknown }
+            let updated = try Vaults.named(rows, change: (rows[index].selector, name))
+            try output(updated[index])
+            return
+        }
         if command == "vault", args.values == ["list"], AppleAuditLocation.hostHasKeychainEntitlement {
             let descriptors = try keychainStore().vaults()
             if descriptors.isEmpty {
-                try console.write(Vaults.registeredFiles(), human: human, format: console.vaults)
+                try console.write(Vaults.forDisplay(Vaults.registeredFiles()), human: human, format: console.vaults)
                 return
             }
         }
@@ -473,7 +511,7 @@ struct Arguments {
             if let label { try validateLoginLabel(label) }
             let login = try label.map { _ in try LoginInput.read(website: website, json: false) }
             try await authenticate(controller)
-            let descriptor = try ownedVault.initialize(name: name, caller: .human)
+            let descriptor = try Vaults.initialized(ownedVault.initialize(name: name, caller: .human))
             if let label, let login {
                 try output(controller.createLogin(login, label: label, caller: .human))
             } else { try output(descriptor) }
@@ -498,17 +536,18 @@ struct Arguments {
             case "init":
                 let name = try args.option("--name") ?? "Personal"
                 try args.finish(); try await authenticate(controller)
-                try output(ownedVault.initialize(name: name, caller: .human))
+                try output(Vaults.initialized(ownedVault.initialize(name: name, caller: .human)))
             case "list":
                 try args.finish()
                 let apple = try controller.perform(.human, .vaultStatus) { try keychainStore().vaults() }
-                try console.write(apple.map(ListedVault.init) + Vaults.registeredFiles(), human: human, format: console.vaults)
+                try console.write(Vaults.forDisplay(apple.map(ListedVault.init) + Vaults.registeredFiles()), human: human, format: console.vaults)
             case "create":
                 let name = try args.require("--name"); try args.finish()
                 try await authenticate(controller)
-                try output(ownedVault.initialize(name: name, caller: .human))
+                try output(Vaults.initialized(ownedVault.initialize(name: name, caller: .human)))
             case "rename":
                 let name = try args.require("--name"); try args.finish(); try await authenticate(controller)
+                _ = try Vaults.named([ListedVault(try keychainStore(vaultID: vaultID).vaultDescriptor())])
                 try output(ownedVault.rename(name, caller: .human))
             case "delete":
                 guard args.flag("--yes") else { throw ChainError.invalidInput }
@@ -887,13 +926,13 @@ struct RustCLI: Decodable {
         case ("key", "discover"?, "denied"):
             return "Choose a private GnuPG folder you own. Check permissions and avoid symbolic links."
         case ("key", "link"?, "invalidInput"):
-            return "Check the vault UUID, short name and full signing fingerprint from chain key discover."
+            return "Check the vault UUID or alias, short name and full signing fingerprint from chain key discover."
         case ("key", "link"?, "conflict"):
             return "Check chain key list for an existing name or fingerprint, then confirm the keyring is unchanged."
         case ("key", "link"?, "denied"), ("key", "link"?, "notFound"):
             return "Check the vault and GnuPG home. Choose a signer or token from chain key discover."
         case ("git", "commit"?, "invalidInput"):
-            return "Check the key name, vault UUID and single-line subject (1-120 UTF-8 bytes). Run chain help git commit."
+            return "Check the key name, vault UUID or alias and single-line subject (1-120 UTF-8 bytes). Run chain help git commit."
         case ("git", "commit"?, "processFailed"), ("git", "commit"?, "conflict"), ("git", "commit"?, "notFound"):
             return "Check git status at the worktree root, staged changes and chain key list. Verify git log -1 before retrying."
         default: return nil
@@ -903,8 +942,24 @@ struct RustCLI: Decodable {
     /// The complete stderr line for an error; nil only if the engine is unavailable.
     static func errorLine(_ error: Error) -> Data? {
         let unconfirmed = error is GitSigningPipe.UnconfirmedCommit
-        let problem = unconfirmed ? MachineError(ChainError.processFailed, mayHaveCommitted: true) : MachineError(error)
-        let message = guidance(problem, unconfirmed: unconfirmed)
+        let problem: MachineError
+        let message: String?
+        if let alias = error as? Vaults.AliasError {
+            switch alias {
+            case .unknown:
+                problem = MachineError(ChainError.invalidInput)
+                message = "Unknown vault UUID or alias. Run chain vault list. Use --vault for Keychain or --db for KeePass."
+            case .unavailable:
+                problem = MachineError(ChainError.storageFailure)
+                message = "Chain couldn’t check local vault aliases. Use the UUID or retry after other saves finish."
+            case .conflict:
+                problem = MachineError(ChainError.conflict)
+                message = "Choose an unused alias with 1 to 64 lowercase letters, digits and single hyphens. UUIDs and other vaults’ previous aliases are reserved."
+            }
+        } else {
+            problem = unconfirmed ? MachineError(ChainError.processFailed, mayHaveCommitted: true) : MachineError(error)
+            message = guidance(problem, unconfirmed: unconfirmed)
+        }
         if CommandLine.arguments.contains(where: { JSONInput.matches($0, "--json-errors") }) || problem.importProgress != nil || problem.restoreProgress != nil {
             var request: [String: JSONValue] = ["code": .string(problem.code)]
             if let progress = problem.importProgress, let value = try? JSONValue.encoded(progress) { request["importProgress"] = value }

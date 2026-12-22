@@ -739,6 +739,11 @@ exec {fixture} --tui-fixture {flags} "$@"
         ]
         data = ''.join(json.dumps(frame) + '\n' for frame in frames).encode()
         with tempfile.TemporaryDirectory(prefix='chain-file-mcp-') as tmp:
+            catalog = Path(tmp) / 'vault-catalog.json'
+            catalog.write_text(json.dumps(dict(version=1, entries=[
+                dict(id=vault, name='My Company', location=dict(backend='kdbx', path=str(Path(tmp) / 'Fixture.kdbx')))
+            ])))
+            catalog.chmod(0o600)
             def run(*flags):
                 return subprocess.run([BINARY, 'mcp', *flags, '--agent', 'fixture-agent', '--no-prompt'],
                                       input=data, capture_output=True, timeout=8,
@@ -750,6 +755,9 @@ exec {fixture} --tui-fixture {flags} "$@"
                 self.assertEqual(init['result']['protocolVersion'], '2025-11-25')
                 self.assertEqual({tool['name'] for tool in tools['result']['tools']},
                                  {'chain_list', 'chain_read', 'chain_audit'})
+                alias = run(option, 'my-company')
+                self.assertEqual(alias.returncode, 0, alias.stderr)
+                self.assertEqual(alias.stdout, result.stdout)
             for flags in [('--db', vault, '--kdbx-vault', vault), ('--kdbx-vault', vault, '--db', vault),
                           ('--db', vault, '--db', vault), ('--db', 'invalid')]:
                 result = run(*flags)
@@ -856,6 +864,32 @@ exec {fixture} --tui-fixture {flags} "$@"
                 self.assertEqual(bad.read_bytes(), b'synthetic wrong format')
             finally:
                 t.close()
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'Apple Keychain catalog')
+    def test_live_helper_resolves_only_keychain_aliases(self):
+        with tempfile.TemporaryDirectory(prefix='chain-live-alias-') as tmp:
+            root = Path(tmp)
+            helper = root / 'fixture'
+            helper.write_text('#!/bin/sh\n[ "$1" = vault ] && [ "$2" = list ] || exit 3\n'
+                              'exec /bin/cat "${0%/*}/descriptors.json"\n')
+            helper.chmod(0o700)
+            rows = [{"name": "Synthetic", "id": "00000000-0000-4000-8000-000000000123",
+                     "alias": "work", "backend": "keychain"}]
+            descriptors = root / 'descriptors.json'
+            for backend in ['keychain', 'keepass']:
+                rows[0]['backend'] = backend
+                descriptors.write_text(json.dumps(rows))
+                t = Terminal(root / 'catalog', '--live', '--helper', str(helper), '--vault', 'work')
+                try:
+                    if backend == 'keychain':
+                        t.expect('Apple Keychain vault')
+                        os.write(t.master, b'q')
+                        self.assertEqual(t.wait_exit(), 0)
+                    else:
+                        t.expect('chain vault list')
+                        self.assertNotEqual(t.wait_exit(), 0)
+                finally:
+                    t.close()
 
     @unittest.skipUnless(sys.platform == 'darwin', 'Apple Keychain catalog')
     def test_discovery_is_account_scoped_and_preserves_selection_on_refresh_or_failure(self):

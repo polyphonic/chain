@@ -1,5 +1,6 @@
 //! Device-local selection and owner-only KDBX custody. No agent API.
 pub mod access;
+pub mod aliases;
 pub mod catalog;
 mod files;
 pub mod kdbx;

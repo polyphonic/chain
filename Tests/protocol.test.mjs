@@ -32,10 +32,15 @@ test("key and Git guidance explains the next step without echoing the input", ()
           "--fingerprint",
           "private-test-input",
           "--vault",
-          "bad-id",
+          "00000000-0000-0000-0000-000000000042",
         ],
         "invalidInput",
         "full signing fingerprint",
+      ],
+      [
+        ["key", "list", "--vault", "private-test-input"],
+        "invalidInput",
+        "chain vault list",
       ],
       [
         ["git", "commit", "--key", "fixture", "-m", "private-test-input"],

@@ -12,6 +12,8 @@ typedef struct ChainDocumentBinding ChainDocumentBinding;
 typedef struct ChainDocumentEdit ChainDocumentEdit;
 typedef struct ChainCodes ChainCodes;
 typedef void (*ChainReceiveJSON)(void *, const uint8_t *, size_t);
+// Synchronous registration metadata only. Returns aliases for supplied IDs.
+bool chain_document_vault_aliases(const char *directory, const char *request, void *, ChainReceiveJSON);
 #ifdef __APPLE__
 // Signed CLI only. Verify the terminal parent before supplying the App Group root.
 bool chain_document_serve_history(const char *root);

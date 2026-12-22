@@ -9,15 +9,15 @@ Use `chain help --json` to check your installed edition. For help with a single 
 - Replace uppercase names with values. `ID` and `UUID` are UUIDs. Pass each value as a separate argument, for example `--label "Test login"`. Avoid `--flag=value`. Supply each option once.
 - Brackets mean optional. Parentheses group alternatives; choose one side of `|`. Omit the punctuation. A flag without a value is a switch. `--yes`, `--apply` and `--reveal` have different effects: confirmation, writing a preview and disclosing protected data. Use only the flags shown for that action, plus the applicable global options below.
 - `-h` or `--help` opens help. `-V` or `--version` prints the version. `chain menu` searches commands; Enter shows help, Esc closes. `--all` prints the index. `--json` requests machine output where shown. Many commands always print JSON and reject an extra `--json`. Plaintext export requires both `--json` and `--reveal`.
-- On Mac, `--vault UUID` selects a Keychain vault for owner commands, before the command or at the end. The default is the original Keychain vault. `vault create` allocates a new UUID and `vault list` lists vaults. Use the explicit selectors shown for `agent`, `key` and `git`. Omit vault selectors for discovery, generation and diagnostics. Mac `--json-errors` requests structured stderr for native commands. Database operations and portable builds do not accept it.
+- On Mac, `--vault UUID|ALIAS` selects a Keychain vault for owner commands, before the command or at the end. The default is the original Keychain vault. `vault create` allocates a new UUID and `vault list` lists vaults. Use the explicit selectors shown for `agent`, `key` and `git`. Omit vault selectors for discovery, generation and diagnostics. Mac `--json-errors` requests structured stderr for native commands. Database operations and portable builds do not accept it.
 - On both editions, `chain --vault /absolute/file.kdbx ACTION …` selects a file for supported actions. Put the selector first. A registration UUID for MCP goes after `mcp --db`; a file path goes after `db ACTION`. Never pass a password as a command argument.
-- Bare `chain` opens the startup vault or picker. `chain tui` opens the picker. `chain /absolute/file.kdbx`, `chain --kdbx FILE` and `chain tui --kdbx FILE` open a file. On Mac, `chain tui --vault UUID` opens a Keychain vault. Use `chain tui --demo` alone for sample data. In the terminal, `/` searches, Enter opens, F2 shows owner tools and Ctrl-L locks. See [terminal controls](../rust/chain-tui/README.md).
+- Bare `chain` opens the startup vault or picker. `chain tui` opens the picker. `chain /absolute/file.kdbx`, `chain --kdbx FILE` and `chain tui --kdbx FILE` open a file. On Mac, `chain tui --vault UUID|ALIAS` opens a Keychain vault. Use `chain tui --demo` alone for sample data. In the terminal, `/` searches, Enter opens, F2 shows owner tools and Ctrl-L locks. See [terminal controls](../rust/chain-tui/README.md).
 
 ## Commands and arguments
 
 <!-- catalog:start -->
 
-The Mac catalog has 137 commands. The portable catalog has 42, including 36 database commands. These counts exclude aliases and startup shortcuts.
+The Mac catalog has 138 commands. The portable catalog has 44, including 36 database commands. These counts exclude aliases and startup shortcuts.
 
 ### MCP arguments
 
@@ -101,7 +101,9 @@ Entries marked **Both** accept the same syntax on Mac and portable builds. Unmar
 
 #### Vaults
 
-- `chain vault list [--json]`: List Apple Keychain vaults and registered KeePass files.
+- **Both** `chain vault list [--json]`: List vault names, local aliases and UUIDs.
+- `chain vault alias (--vault UUID|ALIAS | --db UUID|ALIAS) --name NEW`: Change a local alias without renaming the vault.
+- **Portable** `chain vault alias --db UUID|ALIAS --name NEW`: Change a local alias without renaming the vault.
 - `chain vault status [--json]`: Show the vault, item count and grants. Alias: `chain status`.
 - `chain vault init [--name NAME]`: Initialize the selected vault.
 - `chain vault create --name NAME`: Create another vault.
@@ -150,13 +152,13 @@ Entries marked **Both** accept the same syntax on Mac and portable builds. Unmar
 - `chain grant revoke ID`: Revoke one grant.
 - `chain grant revoke-agent --agent NAME [--expected-revision TOKEN --yes [--include-any-agent]]`: Preview or revoke an agent's grants.
 - `chain agent instructions`: Print safe instructions for a Chain MCP client.
-- `chain agent access ((status|enable|disable) (--vault UUID | --db UUID) | (status|pause|resume) --device)`: Manage agent access for a vault or this Mac.
-- `chain agent config (--vault UUID | --db UUID) --agent NAME --client CLIENT [--no-prompt]`: Print a scoped MCP configuration.
-- `chain agent reference ID --field FIELD (--vault UUID | --db UUID)`: Make a vault-scoped reference without reading a value.
-- `chain agent resolve URI (--vault UUID | --db UUID)`: Validate a reference and print chain_read arguments.
-- `chain agent monitor --vault UUID --agent NAME [--limit N]`: Show recent Keychain receipts for one agent.
-- `chain mcp [--vault UUID | --db UUID | --kdbx-vault UUID] --agent NAME [--no-prompt]`: Start an MCP server over stdio.
-- **Portable** `chain mcp (--db UUID | --kdbx-vault UUID) --agent NAME [--no-prompt]`: Start an MCP server for a file vault over stdio.
+- `chain agent access ((status|enable|disable) (--vault UUID|ALIAS | --db UUID|ALIAS) | (status|pause|resume) --device)`: Manage agent access for a vault or this Mac.
+- `chain agent config (--vault UUID|ALIAS | --db UUID|ALIAS) --agent NAME --client CLIENT [--no-prompt]`: Print a scoped MCP configuration.
+- `chain agent reference ID --field FIELD (--vault UUID|ALIAS | --db UUID|ALIAS)`: Make a vault-scoped reference without reading a value.
+- `chain agent resolve URI (--vault UUID|ALIAS | --db UUID|ALIAS)`: Validate a reference and print chain_read arguments.
+- `chain agent monitor --vault UUID|ALIAS --agent NAME [--limit N]`: Show recent Keychain receipts for one agent.
+- `chain mcp [--vault UUID|ALIAS | --db UUID|ALIAS | --kdbx-vault UUID|ALIAS] --agent NAME [--no-prompt]`: Start an MCP server over stdio.
+- **Portable** `chain mcp (--db UUID|ALIAS | --kdbx-vault UUID|ALIAS) --agent NAME [--no-prompt]`: Start an MCP server for a file vault over stdio.
 - `chain audit [--actor human|agent:NAME] [--item ID] [--outcome OUTCOME] [--since ISO_DATE] [--until ISO_DATE] [--limit N]`: Show recent activity.
 - `chain audit verify`: Check receipts for gaps and unfinished operations.
 - `chain audit rotate`: Start a new log segment and keep the old one.
@@ -164,12 +166,12 @@ Entries marked **Both** accept the same syntax on Mac and portable builds. Unmar
 #### Developer keys
 
 - `chain key discover [--home DIR] [--provider homebrew|macgpg|macports] [--json]`: Show OpenPGP fingerprints and signing availability.
-- `chain key link NAME --fingerprint FINGERPRINT --vault UUID [--home DIR] [--provider homebrew|macgpg|macports]`: Link an existing GnuPG signer on this Mac.
-- `chain key list --vault UUID [--json]`: List this Mac's linked OpenPGP signers.
-- `chain git commit --key NAME -m MESSAGE --vault UUID`: Sign the staged changes with a linked OpenPGP key.
-- `chain git mcp --agent NAME --vault UUID --key ID --repo DIR`: Start a Git-only MCP connection for one trusted repository.
-- `chain key ssh-add ID (--vault UUID | --file PATH)`: Load a selected SSH key into your current SSH agent for 15 minutes.
-- `chain key aws-process ID --profile NAME (--vault UUID | --file PATH)`: Supply one static profile to an AWS credential_process pipe.
+- `chain key link NAME --fingerprint FINGERPRINT --vault UUID|ALIAS [--home DIR] [--provider homebrew|macgpg|macports]`: Link an existing GnuPG signer on this Mac.
+- `chain key list --vault UUID|ALIAS [--json]`: List this Mac's linked OpenPGP signers.
+- `chain git commit --key NAME -m MESSAGE --vault UUID|ALIAS`: Sign the staged changes with a linked OpenPGP key.
+- `chain git mcp --agent NAME --vault UUID|ALIAS --key ID --repo DIR`: Start a Git-only MCP connection for one trusted repository.
+- `chain key ssh-add ID (--vault UUID|ALIAS | --file PATH)`: Load a selected SSH key into your current SSH agent for 15 minutes.
+- `chain key aws-process ID --profile NAME (--vault UUID|ALIAS | --file PATH)`: Supply one static profile to an AWS credential_process pipe.
 
 #### Backup and transfer
 
@@ -241,7 +243,27 @@ Each operation asks for the file factors or accepts a single UTF-8 object up to 
 
 ## Keychain
 
-Use `chain vault list --json` for IDs. An empty vault can be deleted with `vault delete --yes`. `vault init` defaults to `Personal`. `setup --url` requires `--login`. The startup preference for bare `chain` has no effect on command scope.
+Use `chain vault list --json` for names, aliases and IDs. An empty vault can be deleted with `vault delete --yes`. `vault init` defaults to `Personal`. `setup --url` requires `--login`. The startup preference for bare `chain` has no effect on command scope.
+
+### Vault aliases
+
+Wherever a command takes a vault UUID, you can use its local alias instead. Choose `--vault` for Keychain and `--db` for a KeePass registration. Legacy `--kdbx-vault` takes the same alias as `--db`. Item, link, folder and grant IDs still require UUIDs. A file path remains a path.
+
+`My Company` becomes `my-company`. Chain uses `my-company-2`, then `my-company-3` if the alias is taken, including by the other storage type. Names with no ASCII letters or digits start at `vault`. Choose 1 to 64 lowercase ASCII letters, digits and single hyphens. Keep hyphens between words. UUIDs are reserved.
+
+```sh
+chain vault list --json
+chain --vault my-company status
+chain vault alias --vault my-company --name work
+chain vault alias --db my-company-2 --name work-file
+chain agent config --client opencode --agent build --db work-file
+```
+
+Changing the alias leaves the name, file and UUID alone. Renaming the vault keeps the alias. Old aliases stop resolving and stay reserved for that registration. Use the same device and catalog (`CHAIN_HOME`) as the sharing window. An app-only file needs its registered sharing catalog before terminal access. The signed Mac app and CLI share the default alias registry. Separate catalogs can have different aliases. Generated agent configurations and `chain://` references always use UUIDs.
+
+If an alias is missing, run `chain vault list` and check the storage type and registration UUID. If alias storage is unavailable, use the UUID directly. Preserve the local alias file so old names stay reserved. A duplicate or retired alias belongs to its original registration. Choose a new name, such as `work-2`.
+
+### Items and folders
 
 - `add` means `item create` and requires `--stdin-json`. Use `secret add` for one value. `edit ID --field FIELD --stdin [--label NAME] [--expected-revision TOKEN]` runs `secret update`. Without `--field`, `edit` is `item edit`. `delete` also means `item delete`. `list` and `ls` use the item and secret list routes respectively. `show ID` inspects; add a field or `--totp` with `--reveal` to read it.
 - For `item create`, `item edit`, `record add` and `record replace`, pipe the record itself. Example: `{"version":1,"label":"Fixture","category":"secure-note","fields":{"value":"synthetic"}}`. Use version 2 with `fieldTypes` and version 3 with `metadata`. Check `chain capabilities --json` for supported record types and limits. Some categories have dedicated workflows. A category in a filter does not imply it can be created or granted.
@@ -288,7 +310,7 @@ The SSH and AWS commands use adopted files. Choose one Keychain UUID or KeePass 
 
 ## MCP calls
 
-Start one server per scope. Ordinary Keychain MCP defaults to the original vault if `--vault` is omitted. For KeePass, open a sharing window and use its registration UUID. On portable builds, keep `mcp --db UUID --agent NAME [--no-prompt]` in that order. `--kdbx-vault` is the legacy spelling. `--no-prompt` denies reads that require approval.
+Start one server per scope. Ordinary Keychain MCP defaults to the original vault if `--vault` is omitted. For KeePass, open a sharing window and use its registration UUID or alias. On portable builds, keep `mcp --db UUID|ALIAS --agent NAME [--no-prompt]` in that order. `--kdbx-vault` is the legacy spelling. `--no-prompt` denies reads that require approval.
 
 ```sh
 chain mcp --vault "$VAULT_ID" --agent build
