@@ -15,7 +15,7 @@ def main():
     libraries = (['-framework', 'CoreFoundation', '-framework', 'Security']
                  if sys.platform == 'darwin' else ['-lcrypto', '-ldl', '-lpthread', '-lm'])
     if sys.argv[1:] == ['--xcframework']:
-        packaged = ROOT / 'Artifacts/ChainRustEngine.xcframework/macos-arm64_x86_64'
+        packaged = ROOT / 'Artifacts/ChainRustEngine.xcframework/macos-arm64'
         headers, archive = packaged / 'Headers', packaged / 'libChainRustEngine.a'
         # The packaged KDBX adapter includes Swift object code. Unlike a Swift
         # app link, a C consumer must supply the toolchain's runtime search paths.

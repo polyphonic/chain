@@ -4,6 +4,8 @@ Chain opens Chain-owned Apple Keychain vaults on macOS and KeePass `.kdbx` files
 
 ## Try it locally
 
+The Mac CLI and terminal require Apple silicon and macOS 15 or later. The npm launcher requires arm64 Node.js 22 or later. The separate Mac app requires macOS 26 or later.
+
 Install Rust 1.89 with rustup. On macOS, install Xcode and its command-line tools. `make preview` opens an in-memory demo. In the library, `/` searches, Enter opens a result, F2 opens the owner tools, and Ctrl-L locks. See [terminal controls](rust/chain-tui/README.md).
 
 ```sh

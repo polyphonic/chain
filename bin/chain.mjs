@@ -3,8 +3,8 @@ import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-if (process.platform !== "darwin") {
-  console.error("Chain currently requires macOS.");
+if (process.platform !== "darwin" || process.arch !== "arm64") {
+  console.error("Chain requires an Apple silicon Mac and arm64 Node.js.");
   process.exit(1);
 }
 const binary = fileURLToPath(

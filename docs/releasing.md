@@ -2,7 +2,9 @@
 
 Match the Claude Code and Cursor plugin versions to `package.json`. Run `npm run test:install`, `npx skills add . --list` and `claude plugin validate` with each `.claude-plugin` manifest path. Check the packed `skills/chain` directory, both plugin directories and the Cursor logo before testing the Homebrew formula. Neither installer should run the skill’s setup script.
 
-Increment the [Apple build number](apple-signing.md) and build both macOS architectures with `npm run build:universal`. Sign the host and terminal with Developer ID and the correct entitlements, notarize and staple the bundle, and verify a clean installation. Check that the shared folder still reads **Chain** in Finder after an upgrade. The package includes both executables and the license notices. Validate locally before packaging:
+Increment the [Apple build number](apple-signing.md) and run `npm run build` with arm64 Node.js on an Apple silicon Mac. The package requires macOS 15 or later. Both `chain` and `chain-tui` must contain only arm64 code and load their libraries from macOS.
+
+Sign the host and terminal with Developer ID and the correct entitlements, notarize and staple the bundle, and verify a clean installation. Check that the shared folder still reads **Chain** in Finder after an upgrade. The package includes both executables and the license notices. Validate locally before packaging:
 
 ```sh
 CHAIN_PUBLISH_APPROVED=1 node scripts/check-release.mjs

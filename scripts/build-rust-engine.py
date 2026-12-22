@@ -2,7 +2,7 @@
 """Build Chain's Rust engine from locked source; never download a binary or publish.
 
 Requires cargo/rustup targets and Xcode. Generated artifacts stay outside Git.
-Use --apple to include iOS device/simulator slices as well as universal macOS.
+Use --apple to include iOS device/simulator slices as well as arm64 macOS.
 --if-stale skips the build when the engine's sources, lockfile and this script
 are unchanged since the last build (the build steps call it that way).
 """
@@ -67,7 +67,7 @@ def main():
             return
     if shutil.which('cargo') is None or shutil.which('rustup') is None:
         parser.error('Chain builds its Rust engine with cargo. Install Rust with rustup (https://rustup.rs), then build again.')
-    groups = [('macos', ['aarch64-apple-darwin', 'x86_64-apple-darwin'])]
+    groups = [('macos', ['aarch64-apple-darwin'])]
     if args.apple:
         groups += [('ios', ['aarch64-apple-ios']),
                    ('ios-simulator', ['aarch64-apple-ios-sim', 'x86_64-apple-ios'])]

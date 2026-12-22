@@ -2,10 +2,10 @@
 
 Use synthetic vaults and credentials. Keep process-based integrations in the CLI and native host adapters. Report security issues privately as described in [SECURITY.md](SECURITY.md).
 
-On macOS with Xcode, Swift 6.4 and Rust 1.89, install the Apple targets and run:
+On an Apple silicon Mac with Xcode, Swift 6.4 and Rust 1.89, install the Apple targets and run:
 
 ```sh
-rustup target add aarch64-apple-darwin x86_64-apple-darwin aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios
+rustup target add aarch64-apple-darwin aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios
 make test
 make test-tui
 make test-owner test-mcp

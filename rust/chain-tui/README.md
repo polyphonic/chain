@@ -1,6 +1,6 @@
 # Vault terminal
 
-From the repository root on macOS or Linux:
+From the repository root on an Apple silicon Mac or Linux:
 
 ```sh
 export OPENTUI_LIB_DIR="$(sh scripts/opentui-native.sh)"

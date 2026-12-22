@@ -97,6 +97,22 @@ test("synthetic bundle npm layout installs, reinstalls offline and retains audit
       "--no-fund",
     ];
     run("npm", ["install", ...flags, tarball]);
+    const installed = join(prefix, "lib/node_modules/chain");
+    const metadata = JSON.parse(readFileSync(join(installed, "package.json")));
+    assert.deepEqual(metadata.cpu, ["arm64"]);
+    // Exercise the launcher fallback without starting an Intel executable.
+    const incompatible = spawnSync(
+      process.execPath,
+      [
+        "--input-type=module",
+        "-e",
+        `Object.defineProperty(process, "arch", {value: "x64"});
+         await import("./bin/chain.mjs");`,
+      ],
+      { cwd: installed, env, encoding: "utf8", timeout: 10_000 }
+    );
+    assert.equal(incompatible.status, 1);
+    assert.ok(incompatible.stderr.includes("Apple silicon"));
     for (const file of pack.files.filter(
       (entry) =>
         entry.path.startsWith("dist/Chain.app/") ||
