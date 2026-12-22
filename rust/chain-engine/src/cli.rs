@@ -484,7 +484,9 @@ fn command(name: &str, args: &mut Args, after_scan: &mut bool) -> Result<Stage> 
             args.finish()?;
         }
         "pass" => {
-            match args.positional()?.as_str() {
+            let verb = args.positional()?;
+            match verb.as_str() {
+                "adopt" => check(args.flag("--stdin"))?,
                 "config" => check(matches!(
                     args.require("--client")?.as_str(),
                     "hermes" | "opencode"
@@ -492,10 +494,18 @@ fn command(name: &str, args: &mut Args, after_scan: &mut bool) -> Result<Stage> 
                 "mcp" => {}
                 _ => return Err(Code::InvalidInput),
             }
-            item_id(&args.require("--item")?)?;
-            check(valid_agent(args.require("--agent")?.as_bytes()))?;
+            if verb != "adopt" {
+                item_id(&args.require("--item")?)?;
+                check(valid_agent(args.require("--agent")?.as_bytes()))?;
+            }
             let target = args.require("--target")?;
             let op = args.require("--operation")?;
+            if verb == "adopt" {
+                check(matches!(
+                    op.as_str(),
+                    "vercel-project" | "neon-project" | "gcp-project"
+                ))?;
+            }
             check(!target.is_empty() && target.len() <= 96)?;
             check(match op.as_str() {
                 "aws-identity" => target

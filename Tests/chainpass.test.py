@@ -249,6 +249,15 @@ class Chainpass(unittest.TestCase):
         history = Path(self.env["HOME"]) / "unused"
         self.env["CHAIN_HOME"] = str(history)
         uid = "00000000-0000-0000-0000-000000000042"
+        for verb in [["pass", "adopt", "--stdin", "--operation", op, "--target", "123456"]
+                       for op in ("neon-project", "gcp-project", "vercel-project")]:
+            result = subprocess.run([BUILD / "chain", *verb, "--vault", uid, "--json-errors"],
+                                    env=self.env, input=b"synthetic-private\n", capture_output=True, timeout=5)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertEqual(result.stdout, b"")
+            self.assertNotIn(b"synthetic-private", result.stderr)
+            self.assertEqual(json.loads(result.stderr)["error"]["code"], "denied")
+            self.assertFalse(history.exists())
         for verb in [["agent", "monitor", "--details"],
                      ["git", "mcp", "--key", uid[:-1] + "3", "--repo", self.env["HOME"]],
                      ["pass", "mcp", "--item", uid[:-1] + "3", "--operation", "https-basic",

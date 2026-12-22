@@ -5,6 +5,47 @@ import XCTest
 
 final class ChainpassTests: XCTestCase {
     private let login = UUID(), vault = UUID()
+    @MainActor func testProjectAdoptionIsLocalDestinationBoundAndRedacted() async throws {
+        for op in Chainpass.Operation.allCases {
+            let request = try Chainpass(operation: op, target: op == .basic ? "demo.example.org" : "123456",
+                                        vault: vault, item: login, agent: "owner")
+            guard [.vercel, .neon, .google].contains(op) else {
+                XCTAssertThrowsError(try request.projectRecord(token: "synthetic-private"))
+                continue
+            }
+            for invalid in ["", "a b", "a\nb", "a=b", "{}", String(repeating: "a", count: 4097)] {
+                XCTAssertThrowsError(try request.projectRecord(token: invalid))
+            }
+            let store = MemoryStore(), audit = MemoryAudit()
+            let access = AccessController(store: store, audit: audit)
+            do {
+                _ = try await ChainCLI.adoptProject(request, token: "synthetic-private", access: access) { reason in
+                    XCTAssertTrue(reason.contains(request.destination))
+                    XCTAssertTrue(reason.contains(request.vault.uuidString))
+                    XCTAssertFalse(reason.contains("synthetic-private"))
+                    throw ChainError.denied
+                }
+                XCTFail("Denial must prevent saving")
+            } catch ChainError.denied {}
+            XCTAssertTrue(try store.summaries().isEmpty)
+            XCTAssertEqual(try audit.events().map(\.outcome), [.started, .denied])
+            let receipt = try await ChainCLI.adoptProject(request, token: "synthetic-private", access: access) { _ in
+                XCTAssertTrue(try store.summaries().isEmpty)
+            }
+            XCTAssertEqual(receipt.item.storagePolicy, .localOnly)
+            XCTAssertTrue(try store.grants().isEmpty)
+            XCTAssertFalse(String(decoding: try Codec.encode(receipt), as: UTF8.self).contains("synthetic-private"))
+            let item = try store.read(login)
+            XCTAssertEqual(item.fields["url"], request.destination)
+            XCTAssertEqual(item.fieldType("value"), .password)
+            XCTAssertThrowsError(try ChainpassProvider.perform(request, item, check: {}) { task, _ in
+                XCTAssertTrue(task.arguments?.contains(request.destination) == true)
+                XCTAssertFalse(task.arguments?.joined().contains("synthetic-private") == true)
+                return Data("\n401".utf8)
+            })
+        }
+    }
+
     private var request: Chainpass {
         get throws { try Chainpass(operation: .basic, target: "staging.example.org", vault: vault, item: login, agent: "fixture") }
     }

@@ -17,7 +17,7 @@ Use `chain help --json` to check your installed edition. For help with a single 
 
 <!-- catalog:start -->
 
-The Mac catalog has 140 commands. The portable catalog has 44, including 36 database commands. These counts exclude aliases and startup shortcuts.
+The Mac catalog has 141 commands. The portable catalog has 44, including 36 database commands. These counts exclude aliases and startup shortcuts.
 
 ### MCP arguments
 
@@ -175,6 +175,7 @@ Entries marked **Both** accept the same syntax on Mac and portable builds. Unmar
 - `chain key list --vault UUID|ALIAS [--json]`: List this Mac's linked OpenPGP signers.
 - `chain git commit --key NAME -m MESSAGE --vault UUID|ALIAS`: Sign the staged changes with a linked OpenPGP key.
 - `chain pass config --client opencode|hermes --agent NAME --vault UUID|ALIAS --item ID --operation OP --target NAME`: Preview a Chainpass connection without saving settings or granting access.
+- `chain pass adopt --vault UUID|ALIAS --operation OP --target ID --stdin`: Save one project access token on this Mac with owner approval.
 - `chain pass mcp --agent NAME --vault UUID|ALIAS --item ID --operation OP --target NAME`: Request one fixed Chainpass operation with Mac approval on every use.
 - `chain git mcp --agent NAME --vault UUID|ALIAS --key ID --repo DIR`: Start a Git-only MCP connection for one trusted repository.
 - `chain key ssh-add ID (--vault UUID|ALIAS | --file PATH)`: Load a selected SSH key into your current SSH agent for 15 minutes.

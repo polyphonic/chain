@@ -6,10 +6,22 @@ import CryptoKit
 import Foundation
 
 extension ChainCLI {
-    @MainActor static func chainpass(_ args: inout Arguments, vault: UUID?) throws {
+    @MainActor static func chainpass(_ args: inout Arguments, vault: UUID?) async throws {
         let verb = try args.command()
         guard let vault, let operation = try Chainpass.Operation(rawValue: args.require("--operation"))
         else { throw ChainError.invalidInput }
+        if verb == "adopt" {
+            guard args.flag("--stdin") else { throw ChainError.invalidInput }
+            let request = try Chainpass(operation: operation, target: args.require("--target"),
+                                        vault: vault, item: UUID(), agent: "owner")
+            try args.finish()
+            let token = try stdinSecret()
+            let saved = try await adoptProject(request, token: token, access: agentVault(id: vault).access) { reason in
+                try await AppleDeviceAuthenticator().authenticate(reason: reason, cancelled: { Task.isCancelled })
+            }
+            try output(saved)
+            return
+        }
         let request = try Chainpass(operation: operation, target: args.require("--target"), vault: vault,
                                     item: uuid(args.require("--item")), agent: args.require("--agent"))
         if verb == "config" {
@@ -29,6 +41,24 @@ extension ChainCLI {
             try policy.requireEnabled(for: vault, in: .keychain)
         }, approve: AppleAgentApproval.authorizeChainpass, execute: ChainpassProvider.execute)
         try MCPStdio.serve(server, cancellation: cancellation)
+    }
+
+    @MainActor static func adoptProject(_ request: Chainpass, token: String, access: @autoclosure () throws -> AccessController,
+                                        authenticate: @MainActor (String) async throws -> Void) async throws -> RecordReceipt {
+        let record = try request.projectRecord(token: token)
+        let controller = try access()
+        try await HumanAuthentication.authorize(controller) {
+            try await authenticate("""
+            Save the supplied token on this Mac for \(request.destination)?
+            Vault: \(request.vault.uuidString). No agent gets read access.
+            """)
+        }
+        try Task.checkCancellation()
+        let saved = try controller.createRecord(record, id: request.item, caller: .human)
+        guard saved.item.storagePolicy == .localOnly, saved.item.id == request.item else {
+            throw ChainError.storageFailure
+        }
+        return saved
     }
 
     static func passConfig(_ request: Chainpass, client: String, host: String) throws -> JSONValue {

@@ -309,7 +309,7 @@ struct Arguments {
         }
         try plan.require(at: "command")
         if command == "pass" {
-            try chainpass(&args, vault: requestedVaultID)
+            try await chainpass(&args, vault: requestedVaultID)
             return
         }
         if command == "git" {

@@ -150,8 +150,9 @@ class Agents(unittest.TestCase):
                 (deny network*)(allow network-bind network-inbound (local ip "localhost:*"))
                 (allow network* (local unix-socket (subpath {json.dumps(str(home))})))
                 (allow network-outbound (remote ip "localhost:*"))"""
+            # Allow for cold client startup around the tool's 60-second deadline.
             run = subprocess.run(["/usr/bin/sandbox-exec", "-p", policy, *command], cwd=home, env=env,
-                                 stdin=subprocess.DEVNULL, capture_output=True, timeout=45)
+                                 stdin=subprocess.DEVNULL, capture_output=True, timeout=90)
             observed = run.stdout + run.stderr + b"".join(data for data, _, _ in model.requests)
             markers = [proof.SECRET, proof.BASIC, "synthetic-user", "SYNTHETICWORK"]
             for marker in markers:

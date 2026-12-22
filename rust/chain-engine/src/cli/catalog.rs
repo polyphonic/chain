@@ -297,6 +297,8 @@ const MAC: &[Section] = &[
         cmd("pass config", "--client opencode|hermes --agent NAME --vault UUID|ALIAS --item ID --operation OP --target NAME", "Preview a Chainpass connection without saving settings or granting access")
             .note("Choose aws-identity with a profile, https-basic with a hostname, vercel-project or neon-project with a project ID, or gcp-project with a project number. Use a dedicated credential without read grants.")
             .example("chain pass config --client opencode --agent build --vault UUID --item ID --operation aws-identity --target work"),
+        cmd("pass adopt", "--vault UUID|ALIAS --operation OP --target ID --stdin", "Save one project access token on this Mac with owner approval")
+            .note("Pipe a dedicated Vercel or Neon token or a short-lived Google Cloud access token. Use vercel-project, neon-project or gcp-project. No automatic refresh."),
         cmd("pass mcp", "--agent NAME --vault UUID|ALIAS --item ID --operation OP --target NAME", "Request one fixed Chainpass operation with Mac approval on every use")
             .note("Keychain only. Use pass config to preview the launcher. A paused device or disabled vault blocks every operation.")
             .example("chain pass mcp --agent build --vault UUID --item ID --operation https-basic --target staging.example.org"),

@@ -91,7 +91,7 @@ package enum ChainpassProvider {
                 guard item.summary.category == .apiKey, item.fieldType("url") == .plaintext, let url = item.fields["url"],
                       url.utf8.elementsEqual(request.destination.utf8),
                       item.fieldType("value") == .password, let value = item.fields["value"],
-                      value.wholeMatch(of: /[A-Za-z0-9._~+\/=-]{1,4096}/) != nil else { throw ChainError.denied }
+                      Chainpass.validBearer(value) else { throw ChainError.denied }
                 header = "Bearer " + value
             }
             let options = basic ? head : ["--write-out", "\n%{response_code}"]

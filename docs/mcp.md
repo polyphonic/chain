@@ -51,7 +51,15 @@ Use `--client hermes` for Hermes. The preview contains an absolute launcher path
 | `neon-project`   | Project ID                                 | API key with a bearer token in `value` and `https://console.neon.tech/api/v2/projects/ID` in `url`.                                                         |
 | `gcp-project`    | Numeric project number                     | API key with an OAuth access token in `value` and `https://cloudresourcemanager.googleapis.com/v3/projects/NUMBER` in `url`. Expired tokens need replacing. |
 
-For the project checks, create an **API Key** in the Keychain vault using the terminal editor. Fill in `value` and `url` together. Use a dedicated token with the least access the provider allows. Keep it out of the launcher, shell history and chat. Use a short, recognizable item title without secrets. Chain declines titles over 80 UTF-8 bytes or with hidden formatting characters.
+For a project check, use a dedicated token with the least access the provider allows. In a trusted owner terminal, pipe just the access token to `chain pass adopt`. For example, with the intended Google Cloud account already selected:
+
+```sh
+gcloud auth print-access-token | chain pass adopt --vault UUID --operation gcp-project --target 123456789012 --stdin
+```
+
+Check the vault and destination in the Mac prompt. The command stores a local API key and returns a receipt with the item ID for `pass config`. It leaves the original session in place. Adoption does not validate the token with the provider or narrow its permissions. The first approved project check tests access. Use the same command with `vercel-project` or `neon-project` and a trusted source of raw token bytes. Keep tokens out of command arguments, shell history and chat. Never pipe in a credentials file, refresh token or service account key.
+
+Alternatively, create an **API Key** in the terminal editor. Fill in `value` and `url` together. Choose a short title without secrets. Chain declines titles over 80 UTF-8 bytes or with hidden formatting characters. When a token expires, update the value in the owner editor and restart the connection. Chain does not refresh tokens.
 
 The agent calls the single advertised `chainpass_*` tool with `{}`. Verify the destination, item and requested result in the Mac prompt. The launcher name is unverified. Deny any unexpected or truncated request. AWS returns `{"account":"123456789012"}`. The other checks return `{"verified":true}`. The agent receives no provider response body, browser session or session cookie.
 

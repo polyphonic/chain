@@ -63,6 +63,23 @@ package struct Chainpass {
         }
     }
 
+    package static func validBearer(_ token: String) -> Bool {
+        token.utf8.count <= 4096 && token.wholeMatch(of: /[A-Za-z0-9._~+\/-]+=*/) != nil
+    }
+
+    package func projectRecord(token: String) throws -> CredentialRecord {
+        let provider: String
+        switch operation {
+        case .neon: provider = "Neon"
+        case .vercel: provider = "Vercel"
+        case .google: provider = "Google Cloud"
+        default: throw ChainError.invalidInput
+        }
+        guard Self.validBearer(token) else { throw ChainError.invalidInput }
+        return try CredentialRecord(label: "\(provider): \(target)", category: .apiKey,
+            fields: ["value": token, "url": destination], storagePolicy: .localOnly)
+    }
+
     private func review(_ summary: ItemSummary) throws -> String {
         let reason = switch operation {
         case .aws: "Use AWS profile \(target) once at \(destination) and share the account number?"
