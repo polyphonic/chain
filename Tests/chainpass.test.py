@@ -249,8 +249,9 @@ class Chainpass(unittest.TestCase):
         history = Path(self.env["HOME"]) / "unused"
         self.env["CHAIN_HOME"] = str(history)
         uid = "00000000-0000-0000-0000-000000000042"
-        for verb in [["pass", "adopt", "--stdin", "--operation", op, "--target", "123456"]
-                       for op in ("neon-project", "gcp-project", "vercel-project")]:
+        for verb in [["audit", "capacity"], ["audit", "capacity", "--increase-mib", "2048"],
+                     *[["pass", "adopt", "--stdin", "--operation", op, "--target", "123456"]
+                       for op in ("neon-project", "gcp-project", "vercel-project")]]:
             result = subprocess.run([BUILD / "chain", *verb, "--vault", uid, "--json-errors"],
                                     env=self.env, input=b"synthetic-private\n", capture_output=True, timeout=5)
             self.assertNotEqual(result.returncode, 0)

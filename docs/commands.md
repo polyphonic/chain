@@ -35,7 +35,7 @@ Each row starts with the words after `chain`. Choose one action from the second 
 | `security`      | `check`                                                                |
 | `grant`         | `list`, `preview`, `add`, `revoke`, `revoke-agent`                     |
 | `agent`         | `access`, `instructions`, `config`, `reference`, `resolve`, `monitor`  |
-| `audit`         | Run alone for recent activity, or use `verify`, `rotate`               |
+| `audit`         | Run alone for recent activity, or use `verify`, `capacity`, `rotate`   |
 | `pass`          | `adopt`, `config`, `mcp`                                               |
 | `chain`         | `backup`, `restore`, `import`, `export`                                |
 | `secret`        | `add`, `update`, `list`, `get`, `delete`, `totp`                       |

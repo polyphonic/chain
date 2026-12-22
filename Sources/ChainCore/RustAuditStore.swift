@@ -186,6 +186,19 @@ public final class RustAuditStore: RotatingAuditSink {
             else { throw ChainError.auditFailure }
         }
     }
+    package func capacity() throws -> [String: Int64] {
+        try lock.withLock {
+            var bytes: Int64 = 0, limit: Int64 = 0
+            guard chain_audit_capacity(handle, &bytes, &limit) == 0 else { throw ChainError.auditFailure }
+            return ["allocatedBytes": bytes, "limitMiB": limit,
+                    "remainingBytes": max(0, limit * 1_048_576 - bytes)]
+        }
+    }
+    package func increaseCapacity(to mib: Int64) throws {
+        try lock.withLock {
+            guard chain_audit_increase_capacity(handle, mib) == 0 else { throw ChainError.auditFailure }
+        }
+    }
     public func rotate() throws -> AuditRotation {
         try lock.withLock {
             guard chain_audit_checkpoint(handle) == 0 else { throw ChainError.auditFailure }

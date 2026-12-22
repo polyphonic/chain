@@ -119,6 +119,63 @@ fn capacity_failure_keeps_committed_history_readable() {
 }
 
 #[test]
+fn concurrent_capacity_increase_records_one_decision() {
+    let dir = root();
+    let writers = [create(dir.path()), open(dir.path())];
+    let start = std::sync::Barrier::new(2);
+    std::thread::scope(|scope| {
+        let jobs = writers.map(|writer| {
+            let start = &start;
+            scope.spawn(move || {
+                start.wait();
+                writer.increase_capacity(1024).is_ok()
+            })
+        });
+        let results = jobs.map(|job| job.join().unwrap());
+        assert_ne!(results[0], results[1]);
+    });
+    let reopened = open(dir.path());
+    assert_eq!(reopened.capacity().unwrap().1, 1024);
+    let rows = reopened.query(&query(10), None).unwrap().rows;
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0].event.request_id, rows[1].event.request_id);
+    assert_eq!(rows[0].details.fields, ["capacityMiB:512:1024"]);
+}
+
+#[test]
+fn capacity_expansion_is_local_durable_and_never_drops_receipts() {
+    let dir = root();
+    let db = create(dir.path());
+    let old = event("human", 10.);
+    db.append(&old, &Details::default()).unwrap();
+    let (allocated, limit) = db.capacity().unwrap();
+    assert_eq!(limit, 512);
+    crate::store::limit_growth(&db.db, allocated).unwrap();
+    assert_eq!(db.capacity_percent().unwrap(), 100);
+    for invalid in [0, 512, 513, 8193, i64::MAX] {
+        assert!(db.increase_capacity(invalid).is_err());
+    }
+    db.increase_capacity(2048).unwrap();
+    drop(db);
+    let db = open(dir.path());
+    assert_eq!(db.capacity().unwrap().1, 2048);
+    assert!(db.increase_capacity(1024).is_err());
+    assert!(db.increase_capacity(2048).is_err());
+    let rows = db.query(&query(10), None).unwrap().rows;
+    assert_eq!(rows.len(), 3);
+    assert_eq!(rows[2].event.id, old.id.to_ascii_uppercase());
+    assert_eq!(rows[0].event.request_id, rows[1].event.request_id);
+    assert_eq!(rows[0].details.fields, ["capacityMiB:512:2048"]);
+    assert_eq!(rows[0].event.actor, "human");
+    assert_eq!(rows[1].event.outcome, "started");
+    db.db.execute_batch("CREATE TEMP TRIGGER stop BEFORE INSERT ON receipts BEGIN SELECT RAISE(ABORT,'full'); END;").unwrap();
+    assert!(db.increase_capacity(4096).is_err());
+    assert_eq!(db.capacity().unwrap().1, 2048);
+    assert_eq!(db.query(&query(10), None).unwrap().rows.len(), 3);
+    db.verify().unwrap();
+}
+
+#[test]
 fn replication_preserves_details_precision_and_rolls_back_conflicting_pages() {
     let src = root();
     let dst = root();

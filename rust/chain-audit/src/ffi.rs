@@ -536,6 +536,31 @@ unsafe extern "C" fn chain_audit_merge_batch(db: *const AuditStore, p: *const u8
     })
 }
 #[no_mangle]
+unsafe extern "C" fn chain_audit_capacity(
+    db: *const AuditStore,
+    allocated_bytes: *mut i64,
+    limit_mib: *mut i64,
+) -> i32 {
+    run(|| {
+        let (allocated, limit) = unsafe { db.as_ref() }
+            .ok_or(1)?
+            .capacity()
+            .map_err(status)?;
+        *unsafe { allocated_bytes.as_mut() }.ok_or(1)? = allocated;
+        *unsafe { limit_mib.as_mut() }.ok_or(1)? = limit;
+        Ok(())
+    })
+}
+#[no_mangle]
+unsafe extern "C" fn chain_audit_increase_capacity(db: *const AuditStore, limit_mib: i64) -> i32 {
+    run(|| {
+        unsafe { db.as_ref() }
+            .ok_or(1)?
+            .increase_capacity(limit_mib)
+            .map_err(status)
+    })
+}
+#[no_mangle]
 unsafe extern "C" fn chain_audit_checkpoint(db: *const AuditStore) -> i32 {
     run(|| {
         unsafe { db.as_ref() }

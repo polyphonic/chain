@@ -903,6 +903,14 @@ fn command(name: &str, args: &mut Args, after_scan: &mut bool) -> Result<Stage> 
             _ => return Err(Code::InvalidInput),
         },
         "audit" => {
+            if args.values.first().is_some_and(|v| v == "capacity") {
+                args.positional()?;
+                if let Some(mib) = args.option("--increase-mib")? {
+                    check(matches!(mib.as_str(), "1024" | "2048" | "4096" | "8192"))?;
+                }
+                args.finish()?;
+                return Ok(Stage::Command);
+            }
             if args.values == ["verify"] || args.values == ["rotate"] {
                 return Ok(Stage::Command);
             }
@@ -1674,6 +1682,11 @@ mod tests {
             rejected(&p("env migrate a b")),
             Some((Stage::AfterScan, Code::InvalidInput))
         );
+        assert!(matches!(
+            p("audit capacity --increase-mib 1024"),
+            Plan::Command { .. }
+        ));
+        assert!(rejected(&p("audit capacity --increase-mib 10000")).is_some());
         assert!(matches!(
             p("engine self-test --require-rust"),
             Plan::Command {

@@ -281,6 +281,8 @@ const MAC: &[Section] = &[
         cmd("audit", "[--actor human|agent:NAME] [--item ID] [--outcome OUTCOME] [--since ISO_DATE] [--until ISO_DATE] [--limit N]", "Show recent activity")
             .example("chain audit --outcome denied --limit 10"),
         cmd("audit verify", "", "Scan the history for requests missing a final receipt"),
+        cmd("audit capacity", "[--increase-mib 1024|2048|4096|8192]", "Check or raise the local Keychain vault history limit")
+            .note("Increasing the limit requires Mac authentication. Reopen existing sessions to use the new allowance."),
         cmd("audit rotate", "", "Checkpoint the encrypted history and keep all receipts")
             .note("Flush the journal into the database. This does not archive receipts or reset the database size limit."),
     ]),

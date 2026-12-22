@@ -308,6 +308,29 @@ struct Arguments {
             try RustTerminal.run(demo: demo, vault: requestedVaultID, file: file, startup: input.isEmpty)
         }
         try plan.require(at: "command")
+        if command == "audit", args.values.first == "capacity" {
+            _ = try args.command()
+            let increase = try args.option("--increase-mib")
+            try args.finish()
+            guard (try? keychainStore(vaultID: vaultID).vaultDescriptor().id) == vaultID else {
+                throw ChainError.denied
+            }
+            let history = try audit(vaultID: vaultID)
+            if let increase {
+                let capacity = try history.capacity()
+                guard let mib = Int64(increase), [1024, 2048, 4096, 8192].contains(mib),
+                      let previous = capacity["limitMiB"], mib > previous,
+                      let allocated = capacity["allocatedBytes"], mib * 1_048_576 > allocated
+                else { throw ChainError.invalidInput }
+                // Normal authentication writes a receipt before prompting. At the
+                // limit, Rust must commit the new allowance and its receipts together.
+                let reason = "Raise the history limit for vault \(vaultID.uuidString) from \(previous) to \(mib) MiB on this Mac"
+                try await AppleDeviceAuthenticator().authenticate(reason: reason, cancelled: { Task.isCancelled })
+                try history.increaseCapacity(to: mib)
+            }
+            try output(history.capacity())
+            return
+        }
         if command == "pass" {
             try await chainpass(&args, vault: requestedVaultID)
             return

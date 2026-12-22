@@ -46,6 +46,19 @@ final class ChainpassTests: XCTestCase {
         }
     }
 
+    func testCapacityIncreaseUsesRustStoreAndLeavesBothReceipts() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let db = try RustAuditStore(directory: dir, vaultID: vault, key: Data(repeating: 17, count: 32), create: true)
+        XCTAssertEqual(try db.capacity()["limitMiB"], 512)
+        try db.increaseCapacity(to: 1024)
+        XCTAssertEqual(try db.capacity()["limitMiB"], 1024)
+        XCTAssertThrowsError(try db.increaseCapacity(to: 512))
+        let receipts = try db.recentReceipts()
+        XCTAssertEqual(receipts.count, 2)
+        XCTAssertTrue(receipts.allSatisfy { $0.event.operation == .auditRotate && $0.fields == ["capacityMiB:512:1024"] })
+    }
     private var request: Chainpass {
         get throws { try Chainpass(operation: .basic, target: "staging.example.org", vault: vault, item: login, agent: "fixture") }
     }

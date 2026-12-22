@@ -17,7 +17,7 @@ Use `chain help --json` to check your installed edition. For help with a single 
 
 <!-- catalog:start -->
 
-The Mac catalog has 141 commands. The portable catalog has 44, including 36 database commands. These counts exclude aliases and startup shortcuts.
+The Mac catalog has 142 commands. The portable catalog has 44, including 36 database commands. These counts exclude aliases and startup shortcuts.
 
 ### MCP arguments
 
@@ -166,6 +166,7 @@ Entries marked **Both** accept the same syntax on Mac and portable builds. Unmar
 - **Portable** `chain mcp (--db UUID|ALIAS | --kdbx-vault UUID|ALIAS) --agent NAME [--no-prompt]`: Start an MCP server for a file vault over stdio.
 - `chain audit [--actor human|agent:NAME] [--item ID] [--outcome OUTCOME] [--since ISO_DATE] [--until ISO_DATE] [--limit N]`: Show recent activity.
 - `chain audit verify`: Scan the history for requests missing a final receipt.
+- `chain audit capacity [--increase-mib 1024|2048|4096|8192]`: Check or raise the local Keychain vault history limit.
 - `chain audit rotate`: Checkpoint the encrypted history and keep all receipts.
 
 #### Developer keys
