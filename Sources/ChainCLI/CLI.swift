@@ -138,28 +138,28 @@ struct Arguments {
         }
         catch {
             // If the shared renderer itself fails, emit a fixed non-secret failure.
-            let machine = CommandLine.arguments.contains("--json-errors") || error is CredentialImportFailure || error is RecoveryRestoreFailure
-            let failure = machine ? "{\"error\":{\"code\":\"operationFailed\"}}\n" : "chain: operationFailed\n"
+            let machine = CommandLine.arguments.contains { JSONInput.matches($0, "--json-errors") } || error is CredentialImportFailure || error is RecoveryRestoreFailure
+            let failure = machine ? "{\"error\":{\"code\":\"operationFailed\",\"message\":\"Run chain doctor and verify any changes before retrying.\",\"mayHaveCommitted\":true}}\n" : "chain: operationFailed; Run chain doctor and verify any changes before retrying.\n"
             try? FileHandle.standardError.write(contentsOf: RustCLI.errorLine(error) ?? Data(failure.utf8))
             exit(1)
         }
     }
     @MainActor static func run(_ input: [String]) async throws {
-        if input.first == "--status-fd=2" {
+        if JSONInput.matches(input.first, "--status-fd=2") {
             try GitSigningPipe.relay(input)
             return
         }
-        if input == ["--mac-keepass-history"] {
+        if input.count == 1 && JSONInput.matches(input.first, "--mac-keepass-history") {
             try KeePassPolicy.serveHistory()
             return
         }
-        if input == ["--mac-keepass-policy"] {
+        if input.count == 1 && JSONInput.matches(input.first, "--mac-keepass-policy") {
             try KeePassPolicy.serveTerminal()
             return
         }
         let values: [String]
-        if input.count == 2 && input[0] == "--kdbx" { values = ["tui"] + input }
-        else if input.count == 1 && URL(fileURLWithPath: input[0]).pathExtension.lowercased() == "kdbx" { values = ["tui", "--kdbx", input[0]] }
+        if input.count == 2 && JSONInput.matches(input.first, "--kdbx") { values = ["tui"] + input }
+        else if input.count == 1 && input[0].utf8.count <= 4096 && URL(fileURLWithPath: input[0]).pathExtension.lowercased() == "kdbx" { values = ["tui", "--kdbx", input[0]] }
         else { values = input }
         var args = Arguments(values: values)
         // The Rust engine owns the command grammar, help and version text.
@@ -868,10 +868,43 @@ struct RustCLI: Decodable {
         guard kind == "reject", stage == point else { return }
         throw ChainError(rawValue: code ?? "") ?? .invalidInput
     }
+    // Use only fixed instructions and the already validated public field name.
+    // Never include subprocess output, paths or supplied argument values.
+    private static func guidance(_ problem: MachineError, unconfirmed: Bool) -> String? {
+        if unconfirmed { return "Git may have made a commit. Check git log -1 and git status before retrying." }
+        if let field = problem.field { return "Check the \(field) field and its format." }
+        var args = CommandLine.arguments.dropFirst()
+        while JSONInput.matches(args.first, "--json-errors") || JSONInput.matches(args.first, "--vault") {
+            args = args.dropFirst(JSONInput.matches(args.first, "--vault") ? 2 : 1)
+        }
+        // Rejected selectors may be arbitrarily long combining sequences.
+        guard args.prefix(2).allSatisfy({ $0.utf8.count <= 32 }) else { return nil }
+        switch (args.first, args.dropFirst().first, problem.code) {
+        case ("key", "discover"?, "dependencyMissing"), ("key", "link"?, "dependencyMissing"):
+            return "Install GnuPG or select an installed provider with --provider homebrew, macgpg or macports."
+        case ("key", "discover"?, "notFound"):
+            return "No keyring found. Use --home with the absolute path of an existing GnuPG home."
+        case ("key", "discover"?, "denied"):
+            return "Choose a private GnuPG folder you own. Check permissions and avoid symbolic links."
+        case ("key", "link"?, "invalidInput"):
+            return "Check the vault UUID, short name and full signing fingerprint from chain key discover."
+        case ("key", "link"?, "conflict"):
+            return "Check chain key list for an existing name or fingerprint, then confirm the keyring is unchanged."
+        case ("key", "link"?, "denied"), ("key", "link"?, "notFound"):
+            return "Check the vault and GnuPG home. Choose a signer or token from chain key discover."
+        case ("git", "commit"?, "invalidInput"):
+            return "Check the key name, vault UUID and single-line subject (1-120 UTF-8 bytes). Run chain help git commit."
+        case ("git", "commit"?, "processFailed"), ("git", "commit"?, "conflict"), ("git", "commit"?, "notFound"):
+            return "Check git status at the worktree root, staged changes and chain key list. Verify git log -1 before retrying."
+        default: return nil
+        }
+    }
+
     /// The complete stderr line for an error; nil only if the engine is unavailable.
     static func errorLine(_ error: Error) -> Data? {
         let unconfirmed = error is GitSigningPipe.UnconfirmedCommit
         let problem = unconfirmed ? MachineError(ChainError.processFailed, mayHaveCommitted: true) : MachineError(error)
+        let message = guidance(problem, unconfirmed: unconfirmed)
         if CommandLine.arguments.contains(where: { JSONInput.matches($0, "--json-errors") }) || problem.importProgress != nil || problem.restoreProgress != nil {
             var request: [String: JSONValue] = ["code": .string(problem.code)]
             if let progress = problem.importProgress, let value = try? JSONValue.encoded(progress) { request["importProgress"] = value }
@@ -879,11 +912,13 @@ struct RustCLI: Decodable {
             if let field = problem.field { request["field"] = .string(field) }
             if let rows = problem.invalidRows { request["invalidRows"] = .array(rows.map { .integer(Int64($0)) }) }
             request["mayHaveCommitted"] = .bool(problem.mayHaveCommitted)
-            return try? RustEngineBridge.request(.cliJSONError, .object(request))
+            guard let rendered = try? RustEngineBridge.request(.cliJSONError, .object(request)) else { return nil }
+            guard let message, let envelope = try? Codec.decode(JSONValue.self, rendered),
+                  var payload = envelope.object?["error"]?.object else { return rendered }
+            payload["message"] = .string(message)
+            return try? Codec.encode(JSONValue.object(["error": .object(payload)])) + Data([10])
         }
-        if unconfirmed {
-            return Data("chain: processFailed; Git may have made a commit. Check git log -1 and git status before retrying.\n".utf8)
-        }
+        if let message { return Data("chain: \(problem.code); \(message)\n".utf8) }
         let kind: ChainError? = (error as? FieldInputFailure)?.code ?? (error as? ImportRowsFailure)?.code ?? (error as? AuditUnavailable)?.code ?? (error as? ChainError)
         let rows: [JSONValue] = ((error as? ImportRowsFailure)?.rows ?? []).map { .integer(Int64($0)) }
         return try? RustEngineBridge.request(.cliHumanError, .object(["code": .string(kind?.rawValue ?? "operationFailed"),

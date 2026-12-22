@@ -36,7 +36,7 @@ fn rust_mcp_core_matches_swift_golden_sessions() {
                     name,
                     arguments,
                 } => match mcp::start_tool(&mut state, &name, &arguments, 0.0) {
-                    Err(code) => mcp::tool_error(&id, code),
+                    Err(code) => mcp::tool_call_error(&id, code, &name),
                     // The synthetic store is empty and holds no grants.
                     Ok(call @ Call::List { .. }) => mcp::finish_list(
                         &id,

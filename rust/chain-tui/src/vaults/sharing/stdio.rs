@@ -128,7 +128,7 @@ pub(crate) fn serve_stdio(vault: Uuid, agent: &str, no_prompt: bool) -> io::Resu
                         &arguments,
                         start.elapsed().as_secs_f64(),
                     ) {
-                        Err(code) => Ok(Some(mcp::tool_error(&id, code))),
+                        Err(code) => Ok(Some(mcp::tool_call_error(&id, code, &name))),
                         Ok(_) => forward(
                             vault,
                             agent,

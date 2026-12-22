@@ -1206,7 +1206,18 @@ fn machine_message(code: &str) -> String {
             "Local-only credential custody is not supported by this backend.".into()
         }
         "vaultNotInitialized" => "Initialize the selected vault first.".into(),
-        other => format!("Chain operation failed: {other}"),
+        "invalidInput" => "Check the arguments and input format with chain help COMMAND.".into(),
+        "notFound" => "Check the selected vault, item ID and source location.".into(),
+        "denied" => "Access denied. Ask the owner to check permissions and approval.".into(),
+        "expired" => "The request expired. Ask the owner to review access again.".into(),
+        "unsupported" => "Check chain capabilities and the selected vault type.".into(),
+        "dependencyMissing" => {
+            "Check that the required program is installed and accessible.".into()
+        }
+        "terminalRequired" => "Run this command in an interactive terminal.".into(),
+        "cancelled" => "Cancelled. Check the current state before starting again.".into(),
+        "confirmationMismatch" => "Review the action and confirm it exactly as requested.".into(),
+        _ => "Run chain doctor and check whether the operation finished before retrying.".into(),
     }
 }
 
@@ -1318,9 +1329,9 @@ pub fn human_error(code: &str, sync_message: &str, invalid_rows: Option<&[i64]>)
                     shown.join(", ")
                 )
             }
-            None => String::new(),
+            None => format!("; {}", machine_message(code)),
         },
-        _ => String::new(),
+        _ => format!("; {}", machine_message(code)),
     };
     format!("chain: {code}{suffix}\n")
 }
@@ -1977,7 +1988,7 @@ mod tests {
         assert_eq!(human_error("auditFailure", "", None), "chain: auditFailure; audit could not be completed; a write may have succeeded. Inspect saved item metadata before retrying.\n");
         assert_eq!(
             human_error("secret detail", "", None),
-            "chain: operationFailed\n"
+            "chain: operationFailed; Run chain doctor and check whether the operation finished before retrying.\n"
         );
         assert_eq!(
             human_error("invalidInput", "", Some(&[4])),
@@ -1994,14 +2005,18 @@ mod tests {
         for rows in [&[][..], &[1], &[10_002]] {
             assert_eq!(
                 human_error("invalidInput", "", Some(rows)),
-                "chain: invalidInput\n"
+                "chain: invalidInput; Check the arguments and input format with chain help COMMAND.\n"
             );
         }
-        assert_eq!(human_error("conflict", "", Some(&[3])), "chain: conflict\n");
-        assert_eq!(json_error("invalidInput", None, None, None, None, None), "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n");
+        assert!(human_error("conflict", "", Some(&[3])).contains("Refresh"));
+        for code in crate::mcp::ERROR_CODES {
+            assert!(human_error(code, "Check the host", None).contains("; "));
+            assert!(!machine_message(code).contains("operation failed:"));
+        }
+        assert_eq!(json_error("invalidInput", None, None, None, None, None), "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Check the arguments and input format with chain help COMMAND.\"}}\n");
         assert!(json_error("storageFailure", None, None, None, None, None)
             .contains("\"mayHaveCommitted\":true"));
-        assert_eq!(json_error("invalidInput", None, None, Some("expiryMonth"), None, None), "{\"error\":{\"code\":\"invalidInput\",\"field\":\"expiryMonth\",\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n");
+        assert_eq!(json_error("invalidInput", None, None, Some("expiryMonth"), None, None), "{\"error\":{\"code\":\"invalidInput\",\"field\":\"expiryMonth\",\"mayHaveCommitted\":false,\"message\":\"Check the arguments and input format with chain help COMMAND.\"}}\n");
         // Never a value, never on another code.
         for hostile in [
             "",
@@ -2023,7 +2038,7 @@ mod tests {
         );
         assert_eq!(
             json_error("invalidInput", None, None, None, Some(&[3, 7]), None),
-            "{\"error\":{\"code\":\"invalidInput\",\"invalidRows\":[3,7],\"mayHaveCommitted\":false,\"message\":\"Chain operation failed: invalidInput\"}}\n"
+            "{\"error\":{\"code\":\"invalidInput\",\"invalidRows\":[3,7],\"mayHaveCommitted\":false,\"message\":\"Check the arguments and input format with chain help COMMAND.\"}}\n"
         );
         for rows in [&[][..], &[1], &[0], &[-4], &[10_002]] {
             assert!(

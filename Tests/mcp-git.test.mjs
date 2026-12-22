@@ -89,6 +89,9 @@ test(
     );
     for (const reply of replies) {
       assert.equal(reply.result.structuredContent.error.code, "invalidInput");
+      assert.ok(
+        reply.result.structuredContent.error.message.includes("120 UTF-8 bytes")
+      );
     }
     const denied = await git.commit(20, {
       message: "synthetic-private-message",
@@ -103,6 +106,9 @@ test(
     );
     for (const reply of stale) {
       assert.equal(reply.result.structuredContent.error.retry, "ownerReview");
+      assert.ok(
+        reply.result.structuredContent.error.message.includes("git log -1")
+      );
     }
     const limited = await git.commit(25, subject);
     assert.equal(limited.result.structuredContent.error.code, "rateLimited");

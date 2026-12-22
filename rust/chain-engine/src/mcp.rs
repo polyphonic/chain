@@ -319,6 +319,9 @@ pub const ERROR_CODES: [&str; 18] = [
 /// The redacted `isError` result for a failed tool call. Only a known error
 /// code is ever written; arguments and dependency messages never are.
 pub fn tool_error_named(id: &RequestId, code: &str) -> String {
+    tool_failure(id, code, None)
+}
+fn tool_failure(id: &RequestId, code: &str, tool: Option<&str>) -> String {
     let code = if ERROR_CODES.contains(&code) {
         code
     } else {
@@ -329,13 +332,22 @@ pub fn tool_error_named(id: &RequestId, code: &str) -> String {
         ("text", serialize_string(code)),
     ]);
     let (retry, message) = match code {
+        "invalidInput" if tool == Some(COMMIT) => ("correctInput", "Send only message: one nonempty line of at most 120 UTF-8 bytes, without surrounding spaces or control characters."),
+        "invalidInput" if tool == Some("chain_read") => ("correctInput", "Send only the item UUID as id and the exact granted field name as field."),
+        "invalidInput" if tool == Some("chain_audit") => ("correctInput", "Send an empty arguments object: {}."),
+        "invalidInput" if tool == Some("chain_list") => ("correctInput", "Check search and category. Use limit 1-100 with cursor or includeFields. Keep the original filters when paging."),
+        "denied" | "expired" if tool == Some(COMMIT) => ("ownerReview", "Ask the owner to check device and vault access and both Git approvals. Do not repeat the request automatically."),
+        "cancelled" if tool == Some(COMMIT) => ("explicitRequest", "Cancelled. Check git log -1 and git status before requesting another commit."),
+        _ if tool == Some(COMMIT) && !matches!(code, "authenticationRequired" | "rateLimited") => ("ownerReview", "Git may have committed. Check git log -1 and git status, then ask the owner to verify the repository and signing link. Do not retry automatically."),
         "denied" | "expired" => ("ownerReview", "Permission may be missing, expired or revoked. Ask the owner to review the existing scope; do not request broader access."),
         "authenticationRequired" => ("ownerAuthentication", "Owner authentication is required. Wait for an explicit owner action; do not loop approval prompts."),
         "rateLimited" => ("backoff", "Wait at least 60 seconds before retrying. A new request must still pass permission and approval checks."),
         "conflict" | "notFound" => ("refresh", "Refresh permitted metadata and select the field again. A new read may require fresh owner approval."),
         "invalidInput" => ("correctInput", "Check the tool schema and bounds; reduce the page size or narrow filters if needed. Do not expand permission scope."),
         "cancelled" => ("explicitRequest", "The operation was cancelled. Retry only after a new explicit request."),
-        _ => ("ownerReview", "The operation could not complete. Ask the owner to inspect the host; do not automatically retry sensitive work."),
+        "auditFailure" | "storageFailure" => ("ownerReview", "Ask the owner to check vault access, free disk space and audit history. Do not retry automatically."),
+        "syncUnavailable" | "dependencyMissing" | "vaultNotInitialized" => ("ownerReview", "Ask the owner to check the installed host and selected vault with chain doctor and chain vault list."),
+        _ => ("ownerReview", "Ask the owner to check the connection and vault status. Do not retry automatically."),
     };
     let mut guidance = vec![
         ("code", serialize_string(code)),
@@ -356,6 +368,9 @@ pub fn tool_error_named(id: &RequestId, code: &str) -> String {
 }
 pub fn tool_error(id: &RequestId, code: Code) -> String {
     tool_error_named(id, code.as_str())
+}
+pub fn tool_call_error(id: &RequestId, code: Code, name: &str) -> String {
+    tool_failure(id, code.as_str(), Some(name))
 }
 fn content(id: &RequestId, payload: &str) -> Result<String> {
     if payload.len() > MAXIMUM_RESPONSE_BYTES / 2 {
@@ -1519,9 +1534,10 @@ pub mod abi {
             OP_FINISH_AUDIT => {
                 finish_audit(&id(&json)?, json.get("events").ok_or(Code::InvalidInput)?)?
             }
-            OP_TOOL_ERROR => tool_error_named(
+            OP_TOOL_ERROR => tool_failure(
                 &id(&json)?,
                 json.get("code").ok_or(Code::InvalidInput)?.str()?,
+                json.get("tool").and_then(|v| v.str().ok()),
             ),
             OP_REFILL => {
                 let (budget, time) = refill(

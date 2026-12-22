@@ -84,7 +84,7 @@ extension MCPServer {
             // A conflict may be detected *after* Git updated HEAD. Field-read
             // guidance to refresh and retry would risk a second commit.
             let reported = gitCommit != nil && ["conflict", "notFound"].contains(code) ? "operationFailed" : code
-            guard let data = try? RustRecord.request(RustMCP.toolError, .object(["id": id, "code": .string(reported)])) else { return nil }
+            guard let data = try? RustRecord.request(RustMCP.toolError, .object(["id": id, "code": .string(reported), "tool": .string(name)])) else { return nil }
             return reply(data)
         }
         do {
