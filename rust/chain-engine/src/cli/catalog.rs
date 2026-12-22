@@ -280,6 +280,23 @@ const MAC: &[Section] = &[
         cmd("audit verify", "", "Check receipts for gaps and unfinished operations"),
         cmd("audit rotate", "", "Start a new log segment and keep the old one"),
     ]),
+    ("Developer keys", &[
+        cmd("key discover", "[--home DIR] [--provider homebrew|macgpg|macports]", "Show OpenPGP fingerprints and signing availability").readable()
+            .note("Inspect one existing GnuPG home. Defaults to GNUPGHOME or ~/.gnupg. Use --home for a trusted alternate directory. No private key export.")
+            .example("chain key discover --provider macgpg"),
+        cmd("key link", "NAME --fingerprint FINGERPRINT --vault UUID [--home DIR] [--provider homebrew|macgpg|macports]", "Link an existing GnuPG signer on this Mac")
+            .note("Choose the full fingerprint of a signing key or subkey from key discover. The local link contains public identifiers and the provider location. Keep the entire original keyring."),
+        cmd("key list", "--vault UUID", "List this Mac's linked OpenPGP signers").readable(),
+        cmd("git commit", "--key NAME -m MESSAGE --vault UUID", "Sign the staged changes with a linked OpenPGP key")
+            .note("Use a trusted repository. Review the staged changes first. Git runs its normal hooks. Chain asks for approval on each commit. GnuPG handles passphrases.")
+            .example("chain git commit --key work -m Update --vault UUID"),
+        cmd("git mcp", "--agent NAME --vault UUID --key ID --repo DIR", "Start a Git-only MCP connection for one trusted repository")
+            .note("Use a link ID from key list and the absolute worktree root. The only tool accepts a commit message. The owner must approve Git and local hooks, then the exact signing request. No read tools or unattended signing.")
+            .example("chain git mcp --agent build --vault UUID --key ID --repo /path/to/project"),
+        cmd("key ssh-add", "ID (--vault UUID | --file PATH)", "Load a selected SSH key into your current SSH agent for 15 minutes"),
+        cmd("key aws-process", "ID --profile NAME (--vault UUID | --file PATH)", "Supply one static profile to an AWS credential_process pipe")
+            .note("AWS receives usable credentials. Requires owner authentication. Standard output must be a pipe."),
+    ]),
     ("Backup and transfer", &[
         cmd("backup", "--output PATH [--password-stdin]", "Create an encrypted backup")
             .note("Use a separate recovery password of at least 16 bytes. Chain prompts privately unless you use --password-stdin."),
@@ -290,9 +307,6 @@ const MAC: &[Section] = &[
             .example("chain import generic-csv --file logins.csv"),
         cmd("export", "--json --reveal --output PATH [--format snapshot-json|chain-json]", "Export plaintext records to a new file")
             .note("The file contains secrets. Choose chain-json to import the records again."),
-        cmd("key ssh-add", "ID (--vault UUID | --file PATH)", "Load a selected SSH key into your current SSH agent for 15 minutes"),
-        cmd("key aws-process", "ID --profile NAME (--vault UUID | --file PATH)", "Supply one static profile to an AWS credential_process pipe")
-            .note("AWS receives usable credentials. Requires owner authentication. Standard output must be a pipe."),
         cmd("attachment export", "ID --field FIELD --output PATH --reveal", "Save an attachment to a new file"),
         cmd("attachment import", "SOURCE --label NAME [--local-only]", "Store a file up to 8 KiB as a new item"),
         cmd("attachment read", "ID --field FIELD --reveal", "Read a small attachment as JSON with a name and base64 data"),

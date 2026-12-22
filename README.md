@@ -88,6 +88,35 @@ chain --vault /absolute/path/Example.kdbx attachment import /absolute/path/.env 
 
 Add `--local-only` to the Apple command to exclude the record from iCloud Keychain. Both commands preserve the filename and up to 8 KiB of data. The original file stays on disk. Chain treats `.env` as a file without interpreting or encrypting individual variables.
 
+## Sign a Git commit with an existing OpenPGP key on Mac
+
+Run `chain key discover` to inspect your existing GnuPG home. Choose a row marked `signer` or `token` and copy its full fingerprint. A certificate can have several subkeys with different uses. A token may need to be connected when you sign.
+
+```sh
+chain key discover
+chain key link work --fingerprint FINGERPRINT --vault UUID
+chain key list --vault UUID
+```
+
+Chain checks `GNUPGHOME`, then `~/.gnupg` if the variable is unset. For another trusted keyring, pass `--home /absolute/path` to both `discover` and `link`. To select an installation, add `--provider homebrew`, `--provider macgpg` or `--provider macports`. The directory must be private to your account. GnuPG may start its agent and maintain locks or trust data during discovery.
+
+The signed CLI saves `OpenPGP: work` as a local-only secure note in the selected Chain Keychain vault. It contains public fingerprints and a reference to the installation and keyring. **Keep the complete keyring and its backups.** GnuPG handles your private key and any passphrase prompt.
+
+To unlink a signer, find its item ID with `chain key list --vault UUID`. Run `chain rm ID --yes --vault UUID` to move the note to Trash. This leaves the keyring in place. After a provider upgrade or a change of keyring, you may need to unlink the old reference, check the fingerprint and link it again.
+
+From the root of a trusted Git worktree, stage the changes yourself, then run:
+
+```sh
+git diff --cached
+chain git commit --key work -m "Update the examples" --vault UUID
+```
+
+The first Mac prompt allows Git and local hooks to run. The second asks you to sign the commit Git submitted. Check the signer, repository, branch, author, parent, tree and subject. Deny the request if you can’t see the full details. Use a single line of up to 120 UTF-8 bytes. Chain supports initial and single-parent commits with matching author and committer. It leaves Git’s signing settings alone.
+
+If the command stops, check `git log -1` and `git status` before retrying. Git may already have created the commit when Chain reports a failed final check. With `--json-errors`, look for `mayHaveCommitted: true`.
+
+Agents need a [separate Git connection](docs/mcp.md#request-a-signed-git-commit-on-mac) and owner approval for each commit. Signing links require macOS and a Chain Keychain vault. These commands do not generate keys or import private files.
+
 ## Use a stored SSH key or AWS profile on Mac
 
 Use the ID of a file item with an `attachment` field. Select a Keychain vault with `--vault UUID` or a KeePass file with `--file /absolute/path/to/vault.kdbx`. KeePass asks for the master password and optional key file in a terminal. Both commands require the owner. MCP has no access to these commands.

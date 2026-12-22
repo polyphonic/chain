@@ -48,6 +48,9 @@ fn rust_mcp_core_matches_swift_golden_sessions() {
                     .unwrap(),
                     Ok(Call::Read { .. }) => mcp::tool_error(&id, Code::Denied),
                     Ok(Call::Audit) => panic!("audit success is not deterministic"),
+                    Ok(Call::GitCommit { .. }) => {
+                        panic!("signing is unavailable to default clients")
+                    }
                 },
             };
             if actual != want.as_str().unwrap() {

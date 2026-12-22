@@ -2,7 +2,7 @@
 //!
 //! The host owns file descriptors, buffering, native custody and audit; this
 //! module owns the protocol contract: frame classification, request
-//! validation, the initialization state machine, the exact three-tool surface,
+//! validation, the initialization state machine, the default three-tool surface,
 //! tool-call and frame budgets, argument restrictions and response encoding.
 //! There is no tool for grant mutation, shell execution or Keychain search, and
 //! errors never echo arguments or dependency messages.
@@ -21,6 +21,14 @@ const SCOPED_READ: &str = "chain/scoped-read";
 const INSTRUCTIONS: &str = "This server is bound to one vault and one agent. Only active owner grants permit reads. On-use grants require fresh owner approval. Never ask for broader access through tool input.";
 const DISCOVERY: &str = "Use chain_list with limit and includeFields=true to find granted fields. Pass the item's id and one fieldScopes[].name as the field to chain_read. Use chain_audit for your receipts.";
 pub const TOOLS: [&str; 3] = ["chain_list", "chain_read", "chain_audit"];
+const COMMIT: &str = "chain_git_commit";
+
+pub(crate) fn commit_subject(message: &str) -> bool {
+    !message.is_empty()
+        && message.len() <= 120
+        && message.trim() == message
+        && !message.chars().any(char::is_control)
+}
 
 /// `MCPRequestID`: strings up to 256 bytes, or exact integers within ±2^53-1.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -213,6 +221,8 @@ pub struct State {
     pub initialized: bool,
     pub ready: bool,
     scoped_read: bool,
+    // Set by the trusted launcher only. Never negotiated from a client frame.
+    git_only: bool,
     pub tool_budget: f64,
     pub last_tool_time: f64,
 }
@@ -225,6 +235,7 @@ impl State {
             initialized: false,
             ready: false,
             scoped_read: false,
+            git_only: false,
             tool_budget: TOOL_BUDGET,
             last_tool_time: uptime,
         })
@@ -246,6 +257,9 @@ pub enum Call {
         field: String,
     },
     Audit,
+    GitCommit {
+        message: String,
+    },
 }
 #[derive(Clone, Debug, PartialEq)]
 pub enum Step {
@@ -362,7 +376,10 @@ fn content(id: &RequestId, payload: &str) -> Result<String> {
     ))
 }
 
-fn tools(scoped_read: bool) -> String {
+fn tools(state: &State) -> String {
+    if state.git_only {
+        return r#"{"tools":[{"name":"chain_git_commit","description":"Request one owner-approved signed commit of staged changes in the configured repository. Git runs local hooks. Check history before retrying a failure.","annotations":{"readOnlyHint":false,"destructiveHint":true,"idempotentHint":false,"openWorldHint":true},"inputSchema":{"type":"object","properties":{"message":{"type":"string","minLength":1,"maxLength":120}},"required":["message"],"additionalProperties":false}}]}"#.into();
+    }
     let annotations = object(&[
         ("readOnlyHint", "false".into()),
         ("destructiveHint", "false".into()),
@@ -427,7 +444,7 @@ fn tools(scoped_read: bool) -> String {
             ("field", object(&[("type", serialize_string("string")), ("minLength", "1".into()), ("maxLength", "64".into())])),
         ]), Some("[\"id\",\"field\"]"))),
     ]);
-    if scoped_read {
+    if state.scoped_read {
         return object(&[("tools", format!("[{read}]"))]);
     }
     let audit = object(&[
@@ -497,7 +514,8 @@ pub fn handle(state: &mut State, data: &[u8]) -> Step {
                 .and_then(|caps| caps.get("experimental"))
                 .and_then(|experimental| experimental.get(SCOPED_READ))
             {
-                if !keys_subset(profile, &["version"])
+                if state.git_only
+                    || !keys_subset(profile, &["version"])
                     || profile.get("version").and_then(|v| v.str().ok()) != Some("1")
                 {
                     return Step::Reply(error(
@@ -522,7 +540,9 @@ pub fn handle(state: &mut State, data: &[u8]) -> Step {
             } else {
                 "2025-11-25"
             };
-            let instructions = if state.scoped_read {
+            let instructions = if state.git_only {
+                "Use chain_git_commit to request a signed commit of staged changes. Only a short single-line message is accepted. The owner must approve each request.".into()
+            } else if state.scoped_read {
                 format!(
                     "{INSTRUCTIONS} Use chain_read with the supplied item id and exact field name."
                 )
@@ -553,7 +573,7 @@ pub fn handle(state: &mut State, data: &[u8]) -> Step {
             if !keys_subset(&params, &["_meta"]) {
                 return Step::Reply(error(Some(&id), -32602, "Invalid params"));
             }
-            Step::Reply(result(&id, tools(state.scoped_read)))
+            Step::Reply(result(&id, tools(state)))
         }
         "tools/call" => {
             if !state.ready {
@@ -570,7 +590,12 @@ pub fn handle(state: &mut State, data: &[u8]) -> Step {
                 Some(a @ Json::Object(_)) => a.clone(),
                 Some(_) => return Step::Reply(error(Some(&id), -32602, "Invalid arguments")),
             };
-            if !TOOLS.contains(&name.as_str()) || (state.scoped_read && name != "chain_read") {
+            let allowed = if state.git_only {
+                name == COMMIT
+            } else {
+                TOOLS.contains(&name.as_str()) && (!state.scoped_read || name == "chain_read")
+            };
+            if !allowed {
                 return Step::Reply(error(Some(&id), -32602, "Unknown tool"));
             }
             Step::Tool {
@@ -599,6 +624,18 @@ pub fn start_tool(state: &mut State, name: &str, arguments: &Json, uptime: f64) 
     }
     state.tool_budget -= 1.0;
     let rows = arguments.object()?;
+    if state.git_only {
+        if name != COMMIT || rows.len() != 1 {
+            return Err(Code::InvalidInput);
+        }
+        let message = arguments.get("message").ok_or(Code::InvalidInput)?.str()?;
+        if !commit_subject(message) {
+            return Err(Code::InvalidInput);
+        }
+        return Ok(Call::GitCommit {
+            message: message.into(),
+        });
+    }
     match name {
         "chain_list" => {
             let string = |key| match arguments.get(key) {
@@ -1286,6 +1323,7 @@ pub mod abi {
             ("initialized".into(), state.initialized.to_string()),
             ("ready".into(), state.ready.to_string()),
             ("scopedRead".into(), state.scoped_read.to_string()),
+            ("gitOnly".into(), state.git_only.to_string()),
             ("toolBudget".into(), encode_double_exact(state.tool_budget)),
             (
                 "lastToolTime".into(),
@@ -1307,6 +1345,7 @@ pub mod abi {
             initialized: flag("initialized"),
             ready: flag("ready"),
             scoped_read: flag("scopedRead"),
+            git_only: flag("gitOnly"),
             tool_budget: number(json, "toolBudget")?,
             last_tool_time: number(json, "lastToolTime")?,
         })
@@ -1348,6 +1387,10 @@ pub mod abi {
                 ("field".into(), encode_string(field)),
             ]),
             Call::Audit => encode_object(vec![("tool".into(), encode_string("chain_audit"))]),
+            Call::GitCommit { message } => encode_object(vec![
+                ("tool".into(), encode_string(COMMIT)),
+                ("message".into(), encode_string(message)),
+            ]),
         }
     }
     fn call(json: &Json) -> Result<Call> {
@@ -1427,10 +1470,14 @@ pub mod abi {
         }
         let json = json::parse(input)?;
         Ok(Some(match operation {
-            OP_NEW => state_json(&State::new(
-                json.get("agent").ok_or(Code::InvalidInput)?.str()?,
-                number(&json, "uptime")?,
-            )?),
+            OP_NEW => {
+                let mut current = State::new(
+                    json.get("agent").ok_or(Code::InvalidInput)?.str()?,
+                    number(&json, "uptime")?,
+                )?;
+                current.git_only = matches!(json.get("gitOnly"), Some(Json::Bool(true)));
+                state_json(&current)
+            }
             OP_START_TOOL => {
                 let mut current = state(json.get("state").ok_or(Code::InvalidInput)?)?;
                 let outcome = start_tool(

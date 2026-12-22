@@ -34,3 +34,28 @@ The proof requires an unpaused test Mac. Check `"$bin/chain" agent access status
 To verify app/CLI parity, open the same synthetic vault in the development-signed Mac app, edit an item, verify its new revision in the CLI, then lock both clients. Check AutoFill and iCloud delivery separately.
 
 For signed KeePass tests, use a disposable Mac account and set `CHAIN_EXPECT_ENCRYPTED_HISTORY=1`. The history and its catalog key persist outside `CHAIN_HOME`. The signed selector fixture needs `Sources/ChainCLI/KeePassPolicy.swift` and `-DCHAIN_SIGNED_SELECTOR_FIXTURE` to serve the terminal's history requests.
+
+## OpenPGP signing checks
+
+On an Apple silicon Mac with Homebrew GnuPG, use the signed CLI above for discovery and Git’s signing callback:
+
+```sh
+CHAIN_TEST_GPG_PROVIDER=homebrew CHAIN_TEST_GIT_RELAY="$bin/chain" swift test --force-resolved-versions --filter OpenPGPTests
+```
+
+Repeat with `CHAIN_TEST_GPG_PROVIDER=macgpg` if MacGPG is installed. Each run creates a temporary GnuPG home and Git repository. The Swift test supplies the approvals and keeps the link in memory. Git verifies the resulting commits and reports the signing subkey. For a separate passphrase-protected key, a test pinentry program cancels the request from the disposable GnuPG agent. The test checks that `HEAD` and the staged tree stay put.
+
+The separate storage check requires the `chain.proof` profile and the debug objects from `swift test`. It stages one synthetic link in the Data Protection Keychain, checks that sync is off, reopens the link and removes the test row. It creates no vault descriptor.
+
+```sh
+xcrun swiftc -target arm64-apple-macos15.0 -I .build/debug -I .build/debug/include \
+  -L .build/debug -lChainRustEngine -framework IOKit -framework Security \
+  .build/debug/{Crypto,ChainCore,ChainApple,ChainTransport}.o \
+  .build/debug/ExecutableModules/ChainCLI*testable.o Tests/Signing/OpenPGPProof.swift \
+  -o .build/OpenPGPProof
+python3 scripts/build-signed.py --test-probe proof --binary .build/OpenPGPProof --output .build/OpenPGPProof.app
+python3 scripts/verify-bundle.py --storage-probe .build/OpenPGPProof.app
+.build/OpenPGPProof.app/Contents/MacOS/chain
+```
+
+Before release, use the signed CLI with a disposable Keychain vault and a passphrase-protected test key. Repeat the [link and commit workflow](../README.md#sign-a-git-commit-with-an-existing-openpgp-key-on-mac). Check that you can read the full request in each Mac prompt. Deny each in turn and cancel the installed pinentry. Confirm the staged changes remain and `HEAD` stays put. Then approve a commit and compare `git log -1 --format=%GF` with the selected signing fingerprint using the test keyring.

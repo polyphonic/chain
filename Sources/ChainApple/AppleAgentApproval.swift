@@ -8,6 +8,17 @@ import ChainCore
 /// An MCP host cannot return an approval: only LocalAuthentication can do so.
 public enum AppleAgentApproval {
     public static func authorize(_ request: AgentAccessRequest, cancelled: () -> Bool = { false }) throws {
+        // No values/URLs enter this prompt. Control/bidi characters cannot spoof its structure.
+        let label = String(request.item.label.unicodeScalars.filter { !CharacterSet.controlCharacters.contains($0) && !CharacterSet.illegalCharacters.contains($0) && !((0x202A...0x202E).contains($0.value) || (0x2066...0x2069).contains($0.value)) }.prefix(80).map(Character.init))
+        let reason = "Allow agent \(request.agent) to read field ‘\(request.field)’ from ‘\(label)’ (\(request.item.id.uuidString.prefix(8))) once. The agent may retain this value."
+        try approve(reason, cancelled: cancelled)
+    }
+
+    public static func authorizeGit(_ review: String, cancelled: () -> Bool) throws {
+        try approve(review, cancelled: cancelled)
+    }
+
+    private static func approve(_ reason: String, cancelled: () -> Bool) throws {
         guard !cancelled() else { throw ChainError.cancelled }
         let context = LAContext()
         context.touchIDAuthenticationAllowableReuseDuration = 0
@@ -17,9 +28,6 @@ public enum AppleAgentApproval {
         var error: NSError?
         guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: &error) else { throw ChainError.authenticationRequired }
         let done = DispatchSemaphore(value: 0), approved = Mutex(false)
-        // No values/URLs enter this prompt. Control/bidi characters cannot spoof its structure.
-        let label = String(request.item.label.unicodeScalars.filter { !CharacterSet.controlCharacters.contains($0) && !CharacterSet.illegalCharacters.contains($0) && !((0x202A...0x202E).contains($0.value) || (0x2066...0x2069).contains($0.value)) }.prefix(80).map(Character.init))
-        let reason = "Allow agent \(request.agent) to read field ‘\(request.field)’ from ‘\(label)’ (\(request.item.id.uuidString.prefix(8))) once. The agent may retain this value."
         context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason) { success, _ in
             approved.withLock { $0 = success }; done.signal()
         }

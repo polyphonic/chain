@@ -144,6 +144,10 @@ struct Arguments {
         }
     }
     @MainActor static func run(_ input: [String]) async throws {
+        if input.first == "--status-fd=2" {
+            try GitSigningPipe.relay(input)
+            return
+        }
         if input == ["--mac-keepass-history"] {
             try KeePassPolicy.serveHistory()
             return
@@ -216,8 +220,10 @@ struct Arguments {
             try RustTerminal.agent(vault: uuid(catalogID), name: agent, noPrompt: noPrompt)
         }
         // MCP must never wait for a legacy Keychain authorization dialog.
-        if command == "mcp" {
+        if command == "mcp" || (command == "git" && args.values.first == "mcp") {
             SecKeychainSetUserInteractionAllowed(false)
+        }
+        if command == "mcp" {
             try plan.require(at: "command")
             let agent = try args.require("--agent"), noPrompt = args.flag("--no-prompt")
             try args.finish()
@@ -268,6 +274,14 @@ struct Arguments {
             try RustTerminal.run(demo: demo, vault: requestedVaultID, file: file, startup: input.isEmpty)
         }
         try plan.require(at: "command")
+        if command == "git" {
+            try await GitCommit.run(&args, vault: requestedVaultID)
+            return
+        }
+        if command == "key", let action = args.values.first, ["discover", "link", "list"].contains(action) {
+            try await SigningLink.run(&args, vault: requestedVaultID, console: console, human: human)
+            return
+        }
         if command == "key" {
             let use = try KeyUse(&args, vault: requestedVaultID)
             try await use.run()
@@ -855,7 +869,8 @@ struct RustCLI: Decodable {
     }
     /// The complete stderr line for an error; nil only if the engine is unavailable.
     static func errorLine(_ error: Error) -> Data? {
-        let problem = MachineError(error)
+        let unconfirmed = error is GitSigningPipe.UnconfirmedCommit
+        let problem = unconfirmed ? MachineError(ChainError.processFailed, mayHaveCommitted: true) : MachineError(error)
         if CommandLine.arguments.contains(where: { JSONInput.matches($0, "--json-errors") }) || problem.importProgress != nil || problem.restoreProgress != nil {
             var request: [String: JSONValue] = ["code": .string(problem.code)]
             if let progress = problem.importProgress, let value = try? JSONValue.encoded(progress) { request["importProgress"] = value }
@@ -864,6 +879,9 @@ struct RustCLI: Decodable {
             if let rows = problem.invalidRows { request["invalidRows"] = .array(rows.map { .integer(Int64($0)) }) }
             request["mayHaveCommitted"] = .bool(problem.mayHaveCommitted)
             return try? RustEngineBridge.request(.cliJSONError, .object(request))
+        }
+        if unconfirmed {
+            return Data("chain: processFailed; Git may have made a commit. Check git log -1 and git status before retrying.\n".utf8)
         }
         let kind: ChainError? = (error as? FieldInputFailure)?.code ?? (error as? ImportRowsFailure)?.code ?? (error as? AuditUnavailable)?.code ?? (error as? ChainError)
         let rows: [JSONValue] = ((error as? ImportRowsFailure)?.rows ?? []).map { .integer(Int64($0)) }

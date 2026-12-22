@@ -31,6 +31,28 @@ Clients that negotiate `chain/scoped-read` version `1` get only `chain_read` and
 
 The server supports stdio protocol versions `2025-06-18` and `2025-11-25`. See the [interoperability tests](../Tests/mcp-interop/README.md) for version negotiation.
 
+## Request a signed Git commit on Mac
+
+Use a separate stdio connection for a trusted worktree. First [link an existing signer](../README.md#sign-a-git-commit-with-an-existing-openpgp-key-on-mac). Run `chain key list --vault UUID` and use the link’s item ID for `ID`. Set the launcher’s arguments yourself:
+
+```sh
+chain git mcp --agent build --vault UUID --key ID --repo /absolute/path/to/project
+```
+
+Use the worktree root. Both device and vault agent access must be active. This connection offers one tool, `chain_git_commit`, with one argument:
+
+```json
+{ "message": "Update the examples" }
+```
+
+The message must fit in 120 UTF-8 bytes on one line. The client cannot stage files, select a different repository or signer, pass Git flags, read vault fields or sign arbitrary data. Ordinary `chain mcp` connections cannot request a commit. Field grants give no signing permission.
+
+Review `git diff --cached` yourself. Approve the first prompt only if you trust the worktree, Git configuration and hooks. They can run code on your Mac before you review the signature. Check the agent name and exact signing request at the second prompt. GnuPG may also ask for your passphrase or hardware token.
+
+On success, parse `result.content[0].text` as JSON. The only field is `commit`, the new object ID. Each connection allows up to five signing requests per minute. The 60-second request deadline includes both approvals and GnuPG. A timeout, cancellation, connection loss or late failure can leave a commit in place. Check Git history before any retry.
+
+To stop signing requests, close the connection and remove its launcher entry. Disabling agent access for the vault or pausing this Mac also blocks requests. After restoring or replacing a link, check the link ID and restart the connection.
+
 ## Configure a client
 
 On Mac, run `chain agent config --client opencode --agent build --vault UUID` to print a server entry. Replace `--vault UUID` with `--db UUID` for a registered KeePass vault. If the Mac app gave you a `CHAIN_HOME` directory for file sharing, set it in the server environment as well. Keep the file sharing window open.

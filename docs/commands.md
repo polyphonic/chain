@@ -23,6 +23,8 @@ Each row starts with the words after `chain`. Choose one action from the second 
 | `favorite`      | `list`, `get`, `add`, `rm`                                             |
 | `folder`        | `list`, `create`, `rename`, `assign`, `rm`, `repair`                   |
 | `attachment`    | `import`, `read`, `export`                                             |
+| `key`           | `discover`, `link`, `list`, `ssh-add`, `aws-process`                   |
+| `git`           | `commit`, `mcp`                                                        |
 | `trash`         | `list`, `inspect`, `restore`, `purge`                                  |
 | `login`         | `add`, `list`, `verify`                                                |
 | `totp`          | `import`, `link`, `unlink`                                             |

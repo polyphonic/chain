@@ -6,6 +6,16 @@ Agent access on Mac requires both device policy and the selected vault's permiss
 
 Chain writes a start receipt before a sensitive operation and a completion receipt before returning its result. Reads fail closed if audit storage fails. A write may already have taken effect when its final receipt fails: reopen and verify the record before retrying. Receipts contain operation metadata, not passwords. Device-local records do not prove what a caller later did with a value. Keep secrets out of titles, paths and labels.
 
+## OpenPGP signing on Mac
+
+The owner chooses an existing GnuPG installation and a trusted home. Chain checks the executable and directory identities again on use. Discovery asks GnuPG for a public listing with local key availability. Automatic key lookup, import and retrieval are disabled. GnuPG controls its agent, pinentry, token access and any cached passphrase. Protect the installation, agent configuration, keyring and original backups independently of Chain. A link contains no private key. An owner who grants a read of its `value` discloses the signing fingerprint.
+
+The Git launcher fixes one repository, Keychain vault, link ID and agent name for the connection. The agent name identifies the launch configuration. It does not authenticate the client process. The owner must approve each Git invocation, including local hooks, and then approve the proposed signature. The review shows the tree ID. Inspect the staged diff in a trusted Git client. Hooks and repository configuration run with the user’s privileges and can have side effects even if the owner denies the signature.
+
+Git uses Chain as its OpenPGP program for one invocation. The helper relays a bounded commit through an inherited socket pair. The owner process checks the branch, parent, staged tree, subject and author/committer format. It rechecks the link revision and Git state around approval and signature delivery. GnuPG must report a detached signature from the selected full fingerprint. Chain compares the resulting commit object with the submitted bytes and returned signature before reporting success. The MCP host receives only the commit ID.
+
+The existing authentication and record-read receipts cover approvals and use of the public link. Git history is the record of the resulting commit. Revocation and cancellation cannot recall an issued signature, reverse hooks or undo a commit. An agent with independent shell or filesystem access may already be able to use GnuPG outside Chain. Limit that access separately.
+
 ## Local history
 
 On Mac, the signed clients keep SQLCipher databases in their shared App Group. A device-only Keychain item protects the catalog. Changing `CHAIN_HOME` selects a different terminal catalog without redirecting encrypted history. Each receipt database stops growing at 512 MiB. A larger existing database keeps its current size. The 4 MiB journal target applies after a checkpoint; a reader can keep a larger live journal open.

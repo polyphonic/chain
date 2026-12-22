@@ -122,6 +122,29 @@ fn item_id(value: &str) -> Result<String> {
     Ok(id)
 }
 
+fn signing_name(value: &str) -> Result<()> {
+    check(
+        value.len() <= 48
+            && value.starts_with(|c: char| c.is_ascii_alphanumeric())
+            && value
+                .bytes()
+                .all(|c| c.is_ascii_alphanumeric() || b"._-".contains(&c)),
+    )
+}
+
+fn gpg_location(args: &mut Args) -> Result<()> {
+    if let Some(home) = args.option("--home")? {
+        check(home.starts_with('/') && home.len() <= 4096 && !home.chars().any(char::is_control))?;
+    }
+    if let Some(provider) = args.option("--provider")? {
+        check(matches!(
+            provider.as_str(),
+            "homebrew" | "macgpg" | "macports"
+        ))?;
+    }
+    args.finish()
+}
+
 // Both owners inspect by default. A disclosure must select exactly one value.
 enum Show {
     Inspect(String),
@@ -458,6 +481,45 @@ fn command(name: &str, args: &mut Args, after_scan: &mut bool) -> Result<Stage> 
             args.flag("--exit-on-lock");
             args.flag("--mac-password");
             args.finish()?;
+        }
+        "git" => {
+            match args.positional()?.as_str() {
+                "commit" => {
+                    signing_name(&args.require("--key")?)?;
+                    check(crate::mcp::commit_subject(&args.require("-m")?))?;
+                }
+                "mcp" => {
+                    item_id(&args.require("--key")?)?;
+                    check(valid_agent(args.require("--agent")?.as_bytes()))?;
+                    let repo = args.require("--repo")?;
+                    check(
+                        repo.starts_with('/')
+                            && repo.len() <= 4096
+                            && !repo.chars().any(char::is_control),
+                    )?;
+                }
+                _ => return Err(Code::InvalidInput),
+            }
+            args.finish()?;
+        }
+        "key"
+            if args
+                .values
+                .first()
+                .is_some_and(|action| matches!(action.as_str(), "discover" | "link" | "list")) =>
+        {
+            match args.positional()?.as_str() {
+                "discover" => gpg_location(args)?,
+                "link" => {
+                    signing_name(&args.positional()?)?;
+                    let fp = args.require("--fingerprint")?;
+                    check(
+                        matches!(fp.len(), 40 | 64) && fp.bytes().all(|c| c.is_ascii_hexdigit()),
+                    )?;
+                    gpg_location(args)?;
+                }
+                _ => args.finish()?,
+            }
         }
         "key" => {
             let verb = args.positional()?;
@@ -1075,7 +1137,13 @@ fn plan_for(argv: &[String], interactive: bool) -> Plan {
         args.values.insert(0, route.1.to_owned());
     }
     let mut after_scan = false;
-    if name == "key" && vault.is_some() == args.values.iter().any(|v| v == "--file") {
+    let valid_store = match (name.as_str(), args.values.first().map(String::as_str)) {
+        ("key", Some("discover")) => vault.is_none(),
+        ("key", Some("link" | "list")) | ("git", _) => vault.is_some(),
+        ("key", _) => vault.is_some() != args.values.iter().any(|v| v == "--file"),
+        _ => true,
+    };
+    if !valid_store {
         return reject(Stage::Command, Code::InvalidInput);
     }
     let early = [
@@ -1395,6 +1463,40 @@ mod tests {
                 .map(str::to_owned)
                 .collect::<Vec<_>>(),
         )
+    }
+    #[test]
+    fn openpgp_discovery_links_and_signed_commits_have_distinct_inputs() {
+        let id = "6f9619ff-8b86-d011-b42d-00c04fc964ff";
+        let fp = "0123456789ABCDEF".repeat(4);
+        for line in [
+            "key discover --json".to_string(),
+            "key discover --provider macgpg --home /example".to_string(),
+            format!("key link work --fingerprint {fp} --vault {id}"),
+            format!("--vault {id} key list --json"),
+            format!("git commit --key work -m example --vault {id}"),
+            format!("git mcp --key {id} --repo /example --agent build --vault {id}"),
+        ] {
+            assert!(matches!(p(&line), Plan::Command { .. }), "{line}");
+        }
+        for line in [
+            format!("key discover --vault {id}"),
+            "key discover --provider /tmp/gpg".to_string(),
+            "key discover --home relative".to_string(),
+            format!("key link work --fingerprint abcdef01 --vault {id}"),
+            format!("key link work --fingerprint {fp}"),
+            format!("key link work --fingerprint {fp} --vault {id} --move"),
+            format!("key link ../work --fingerprint {fp} --vault {id}"),
+            format!("key list --file /example.kdbx --vault {id}"),
+            format!("git commit --key work -m example --vault {id} --amend"),
+            format!("git commit --key work -m example --vault {id} --yes"),
+            "git commit --key work -m example".to_string(),
+            format!("git mcp --key {id} --repo /example --agent build"),
+            format!("git mcp --key {id} --repo relative --agent build --vault {id}"),
+            format!("git mcp --key {id} --repo /example --agent build --vault {id} --no-prompt"),
+            format!("git mcp --key work --repo /example --agent build --vault {id}"),
+        ] {
+            assert!(matches!(p(&line), Plan::Reject { .. }), "{line}");
+        }
     }
     #[test]
     fn key_commands_require_one_explicit_store_and_one_consumer() {

@@ -92,7 +92,7 @@ test-owner: engine
 	python3 Tests/signing.test.py
 test-mcp: engine
 	swift build --force-resolved-versions --product ChainMCPFixture
-	node --test Tests/mcp-transport.test.mjs
+	node --test Tests/mcp-transport.test.mjs Tests/mcp-git.test.mjs
 	npm ci --prefix Tests/host --ignore-scripts --no-audit --no-fund
 	node Tests/host/memory-proof.mjs
 check: test test-owner build
