@@ -23,6 +23,16 @@ struct Registry {
     retired: BTreeMap<String, String>,
 }
 
+// Close-on-exec still leaves a short window in which a child can hold a
+// duplicate descriptor. End the registry transaction explicitly on all paths.
+struct RegistryLock(std::fs::File);
+
+impl Drop for RegistryLock {
+    fn drop(&mut self) {
+        let _ = fs2::FileExt::unlock(&self.0);
+    }
+}
+
 fn identity(key: &str) -> bool {
     key.split_once(':').is_some_and(|(kind, value)| {
         matches!(kind, "keychain" | "keepass")
@@ -74,7 +84,7 @@ pub fn apply(root: &Path, request: Request) -> io::Result<BTreeMap<String, Strin
     }
     let directory = root.join("Vault Aliases");
     files::private_dir(&directory)?;
-    let _guard = files::lock(&directory.join("aliases.lock"))?;
+    let _guard = RegistryLock(files::lock(&directory.join("aliases.lock"))?);
     let path = directory.join("aliases-v1.json");
     let corrupt =
         || invalid("Cannot verify vault aliases. Use a UUID and check the local alias file");
@@ -143,6 +153,22 @@ pub fn apply(root: &Path, request: Request) -> io::Result<BTreeMap<String, Strin
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn registry_lock_ends_even_if_a_child_still_holds_a_descriptor() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("aliases.lock");
+        let guard = RegistryLock(files::lock(&path).unwrap());
+        let inherited = guard.0.try_clone().unwrap();
+        assert_eq!(
+            files::lock(&path).unwrap_err().kind(),
+            io::ErrorKind::WouldBlock
+        );
+        drop(guard);
+        let _next = files::lock(&path).unwrap();
+        drop(inherited);
+    }
 
     #[test]
     fn stable_across_backends_renames_and_removal() {
