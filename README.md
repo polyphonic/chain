@@ -13,7 +13,7 @@ rust/target/release/chain-tui /absolute/path/to/Personal.kdbx
 
 For a real Keychain vault, follow the [signed Mac build](docs/apple-signing.md). An ordinary development executable cannot access the provisioned group. The npm package is not a substitute for a signed source build until a native release has been published.
 
-The Mac app includes a free menu for saved verification codes. Control-click the menu bar icon and choose **[ChainPass: Agent Access…](docs/mcp.md#control-access-on-mac)** to pause agent access across all vaults. The signed CLI works even if you quit the Mac app.
+The Mac app includes a free menu for saved verification codes. In **[Settings → Agents](docs/mcp.md#control-access-on-mac)**, you can pause agent access across all vaults. The signed CLI works even if you quit the Mac app.
 
 ## Find a command
 

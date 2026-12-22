@@ -8,7 +8,7 @@ Aliases are local to the device and catalog. A vault rename leaves the alias unc
 
 ## Control access on Mac
 
-In the Mac app, choose **Chain → ChainPass: Agent Access…** or Control-click the Chain menu bar icon and choose the same command. You can pause access across all vaults while Chain is locked. Unlock the library to resume access or review individual permissions.
+In the Mac app, choose **Settings → Agents**. You can pause access across all vaults while Chain is locked. Unlock the library to resume access or review individual permissions.
 
 Closing the last window leaves Chain in the menu bar if you’ve enabled it. **Settings → General → Open Chain at login** starts the same app when you sign in. The signed CLI can prompt for approval even after you quit the Mac app. Starting Chain at login grants no access.
 
@@ -25,7 +25,9 @@ For a KeePass file, use `--db UUID` with the terminal registration ID. Each chan
 
 `active` means both settings allow access. The owner must still grant specific items and fields. Disabling access stops further reads on open connections and preserves the grants. Revoke a grant to remove it permanently. Grants can expire or require approval on each read. `--no-prompt` denies reads that require approval.
 
-For a Keychain read that needs approval, the **ChainPass** prompt shows the configured agent name, field, item title and a short item ID. The name comes from the launcher. It cannot prove which application sent the request. Check the item and field before you approve. Cancel an unexpected request.
+For a Keychain read that needs approval, the prompt shows the configured agent name, field, item title and a short item ID. The name comes from the launcher. It cannot prove which application sent the request. Check the item and field before you approve. Cancel an unexpected request.
+
+**Chainpass** lets an agent request an operation without receiving the credential. For example, the Git tool can return a signed commit ID while GnuPG keeps the private key. A `chain_read` grant releases the field value to the host, which can keep it.
 
 ## Find and read a granted field
 
