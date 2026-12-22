@@ -84,7 +84,6 @@ const REPLACE: &str = "ID --stdin-json [--expected-revision TOKEN] [--allow-cate
 const LIST: &str = "[--search TEXT] [--category CATEGORY | --codes]";
 const INPUT: &str = "Send one JSON object on stdin with version 1, label, category and a fields object. Run chain capabilities --json for categories. Keep secret values out of arguments.";
 const ACCESS: &str = "Separate item IDs and field names with commas. A grant covers every listed field on every listed item. Use --long-lived for more than a day and --approve-on-use for approval on each read. The MCP host receives any values it reads.";
-const ENV: &str = "Preview only. Applying a migration or running a command requires a device-only key and is disabled.";
 const SHOW: &str = "Without a selector, show returns metadata only. Use --field with a field name or --totp with an authenticator ID. Both require --reveal and write the selected value to stdout.";
 
 // Both spellings are supported; the assignment flag matches the spelling.
@@ -338,11 +337,7 @@ const MAC: &[Section] = &[
         cmd("record inspect", "ID", "Inspect record metadata").readable(),
         cmd("record get", "ID --reveal", "Reveal a whole record and its revision"),
     ]),
-    ("Environment and files", &[
-        cmd("init", "[PATH] [--recursive]", "Preview environment files").note(ENV),
-        cmd("env init", "[PATH] [--recursive]", "Preview environment files").note(ENV),
-        cmd("env migrate", "[PATH [--recursive] | --file PATH]", "Preview an environment file migration").note(ENV),
-        cmd("env recover", "--stage PATH", "Inspect a retained migration stage").note(ENV),
+    ("Files", &[
         cmd("files inspect", "PATH", "Check the file vault format"),
         cmd("files add", "PATH --label NAME --stdin", "Register a file vault using stdin"),
         cmd("files list", "", "List registered file vaults").readable(),

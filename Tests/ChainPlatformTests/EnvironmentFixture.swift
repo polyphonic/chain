@@ -1,3 +1,4 @@
+// Migration experiments run only against disposable test fixtures.
 import Foundation
 import ChainCore
 import ChainApple

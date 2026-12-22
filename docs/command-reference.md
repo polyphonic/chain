@@ -17,7 +17,7 @@ Use `chain help --json` to check your installed edition. For help with a single 
 
 <!-- catalog:start -->
 
-The Mac catalog has 142 commands. The portable catalog has 44, including 36 database commands. These counts exclude aliases and startup shortcuts.
+The Mac catalog has 138 commands. The portable catalog has 44, including 36 database commands. These counts exclude aliases and startup shortcuts.
 
 ### MCP arguments
 
@@ -204,12 +204,8 @@ Entries marked **Both** accept the same syntax on Mac and portable builds. Unmar
 - `chain record inspect ID [--json]`: Inspect record metadata.
 - `chain record get ID --reveal`: Reveal a whole record and its revision.
 
-#### Environment and files
+#### Files
 
-- `chain init [PATH] [--recursive]`: Preview environment files.
-- `chain env init [PATH] [--recursive]`: Preview environment files.
-- `chain env migrate [PATH [--recursive] | --file PATH]`: Preview an environment file migration.
-- `chain env recover --stage PATH`: Inspect a retained migration stage.
 - `chain files inspect PATH`: Check the file vault format.
 - `chain files add PATH --label NAME --stdin`: Register a file vault using stdin.
 - `chain files list [--json]`: List registered file vaults.
@@ -287,7 +283,7 @@ If an alias is missing, run `chain vault list` and check the storage type and re
 
 `backup` and `restore` use a separate recovery password of 16 to 512 UTF-8 bytes. Use the hidden prompt or `--password-stdin`. Preview `restore` before adding `--apply`. Restoring records does not restore grants. Keychain `import` takes the four CSV formats listed above or `chain-json`, from one file or stdin. `--apply` writes the previewed records. `export` writes plaintext; choose `chain-json` for reimport. `attachment import --local-only` keeps the small file on the device.
 
-`init`, `env init`, `env migrate` and `env recover` are previews. `--apply` on these commands and `env run` return `localCustodyUnsupported`. `env migrate --file PATH` excludes directory and recursive arguments. `files` operates on Cryptomator vaults. Use absolute engine and mount paths. Pick a provider from `files mounters`. Use an empty mount directory for a filesystem provider; omit `--mount` for `org.cryptomator.frontend.webdav.mount.FallbackMounter`.
+`files` operates on Cryptomator vaults. Use absolute engine and mount paths. Pick a provider from `files mounters`. Use an empty mount directory for a filesystem provider; omit `--mount` for `org.cryptomator.frontend.webdav.mount.FallbackMounter`.
 
 `serve --stdio` starts the locked owner JSON-RPC interface. `--exit-on-lock` ends that process on lock; `--mac-password` selects Mac password authentication. Keep this interface private. Agent clients use MCP.
 

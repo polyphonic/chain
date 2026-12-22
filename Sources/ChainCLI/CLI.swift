@@ -811,39 +811,6 @@ struct Arguments {
             try args.finish()
             let query = try AuditQuery(actor: actor, itemID: item, outcome: outcome, since: since, until: until, limit: limit)
             try output(controller.events(caller: .human, query: query))
-        case "init": try await initialize(&args, controller)
-        case "env":
-            switch try args.command() {
-            case "init": try await initialize(&args, controller)
-            case "recover":
-                let stage = URL(fileURLWithPath: try args.require("--stage")).standardizedFileURL
-                let apply = args.flag("--apply"); try args.finish()
-                if apply {
-                    throw ChainError.localCustodyUnsupported
-                } else { try output(controller.perform(.human, .environmentPlan) { try EnvironmentFiles.recoveryStatus(stage) }) }
-            case "migrate":
-                let rawFile = try args.option("--file"), recursive = args.flag("--recursive"), apply = args.flag("--apply")
-                let files: [URL]
-                if let rawFile {
-                    guard !recursive else { throw ChainError.invalidInput }
-                    files = [URL(fileURLWithPath: rawFile).standardizedFileURL]
-                } else {
-                    let root = args.values.isEmpty ? FileManager.default.currentDirectoryPath : try args.positional()
-                    files = try EnvironmentFiles.candidates(root: URL(fileURLWithPath: root), recursive: recursive)
-                        .filter { $0.status == "already-encrypted" }.map { URL(fileURLWithPath: $0.path) }
-                }
-                try plan.require(at: "afterScan")
-                try args.finish()
-                if !apply {
-                    try output(controller.perform(.human, .environmentPlan) {
-                        files.map { EnvironmentMigration(path: $0.path, status: "native-migration-planned") }
-                    }); return
-                }
-                throw ChainError.localCustodyUnsupported
-            case "run":
-                throw ChainError.localCustodyUnsupported
-            default: throw ChainError.invalidInput
-            }
         case "files":
             switch try args.command() {
             case "list":
@@ -889,16 +856,6 @@ struct Arguments {
     static func validateLoginLabel(_ label: String) throws {
         guard !label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, label.utf8.count <= 256
         else { throw ChainError.invalidInput }
-    }
-    @MainActor static func initialize(_ args: inout Arguments, _ controller: AccessController) async throws {
-        let recursive = args.flag("--recursive"), apply = args.flag("--apply")
-        let root = args.values.isEmpty ? FileManager.default.currentDirectoryPath : try args.positional()
-        try args.finish()
-        let plan = try controller.perform(.human, .environmentPlan) {
-            try EnvironmentFiles.candidates(root: URL(fileURLWithPath: root), recursive: recursive)
-        }
-        if !apply { try output(plan); return }
-        throw ChainError.localCustodyUnsupported
     }
     static func serve(_ server: MCPServer) throws { try MCPStdio.serve(server) }
     static func demo(_ console: Console, human: Bool) throws {

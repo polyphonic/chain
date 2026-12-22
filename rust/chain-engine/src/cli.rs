@@ -31,8 +31,6 @@ pub enum Stage {
     Early,
     /// After the selected vault and its audit log are opened.
     Command,
-    /// `env migrate PATH`: after the directory scan.
-    AfterScan,
 }
 impl Stage {
     pub fn name(self) -> &'static str {
@@ -40,7 +38,6 @@ impl Stage {
             Stage::Global => "global",
             Stage::Early => "early",
             Stage::Command => "command",
-            Stage::AfterScan => "afterScan",
         }
     }
 }
@@ -332,8 +329,7 @@ fn agent(args: &mut Args, vault: Option<&str>) -> Result<Stage> {
 }
 
 /// Grammar for one command after global options; mirrors the Swift `switch`.
-/// `after_scan` is set when a rejection is raised after a directory scan.
-fn command(name: &str, args: &mut Args, after_scan: &mut bool) -> Result<Stage> {
+fn command(name: &str, args: &mut Args) -> Result<Stage> {
     match name {
         "capabilities" => {
             args.flag("--json");
@@ -951,34 +947,6 @@ fn command(name: &str, args: &mut Args, after_scan: &mut bool) -> Result<Stage> 
             }
             args.finish()?;
         }
-        "init" => initialize(args)?,
-        "env" => match args.positional()?.as_str() {
-            "init" => initialize(args)?,
-            "recover" => {
-                args.require("--stage")?;
-                args.flag("--apply");
-                args.finish()?;
-            }
-            "migrate" => {
-                let file = args.option("--file")?;
-                let recursive = args.flag("--recursive");
-                args.flag("--apply");
-                if file.is_some() {
-                    check(!recursive)?;
-                } else {
-                    if !args.values.is_empty() {
-                        args.positional()?;
-                    }
-                    *after_scan = true;
-                    args.finish()?;
-                    return Ok(Stage::AfterScan);
-                }
-                args.finish()?;
-            }
-            // Disabled by the iCloud-only custody policy; never parsed further.
-            "run" => return Err(Code::LocalCustodyUnsupported),
-            _ => return Err(Code::InvalidInput),
-        },
         "files" => match args.positional()?.as_str() {
             "list" => args.finish()?,
             "add" => {
@@ -1014,14 +982,6 @@ fn command(name: &str, args: &mut Args, after_scan: &mut bool) -> Result<Stage> 
         _ => return Err(Code::InvalidInput),
     }
     Ok(Stage::Command)
-}
-fn initialize(args: &mut Args) -> Result<()> {
-    args.flag("--recursive");
-    args.flag("--apply");
-    if !args.values.is_empty() {
-        args.positional()?;
-    }
-    args.finish()
 }
 
 trait OptionalChecks {
@@ -1202,7 +1162,6 @@ fn plan_for(argv: &[String], interactive: bool) -> Plan {
         name = route.0.to_owned();
         args.values.insert(0, route.1.to_owned());
     }
-    let mut after_scan = false;
     let valid_store = match (name.as_str(), args.values.first().map(String::as_str)) {
         ("vault", Some("alias")) => vault.is_some() != args.values.iter().any(|v| v == "--db"),
         ("key", Some("discover")) => vault.is_none(),
@@ -1222,7 +1181,7 @@ fn plan_for(argv: &[String], interactive: bool) -> Plan {
         "tui",
     ]
     .contains(&name.as_str());
-    match command(&name, &mut args, &mut after_scan) {
+    match command(&name, &mut args) {
         Ok(stage) => Plan::Command {
             stage,
             path: name,
@@ -1232,13 +1191,7 @@ fn plan_for(argv: &[String], interactive: bool) -> Plan {
             readable,
         },
         Err(code) => {
-            let stage = if early {
-                Stage::Early
-            } else if after_scan {
-                Stage::AfterScan
-            } else {
-                Stage::Command
-            };
+            let stage = if early { Stage::Early } else { Stage::Command };
             reject(stage, code)
         }
     }
@@ -1674,14 +1627,15 @@ mod tests {
             rejected(&p("engine self-test --extra")),
             Some((Stage::Early, Code::InvalidInput))
         );
-        assert_eq!(
-            rejected(&p("env run")),
-            Some((Stage::Command, Code::LocalCustodyUnsupported))
-        );
-        assert_eq!(
-            rejected(&p("env migrate a b")),
-            Some((Stage::AfterScan, Code::InvalidInput))
-        );
+        for retired in [
+            "env run",
+            "env migrate a b",
+            "init",
+            "env init",
+            "env recover",
+        ] {
+            assert!(rejected(&p(retired)).is_some());
+        }
         assert!(matches!(
             p("audit capacity --increase-mib 1024"),
             Plan::Command { .. }

@@ -24,6 +24,23 @@ LAUNCHER = str(Path(".build/terminal-launch").resolve())
 
 
 class ConsoleTests(unittest.TestCase):
+    def test_every_command_rejects_an_unknown_flag_without_echo_or_storage(self):
+        with tempfile.TemporaryDirectory(prefix="chain-flags-") as directory:
+            env = dict(HOME=directory, CHAIN_HOME=directory, PATH="/usr/bin:/bin", LANG="en_US.UTF-8")
+            def invoke(*args):
+                return subprocess.run([BINARY, *args], env=env, cwd=directory, input=b"", capture_output=True, timeout=10)
+            commands = json.loads(invoke("help", "--json").stdout)["commands"]
+            self.assertTrue(commands)
+            for command in commands:
+                with self.subTest(command=command["name"]):
+                    response = invoke(*command["path"], "--unsupported-synthetic-private-flag")
+                    self.assertEqual(response.returncode, 1)
+                    self.assertEqual(response.stdout, b"")
+                    self.assertTrue(response.stderr)
+                    self.assertNotIn(b"synthetic-private", response.stderr)
+                    self.assertNotIn(b"\x1b", response.stderr)
+                    self.assertEqual(os.listdir(directory), [])
+
     def test_piped_discovery_is_scoped_and_storage_free(self):
         with tempfile.TemporaryDirectory(prefix="chain-discovery-") as home:
             env = {**os.environ, "CHAIN_HOME": home, "TERM": "xterm-256color", "FORCE_COLOR": "1"}
