@@ -15,6 +15,10 @@ public enum AppleAgentApproval {
     }
 
     public static func authorizeGit(_ review: String, cancelled: () -> Bool) throws {
+        try authorizeChainpass(review, cancelled: cancelled)
+    }
+
+    public static func authorizeChainpass(_ review: String, cancelled: () -> Bool) throws {
         try approve("Chainpass: " + review, cancelled: cancelled)
     }
 

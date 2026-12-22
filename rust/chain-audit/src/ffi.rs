@@ -235,6 +235,36 @@ unsafe extern "C" fn chain_audit_append(db: *mut AuditStore, p: *const u8, n: us
 }
 
 #[no_mangle]
+unsafe extern "C" fn chain_audit_append_chainpass(
+    db: *const AuditStore,
+    p: *const u8,
+    n: usize,
+    tool: *const u8,
+    tool_len: usize,
+) -> i32 {
+    run(|| {
+        let db = unsafe { db.as_ref() }.ok_or(1)?;
+        let input = json::parse(unsafe { bytes(p, n, 8192)? }).map_err(|_| 1)?;
+        let event = AuditEvent::from_json(&input).map_err(|_| 1)?;
+        let name = unsafe { text(tool, tool_len, 64)? };
+        if event.operation != "authentication"
+            || !event.actor.starts_with("agent:")
+            || event.item_id.is_none()
+            || !chain_engine::mcp::PASS_TOOLS
+                .iter()
+                .any(|(t, _)| *t == name)
+        {
+            return Err(1);
+        }
+        // Older native clients share this database. Keep the existing action
+        // and operation vocabulary; the only detail is a fixed tool identifier.
+        let mut details = Details::for_event(&event);
+        details.fields.push(name.into());
+        db.append(&event, &details).map_err(status)
+    })
+}
+
+#[no_mangle]
 unsafe extern "C" fn chain_audit_append_granted_read(
     db: *const AuditStore,
     p: *const u8,

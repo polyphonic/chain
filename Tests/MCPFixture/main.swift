@@ -70,6 +70,10 @@ private final class FixtureStore: SecretStore {
 }
 private func main() throws {
     let mode = CommandLine.arguments.dropFirst().first ?? "automatic"
+    if mode.hasPrefix("pass-") {
+        try passFixture(String(mode.dropFirst(5)), options: Array(CommandLine.arguments.dropFirst(2)))
+        return
+    }
     if mode == "git-only", CommandLine.arguments.count == 2 {
         let access = AccessController(store: MemoryStore(), audit: MemoryAudit())
         let cancellation = MCPCancellation()

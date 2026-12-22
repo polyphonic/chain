@@ -21,7 +21,9 @@ The [CLI and MCP reference](docs/command-reference.md) lists flags, aliases, sup
 
 Run `chain vault list` for names, local aliases and UUIDs. **My Company** gets `my-company`. If that alias is taken, Chain tries `my-company-2`, then `my-company-3`. Rename the vault and its alias stays the same. Change just the alias with `chain vault alias --vault my-company --name work` for Keychain or `chain vault alias --db my-company-2 --name work-file` for a KeePass registration.
 
-The [Chain skill](skills/chain/SKILL.md) covers scoped reads and owner-approved Git commits. See [skill installation](docs/mcp.md#install-the-chain-skill) for local testing, the Skills CLI and Claude Code.
+For a [Chainpass check](docs/mcp.md#check-a-credential-with-chainpass-on-mac), the owner chooses one item and destination. For example, the agent can ask which AWS account a profile belongs to. After Mac approval, the agent receives the account number. The AWS CLI receives the credential.
+
+The [Chain skill](skills/chain/SKILL.md) covers Chainpass, scoped reads and owner-approved Git commits. See [skill installation](docs/mcp.md#install-the-chain-skill) for local testing, the Skills CLI and Claude Code.
 
 Run `chain` to open the vault manager. Select a vault and press `d` to go straight to its unlock prompt on future launches. `chain tui` always opens the manager, where you can press `d` again to clear the default. Press `r` to remove a vault from the list and keep its contents.
 

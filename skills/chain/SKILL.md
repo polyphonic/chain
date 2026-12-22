@@ -1,11 +1,17 @@
 ---
 name: chain
-description: Use when a task names a Chain vault, includes a chain:// reference, asks for a granted credential through Chain MCP, requests a Chain-approved Git commit, or needs help setting up a Chain connection. Covers field discovery, owner approval, audit receipts and safe recovery from errors.
+description: Use when a task names a Chain vault, includes a chain:// reference, asks for a Chainpass check or a granted credential through Chain MCP, requests a Chain-approved Git commit, or needs help setting up a Chain connection. Covers field discovery, owner approval, audit receipts and safe recovery from errors.
 ---
 
 # Chain
 
 Use the connection the owner selected. Each server covers one vault and one named agent. Check `tools/list` before acting. A successful read gives the calling host the value. Confirm that the owner accepts that disclosure before requesting a secret. Prefer a tool that performs the requested operation without revealing a secret when one is available.
+
+## Check access with Chainpass on Mac
+
+Use the owner's separate connection only when explicitly asked to check that destination. Call its one `chainpass_*` tool once with `{}`. The owner reviews each use. The AWS identity check returns `account`. The HTTPS Basic, Vercel, Neon and Google Cloud checks return `verified` on success. A check does not give you a browser session or permission to perform another action.
+
+If the check fails, stops or times out, ask the owner to review activity. Never retry automatically, request a field as a fallback, search the home directory for credentials or run the owner's credential helper. If the connection is missing, the owner can preview one with `chain help pass config` and `chain pass config` on a compatible signed Mac build.
 
 ## Request one field
 

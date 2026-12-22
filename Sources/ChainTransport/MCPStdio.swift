@@ -27,6 +27,7 @@ private final class MCPConnection {
         let data: Data
         let id: MCPRequestID?
         let method: String?
+        let received = ContinuousClock.now
     }
     private let server: MCPServer
     private let cancellation: MCPCancellation
@@ -88,6 +89,17 @@ private final class MCPConnection {
         do { try readAvailable() }
         catch { fatal = error; throw error }
         if active?.method != "initialize", now >= deadline { cancelled = true }
+        // A peer can send a whole batch and disconnect before the first
+        // frame becomes active, or close only the response pipe. Never start
+        // a new owner prompt for that peer. Include time spent in the queue.
+        if server.requiresLiveApproval, let active, active.method == "tools/call" {
+            var output = pollfd(fd: STDOUT_FILENO, events: Int16(POLLOUT), revents: 0)
+            if eof || ContinuousClock.now >= active.received.advanced(by: .seconds(60))
+                || Darwin.poll(&output, 1, 0) < 0
+                || output.revents & Int16(POLLHUP | POLLERR | POLLNVAL) != 0 {
+                cancelled = true
+            }
+        }
         guard !cancelled else { throw ChainError.cancelled }
     }
     private func readAvailable() throws {

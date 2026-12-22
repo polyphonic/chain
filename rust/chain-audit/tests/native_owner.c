@@ -1,6 +1,7 @@
 /* Standalone ABI smoke test using an isolated directory and synthetic inputs. */
 #include "ChainAudit.h"
 #include <assert.h>
+#include <stdio.h>
 #include <string.h>
 #include <time.h>
 #ifdef CHAIN_TEST_APPLE_PACKAGE
@@ -64,6 +65,26 @@ static void page(void *context, const uint8_t *data, size_t len) {
     assert(!strstr(out, "fixture.bin") && !strstr(out, "AAEC/w=="));
     *(int *)context += 1;
 }
+static int32_t append_pass(ChainAuditStore *db, const char *actor, const char *operation,
+                           const char *item, const char *tool) {
+    char event[512];
+    int len = snprintf(event, sizeof(event),
+        "{\"id\":\"00000000-1111-4111-8111-111111111111\",\"time\":\"2026-01-02T03:04:05Z\","
+        "\"actor\":\"%s\",\"operation\":\"%s\",\"itemID\":%s,\"outcome\":\"started\","
+        "\"requestID\":\"00000000-2222-4222-8222-222222222222\"}", actor, operation, item);
+    assert(len > 0 && (size_t)len < sizeof(event));
+    return chain_audit_append_chainpass(db, (const uint8_t *)event, (size_t)len,
+        (const uint8_t *)tool, strlen(tool));
+}
+static void pass_page(void *context, const uint8_t *data, size_t len) {
+    char out[4096];
+    assert(len < sizeof(out));
+    memcpy(out, data, len);
+    out[len] = 0;
+    assert(strstr(out, "\"fields\":[\"chainpass_aws_identity\"]") && strstr(out, "\"grantID\":null"));
+    assert(!strstr(out, "chainpass_https_basic") && !strstr(out, "synthetic-private"));
+    *(int *)context += 1;
+}
 int main(int argc, char **argv) {
     assert(argc == 2);
 #ifdef CHAIN_TEST_APPLE_PACKAGE
@@ -90,11 +111,23 @@ int main(int argc, char **argv) {
     assert(chain_audit_owner_read(db, &owner, CHAIN_ATTACHMENT_SHARE, item_id, (const uint8_t *)revision,
         strlen(revision), (const uint8_t *)"file", 4) == CHAIN_AUDIT_DENIED);
     assert(ctx.deliveries == 3 && ctx.reads == reads);
+    const char *actor = "agent:proof", *op = "authentication", *tool = "chainpass_aws_identity";
+    const char *item = "\"02000000-0000-0000-0000-000000000000\"";
+    assert(append_pass(db, "human", op, item, tool) == CHAIN_AUDIT_INVALID);
+    assert(append_pass(db, actor, "read", item, tool) == CHAIN_AUDIT_INVALID);
+    assert(append_pass(db, actor, op, "null", tool) == CHAIN_AUDIT_INVALID);
+    assert(append_pass(db, actor, op, item, "synthetic-private") == CHAIN_AUDIT_INVALID);
+    assert(append_pass(db, actor, op, item, tool) == CHAIN_AUDIT_OK);
+    /* A second append cannot change the original receipt's operation details. */
+    assert(append_pass(db, actor, op, item, "chainpass_https_basic") != CHAIN_AUDIT_OK);
     chain_audit_close(db);
     assert(chain_audit_open(dir, strlen(argv[1]), vault_id, key, 0, &db) == CHAIN_AUDIT_OK);
     const char *query = "{\"limit\":1,\"outcome\":\"denied\"}";
     int pages = 0;
     assert(chain_audit_owner_page(db, (const uint8_t *)query, strlen(query), &pages, page) == CHAIN_AUDIT_OK);
     assert(pages == 1);
+    query = "{\"limit\":2,\"actor\":\"agent:proof\"}";
+    assert(chain_audit_owner_page(db, (const uint8_t *)query, strlen(query), &pages, pass_page) == CHAIN_AUDIT_OK);
+    assert(pages == 2);
     chain_audit_close(db);
 }

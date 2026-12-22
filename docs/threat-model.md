@@ -6,6 +6,18 @@ Agent access on Mac requires both device policy and the selected vault's permiss
 
 Chain writes a start receipt before a sensitive operation and a completion receipt before returning its result. Reads fail closed if audit storage fails. A write may already have taken effect when its final receipt fails: reopen and verify the record before retrying. Receipts contain operation metadata, not passwords. Device-local records do not prove what a caller later did with a value. Keep secrets out of titles, paths and labels.
 
+## Chainpass checks on Mac
+
+`chain pass mcp` exposes one operation with empty arguments. The launcher selects the vault, item, target and agent name. Treat the name as a label: a local process can start another connection with the same name. Each use requires fresh Mac authentication. A field grant cannot authorize a check. Chain rejects overlapping read grants, even expired ones still present in the vault. Review or revoke them separately. A second copy of the same secret can still be readable elsewhere.
+
+The first eligible request binds the item revision to the connection. Chain checks the device and vault switches, revision and grants around approval, execution and delivery. These checks are cooperative. Changes made after dispatch cannot recall a request. Five approvals per minute limits one connection only. Restarting the launcher resets that limit. A caller with independent access to a browser, shell, original credential files or the user's account can act outside Chain.
+
+The trusted CLI and its child process handle plaintext. For HTTPS, `/usr/bin/curl` reads one authorization header on stdin, uses the system's HTTPS trust settings and follows no redirects. The exact destination must match the stored URL. The Basic check sends a password to that site after a challenge. Whoever controls the site can retain it. Use a dedicated test login. A successful response establishes only what the site reported. The project checks require HTTP 200 and a matching identifier. Chain discards other output.
+
+For AWS, Chain checks the signature of Amazon's CLI and requires a root-owned installation tree without symlinks or user-writable files. It trusts the installed runtime and its administrator. The CLI calls `sts get-caller-identity` in `us-east-1`. A temporary, unlinked configuration contains only the fixed `credential_process = /bin/cat` directive under `[default]`. The selected profile travels through stdin. Neither process inherits the caller's AWS settings. The account number is visible to the host and may identify a customer.
+
+Chain records the request ID, agent label, item ID, tool, time and outcome in the existing encrypted history. The launcher arguments include the target, so keep secrets out of profile and project names. Receipts omit targets, provider output, credential values and native diagnostics. A start records an attempt, including a request the owner may deny. A successful completion means Chain validated the operation result. It cannot establish that the agent received it. Rejected protocol frames, replay checks and rate limits happen before the audited operation.
+
 ## OpenPGP signing on Mac
 
 The owner chooses an existing GnuPG installation and a trusted home. Chain checks the executable and directory identities again on use. Discovery asks GnuPG for a public listing with local key availability. Automatic key lookup, import and retrieval are disabled. GnuPG controls its agent, pinentry, token access and any cached passphrase. Protect the installation, agent configuration, keyring and original backups independently of Chain. A link contains no private key. An owner who grants a read of its `value` discloses the signing fingerprint.

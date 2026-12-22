@@ -8,6 +8,8 @@ extern "C" {
 #endif
 
 typedef struct ChainAuditStore ChainAuditStore;
+int32_t chain_audit_append_chainpass(const ChainAuditStore *store, const uint8_t *event, size_t event_len,
+                                    const uint8_t *tool, size_t tool_len);
 int32_t chain_audit_append_granted_read(const ChainAuditStore *store, const uint8_t *event, size_t event_len,
                                         const uint8_t *field, size_t field_len, const uint8_t grant[16], bool on_use);
 /* Vault and item identifiers are 16 UUID bytes in network order. key is 32

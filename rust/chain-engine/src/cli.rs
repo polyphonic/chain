@@ -320,6 +320,7 @@ fn agent(args: &mut Args, vault: Option<&str>) -> Result<Stage> {
         }
         "monitor" => {
             check(vault.is_some() && valid_agent(args.require("--agent")?.as_bytes()))?;
+            args.flag("--details");
             if let Some(limit) = args.option("--limit")? {
                 check(limit.parse::<u32>().is_ok_and(|n| (1..=100).contains(&n)))?;
             }
@@ -480,6 +481,47 @@ fn command(name: &str, args: &mut Args, after_scan: &mut bool) -> Result<Stage> 
             check(args.flag("--stdio"))?;
             args.flag("--exit-on-lock");
             args.flag("--mac-password");
+            args.finish()?;
+        }
+        "pass" => {
+            match args.positional()?.as_str() {
+                "config" => check(matches!(
+                    args.require("--client")?.as_str(),
+                    "hermes" | "opencode"
+                ))?,
+                "mcp" => {}
+                _ => return Err(Code::InvalidInput),
+            }
+            item_id(&args.require("--item")?)?;
+            check(valid_agent(args.require("--agent")?.as_bytes()))?;
+            let target = args.require("--target")?;
+            let op = args.require("--operation")?;
+            check(!target.is_empty() && target.len() <= 96)?;
+            check(match op.as_str() {
+                "aws-identity" => target
+                    .bytes()
+                    .all(|c| c.is_ascii_alphanumeric() || b"_.-".contains(&c)),
+                "https-basic" => {
+                    target.contains('.')
+                        && target.split('.').all(|label| {
+                            !label.is_empty()
+                                && label.len() <= 63
+                                && !label.starts_with('-')
+                                && !label.ends_with('-')
+                                && label.bytes().all(|c| {
+                                    c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-'
+                                })
+                        })
+                        && target.rsplit('.').next().is_some_and(|tld| {
+                            tld.len() >= 2 && tld.bytes().all(|c| c.is_ascii_lowercase())
+                        })
+                }
+                "vercel-project" | "neon-project" => {
+                    valid_agent(target.as_bytes()) && !target.contains('.')
+                }
+                "gcp-project" => target.len() <= 20 && target.bytes().all(|c| c.is_ascii_digit()),
+                _ => false,
+            })?;
             args.finish()?;
         }
         "git" => {
@@ -1146,7 +1188,7 @@ fn plan_for(argv: &[String], interactive: bool) -> Plan {
     let valid_store = match (name.as_str(), args.values.first().map(String::as_str)) {
         ("vault", Some("alias")) => vault.is_some() != args.values.iter().any(|v| v == "--db"),
         ("key", Some("discover")) => vault.is_none(),
-        ("key", Some("link" | "list")) | ("git", _) => vault.is_some(),
+        ("key", Some("link" | "list")) | ("git" | "pass", _) => vault.is_some(),
         ("key", _) => vault.is_some() != args.values.iter().any(|v| v == "--file"),
         _ => true,
     };
@@ -1554,6 +1596,9 @@ mod tests {
             format!("agent reference {id} --vault {id} --field value"),
             format!("agent resolve {uri} --db {id}"),
             format!("agent monitor --vault {id} --agent fixture"),
+            format!("agent monitor --vault {id} --agent fixture --details --limit 5"),
+            format!("pass config --client hermes --vault {id} --item {id} --agent fixture --operation https-basic --target example.org"),
+            format!("pass mcp --vault {id} --item {id} --agent fixture --operation aws-identity --target work"),
         ] {
             assert!(matches!(p(&line), Plan::Command { .. }), "{line}");
         }
@@ -1572,6 +1617,11 @@ mod tests {
             format!("agent resolve {uri}/more --db {id}"),
             format!("agent resolve {uri}?other --db {id}"),
             format!("agent monitor --db {id} --agent fixture"),
+            format!("pass mcp --item {id} --agent fixture --operation aws-identity --target work"),
+            format!("pass mcp --vault {id} --item {id} --agent fixture --operation aws-identity --target work --yes"),
+            format!("pass mcp --vault {id} --item {id} --agent fixture --operation https-basic --target a.org:80"),
+            format!("pass mcp --vault {id} --item {id} --agent fixture --operation https-basic --target a.c"),
+            format!("pass config --client hermes --vault {id} --item {id} --agent fixture --operation run --target work"),
         ] {
             assert!(rejected(&p(&line)).is_some(), "{line}");
         }

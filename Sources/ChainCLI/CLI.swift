@@ -245,7 +245,7 @@ struct Arguments {
             try RustTerminal.agent(vault: uuid(catalogID), name: agent, noPrompt: noPrompt)
         }
         // MCP must never wait for a legacy Keychain authorization dialog.
-        if command == "mcp" || (command == "git" && args.values.first == "mcp") {
+        if command == "mcp" || (["git", "pass"].contains(command) && args.values.first == "mcp") {
             SecKeychainSetUserInteractionAllowed(false)
         }
         if command == "mcp" {
@@ -299,6 +299,10 @@ struct Arguments {
             try RustTerminal.run(demo: demo, vault: requestedVaultID, file: file, startup: input.isEmpty)
         }
         try plan.require(at: "command")
+        if command == "pass" {
+            try chainpass(&args, vault: requestedVaultID)
+            return
+        }
         if command == "git" {
             try await GitCommit.run(&args, vault: requestedVaultID)
             return

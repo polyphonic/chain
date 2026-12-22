@@ -22,6 +22,27 @@ const INSTRUCTIONS: &str = "This server is bound to one vault and one agent. Onl
 const DISCOVERY: &str = "Use chain_list with limit and includeFields=true to find granted fields. Pass the item's id and one fieldScopes[].name as the field to chain_read. Use chain_audit for your receipts.";
 pub const TOOLS: [&str; 3] = ["chain_list", "chain_read", "chain_audit"];
 const COMMIT: &str = "chain_git_commit";
+// The launcher selects one profile. No strings from a client's initialization
+// frame or from a vault record are ever put into a tool definition.
+pub const PASS_TOOLS: &[(&str, &str)] = &[
+    ("chainpass_aws_identity", "Ask the owner to check one AWS profile with STS. Returns only the account number."),
+    ("chainpass_https_basic", "Ask the owner to check a protected HTTPS site with Basic authentication. No browser session is created."),
+    ("chainpass_vercel_project", "Ask the owner to verify access to one Vercel project."),
+    ("chainpass_neon_project", "Ask the owner to verify access to one Neon project."),
+    ("chainpass_gcp_project", "Ask the owner to verify access to one Google Cloud project."),
+];
+
+fn pass_tool(json: &Json) -> Result<Option<&'static str>> {
+    let Some(value) = json.present("passTool") else {
+        return Ok(None);
+    };
+    let name = value.str()?;
+    PASS_TOOLS
+        .iter()
+        .find(|(tool, _)| *tool == name)
+        .map(|(tool, _)| Some(*tool))
+        .ok_or(Code::InvalidInput)
+}
 
 pub(crate) fn commit_subject(message: &str) -> bool {
     !message.is_empty()
@@ -223,6 +244,7 @@ pub struct State {
     scoped_read: bool,
     // Set by the trusted launcher only. Never negotiated from a client frame.
     git_only: bool,
+    pass_tool: Option<&'static str>,
     pub tool_budget: f64,
     pub last_tool_time: f64,
 }
@@ -236,6 +258,7 @@ impl State {
             ready: false,
             scoped_read: false,
             git_only: false,
+            pass_tool: None,
             tool_budget: TOOL_BUDGET,
             last_tool_time: uptime,
         })
@@ -257,6 +280,7 @@ pub enum Call {
         field: String,
     },
     Audit,
+    Chainpass(&'static str),
     GitCommit {
         message: String,
     },
@@ -332,6 +356,7 @@ fn tool_failure(id: &RequestId, code: &str, tool: Option<&str>) -> String {
         ("text", serialize_string(code)),
     ]);
     let (retry, message) = match code {
+        _ if PASS_TOOLS.iter().any(|(name, _)| Some(*name) == tool) => ("ownerReview", "Stop. Ask the owner to check the connection and activity before a new request. Never request the credential or retry automatically."),
         "invalidInput" if tool == Some(COMMIT) => ("correctInput", "Send only message: one nonempty line of at most 120 UTF-8 bytes, without surrounding spaces or control characters."),
         "invalidInput" if tool == Some("chain_read") => ("correctInput", "Send only the item UUID as id and the exact granted field name as field."),
         "invalidInput" if tool == Some("chain_audit") => ("correctInput", "Send an empty arguments object: {}."),
@@ -392,6 +417,13 @@ fn content(id: &RequestId, payload: &str) -> Result<String> {
 }
 
 fn tools(state: &State) -> String {
+    if let Some(name) = state.pass_tool {
+        let description = PASS_TOOLS.iter().find(|(n, _)| *n == name).unwrap().1;
+        return format!(
+            r#"{{"tools":[{{"name":"{name}","description":{},"annotations":{{"readOnlyHint":true,"openWorldHint":true,"idempotentHint":false}},"inputSchema":{{"type":"object","properties":{{}},"additionalProperties":false}}}}]}}"#,
+            serialize_string(description)
+        );
+    }
     if state.git_only {
         return r#"{"tools":[{"name":"chain_git_commit","description":"Request one owner-approved signed commit of staged changes in the configured repository. Git runs local hooks. Check history before retrying a failure.","annotations":{"readOnlyHint":false,"destructiveHint":true,"idempotentHint":false,"openWorldHint":true},"inputSchema":{"type":"object","properties":{"message":{"type":"string","minLength":1,"maxLength":120}},"required":["message"],"additionalProperties":false}}]}"#.into();
     }
@@ -530,6 +562,7 @@ pub fn handle(state: &mut State, data: &[u8]) -> Step {
                 .and_then(|experimental| experimental.get(SCOPED_READ))
             {
                 if state.git_only
+                    || state.pass_tool.is_some()
                     || !keys_subset(profile, &["version"])
                     || profile.get("version").and_then(|v| v.str().ok()) != Some("1")
                 {
@@ -555,7 +588,9 @@ pub fn handle(state: &mut State, data: &[u8]) -> Step {
             } else {
                 "2025-11-25"
             };
-            let instructions = if state.git_only {
+            let instructions = if let Some(tool) = state.pass_tool {
+                format!("Call {tool} once with {{}} only when requested. The owner must approve each use. Never ask for a credential or retry automatically.")
+            } else if state.git_only {
                 "Use chain_git_commit to request a signed commit of staged changes. Only a short single-line message is accepted. The owner must approve each request.".into()
             } else if state.scoped_read {
                 format!(
@@ -605,7 +640,9 @@ pub fn handle(state: &mut State, data: &[u8]) -> Step {
                 Some(a @ Json::Object(_)) => a.clone(),
                 Some(_) => return Step::Reply(error(Some(&id), -32602, "Invalid arguments")),
             };
-            let allowed = if state.git_only {
+            let allowed = if let Some(tool) = state.pass_tool {
+                name == tool
+            } else if state.git_only {
                 name == COMMIT
             } else {
                 TOOLS.contains(&name.as_str()) && (!state.scoped_read || name == "chain_read")
@@ -639,6 +676,13 @@ pub fn start_tool(state: &mut State, name: &str, arguments: &Json, uptime: f64) 
     }
     state.tool_budget -= 1.0;
     let rows = arguments.object()?;
+    if let Some(tool) = state.pass_tool {
+        return if name == tool && rows.is_empty() {
+            Ok(Call::Chainpass(tool))
+        } else {
+            Err(Code::InvalidInput)
+        };
+    }
     if state.git_only {
         if name != COMMIT || rows.len() != 1 {
             return Err(Code::InvalidInput);
@@ -939,6 +983,29 @@ pub fn finish_audit(id: &RequestId, events: &Json) -> Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn chainpass_is_exclusive_and_accepts_no_parameters() {
+        let empty = Json::Object(vec![]);
+        for &(tool, _) in PASS_TOOLS {
+            let mut state = ready();
+            assert!(start_tool(&mut state, tool, &empty, 0.).is_err());
+            state.pass_tool = Some(tool);
+            assert!(
+                matches!(start_tool(&mut state, tool, &empty, 0.), Ok(Call::Chainpass(name)) if name == tool)
+            );
+            let injected = json::parse(br#"{"approved":true}"#).unwrap();
+            assert!(start_tool(&mut state, tool, &injected, 0.).is_err());
+            for other in ["chain_list", "chain_read", "chain_audit", COMMIT]
+                .into_iter()
+                .chain(PASS_TOOLS.iter().map(|x| x.0))
+                .filter(|&name| name != tool)
+            {
+                assert!(start_tool(&mut state, other, &empty, 0.).is_err());
+                assert!(!tools(&state).contains(other));
+            }
+        }
+    }
 
     #[test]
     fn scoped_read_v1_negotiates_before_an_exact_field_call() {
@@ -1339,6 +1406,10 @@ pub mod abi {
             ("ready".into(), state.ready.to_string()),
             ("scopedRead".into(), state.scoped_read.to_string()),
             ("gitOnly".into(), state.git_only.to_string()),
+            (
+                "passTool".into(),
+                state.pass_tool.map_or("null".into(), encode_string),
+            ),
             ("toolBudget".into(), encode_double_exact(state.tool_budget)),
             (
                 "lastToolTime".into(),
@@ -1361,6 +1432,7 @@ pub mod abi {
             ready: flag("ready"),
             scoped_read: flag("scopedRead"),
             git_only: flag("gitOnly"),
+            pass_tool: pass_tool(json)?,
             tool_budget: number(json, "toolBudget")?,
             last_tool_time: number(json, "lastToolTime")?,
         })
@@ -1402,6 +1474,7 @@ pub mod abi {
                 ("field".into(), encode_string(field)),
             ]),
             Call::Audit => encode_object(vec![("tool".into(), encode_string("chain_audit"))]),
+            Call::Chainpass(name) => encode_object(vec![("tool".into(), encode_string(name))]),
             Call::GitCommit { message } => encode_object(vec![
                 ("tool".into(), encode_string(COMMIT)),
                 ("message".into(), encode_string(message)),
@@ -1491,6 +1564,10 @@ pub mod abi {
                     number(&json, "uptime")?,
                 )?;
                 current.git_only = matches!(json.get("gitOnly"), Some(Json::Bool(true)));
+                current.pass_tool = pass_tool(&json)?;
+                if current.git_only && current.pass_tool.is_some() {
+                    return Err(Code::InvalidInput);
+                }
                 state_json(&current)
             }
             OP_START_TOOL => {

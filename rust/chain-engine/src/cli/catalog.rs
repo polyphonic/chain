@@ -273,8 +273,8 @@ const MAC: &[Section] = &[
         cmd("agent reference", "ID --field FIELD (--vault UUID|ALIAS | --db UUID|ALIAS)", "Make a vault-scoped reference without reading a value"),
         cmd("agent resolve", "URI (--vault UUID|ALIAS | --db UUID|ALIAS)", "Validate a reference and print chain_read arguments")
             .note("Only accepts references for the specified vault. The agent still needs permission for this field."),
-        cmd("agent monitor", "--vault UUID|ALIAS --agent NAME [--limit N]", "Show recent Keychain receipts for one agent")
-            .note("Returns one snapshot. For a KeePass file use chain db audit FILE."),
+        cmd("agent monitor", "--vault UUID|ALIAS --agent NAME [--limit N] [--details]", "Show recent Keychain receipts for one agent")
+            .note("Use --details to include the Chainpass tool or granted field on each receipt. Returns one snapshot. For a KeePass file use chain db audit FILE."),
         cmd("mcp", "[--vault UUID|ALIAS | --db UUID|ALIAS | --kdbx-vault UUID|ALIAS] --agent NAME [--no-prompt]", "Start an MCP server over stdio")
             .note("Start one server per vault. Use a UUID or local alias from chain vault list. For KeePass, use --db with an open sharing window. Both the Mac and the vault must allow agent access. The agent can find granted fields with chain_list, read one with chain_read and check receipts with chain_audit. --no-prompt denies reads that need approval.")
             .example("chain --vault UUID mcp --agent build"),
@@ -293,6 +293,12 @@ const MAC: &[Section] = &[
         cmd("git commit", "--key NAME -m MESSAGE --vault UUID|ALIAS", "Sign the staged changes with a linked OpenPGP key")
             .note("Use a trusted repository. Review the staged changes first. Git runs its normal hooks. Chain asks for approval on each commit. GnuPG handles passphrases.")
             .example("chain git commit --key work -m Update --vault UUID"),
+        cmd("pass config", "--client opencode|hermes --agent NAME --vault UUID|ALIAS --item ID --operation OP --target NAME", "Preview a Chainpass connection without saving settings or granting access")
+            .note("Choose aws-identity with a profile, https-basic with a hostname, vercel-project or neon-project with a project ID, or gcp-project with a project number. Use a dedicated credential without read grants.")
+            .example("chain pass config --client opencode --agent build --vault UUID --item ID --operation aws-identity --target work"),
+        cmd("pass mcp", "--agent NAME --vault UUID|ALIAS --item ID --operation OP --target NAME", "Request one fixed Chainpass operation with Mac approval on every use")
+            .note("Keychain only. Use pass config to preview the launcher. A paused device or disabled vault blocks every operation.")
+            .example("chain pass mcp --agent build --vault UUID --item ID --operation https-basic --target staging.example.org"),
         cmd("git mcp", "--agent NAME --vault UUID|ALIAS --key ID --repo DIR", "Start a Git-only MCP connection for one trusted repository")
             .note("Use a link ID from key list and the absolute worktree root. The only tool accepts a commit message. The owner must approve Git and local hooks, then the exact signing request. No read tools or unattended signing.")
             .example("chain git mcp --agent build --vault UUID --key ID --repo /path/to/project"),

@@ -91,8 +91,10 @@ test-owner: engine
 	CHAIN_OWNER_FIXTURE_BINARY="$(CURDIR)/.build/debug/ChainOwnerFixture" node --test Tests/owner-protocol.test.mjs
 	python3 Tests/signing.test.py
 test-mcp: engine
+	swift build --force-resolved-versions --product chain
 	swift build --force-resolved-versions --product ChainMCPFixture
 	node --test Tests/mcp-transport.test.mjs Tests/mcp-git.test.mjs
+	python3 Tests/chainpass.test.py
 	npm ci --prefix Tests/host --ignore-scripts --no-audit --no-fund
 	node Tests/host/memory-proof.mjs
 check: test test-owner build
