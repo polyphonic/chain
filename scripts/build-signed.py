@@ -27,7 +27,7 @@ TUI_EXECUTABLE = 'chain-tui'
 DOCUMENT_CONTAINER = 'iCloud.chain'
 # iCloud tracks container metadata by Apple build number, even when a
 # prerelease keeps the same npm version. Increment for each shipping build.
-BUNDLE_BUILD = '6'
+BUNDLE_BUILD = '7'
 DEFAULT_NAMESPACE = 'chain.v1'
 ACCESS_GROUP = TEAM + '.chain.key'
 # Synthetic acceptance probes need an independent app identity for denial tests.
