@@ -1,0 +1,8 @@
+{
+  "name": "chain",
+  "version": "0.1.0-alpha.1",
+  "description": "Request scoped access through Chain MCP and handle owner approvals.",
+  "author": { "name": "Polyphonic" },
+  "homepage": "https://github.com/polyphonic/chain",
+  "license": "GPL-3.0-only"
+}

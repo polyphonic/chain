@@ -19,6 +19,10 @@ The Chain Mac app includes a free menu for saved verification codes.
 
 The [CLI and MCP reference](docs/command-reference.md) lists flags, aliases, supported vaults and every tool argument.
 
+Run `chain vault list` for names, local aliases and UUIDs. **My Company** gets `my-company`. If that alias is taken, Chain tries `my-company-2`, then `my-company-3`. Rename the vault and its alias stays the same. Change just the alias with `chain vault alias --vault my-company --name work` for Keychain or `chain vault alias --db my-company-2 --name work-file` for a KeePass registration.
+
+The [Chain skill](skills/chain/SKILL.md) covers scoped reads and owner-approved Git commits. See [skill installation](docs/mcp.md#install-the-chain-skill) for local testing, the Skills CLI and Claude Code.
+
 Run `chain` to open the vault manager. Select a vault and press `d` to go straight to its unlock prompt on future launches. `chain tui` always opens the manager, where you can press `d` again to clear the default. Press `r` to remove a vault from the list and keep its contents.
 
 Use `chain menu` to search commands from your shell. Type a few words, move with Up and Down, then press Enter to print the selected command's help. Esc closes the menu. Browsing commands never opens a vault or runs the selection.

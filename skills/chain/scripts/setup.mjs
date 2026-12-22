@@ -29,7 +29,7 @@ const targets = new Map([
 const target = targets.get(values.client);
 if (!(target && values.agent) || !!values.vault === !!values.db) {
   console.error(
-    "Choose --client opencode|hermes|claude|cursor|vscode, --agent NAME and either --vault UUID or --db UUID."
+    "Choose --client opencode|hermes|claude|cursor|vscode, --agent NAME and either --vault UUID|ALIAS or --db UUID|ALIAS. Run chain vault list for local aliases."
   );
   process.exit(2);
 }
@@ -45,9 +45,23 @@ const args = [
 if (values["no-prompt"]) {
   args.push("--no-prompt");
 }
-const config = JSON.parse(
-  execFileSync("chain", args, { encoding: "utf8", timeout: 10_000 })
-);
+let config;
+try {
+  config = JSON.parse(
+    execFileSync("chain", args, {
+      encoding: "utf8",
+      timeout: 10_000,
+      stdio: ["ignore", "pipe", "inherit"],
+    })
+  );
+} catch (error) {
+  console.error(
+    error.code === "ENOENT"
+      ? "Install the Chain CLI and check that chain is on PATH."
+      : "Setup stopped. Check chain vault list and chain help agent config."
+  );
+  process.exit(1);
+}
 // A JSON document is also valid YAML. Never parse or re-serialize the owner's settings.
 const json = `${JSON.stringify(config, null, 2)}\n`;
 if (values.write) {
