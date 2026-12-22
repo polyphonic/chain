@@ -165,8 +165,8 @@ Entries marked **Both** accept the same syntax on Mac and portable builds. Unmar
 - `chain mcp [--vault UUID|ALIAS | --db UUID|ALIAS | --kdbx-vault UUID|ALIAS] --agent NAME [--no-prompt]`: Start an MCP server over stdio.
 - **Portable** `chain mcp (--db UUID|ALIAS | --kdbx-vault UUID|ALIAS) --agent NAME [--no-prompt]`: Start an MCP server for a file vault over stdio.
 - `chain audit [--actor human|agent:NAME] [--item ID] [--outcome OUTCOME] [--since ISO_DATE] [--until ISO_DATE] [--limit N]`: Show recent activity.
-- `chain audit verify`: Check receipts for gaps and unfinished operations.
-- `chain audit rotate`: Start a new log segment and keep the old one.
+- `chain audit verify`: Scan the history for requests missing a final receipt.
+- `chain audit rotate`: Checkpoint the encrypted history and keep all receipts.
 
 #### Developer keys
 

@@ -833,7 +833,7 @@ public final class AccessController {
     public func events(caller: Caller) throws -> [AuditEvent] {
         try events(caller: caller, query: AuditQuery())
     }
-    /// Preserve all receipts while starting a new segment. Never available through MCP.
+    /// Preserve all receipts. Encrypted stores checkpoint their journal. Never available through MCP.
     public func rotateAudit(caller: Caller) throws -> AuditRotation {
         try human(caller)
         guard let file = audit as? any RotatingAuditSink else { throw ChainError.invalidInput }

@@ -280,8 +280,9 @@ const MAC: &[Section] = &[
             .example("chain --vault UUID mcp --agent build"),
         cmd("audit", "[--actor human|agent:NAME] [--item ID] [--outcome OUTCOME] [--since ISO_DATE] [--until ISO_DATE] [--limit N]", "Show recent activity")
             .example("chain audit --outcome denied --limit 10"),
-        cmd("audit verify", "", "Check receipts for gaps and unfinished operations"),
-        cmd("audit rotate", "", "Start a new log segment and keep the old one"),
+        cmd("audit verify", "", "Scan the history for requests missing a final receipt"),
+        cmd("audit rotate", "", "Checkpoint the encrypted history and keep all receipts")
+            .note("Flush the journal into the database. This does not archive receipts or reset the database size limit."),
     ]),
     ("Developer keys", &[
         cmd("key discover", "[--home DIR] [--provider homebrew|macgpg|macports]", "Show OpenPGP fingerprints and signing availability").readable()
