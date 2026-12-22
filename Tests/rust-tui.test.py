@@ -115,6 +115,37 @@ class TerminalHarness(unittest.TestCase):
 
 class RustTerminalTests(TerminalHarness):
     @terminal_environment(TERM_PROGRAM='Apple_Terminal', NO_COLOR='1')
+    def test_terminal_app_keeps_queries_off_the_shell_and_clears_on_shrink(self):
+        self.until('Fields hidden')
+        self.send(b'r')
+        self.until('synthetic-test-only')
+        mark = len(self.output)
+        self.resize(54, 19)
+        self.until('Fields hidden')
+        self.assertNotIn(b'synthetic-test-only', self.output[mark:])
+        self.assertIn(b'\x1b[2J', self.output[mark:])
+        self.assertTrue(self.screen.display[2].endswith('╮'))
+        self.assertTrue(self.screen.display[-4].endswith('╯'))
+        self.send(b'\x1b[O')
+        self.until('Demo locked')
+        self.send(b'\r')
+        self.until('Demo unlocked.')
+        self.finish()
+        # Terminal.app prints unsupported DECRQM, XTGETTCAP and Kitty queries.
+        # The primary screen must never receive those bytes, even on re-entry.
+        alternate = False
+        for seq in self.output.split(b'\x1b'):
+            if seq.startswith(b'[?1049h'):
+                self.assertFalse(alternate)
+                alternate = True
+            elif seq.startswith(b'[?1049l'):
+                self.assertTrue(alternate)
+                alternate = False
+            elif not alternate:
+                self.assertFalse(seq.startswith((b'P+q', b'_G')) or b'$p' in seq)
+        self.assertFalse(alternate)
+
+    @terminal_environment(TERM_PROGRAM='Apple_Terminal', NO_COLOR='1')
     def test_minimum_size_keeps_lock_instructions_and_shortcuts_visible(self):
         self.resize(50, 12)
         self.until('Q Quit')

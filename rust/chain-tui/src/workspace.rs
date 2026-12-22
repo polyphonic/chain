@@ -22,6 +22,11 @@ pub(crate) fn terminal() -> io::Result<App> {
         ..Default::default()
     };
     options.host.terminal.clear_on_close = true;
+    // Terminal.app prints parts of OpenTUI's capability queries as text.
+    // lifecycle::run switches screens before those queries can reach the shell.
+    if std::env::var("TERM_PROGRAM").as_deref() == Ok("Apple_Terminal") {
+        options.host.terminal.alternate_screen = false;
+    }
     let app = App::new(options.with_theme(palette).with_title("Chain"))
         .map_err(|_| io::Error::other("Cannot open terminal"))?;
     if matches!(

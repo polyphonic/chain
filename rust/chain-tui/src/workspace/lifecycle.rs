@@ -40,9 +40,38 @@ pub fn after_lock(error: io::Error) -> io::Result<bool> {
     }
 }
 
+struct AlternateScreen;
+
+impl Drop for AlternateScreen {
+    fn drop(&mut self) {
+        let _ = crossterm::execute!(io::stdout(), crossterm::terminal::LeaveAlternateScreen);
+    }
+}
+
 pub fn run(app: App) -> io::Result<()> {
     #[cfg(unix)]
     let signals = unix::Signals::attach(&app)?;
+    let host = &app.options().host;
+    // Only full-screen views on Terminal.app need an early switch. Never
+    // clear the command menu's scrollback or nest two alternate screens.
+    let _screen = if !host.terminal.alternate_screen && host.split_footer.is_none() {
+        let guard = AlternateScreen;
+        crossterm::execute!(io::stdout(), crossterm::terminal::EnterAlternateScreen)?;
+        let mut previous = app.size();
+        app.on_resize(move |cx, w, h| {
+            // Terminal.app can leave the old margin visible after reflow.
+            // Queue the erase before OpenTUI's full repaint, in output order.
+            if w < previous.0 || h < previous.1 {
+                if let Err(error) = cx.app().session().write(b"\x1b[2J") {
+                    cx.fail(error);
+                }
+            }
+            previous = (w, h);
+        });
+        Some(guard)
+    } else {
+        None
+    };
     let result = app.run().map_err(|_| io::Error::other("Terminal closed"));
     #[cfg(unix)]
     signals.finish()?;
