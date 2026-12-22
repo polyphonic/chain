@@ -1,5 +1,7 @@
 # Chain commands on Mac
 
+See the [CLI and MCP reference](command-reference.md) for every command, required and optional flags, portable syntax, input limits and retry guidance.
+
 Use `chain` to open your default vault or `chain tui` to choose one. Run `chain vault list` to find Keychain IDs and file paths. The Mac app may ask you to choose a file once to grant access. Removing a vault from a list keeps the vault and its backups.
 
 ```sh

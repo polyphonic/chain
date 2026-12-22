@@ -17,6 +17,8 @@ The Chain Mac app includes a free menu for saved verification codes.
 
 ## Find a command
 
+The [CLI and MCP reference](docs/command-reference.md) lists flags, aliases, supported vaults and every tool argument.
+
 Run `chain` to open the vault manager. Select a vault and press `d` to go straight to its unlock prompt on future launches. `chain tui` always opens the manager, where you can press `d` again to clear the default. Press `r` to remove a vault from the list and keep its contents.
 
 Use `chain menu` to search commands from your shell. Type a few words, move with Up and Down, then press Enter to print the selected command's help. Esc closes the menu. Browsing commands never opens a vault or runs the selection.

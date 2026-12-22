@@ -278,7 +278,7 @@ impl Edition {
                 let usage = c.usage();
                 let flags = usage
                     .split(|ch: char| !ch.is_ascii_alphanumeric() && ch != '-')
-                    .filter(|s| s.starts_with("--"))
+                    .filter(|s| s.starts_with("--") || *s == "-m")
                     .map(encode_string);
                 let mut fields = vec![
                     ("name".into(), encode_string(c.name)),
