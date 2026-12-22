@@ -29,6 +29,9 @@ def terminal_environment(**values):
 class TerminalHarness(unittest.TestCase):
     arguments = ['--demo']
     marker = 'SYNTHETIC DEMO'
+    def prepare_screen(self):
+        """Allow tests to seed shell text or answer terminal queries before startup."""
+
     @classmethod
     def setUpClass(cls):
         LAUNCHER.parent.mkdir(exist_ok=True)
@@ -43,6 +46,7 @@ class TerminalHarness(unittest.TestCase):
         self.original = termios.tcgetattr(self.master)
         self.screen = pyte.Screen(100, 30)
         self.stream = pyte.Stream(self.screen)
+        self.prepare_screen()
         self.decoder = codecs.getincrementaldecoder('utf-8')('replace')
         self.output = b''
         # Colour depth comes only from the test, never from the developer's shell.

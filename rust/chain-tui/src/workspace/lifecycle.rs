@@ -48,10 +48,42 @@ impl Drop for AlternateScreen {
     }
 }
 
+// Terminal.app prints unsupported capability queries as text. OpenTUI uses
+// the cursor report from that same line to place the split footer below it.
+// Give setup its own row, even if the previous command omitted a newline.
+fn reserve_probe_line(app: &App) -> io::Result<()> {
+    use crossterm::terminal::{DisableLineWrap, EnableLineWrap};
+    struct RestoreWrap;
+    impl Drop for RestoreWrap {
+        fn drop(&mut self) {
+            let _ = crossterm::execute!(io::stdout(), EnableLineWrap);
+        }
+    }
+    let wrap = RestoreWrap;
+    crossterm::execute!(
+        io::stdout(),
+        crossterm::style::Print("\r\n"),
+        DisableLineWrap
+    )?;
+    // After setup and before the first frame, erase just the reserved line.
+    app.set_timeout(std::time::Duration::ZERO, move |cx| {
+        drop(wrap);
+        if let Err(error) = cx.app().session().write(b"\r\x1b[2K") {
+            cx.fail(error);
+        }
+    });
+    Ok(())
+}
+
 pub fn run(app: App) -> io::Result<()> {
     #[cfg(unix)]
     let signals = unix::Signals::attach(&app)?;
     let host = &app.options().host;
+    if host.split_footer.is_some()
+        && std::env::var("TERM_PROGRAM").as_deref() == Ok("Apple_Terminal")
+    {
+        reserve_probe_line(&app)?;
+    }
     // Only full-screen views on Terminal.app need an early switch. Never
     // clear the command menu's scrollback or nest two alternate screens.
     let _screen = if !host.terminal.alternate_screen && host.split_footer.is_none() {

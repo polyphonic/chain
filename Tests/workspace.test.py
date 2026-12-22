@@ -14,7 +14,8 @@ import unittest
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
-Harness = runpy.run_path(str(ROOT / "Tests/rust-tui.test.py"))["TerminalHarness"]
+harness = runpy.run_path(str(ROOT / "Tests/rust-tui.test.py"))
+Harness = harness["TerminalHarness"]
 BINARY = Path(os.environ.get("CHAIN_TERMINAL_BINARY", ROOT / "rust/target/release/chain-tui"))
 CLI = os.environ.get("CHAIN_TEST_BINARY")
 
@@ -55,6 +56,14 @@ class CommandMenuTests(Harness):
         self.enterContext(patch.dict(os.environ, CHAIN_HOME=str(self.home)))
         super().setUp()
 
+    def prepare_screen(self):
+        method = getattr(self, self._testMethodName)
+        if getattr(method, "terminal_environment", {}).get("TERM_PROGRAM") == "Apple_Terminal":
+            self.resize(42, 20)
+            self.stream.feed("Earlier shell output\r\nPrevious result")
+            # Answer the cursor query so the footer starts below existing output.
+            self.screen.write_process_input = lambda reply: os.write(self.master, reply.encode())
+
     def close_menu(self, key):
         self.send(key)
         self.reap(5)
@@ -63,6 +72,19 @@ class CommandMenuTests(Harness):
         self.assertEqual(termios.tcgetattr(self.master), self.original)
         self.assertNotIn(b"\x1b[?1049h", self.output)
         self.assertEqual(list(self.home.iterdir()), [])
+
+    @menu_test
+    @harness["terminal_environment"](TERM_PROGRAM="Apple_Terminal")
+    def test_terminal_app_keeps_shell_output_without_printing_capability_queries(self):
+        self.until("Esc Close")
+        self.assertEqual([line.rstrip() for line in self.screen.display[:2]],
+                         ["Earlier shell output", "Previous result"])
+        self.assertNotIn("+q4d73", self.text())
+        self.assertNotIn("Gi=31337", self.text())
+        self.close_menu(b"\x1b")
+        self.assertEqual(self.text().rstrip(), "Earlier shell output".ljust(42) + "\nPrevious result")
+        self.stream.feed("\r\n" + "x" * 42 + "wrapped")
+        self.assertIn("x" * 42 + "\nwrapped", self.text())
 
     @menu_test
     def test_filter_and_open_help_without_running_anything(self):
