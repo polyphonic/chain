@@ -50,8 +50,7 @@ The separate storage check requires the `chain.proof` profile and the debug obje
 ```sh
 xcrun swiftc -target arm64-apple-macos15.0 -I .build/debug -I .build/debug/include \
   -L .build/debug -lChainRustEngine -framework IOKit -framework Security \
-  .build/debug/{Crypto,ChainCore,ChainApple,ChainTransport}.o \
-  .build/debug/ExecutableModules/ChainCLI*testable.o Tests/Signing/OpenPGPProof.swift \
+  .build/debug/{Crypto,ChainCore,ChainApple,ChainClient}.o Tests/Signing/OpenPGPProof.swift \
   -o .build/OpenPGPProof
 python3 scripts/build-signed.py --test-probe proof --binary .build/OpenPGPProof --output .build/OpenPGPProof.app
 python3 scripts/verify-bundle.py --storage-probe .build/OpenPGPProof.app

@@ -1,13 +1,14 @@
+#if os(macOS)
 import ChainCore
 import Darwin
 import Foundation
 
 /// One existing, owner-selected GnuPG installation and profile. A link may
 /// select a known provider, never an arbitrary program from record metadata.
-struct GnuPG: Codable, Equatable {
-    let provider: String
-    let program: String
-    let home: String
+public struct GnuPG: Codable, Hashable, Sendable {
+    public let provider: String
+    public let program: String
+    public let home: String
     // Detect replaced profiles and provider upgrades. Avoid binding to the
     // keybox itself: GnuPG can rewrite it during ordinary maintenance.
     private let directoryID: String
@@ -18,7 +19,7 @@ struct GnuPG: Codable, Equatable {
         ("macgpg", "/usr/local/MacGPG2/bin/gpg"), ("macports", "/opt/local/bin/gpg")
     ]
 
-    static func resolve(provider: String?, directory: String?) throws -> Self {
+    public static func resolve(provider: String?, directory: String?) throws -> Self {
         let fm = FileManager.default
         let path = directory ?? ProcessInfo.processInfo.environment["GNUPGHOME"]
             ?? fm.homeDirectoryForCurrentUser.appendingPathComponent(".gnupg").path
@@ -59,7 +60,7 @@ struct GnuPG: Codable, Equatable {
         throw ChainError.dependencyMissing
     }
 
-    static func safe(_ text: String) -> Bool {
+    package static func safe(_ text: String) -> Bool {
         !text.unicodeScalars.contains { scalar in
             switch scalar.properties.generalCategory {
             case .control, .format, .lineSeparator, .paragraphSeparator: true
@@ -68,7 +69,7 @@ struct GnuPG: Codable, Equatable {
         }
     }
 
-    func requireCurrent() throws {
+    package func requireCurrent() throws {
         let current = try Self.resolve(provider: provider, directory: home)
         guard current == self, current.home.utf8.elementsEqual(home.utf8),
               current.program.utf8.elementsEqual(program.utf8) else { throw ChainError.conflict }
@@ -81,19 +82,19 @@ struct GnuPG: Codable, Equatable {
         return raw.uppercased()
     }
 
-    struct Key: Codable, Equatable {
-        let primary: String
-        let fingerprint: String
-        let identity: String
-        let expires: Int64?
-        let status: String
-        var canSign: Bool { status == "signer" || status == "token" }
+    public struct Key: Codable, Equatable, Sendable {
+        public let primary: String
+        public let fingerprint: String
+        public let identity: String
+        public let expires: Int64?
+        public let status: String
+        public var canSign: Bool { status == "signer" || status == "token" }
     }
 
-    struct Inventory: Codable {
-        let source: GnuPG
-        let keys: [Key]
-        var text: String {
+    public struct Inventory: Codable, Sendable {
+        public let source: GnuPG
+        public let keys: [Key]
+        package var text: String {
             var lines = ["\(source.program)  ·  \(source.home)"]
             if keys.isEmpty { lines.append("No OpenPGP certificates found.") }
             for key in keys {
@@ -169,7 +170,8 @@ struct GnuPG: Codable, Equatable {
         return entries
     }
 
-    func process(_ arguments: [String]) throws -> Process {
+    @available(macOSApplicationExtension, unavailable)
+    package func process(_ arguments: [String]) throws -> Process {
         try requireCurrent()
         let task = Process()
         task.executableURL = URL(fileURLWithPath: program)
@@ -183,14 +185,16 @@ struct GnuPG: Codable, Equatable {
         return task
     }
 
-    func discover(checkpoint: () throws -> Void = {}) throws -> Inventory {
+    @available(macOSApplicationExtension, unavailable)
+    public func discover(checkpoint: () throws -> Void = {}) throws -> Inventory {
         let listing = try process(["--with-colons", "--with-secret", "--with-subkey-fingerprint", "--list-keys"])
         let data = try Self.collect(listing, limit: 4 * 1024 * 1024, checkpoint: checkpoint)
         try requireCurrent()
         return Inventory(source: self, keys: try Self.parse(data, now: Int64(Date().timeIntervalSince1970)))
     }
 
-    static func collect(_ task: Process, limit: Int, timeout: Int = 30, checkpoint: () throws -> Void = {}) throws -> Data {
+    @available(macOSApplicationExtension, unavailable)
+    package static func collect(_ task: Process, limit: Int, timeout: Int = 30, checkpoint: () throws -> Void = {}) throws -> Data {
         let pipe = Pipe()
         task.standardOutput = pipe
         let deadline = ContinuousClock.now.advanced(by: .seconds(timeout))
@@ -227,3 +231,4 @@ struct GnuPG: Codable, Equatable {
         return data
     }
 }
+#endif

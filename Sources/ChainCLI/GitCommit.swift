@@ -1,4 +1,5 @@
 import ChainApple
+import ChainClient
 import ChainCore
 import ChainTransport
 import Darwin

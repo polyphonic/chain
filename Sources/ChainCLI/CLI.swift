@@ -3,6 +3,7 @@ import Security
 import Darwin
 import ChainCore
 import ChainApple
+import ChainClient
 import ChainTransport
 
 struct Arguments {

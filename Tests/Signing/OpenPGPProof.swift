@@ -2,7 +2,7 @@ import Foundation
 import Security
 import ChainCore
 @testable import ChainApple
-@testable import ChainCLI
+import ChainClient
 
 // Signed storage check only. Stage the link from the memory vault as one
 // device-only row so this test never creates a synchronizable descriptor.
@@ -25,7 +25,10 @@ func testRoundTrip() throws {
         process.environment = ["PATH": "/usr/bin:/bin", "GNUPGHOME": home.path, "HOME": home.path]
         process.standardInput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice
-        _ = try GnuPG.collect(process, limit: 4096)
+        process.standardOutput = FileHandle.nullDevice
+        try process.run()
+        process.waitUntilExit()
+        guard process.terminationStatus == 0 else { throw ChainError.processFailed }
     }
     defer { try? run(gpg + "conf", ["--kill", "gpg-agent"]) }
     try run(gpg, ["--no-options", "--batch", "--pinentry-mode", "loopback", "--passphrase", "", "--quick-gen-key",

@@ -1,6 +1,7 @@
 import Foundation
 import XCTest
 @testable import ChainCLI
+@testable import ChainClient
 @testable import ChainCore
 
 final class OpenPGPTests: XCTestCase {
