@@ -22,7 +22,14 @@ test("formula installs the reviewed CLI and optional skill without running setup
   );
   assert.ok(formula.includes('libexec.install "dist/Chain.app"'));
   assert.ok(
-    formula.includes('(share/"chain").install "skills", ".claude-plugin"')
+    formula.includes(
+      '(share/"chain").install "skills", ".claude-plugin", ".cursor-plugin"'
+    )
+  );
+  assert.ok(
+    formula.includes(
+      '(share/"chain/brand/assets").install "brand/assets/chain-mark-flat-gold.svg"'
+    )
   );
   assert.ok(
     formula.includes(

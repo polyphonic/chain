@@ -18,6 +18,7 @@ import subprocess
 ROOT = Path(__file__).resolve().parents[1]
 NOTICES = ('LICENSE', 'NOTICE', 'THIRD_PARTY_NOTICES.txt', 'rust/THIRD_PARTY_NOTICES.md')
 SKILL = ('skills/chain/SKILL.md', 'skills/chain/scripts/setup.mjs',
+         '.cursor-plugin/plugin.json', 'brand/assets/chain-mark-flat-gold.svg',
          '.claude-plugin/marketplace.json', '.claude-plugin/plugin.json')
 
 

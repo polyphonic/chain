@@ -1,6 +1,6 @@
 # Release the Chain CLI to npm and Homebrew
 
-The Homebrew template expects the reviewed npm archive to include the `skills/chain` directory and both `.claude-plugin` manifests. Check the plugin version against the npm version before packaging. The formula installs those files in `share/chain`. It does not register an agent, run setup or change client permissions.
+The Homebrew template expects the reviewed npm archive to include `skills/chain`, `.claude-plugin`, `.cursor-plugin` and `brand/assets/chain-mark-flat-gold.svg`. Check both plugin versions against the npm version before packaging. The formula installs those files in `share/chain`. It does not register an agent, run setup or change client permissions.
 
 Both installers use the same signed macOS CLI tarball. After publication, the [Homebrew tap](https://github.com/polyphonic/homebrew-chain) will track `chain@next`, including prereleases. The formula keeps `chain` and `chain-tui` together in `libexec/Chain.app` and links only `chain` into `bin`. Homebrew users don't need Node.js.
 
