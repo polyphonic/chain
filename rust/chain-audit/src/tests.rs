@@ -701,6 +701,81 @@ fn million_receipts() {
     }
 }
 
+#[test]
+#[ignore = "synthetic Chainpass history measurement"]
+fn chainpass_million_receipts() {
+    let dir = root();
+    let db = create(dir.path());
+    let tool = "chainpass_vercel_project";
+    let actor = "agent:fixture";
+    // Bulk-load 500,000 requests with two receipts each. Measure only the
+    // public API below, including the first actor query after reopening.
+    let inserted = db
+        .db
+        .execute(
+            "WITH RECURSIVE requests(i,r) AS (
+                VALUES(1,randomblob(16)) UNION ALL
+                SELECT i+1,randomblob(16) FROM requests WHERE i<500000
+             ), stages(s) AS (VALUES(0),(1))
+             INSERT INTO receipts(id,at,actor,operation,item,outcome,request,action,fields)
+             SELECT randomblob(16),i*2+s,CASE WHEN i%4=0 THEN ? ELSE 'agent:other' END,
+                    'authentication',?,CASE WHEN s=0 THEN 'started' WHEN i%3=0 THEN 'denied'
+                    ELSE 'succeeded' END,r,'operation',?
+             FROM requests CROSS JOIN stages",
+            rusqlite::params![actor, ID.as_bytes(), tool],
+        )
+        .unwrap();
+    assert_eq!(inserted, 1_000_000);
+    drop(db);
+    let start = Instant::now();
+    let db = open(dir.path());
+    let reopen = start.elapsed();
+    let q = AuditQuery {
+        actor: Some(actor.into()),
+        ..query(100)
+    };
+    let start = Instant::now();
+    let page = db.query(&q, None).unwrap();
+    let first = start.elapsed();
+    let start = Instant::now();
+    let next = db.query(&q, Some(page.next.unwrap())).unwrap();
+    let second = start.elapsed();
+    assert!(page.rows.last().unwrap().event.time > next.rows[0].event.time);
+    for batch in [page, next] {
+        assert_eq!(batch.rows.len(), 100);
+        for pair in batch.rows.chunks_exact(2) {
+            assert_eq!(pair[0].event.request_id, pair[1].event.request_id);
+            assert_eq!(pair[1].event.outcome, "started");
+            assert!(matches!(
+                pair[0].event.outcome.as_str(),
+                "denied" | "succeeded"
+            ));
+            for row in pair {
+                assert_eq!(row.event.actor, actor);
+                assert_eq!(row.details.fields, [tool]);
+            }
+        }
+    }
+    let details = Details {
+        fields: vec![tool.into()],
+        ..Details::default()
+    };
+    let start = Instant::now();
+    for i in 0..25 {
+        let mut row = event(actor, f64::from(1_000_002 + i * 2));
+        row.operation = "authentication".into();
+        row.outcome = "started".into();
+        db.append(&row, &details).unwrap();
+        row.id = Uuid::new_v4().to_string();
+        row.time += 1.;
+        row.outcome = "succeeded".into();
+        db.append(&row, &details).unwrap();
+    }
+    let pair = start.elapsed() / 25;
+    let capacity = db.capacity_percent().unwrap();
+    eprintln!("Chainpass 1M: {capacity}% allocated; reopen {reopen:?}; 100 by actor {first:?}, next {second:?}; mean durable pair {pair:?}");
+}
+
 #[cfg(unix)]
 #[test]
 fn open_handle_refuses_permission_change_or_file_substitution() {
