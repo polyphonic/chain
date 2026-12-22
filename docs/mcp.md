@@ -8,7 +8,11 @@ Aliases are local to the device and catalog. A vault rename leaves the alias unc
 
 ## Control access on Mac
 
-The signed CLI works with the Mac app closed. New vaults deny agent access. Check the device setting and enable only the vault you intend to share:
+In the Mac app, choose **Chain → ChainPass: Agent Access…** or Control-click the Chain menu bar icon and choose the same command. You can pause access across all vaults while Chain is locked. Unlock the library to resume access or review individual permissions.
+
+Closing the last window leaves Chain in the menu bar if you’ve enabled it. **Settings → General → Open Chain at login** starts the same app when you sign in. The signed CLI can prompt for approval even after you quit the Mac app. Starting Chain at login grants no access.
+
+New vaults deny agent access. Check the device setting and enable only the vault you intend to share:
 
 ```sh
 chain agent access status --device
@@ -21,7 +25,7 @@ For a KeePass file, use `--db UUID` with the terminal registration ID. Each chan
 
 `active` means both settings allow access. The owner must still grant specific items and fields. Disabling access stops further reads on open connections and preserves the grants. Revoke a grant to remove it permanently. Grants can expire or require approval on each read. `--no-prompt` denies reads that require approval.
 
-For a Keychain read that needs approval, the **ChainPass** prompt shows the configured agent name, field, item title and a short item ID. The name comes from the launcher. It cannot prove which application sent the request. Check the item and field before you approve. Cancel an unexpected request. The Mac app also has **ChainPass: Agent Access** in the menu bar icon’s secondary-click menu. It opens the controls for pausing access across vaults.
+For a Keychain read that needs approval, the **ChainPass** prompt shows the configured agent name, field, item title and a short item ID. The name comes from the launcher. It cannot prove which application sent the request. Check the item and field before you approve. Cancel an unexpected request.
 
 ## Find and read a granted field
 
