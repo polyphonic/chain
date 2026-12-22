@@ -114,6 +114,21 @@ class TerminalHarness(unittest.TestCase):
         self.screen.resize(lines=height, columns=width)
 
 class RustTerminalTests(TerminalHarness):
+    @terminal_environment(TERM_PROGRAM='Apple_Terminal', NO_COLOR='1')
+    def test_minimum_size_keeps_lock_instructions_and_shortcuts_visible(self):
+        self.resize(50, 12)
+        self.until('Q Quit')
+        self.send(b'\x0c')
+        self.until('Demo locked')
+        self.assertIn('Enter to unlock demo', self.text())
+        self.assertIn('The demo needs no password or Touch ID.', self.text())
+        self.assertNotIn('synthetic-user', self.text())
+        self.send(b'\r')
+        self.until('Demo unlocked.')
+        self.assertIn('Ctrl-L Lock', self.screen.display[-1])
+        self.assertIn('Q Quit', self.screen.display[-1])
+        self.finish()
+
     def test_demo_uses_the_three_pane_layout_and_compacts_when_narrow(self):
         self.until('Synthetic Demo Vault'); self.until('Library'); self.until('All items · 5')
         self.until('Item details'); self.until('Fields hidden')

@@ -266,7 +266,7 @@ impl App {
             if self.locked {
                 if key.code == KeyCode::Enter {
                     self.locked = false;
-                    self.status = "Demo unlocked. No system authentication or storage.";
+                    self.status = "Demo unlocked. Changes stay in memory.";
                 }
                 return false;
             }
@@ -516,7 +516,7 @@ impl App {
         };
         if self.locked {
             frame.paint(
-                TextRows::new("Demo locked\n\nEnter to unlock demo • q to quit\nReal Touch ID / password authentication is not connected here.")
+                TextRows::new("Demo locked\n\nEnter to unlock demo • q to quit\nThe demo needs no password or Touch ID.")
                     .style(theme.panel())
                     .block(pane(" LOCKED ".into(), true)),
                 rows[1],
