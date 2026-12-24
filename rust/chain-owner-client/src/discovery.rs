@@ -15,14 +15,40 @@ pub struct Inventory {
     pub files: Vec<(String, String)>,
     pub aliases: Vec<(String, String)>,
     pub selectors: std::collections::BTreeMap<String, String>,
+    /// An explicitly selected Mac launch vault, if the terminal also knows it.
+    pub mac_default: Option<String>,
 }
 
 pub fn list_vaults(helper: &Path) -> Result<Inventory, Failure> {
-    let mut result = query(helper, "list")?;
+    inventory(query(helper, "list")?)
+}
+
+fn inventory(mut result: serde_json::Value) -> Result<Inventory, Failure> {
     let mut files = vec![];
     let mut aliases = vec![];
     let mut selectors = std::collections::BTreeMap::new();
+    let mut mac_default = None;
     for row in result.as_array().ok_or(Failure::Protocol)? {
+        if row["macDefault"] == true {
+            let id = row["id"]
+                .as_str()
+                .filter(|id| super::wire::valid_uuid(id))
+                .ok_or(Failure::Protocol)?;
+            let kind = match row["backend"].as_str() {
+                Some("keychain") => Some("keychain"),
+                Some("keepass") if row["nativeOnly"] == false => Some("keepass"),
+                Some("keepass") if row["nativeOnly"] == true => None,
+                _ => return Err(Failure::Protocol),
+            };
+            if let Some(kind) = kind {
+                if mac_default
+                    .replace(format!("{kind}:{}", id.to_ascii_lowercase()))
+                    .is_some()
+                {
+                    return Err(Failure::Protocol);
+                }
+            }
+        }
         if let (Some(id), Some(alias), Some(kind)) = (
             row["id"].as_str(),
             row["alias"].as_str(),
@@ -74,7 +100,29 @@ pub fn list_vaults(helper: &Path) -> Result<Inventory, Failure> {
         files,
         aliases,
         selectors,
+        mac_default,
     })
+}
+
+#[test]
+fn startup_requires_an_explicit_default_and_a_terminal_registration() {
+    let id = "A1111111-1111-4111-8111-111111111111";
+    let mut row = serde_json::json!({"backend":"keepass","id":id,"name":"Work","path":"/Synthetic/Work.kdbx","nativeOnly":true,"macDefault":true});
+    let parse = |row: &serde_json::Value| inventory(serde_json::json!([row])).unwrap().mac_default;
+    assert_eq!(parse(&row), None);
+    row["nativeOnly"] = false.into();
+    assert_eq!(
+        parse(&row),
+        Some(format!("keepass:{}", id.to_ascii_lowercase()))
+    );
+    row["macDefault"] = false.into();
+    assert_eq!(parse(&row), None);
+    let apple = serde_json::json!({"backend":"keychain","id":id,"name":"Work","macDefault":true});
+    assert_eq!(
+        parse(&apple),
+        Some(format!("keychain:{}", id.to_ascii_lowercase()))
+    );
+    assert!(inventory(serde_json::json!([apple, apple])).is_err());
 }
 
 pub fn document_folder(helper: &Path) -> Result<std::path::PathBuf, Failure> {

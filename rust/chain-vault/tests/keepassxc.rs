@@ -26,14 +26,14 @@ fn external_engine_edits_and_reopens_a_chain_password_in_both_directions() {
             .unwrap(),
         )
         .unwrap();
-    let first = session.save().unwrap();
+    let first = session.save_in(dir.path(), None).unwrap();
     drop(session);
     let mut session = Session::open(&path, key(password, None).unwrap(), Some(&first)).unwrap();
     let reviewed = session.password_revision(login).unwrap();
     session
         .set_password(login, &reviewed, "synthetic-edited-in-chain")
         .unwrap();
-    let receipt = session.save().unwrap();
+    let receipt = session.save_in(dir.path(), None).unwrap();
     drop(session);
     let call = |args: &[&str]| {
         let mut child = Command::new(&cli)
@@ -101,7 +101,7 @@ fn external_engine_edits_and_reopens_a_chain_password_in_both_directions() {
     reopened
         .set_password(login, &expected, "synthetic-after-external-edit")
         .unwrap();
-    reopened.save().unwrap();
+    reopened.save_in(dir.path(), None).unwrap();
     let output = call(&[
         "show",
         "-s",
@@ -193,7 +193,7 @@ fn external_engine_edits_and_reopens_a_chain_password_in_both_directions() {
             "synthetic-chain-update",
         )
         .unwrap();
-    native.save().unwrap();
+    native.save_in(dir.path(), None).unwrap();
     let output = call(&["show", "-s", "-a", "Password", other, "Native login"]);
     assert!(String::from_utf8(output).unwrap().trim_end() == "synthetic-chain-update");
 }

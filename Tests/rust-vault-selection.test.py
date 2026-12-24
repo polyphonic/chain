@@ -293,17 +293,26 @@ class VaultSelection(unittest.TestCase):
             finally:
                 t.close()
 
-            rows[1].update(name='Renamed sample', nativeOnly=False, id=added['id'])
+            rows[1].update(name='Renamed sample', nativeOnly=False, id=added['id'], macDefault=True)
             (root / 'descriptors.json').write_text(json.dumps(rows))
             t = Terminal(home, '--vaults', '--helper', helper)
             try:
                 t.expect('Renamed sample')
+                t.expect('Mac default')
                 refreshed = json.loads(catalog.read_text())
                 after['entries'][1]['name'] = 'Renamed sample'
                 self.assertEqual(refreshed, after)
                 self.assertEqual(file.read_bytes(), original)
                 os.write(t.master, b'q')
                 self.assertEqual(t.wait_exit(), 0)
+            finally:
+                t.close()
+
+            t = Terminal(home, '--startup', '--helper', helper)
+            try:
+                t.expect('Master password (hidden):')
+                self.assertEqual(json.loads(catalog.read_text()), after)
+                self.assertEqual(file.read_bytes(), original)
             finally:
                 t.close()
 

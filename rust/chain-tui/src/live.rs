@@ -2741,14 +2741,14 @@ mod tests {
         render(&mut app, 120, 36);
         app.searching = false;
         let job = chain_owner_client::FileJob {
-            format: "attachment-local",
+            format: "attachment",
             path: "/synthetic/.env".into(),
             label: Some("Synthetic config".into()),
             receipt: Some("test".into()),
         };
         app.open_prompt(prompt::Purpose::FileConfirm(job, 1), "");
         let screen = render(&mut app, 120, 36);
-        assert!(screen.contains("this Mac only"));
+        assert!(screen.contains("iCloud Keychain"));
         assert!(screen.contains("Synthetic config"));
         app.event(Event::Paste("IMPORT".into()), Instant::now());
         press(&mut app, KeyCode::Enter);

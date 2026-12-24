@@ -132,12 +132,14 @@ def main():
         replacement = {**login, 'fields': {**login['fields'], 'password': 'synthetic-updated-password-ONLY'}}
         local = {**replacement, 'version': 4, 'storagePolicy': 'localOnly'}
         owner.denied('record.replace', {'id': ids['login'], 'record': local, 'expectedRevision': second['revision']}, 'conflict')
-        third = owner.ok('record.replace', {'id': ids['login'], 'record': local, 'expectedRevision': second['revision'], 'allowStoragePolicyChange': True})
-        check(third['item']['summary']['storagePolicy'] == 'localOnly', 'local custody')
-        fourth = owner.ok('record.replace', {'id': ids['login'], 'record': replacement, 'expectedRevision': third['revision'], 'allowStoragePolicyChange': True})
-        check(fourth['item']['fields'] == replacement['fields'], 'policy transition preserves values')
-        passed('explicit sync/local/sync policy transitions')
+        owner.denied('record.replace', {'id': ids['login'], 'record': local, 'expectedRevision': second['revision'], 'allowStoragePolicyChange': True}, 'localCustodyUnsupported')
+        fourth = owner.ok('record.replace', {'id': ids['login'], 'record': replacement, 'expectedRevision': second['revision']})
+        check(fourth['item']['fields'] == replacement['fields'], 'synced replacement preserves values')
         note = {'version': 4, 'storagePolicy': 'localOnly', 'label': 'Synthetic Local Note', 'category': 'secure-note', 'fields': {'value': ' Synthetic e\u0301\n第二行 🔐 '}}
+        owner.denied('record.create', {'id': ids['note'], 'record': note}, 'localCustodyUnsupported')
+        note.pop('storagePolicy')
+        note['version'] = 1
+        passed('device-only creation and downgrade denied')
         wallet = {'version': 3, 'label': 'Synthetic Wallet', 'category': 'wallet-recovery', 'fieldTypes': {key: 'password' for key in ['recoveryPhrase', 'mnemonicPassphrase', 'privateKey']}, 'fields': {'recoveryPhrase': ' synthetic  phrase\nexact spacing ', 'mnemonicPassphrase': ' synthetic e\u0301 ', 'privateKey': 'synthetic-opaque-key', 'keyFormat': 'opaque', 'network': 'synthetic-network', 'ens': 'synthetic.eth'}}
         for key, record in [('note', note), ('wallet', wallet)]:
             result = owner.ok('record.create', {'id': ids[key], 'record': record})

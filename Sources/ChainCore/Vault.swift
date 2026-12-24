@@ -160,6 +160,7 @@ public final class OwnedVault: ConditionalSecretStore {
     public func summaries() throws -> [ItemSummary] { _ = try descriptor(); return try backing.summaries() }
     public func summary(_ id: UUID) throws -> ItemSummary? { _ = try descriptor(); return try backing.summary(id) }
     public func read(_ id: UUID) throws -> SecretItem { _ = try descriptor(); return try backing.read(id) }
+    public func validateInsertion(_ item: SecretItem) throws { try backing.validateInsertion(item) }
     public func insert(_ item: SecretItem) throws { _ = try descriptor(); try backing.insert(item) }
     public func update(_ item: SecretItem) throws { _ = try descriptor(); try backing.update(item) }
     public func delete(_ id: UUID) throws { _ = try descriptor(); try backing.delete(id) }

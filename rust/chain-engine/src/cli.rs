@@ -610,7 +610,6 @@ fn command(name: &str, args: &mut Args) -> Result<Stage> {
                 let path = args.positional()?;
                 check(!path.is_empty() && !path.contains('\0'))?;
                 label(&args.require("--label")?)?;
-                args.flag("--local-only");
             } else {
                 check(matches!(verb.as_str(), "export" | "read"))?;
                 uuid(&args.positional()?)?;

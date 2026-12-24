@@ -328,10 +328,14 @@ impl Access {
         let _guard = files::lock(&self.directory.join("access.lock"))?;
         self.check(session)?;
         let grants = self.surviving_grants(session)?;
-        let image = match new_key {
-            Some(key) => session.change_factors(key)?,
-            None => session.save()?,
-        };
+        let image = session.save_with_backup(new_key, |bytes| {
+            #[cfg(target_os = "macos")]
+            if let Some(crate::document_audit::Backend::Terminal(client)) = self.history.as_deref()
+            {
+                return client.lock().map_err(|_| denied())?.preserve(bytes);
+            }
+            self.local_backups()?.preserve(bytes)
+        })?;
         if !grants.is_empty() {
             self.save(&grants, &image).map_err(|_| {
                 io::Error::other(
@@ -340,6 +344,23 @@ impl Access {
             })?;
         }
         Ok(())
+    }
+
+    fn local_backups(&self) -> io::Result<crate::backups::Backups> {
+        let id = crate::backups::identity(&self.vault_path, self.root)?;
+        Ok(crate::backups::Backups::new(
+            self.catalog.parent().ok_or_else(denied)?,
+            id,
+        ))
+    }
+
+    pub fn versions(&self, session: &Session) -> io::Result<Vec<PathBuf>> {
+        self.check(session)?;
+        #[cfg(target_os = "macos")]
+        if let Some(crate::document_audit::Backend::Terminal(client)) = self.history.as_deref() {
+            return client.lock().map_err(|_| denied())?.versions();
+        }
+        self.local_backups()?.versions()
     }
 
     fn surviving_grants(&self, session: &Session) -> io::Result<Vec<Grant>> {
@@ -960,6 +981,9 @@ impl DocumentBinding {
     }
     pub(crate) fn catalog_id(&self) -> Uuid {
         self.vault
+    }
+    pub(crate) fn backup_id(&self) -> io::Result<Uuid> {
+        crate::backups::identity(&self.source, self.root)
     }
 
     pub(crate) fn register(

@@ -23,6 +23,7 @@ ChainDocumentBinding *chain_document_bind(const ChainDocument *, const char *cat
 ChainDocumentBinding *chain_document_bind_checked(const ChainDocument *, const char *catalog_directory, const char *provider_path, uint8_t failed_history[16]);
 void chain_document_unbind(ChainDocumentBinding *);
 void chain_document_catalog_id(const ChainDocumentBinding *, void *, ChainReceiveJSON);
+bool chain_document_backup_id(const ChainDocumentBinding *, void *, ChainReceiveJSON);
 bool chain_document_grants(const ChainDocumentBinding *, const ChainDocument *, void *, ChainReceiveJSON);
 bool chain_document_activity(const ChainDocumentBinding *, const ChainDocument *, void *, ChainReceiveJSON);
 bool chain_document_backup_eligible(const ChainDocument *);

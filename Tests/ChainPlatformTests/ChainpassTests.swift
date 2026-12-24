@@ -5,7 +5,7 @@ import XCTest
 
 final class ChainpassTests: XCTestCase {
     private let login = UUID(), vault = UUID()
-    @MainActor func testProjectAdoptionIsLocalDestinationBoundAndRedacted() async throws {
+    @MainActor func testProjectAdoptionIsSyncedDestinationBoundAndRedacted() async throws {
         for op in Chainpass.Operation.allCases {
             let request = try Chainpass(operation: op, target: op == .basic ? "demo.example.org" : "123456",
                                         vault: vault, item: login, agent: "owner")
@@ -21,6 +21,7 @@ final class ChainpassTests: XCTestCase {
             do {
                 _ = try await ChainCLI.adoptProject(request, token: "synthetic-private", access: access) { reason in
                     XCTAssertTrue(reason.contains(request.destination))
+                    XCTAssertTrue(reason.contains("iCloud Keychain"))
                     XCTAssertTrue(reason.contains(request.vault.uuidString))
                     XCTAssertFalse(reason.contains("synthetic-private"))
                     throw ChainError.denied
@@ -32,7 +33,7 @@ final class ChainpassTests: XCTestCase {
             let receipt = try await ChainCLI.adoptProject(request, token: "synthetic-private", access: access) { _ in
                 XCTAssertTrue(try store.summaries().isEmpty)
             }
-            XCTAssertEqual(receipt.item.storagePolicy, .localOnly)
+            XCTAssertEqual(try store.read(receipt.item.id).storagePolicy, .iCloud)
             XCTAssertTrue(try store.grants().isEmpty)
             XCTAssertFalse(String(decoding: try Codec.encode(receipt), as: UTF8.self).contains("synthetic-private"))
             let item = try store.read(login)

@@ -3,8 +3,8 @@ import Security
 import ChainCore
 
 /// Uses only Chain's service namespace. Never queries the user's other Keychain items.
-/// Credentials default to iCloud; explicit localOnly records use the same native
-/// data-protection Keychain with WhenUnlockedThisDeviceOnly accessibility.
+/// New credentials use iCloud Keychain. Existing device-only records remain
+/// readable and editable without silently uploading their contents.
 /// Authorization grants are deliberately device-local security state, not credentials.
 public final class KeychainStore: VaultStore, VaultCatalog, ConditionalSecretStore {
     private enum Storage { case iCloud, disposableFixture }
@@ -194,7 +194,46 @@ public final class KeychainStore: VaultStore, VaultCatalog, ConditionalSecretSto
         return item
     }
 
+    public func validateInsertion(_ item: SecretItem) throws {
+        guard storage == .iCloud, item.storagePolicy != .iCloud else { return }
+        // Only the Mac's GnuPG installation reference is device-bound.
+        #if os(macOS)
+        func validFingerprint(_ text: String) -> Bool {
+            [40, 64].contains(text.utf8.count) && text.utf8.allSatisfy { (48...57).contains($0) || (65...70).contains($0) }
+        }
+        // A manual archive may include a signer that the owner has organized.
+        // Allow only the normal folder and favorite metadata around the link.
+        func hasValidOrganization() -> Bool {
+            guard Set(item.metadata.keys).isSubset(of: ["openPGPSignerV1", "chain", FolderCatalog.itemMetadataKey]) else { return false }
+            if let folder = item.metadata[FolderCatalog.itemMetadataKey] {
+                guard let id = folder.string, UUID(uuidString: id) != nil else { return false }
+            }
+            if let app = item.metadata["chain"] {
+                guard let object = app.object, object.count == 1, object["favorite"]?.bool != nil else { return false }
+            }
+            return true
+        }
+        if item.summary.category == .secureNote, item.fieldTypes.isEmpty, hasValidOrganization(),
+           let link = item.metadata["openPGPSignerV1"]?.object,
+           Set(link.keys) == ["name", "primary", "fingerprint", "source"],
+           let name = link["name"]?.string, name.wholeMatch(of: /[A-Za-z0-9][A-Za-z0-9._-]{0,47}/) != nil,
+           item.summary.label == "OpenPGP: " + name,
+           let source = link["source"]?.object,
+           Set(source.keys) == ["provider", "program", "home", "directoryID", "executableID"],
+           let provider = source["provider"]?.string, ["homebrew", "macgpg", "macports"].contains(provider),
+           source["program"]?.string?.hasPrefix("/") == true, source["home"]?.string?.hasPrefix("/") == true,
+           source["directoryID"]?.string?.wholeMatch(of: /-?[0-9]+:[0-9]+/) != nil,
+           source["executableID"]?.string?.wholeMatch(of: /-?[0-9]+:[0-9]+:[0-9]+:-?[0-9]+:[0-9]+/) != nil,
+           let primary = link["primary"]?.string, validFingerprint(primary),
+           let fingerprint = link["fingerprint"]?.string,
+           item.fields == ["value": fingerprint],
+           validFingerprint(fingerprint) { return }
+        #endif
+        throw ChainError.localCustodyUnsupported
+    }
+
     public func insert(_ item: SecretItem) throws {
+        try validateInsertion(item)
         _ = try Codec.decode(SecretItem.self, Codec.encode(item))
         do { _ = try read(item.summary.id); throw ChainError.conflict } catch ChainError.notFound { }
         var attributes = try itemAttributes(item, vaultName: vaultDescriptor().name)
@@ -206,6 +245,9 @@ public final class KeychainStore: VaultStore, VaultCatalog, ConditionalSecretSto
 
     public func replace(_ item: SecretItem, matching expected: SecretItem) throws {
         guard item.summary.id == expected.summary.id else { throw ChainError.invalidInput }
+        if storage == .iCloud, expected.storagePolicy == .iCloud, item.storagePolicy != .iCloud {
+            throw ChainError.localCustodyUnsupported
+        }
         _ = try Codec.decode(SecretItem.self, Codec.encode(item))
         var q = query("record", item.summary.id, policy: expected.storagePolicy)
         q[kSecAttrGeneric as String] = try Codec.encode(expected.summary)

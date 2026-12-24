@@ -77,7 +77,7 @@ package struct Chainpass {
         }
         guard Self.validBearer(token) else { throw ChainError.invalidInput }
         return try CredentialRecord(label: "\(provider): \(target)", category: .apiKey,
-            fields: ["value": token, "url": destination], storagePolicy: .localOnly)
+            fields: ["value": token, "url": destination], storagePolicy: .iCloud)
     }
 
     private func review(_ summary: ItemSummary) throws -> String {

@@ -923,7 +923,7 @@ test("capabilities and JSON errors are machine-readable before native storage ac
     const features = JSON.parse(run.stdout);
     assert.equal(features.ownerSession, true);
     assert.deepEqual(features.recordVersions, [1, 2, 3, 4]);
-    assert.equal(features.localOnlyCredentials, true);
+    assert.equal(features.localOnlyCredentials, false);
     assert.equal(features.signedIntegrationVerified, false);
     assert.deepEqual(readdirSync(home), []);
     const invalid = spawnSync(

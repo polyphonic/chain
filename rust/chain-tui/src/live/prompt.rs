@@ -117,13 +117,13 @@ impl Prompt {
             Purpose::Project(_, None, _) => "Name for the new folder:".into(),
             Purpose::FilePath("backup") => "New absolute path for the encrypted backup (never overwrites):".into(),
             Purpose::FilePath("chain-archive") => "Absolute path of the encrypted recovery archive:".into(),
-            Purpose::FilePath("attachment" | "attachment-local") => "Absolute path of the file to store (up to 8 KiB):".into(),
+            Purpose::FilePath("attachment") => "Absolute path of the file to store (up to 8 KiB):".into(),
             Purpose::FileLabel(_) => "Title for this file in the vault:".into(),
             Purpose::FilePath(_) => "Absolute path of your private CSV export:".into(),
             Purpose::FilePassword(job, confirmation) => format!("{} for {} (hidden, 16–512 bytes):",
                 if confirmation.is_some() { "Confirm new recovery password" } else { "Recovery password" }, display_safe(&job.path)),
             Purpose::FileConfirm(job, _) if job.attachment_policy().is_some() => {
-                let location = if job.attachment_policy() == Some("localOnly") { "this Mac only" } else { "iCloud Keychain" };
+                let location = "iCloud Keychain";
                 format!("Save {} as {} ({location})? Type IMPORT:", display_safe(&job.path),
                     display_safe(job.label.as_deref().unwrap_or_default()))
             }

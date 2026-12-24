@@ -109,8 +109,16 @@ struct Console {
 
     func vaults(_ rows: [ListedVault]) -> String {
         guard !rows.isEmpty else { return "  No vaults yet. Run chain tui to create or open one." }
-        let apple = rows.filter { $0.path == nil }.map { ($0.alias ?? "-", $0.name + ($0.id == VaultDefaults.defaultID ? " (default)" : "") + "  " + $0.id.uuidString) }
-        let files = rows.filter { $0.path != nil }.map { ($0.alias ?? "-", "\($0.name)  \($0.id.uuidString)" + ($0.nativeOnly == true ? " (Mac app only)" : "")) }
+        func title(_ row: ListedVault) -> (String, String) {
+            var text = row.name
+            if row.macDefault == true { text += " (Mac default)" }
+            if row.path == nil && row.id == VaultDefaults.defaultID { text += " (CLI without --vault)" }
+            text += "  " + row.id.uuidString
+            if row.nativeOnly == true { text += " (Mac app only)" }
+            return (row.alias ?? "-", text)
+        }
+        let apple = rows.filter { $0.path == nil }.map(title)
+        let files = rows.filter { $0.path != nil }.map(title)
         var sections: [String] = []
         if !apple.isEmpty { sections.append(details("Apple Keychain · alias, name and UUID", apple) + "\n    Use --vault with a Keychain UUID or alias.") }
         if !files.isEmpty { sections.append(details("KeePass · alias, name and UUID", files) + "\n    Use --db with a registered UUID or alias for agent access. File commands take an absolute path.") }

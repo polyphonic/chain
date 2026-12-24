@@ -413,7 +413,8 @@ impl Store {
         destination: PathBuf,
         key: crate::kdbx::DatabaseKey,
     ) -> io::Result<Uuid> {
-        let session = crate::kdbx::Session::open(backup, key, None)?;
+        let backup = crate::kdbx::RecoverySource::open(backup)?;
+        let session = crate::kdbx::Session::open(backup.path(), key, None)?;
         let mut candidate = self.catalog.clone();
         let id = candidate.add(
             name,

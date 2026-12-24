@@ -7,6 +7,45 @@ use std::{
 };
 use uuid::Uuid;
 
+/// The terminal has no App Group entitlement. Ask the verified host only
+/// for recovery inventory paths, and only during compare or restore.
+pub struct RecoverySource {
+    path: PathBuf,
+    #[cfg(target_os = "macos")]
+    _staged: Option<tempfile::TempPath>,
+}
+
+impl RecoverySource {
+    pub fn open(path: &Path) -> io::Result<Self> {
+        #[cfg(target_os = "macos")]
+        if path.is_absolute()
+            && path.parent().is_some_and(|dir| {
+                dir.ends_with("group.chain.hub/Library/Application Support/Chain/Backups/KeePass")
+            })
+        {
+            if let Some(helper) = crate::catalog::bundled_apple_helper(&std::env::current_exe()?)? {
+                let bytes = crate::document_audit::read_version(&helper, path)?;
+                let home = crate::catalog::default_directory()?;
+                crate::files::private_dir(&home)?;
+                let staged = crate::files::stage(&home.join("recovery"), &bytes)?.into_temp_path();
+                return Ok(Self {
+                    path: staged.to_path_buf(),
+                    _staged: Some(staged),
+                });
+            }
+        }
+        Ok(Self {
+            path: path.canonicalize()?,
+            #[cfg(target_os = "macos")]
+            _staged: None,
+        })
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+}
+
 pub struct Comparison {
     pub selected_only: Vec<Uuid>,
     pub other_only: Vec<Uuid>,

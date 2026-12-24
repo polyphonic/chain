@@ -32,7 +32,7 @@ final class ConsoleTests: XCTestCase {
         let root = URL(filePath: "/Synthetic/Group", directoryHint: .isDirectory)
         let local = UUID(), external = UUID()
         let data = Data("""
-        {"version":1,"vaults":[
+        {"version":1,"defaultOpenID":"\(external)","defaultSaveID":"\(local)","vaults":[
           {"id":"\(UUID())","storage":"keychain","name":"Personal"},
           {"id":"\(local)","storage":"keepass","name":"Local","localFilename":"Local.kdbx"},
           {"id":"\(external)","storage":"keepass","name":"Work","bookmark":"invalid","originalPath":"/Synthetic/Work.kdbx"},
@@ -49,7 +49,11 @@ final class ConsoleTests: XCTestCase {
         let terminal = try TerminalVaultIndex.nativeFiles(Data("""
         {"version":1,"vaults":[{"id":"\(terminalID)","storage":"keepass","name":"Old","originalPath":"/Synthetic/Work.kdbx"}]}
         """.utf8), root: root)
-        let combined = Vaults.listedFiles(terminal, native: files)
+        let inventory = try TerminalVaultIndex.nativeInventory(data, root: root)
+        XCTAssertEqual(inventory.defaultOpenID, external)
+        let combined = Vaults.listedFiles(terminal, native: files, defaultOpenID: inventory.defaultOpenID)
+        XCTAssertEqual(combined.filter { $0.macDefault == true }.map(\.id), [terminalID])
+        XCTAssertTrue(Vaults.listedFiles(terminal, native: []).allSatisfy { $0.macDefault == nil })
         XCTAssertEqual(combined.map(\.id), [terminalID, local])
         XCTAssertEqual(combined.map(\.name), ["Work", "Local"])
         XCTAssertEqual(combined.map(\.nativeOnly), [false, true])
@@ -193,8 +197,8 @@ final class ConsoleTests: XCTestCase {
         let other = try VaultDescriptor(id: VaultDefaults.defaultID, name: "Example")
         let console = Console(interactive: true, columns: 80, color: false, selectedVault: vault.id)
         let catalog = console.vaults([vault, other].map(ListedVault.init))
-        XCTAssertTrue(catalog.contains("Example (default)"))
-        XCTAssertFalse(catalog.contains("Synthetic (default)"))
+        XCTAssertTrue(catalog.contains("Example (CLI without --vault)"))
+        XCTAssertFalse(catalog.contains("Synthetic (CLI without --vault)"))
         let item = try SecretItem(label: "Synthetic", category: .apiKey, fields: ["value": "synthetic-private"])
         for (text, route) in [
             (console.items([item.summary]), "item inspect"),

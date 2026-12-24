@@ -290,7 +290,19 @@ fn saved(store: &Store, vault: Uuid, revision: &str) -> io::Result<Value> {
 
 fn execute(request: Request) -> io::Result<Value> {
     use Operation::*;
-    let file = path(&request.file)?;
+    let file = if matches!(request.operation, Recover(_)) {
+        let source = Path::new(&request.file);
+        if !source.is_absolute()
+            || !source
+                .extension()
+                .is_some_and(|s| s.eq_ignore_ascii_case("kdbx"))
+        {
+            return Err(invalid());
+        }
+        source.to_owned()
+    } else {
+        path(&request.file)?
+    };
     let Input {
         key,
         extra,
@@ -423,9 +435,12 @@ fn execute(request: Request) -> io::Result<Value> {
                 "reuseGroups":report.reuse_groups, "breachChecked":false}))
         }
         Status => {
-            let space = store.access(vault, &session)?.history_space(&session)?;
+            let access = store.access(vault, &session)?;
+            let space = access.history_space(&session)?;
+            let versions = access.versions(&session)?;
             Ok(json!({
                 "upload": chain_vault::provider::status(&file).description(),
+                "localBackups": versions,
                 "history": {
                     "accessSlotsRemaining": space.access_remaining,
                     "editSlotsRemaining": space.edits_remaining,

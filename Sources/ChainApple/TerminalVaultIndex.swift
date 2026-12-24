@@ -66,14 +66,28 @@ public struct TerminalVaultIndex: Codable, Sendable {
             && $0.name.utf8.count <= 256 && $0.name.rangeOfCharacter(from: .controlCharacters) == nil }
     }
 
-    /// Read only published addresses. Never resolve another app's bookmarks.
+    public struct NativeInventory: Sendable {
+        public let files: [File]
+        public let defaultOpenID: UUID?
+    }
+
     public static func nativeFiles(in group: String) throws -> [File] {
+        try nativeInventory(in: group).files
+    }
+
+    /// Read only published addresses and an explicit launch choice. Never
+    /// resolve another app's bookmarks or infer a default from AutoFill.
+    public static func nativeInventory(in group: String) throws -> NativeInventory {
         let root = try address(group).deletingLastPathComponent()
         let data = try RegularInputFile.read(root.appending(path: "Vault Directory.json"), limit: 4_194_304)
-        return try nativeFiles(data, root: root)
+        return try nativeInventory(data, root: root)
     }
 
     static func nativeFiles(_ data: Data, root: URL) throws -> [File] {
+        try nativeInventory(data, root: root).files
+    }
+
+    static func nativeInventory(_ data: Data, root: URL) throws -> NativeInventory {
         struct Directory: Decodable {
             struct Location: Decodable {
                 let id: UUID
@@ -84,12 +98,13 @@ public struct TerminalVaultIndex: Codable, Sendable {
             }
             let version: Int
             let vaults: [Location]
+            let defaultOpenID: UUID?
         }
         let directory = try JSONDecoder().decode(Directory.self, from: data)
         guard directory.version == 1 else { throw ChainError.unsupported }
         let locations = directory.vaults
-        guard locations.count <= 256 else { throw ChainError.invalidInput }
-        return locations.compactMap { row in
+        guard locations.count <= 256, Set(locations.map(\.id)).count == locations.count else { throw ChainError.invalidInput }
+        let files = locations.compactMap { row -> File? in
             guard row.storage == "keepass", !row.name.isEmpty, row.name.utf8.count <= 256,
                   row.name.rangeOfCharacter(from: .controlCharacters) == nil else { return nil }
             let path: String
@@ -97,10 +112,14 @@ public struct TerminalVaultIndex: Codable, Sendable {
                 path = root.appending(path: "Local Vaults").appending(path: name).path
             } else if let original = row.originalPath { path = original }
             else { return nil }
-            guard path.hasPrefix("/"), path.lowercased().hasSuffix(".kdbx"),
+            guard path.hasPrefix("/"), path.lowercased().hasSuffix(".kdbx"), URL(filePath: path).standardizedFileURL.path == path,
                   path.rangeOfCharacter(from: .controlCharacters) == nil else { return nil }
             return File(id: row.id, name: row.name, path: path)
         }
+        let preferred = locations.first {
+            $0.id == directory.defaultOpenID && ($0.storage == "keychain" || files.map(\.id).contains($0.id))
+        }
+        return NativeInventory(files: files, defaultOpenID: preferred?.id)
     }
 }
 #endif

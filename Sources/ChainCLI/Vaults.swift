@@ -11,6 +11,7 @@ struct ListedVault: Encodable {
     let backend: String
     let path: String?
     var nativeOnly: Bool?
+    var macDefault: Bool?
     let createdAt: Date?
     let schemaVersion: Int?
 
@@ -52,36 +53,45 @@ enum Vaults {
         return try TerminalVaultIndex.read(at: URL(filePath: base))
     }
 
-    @discardableResult static func registeredFiles(publish: Bool = true) throws -> [ListedVault] {
+    @discardableResult static func registeredFiles(publish: Bool = true, apple: [ListedVault] = []) throws -> [ListedVault] {
         let index = try terminalIndex()
         let env = ProcessInfo.processInfo.environment
-        var native: [TerminalVaultIndex.File] = []
+        var native: TerminalVaultIndex.NativeInventory?
         // An override (including a test catalog) must never populate the shared app group.
         if env["CHAIN_HOME"] == nil, env["HOME"] == FileManager.default.homeDirectoryForCurrentUser.path,
            AppleAuditLocation.hostHasKeychainEntitlement,
            let group = Bundle.main.object(forInfoDictionaryKey: "ChainAuditAppGroup") as? String {
             if publish { try? index.share(in: group) }
-            native = (try? TerminalVaultIndex.nativeFiles(in: group)) ?? []
+            native = try? TerminalVaultIndex.nativeInventory(in: group)
         }
-        return listedFiles(index.files, native: native)
+        return listedFiles(index.files, native: native?.files ?? [], apple: apple, defaultOpenID: native?.defaultOpenID)
     }
 
-    static func listedFiles(_ terminal: [TerminalVaultIndex.File], native: [TerminalVaultIndex.File]) -> [ListedVault] {
+    static func listedFiles(_ terminal: [TerminalVaultIndex.File], native: [TerminalVaultIndex.File],
+                            apple: [ListedVault] = [], defaultOpenID: UUID? = nil) -> [ListedVault] {
         // A matching address shares a display name. History also requires an
         // authenticated root; write review and permissions stay registration-local.
         var rows = terminal.map { ListedVault($0) }
         var paths = Set<String>()
+        var preferred = apple.first { $0.id == defaultOpenID }?.id
         for file in native where paths.insert(file.path).inserted {
             if let i = terminal.firstIndex(where: { $0.path == file.path }) {
                 rows[i] = ListedVault(terminal[i], displayName: file.name)
                 rows[i].nativeOnly = false
+                if file.id == defaultOpenID { preferred = terminal[i].id }
             } else {
                 var row = ListedVault(file)
                 row.nativeOnly = true
                 rows.append(row)
+                if file.id == defaultOpenID { preferred = file.id }
             }
         }
-        return rows
+        var result = apple + rows
+        if let preferred, result.count(where: { $0.id == preferred }) == 1,
+           let i = result.firstIndex(where: { $0.id == preferred }) {
+            result[i].macDefault = true
+        }
+        return result
     }
 
     enum AliasError: Error { case unknown, unavailable, conflict }

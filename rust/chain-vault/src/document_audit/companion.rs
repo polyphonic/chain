@@ -1,5 +1,6 @@
-//! One private connection per authenticated Access. The unentitled TUI sends
-//! receipt metadata only. Database keys and vault contents stay with their owners.
+//! One private connection per authenticated Access. The entitled helper owns
+//! the local receipt database and encrypted pre-edit copies. No unlock factors
+//! or decrypted vault contents cross this connection.
 use super::{database, query, unavailable};
 use chain_audit::{AuditStore, Details};
 use chain_engine::{authz::AuditEvent, record::json};
@@ -9,7 +10,7 @@ use std::{
     io::{self, Read, Write},
     net::Shutdown,
     os::{fd::OwnedFd, unix::net::UnixStream},
-    path::Path,
+    path::{Path, PathBuf},
     process::{Child, Command, Stdio},
     time::Duration,
 };
@@ -19,12 +20,17 @@ use uuid::Uuid;
 #[serde(deny_unknown_fields)]
 enum Request {
     Capacity,
+    Preserve { size: u32 },
+    Versions,
     Append { event: String, details: Details },
     Recent { agent: Option<String> },
 }
 #[derive(Serialize, Deserialize)]
 enum Reply {
     Capacity(u8),
+    Preserved(String),
+    Versions(Vec<PathBuf>),
+    Version { size: u32, digest: String },
     Ready,
     Committed,
     Events(Vec<String>),
@@ -63,6 +69,7 @@ fn event(encoded: &str) -> io::Result<AuditEvent> {
 
 fn handle(db: &AuditStore, request: Request) -> io::Result<Reply> {
     match request {
+        Request::Preserve { .. } | Request::Versions => Err(unavailable()),
         Request::Capacity => db
             .capacity_percent()
             .map(Reply::Capacity)
@@ -90,15 +97,95 @@ fn serve(root: &Path) -> io::Result<()> {
     let mut id = [0; 16];
     input.read_exact(&mut id)?;
     let id = Uuid::from_bytes(id);
+    // The signed host supplies the authenticated .../Chain/Audit/<scope> root.
+    let audit = root
+        .parent()
+        .filter(|dir| dir.ends_with("Chain/Audit"))
+        .ok_or_else(unavailable)?;
+    let home = audit.parent().ok_or_else(unavailable)?;
+    // A restore must work even when the original vault and local history
+    // are gone. A zero ID allows exactly one read, never a database open.
     if id.is_nil() {
-        return Err(unavailable());
+        send(&mut output, &Reply::Ready)?;
+        let path: PathBuf = receive(&mut input, 8192)?.ok_or_else(unavailable)?;
+        return send_version(home, &path, &mut output);
     }
     let db = database(root, id)?;
+    let backups = crate::backups::Backups::new(home, id);
     send(&mut output, &Reply::Ready)?;
     while let Some(request) = receive(&mut input, 16 * 1024)? {
-        send(&mut output, &handle(&db, request)?)?;
+        let reply = match request {
+            Request::Preserve { size } => preserve(&backups, &mut input, size)?,
+            Request::Versions => Reply::Versions(backups.versions()?),
+            other => handle(&db, other)?,
+        };
+        send(&mut output, &reply)?;
     }
     Ok(())
+}
+
+fn send_version(home: &Path, path: &Path, mut output: impl Write) -> io::Result<()> {
+    let source = path
+        .file_name()
+        .and_then(|s| s.to_str())
+        .and_then(|name| name.split('.').next())
+        .and_then(|s| Uuid::parse_str(s).ok())
+        .ok_or_else(unavailable)?;
+    // Only return ciphertext from the fixed, private inventory. Never open a
+    // path supplied by the caller, even if it names the same file via a link.
+    let owned = crate::backups::Backups::new(home, source)
+        .versions()?
+        .into_iter()
+        .find(|p| p == path)
+        .ok_or_else(unavailable)?;
+    let bytes = crate::files::read(&owned, crate::kdbx::MAX_FILE)?;
+    send(
+        &mut output,
+        &Reply::Version {
+            size: bytes.len() as u32,
+            digest: crate::digest(&bytes),
+        },
+    )?;
+    output.write_all(&bytes)?;
+    output.flush()
+}
+
+fn receive_version(mut input: impl Read) -> io::Result<Vec<u8>> {
+    let Some(Reply::Version { size, digest }) = receive(&mut input, 256)? else {
+        return Err(unavailable());
+    };
+    if !(1..=crate::kdbx::MAX_FILE).contains(&u64::from(size)) {
+        return Err(unavailable());
+    }
+    let mut bytes = vec![0; size as usize];
+    input.read_exact(&mut bytes)?;
+    if crate::digest(&bytes) != digest {
+        return Err(unavailable());
+    }
+    Ok(bytes)
+}
+
+pub(crate) fn read_version(helper: &Path, path: &Path) -> io::Result<Vec<u8>> {
+    let mut client = Client::open(helper, Uuid::nil())?;
+    client.active = false;
+    send(&mut client.channel, &path)?;
+    let bytes = receive_version(&mut client.channel)?;
+    client.active = true;
+    Ok(bytes)
+}
+
+fn preserve(
+    backups: &crate::backups::Backups,
+    mut input: impl Read,
+    size: u32,
+) -> io::Result<Reply> {
+    if !(1..=crate::kdbx::MAX_FILE).contains(&u64::from(size)) {
+        return Err(unavailable());
+    }
+    let mut bytes = vec![0; size as usize];
+    input.read_exact(&mut bytes)?;
+    backups.preserve(&bytes)?;
+    Ok(Reply::Preserved(crate::digest(&bytes)))
 }
 
 #[no_mangle]
@@ -160,18 +247,47 @@ impl Client {
         request: Request,
         accept: impl FnOnce(Reply) -> io::Result<T>,
     ) -> io::Result<T> {
+        self.request_with_payload(request, &[], accept)
+    }
+
+    fn request_with_payload<T>(
+        &mut self,
+        request: Request,
+        payload: &[u8],
+        accept: impl FnOnce(Reply) -> io::Result<T>,
+    ) -> io::Result<T> {
         // Invalidate before I/O. A late or partial reply can never satisfy
         // a later request, even if it was a successful commit.
         if !std::mem::take(&mut self.active) {
             return Err(unavailable());
         }
         send(&mut self.channel, &request).map_err(|_| unavailable())?;
+        self.channel.write_all(payload).map_err(|_| unavailable())?;
         let reply = receive(&mut self.channel, 256 * 1024)
             .map_err(|_| unavailable())?
             .ok_or_else(unavailable)?;
         let result = accept(reply)?;
         self.active = true;
         Ok(result)
+    }
+
+    pub(crate) fn preserve(&mut self, bytes: &[u8]) -> io::Result<()> {
+        let size = u32::try_from(bytes.len()).map_err(|_| unavailable())?;
+        self.request_with_payload(Request::Preserve { size }, bytes, |reply| match reply {
+            Reply::Preserved(hash) if hash == crate::digest(bytes) => Ok(()),
+            _ => Err(unavailable()),
+        })
+    }
+
+    pub(crate) fn versions(&mut self) -> io::Result<Vec<PathBuf>> {
+        self.request(Request::Versions, |reply| match reply {
+            Reply::Versions(paths)
+                if paths.len() <= 1024 && paths.iter().all(|p| p.is_absolute()) =>
+            {
+                Ok(paths)
+            }
+            _ => Err(unavailable()),
+        })
     }
 
     pub(super) fn append(&mut self, row: &AuditEvent, details: &Details) -> io::Result<()> {
@@ -238,6 +354,39 @@ impl Drop for Client {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn restore_returns_only_inventory_ciphertext_and_checks_the_complete_reply() {
+        let dir = tempfile::tempdir().unwrap();
+        let backups = crate::backups::Backups::new(dir.path(), Uuid::new_v4());
+        backups.preserve(b"fixture").unwrap();
+        let owned = backups.versions().unwrap().pop().unwrap();
+        let mut frame = vec![];
+        send_version(dir.path(), &owned, &mut frame).unwrap();
+        assert_eq!(receive_version(frame.as_slice()).unwrap(), b"fixture");
+        *frame.last_mut().unwrap() ^= 1;
+        assert!(receive_version(frame.as_slice()).is_err());
+        frame.pop();
+        assert!(receive_version(frame.as_slice()).is_err());
+        let other = dir.path().join(owned.file_name().unwrap());
+        std::fs::write(&other, b"other").unwrap();
+        assert!(send_version(dir.path(), &other, io::sink()).is_err());
+        std::fs::remove_file(&owned).unwrap();
+        std::os::unix::fs::symlink(&other, &owned).unwrap();
+        assert!(send_version(dir.path(), &owned, io::sink()).is_err());
+    }
+    #[test]
+    fn only_complete_bounded_backups_receive_a_digest() {
+        let dir = tempfile::tempdir().unwrap();
+        let backups = crate::backups::Backups::new(dir.path(), Uuid::new_v4());
+        for size in [0, 8, u32::MAX] {
+            assert!(preserve(&backups, &b"fixture"[..], size).is_err());
+        }
+        assert!(backups.versions().unwrap().is_empty());
+        assert!(
+            matches!(preserve(&backups, &b"fixture"[..], 7), Ok(Reply::Preserved(hash)) if hash == crate::digest(b"fixture"))
+        );
+        assert_eq!(backups.versions().unwrap().len(), 1);
+    }
     #[test]
     fn missing_or_incorrect_acknowledgements_permanently_stop_access() {
         assert!(Client::open(Path::new("/bin/cat"), Uuid::new_v4()).is_err());

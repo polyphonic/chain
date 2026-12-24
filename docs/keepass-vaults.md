@@ -121,8 +121,12 @@ Use the merge preview's `revision` with the same inputs and destination. For `--
 
 ## Backups and conflicts
 
-`chain db backup FILE NEW_FILE` verifies an encrypted copy. `chain db recover BACKUP NEW_FILE` verifies and registers a restored copy. Both require an unused `.kdbx` destination. Unlock the backup with its original factors. An ordinary edit keeps the displaced ciphertext beside the vault as `NAME.UUID.backup.kdbx`. Review those copies separately from access history.
+`chain db backup FILE NEW_FILE` verifies an encrypted copy. `chain db recover BACKUP NEW_FILE` verifies and registers a restored copy. Both require an unused `.kdbx` destination. Unlock the backup with its original password and any key file. Hardware challenge-response requires the Mac app.
+
+Before an edit, Chain verifies an encrypted copy in `Backups/KeePass`. The signed Mac clients share this folder in the Chain App Group. A standalone terminal uses its catalog folder. Keep the catalog on local storage. Chain retains ten pre-edit versions per database root and path. The Apple app also keeps up to seven changed snapshots while you use the vault. Archived copies and conflicts are separate. Older `NAME.UUID.backup.kdbx` files beside the database remain available for comparison.
+
+Run `chain db status FILE` and use a path from `localBackups` as `BACKUP`. **Restore a Copy** in the Apple app also works if you lose the original. On another computer, transfer an encrypted `.kdbx` and bring the original unlock factors separately. The file carries entries and attachments. Chain’s local aliases, grants and access history stay separate. Register the file again on Windows or Linux. Without the file or a usable backup, Chain cannot recover it.
 
 Check `chain db status FILE` for the provider's upload report and available [history capacity](threat-model.md#local-history). An upload report cannot confirm delivery to another device. If the provider reports conflicting versions, preserve both files. Use F2 **Compare backup or conflict copy**, resolve the conflict in the provider, then reopen and inspect the selected copy before making a new edit.
 
-`chain db audit FILE` shows recent access receipts on this device. It cannot report actions in other editors.
+`chain db audit FILE` shows recent access receipts on this device. It cannot report actions in other editors. In the Apple app, **Settings → Vaults → [vault] → Sync access history** uploads encrypted batches while the vault is unlocked. This is separate from iCloud Drive and daily backups.

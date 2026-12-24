@@ -71,6 +71,10 @@ pub fn run(args: &[OsString]) -> io::Result<Option<Vec<OsString>>> {
     let directory = catalog::default_directory()?;
     let mut store = Store::open(&directory)?;
     let mut native_files = Vec::<(String, String)>::new();
+    #[cfg(target_os = "macos")]
+    let mut mac_default = None;
+    #[cfg(not(target_os = "macos"))]
+    let mac_default = None;
     let mut startup = (args[0] == "--startup")
         .then_some(store.catalog.startup)
         .flatten();
@@ -83,13 +87,18 @@ pub fn run(args: &[OsString]) -> io::Result<Option<Vec<OsString>>> {
             .any(|e| Some(e.id) == startup && matches!(e.location, Location::Kdbx { .. }));
         if !file {
             match discover_apple(&mut store, path, false, &mut native_files) {
-                Ok(found) if startup.is_some_and(|id| !found.contains(&id)) => {
+                Ok((found, _)) if startup.is_some_and(|id| !found.contains(&id)) => {
                     startup = None;
                     notice!(
                         "Your default Keychain vault is unavailable. Choose a vault or refresh."
                     );
                 }
-                Ok(_) => {}
+                Ok((_, preferred)) => {
+                    mac_default = preferred;
+                    if args[0] == "--startup" && startup.is_none() {
+                        startup = preferred;
+                    }
+                }
                 Err(error) => {
                     startup = None;
                     notice!("{error} Choose Refresh to retry.");
@@ -109,7 +118,7 @@ pub fn run(args: &[OsString]) -> io::Result<Option<Vec<OsString>>> {
                 Some(i) => (i + 1).to_string(),
                 None => {
                     let Some(action) = home::preferences(
-                        home::choose(&store, helper.is_some(), &native_files)?,
+                        home::choose(&store, helper.is_some(), &native_files, mac_default)?,
                         helper.is_some(),
                     )?
                     else {
@@ -144,7 +153,15 @@ pub fn run(args: &[OsString]) -> io::Result<Option<Vec<OsString>>> {
                 #[cfg(target_os = "macos")]
                 "openpgp" if helper.is_some() => openpgp::run(&store, helper.as_ref().unwrap())?,
                 "default" => {
-                    let mut rows = vec![("Vault manager".into(), "Choose on each launch".into())];
+                    let fallback = if helper.is_some() && std::env::var_os("CHAIN_HOME").is_none() {
+                        (
+                            "Use Mac default".into(),
+                            "Show the vault manager if no shared default is available".into(),
+                        )
+                    } else {
+                        ("Vault manager".into(), "Choose on each launch".into())
+                    };
+                    let mut rows = vec![fallback];
                     rows.extend(
                         store
                             .catalog
@@ -297,7 +314,7 @@ pub fn run(args: &[OsString]) -> io::Result<Option<Vec<OsString>>> {
                 }
                 #[cfg(target_os = "macos")]
                 "d" if helper.is_some() => {
-                    discover_apple(
+                    (_, mac_default) = discover_apple(
                         &mut store,
                         helper.as_ref().unwrap(),
                         true,
@@ -324,7 +341,7 @@ pub fn run(args: &[OsString]) -> io::Result<Option<Vec<OsString>>> {
                 }
                 "r" => {
                     notice!("Choose the encrypted backup or conflict copy. Use its original unlock factors.");
-                    let backup = choose_path(false)?.canonicalize()?;
+                    let backup = choose_path(false)?;
                     let name = prompt("Name for restored vault: ")?;
                     notice!("Choose a new .kdbx destination. Existing files are kept.");
                     let destination = absolute_destination(&choose_path(true)?)?;
@@ -336,7 +353,7 @@ pub fn run(args: &[OsString]) -> io::Result<Option<Vec<OsString>>> {
                     let path = choose_path(false)?.canonicalize()?;
                     store.catalog.relocate(id, &path)?;
                     store.save()?;
-                    notice!("Location updated. Unlock still verifies the file and factors.");
+                    notice!("Location updated. The new path has separate history and backups. Keep the file and its original unlock factors safe.");
                 }
                 _ => {
                     let id = match selection(&store, &action) {
@@ -444,7 +461,7 @@ fn discover_apple(
     helper: &Path,
     restore_hidden: bool,
     native_files: &mut Vec<(String, String)>,
-) -> io::Result<Vec<Uuid>> {
+) -> io::Result<(Vec<Uuid>, Option<Uuid>)> {
     let verified = Location::apple(Uuid::nil(), helper)?;
     let descriptors = chain_owner_client::list_vaults(helper).map_err(|error| {
         io::Error::other(format!(
@@ -496,7 +513,18 @@ fn discover_apple(
         store.save()?;
     }
     *native_files = descriptors.files;
-    Ok(found)
+    // Never promote a discovered path to a registration or reuse another
+    // helper's Keychain selection. Explicit terminal preferences take priority.
+    let preferred = store
+        .catalog
+        .entries
+        .iter()
+        .find(|entry| {
+            descriptors.mac_default.as_ref() == Some(&aliases::key(entry))
+                && (matches!(entry.location, Location::Kdbx { .. }) || found.contains(&entry.id))
+        })
+        .map(|entry| entry.id);
+    Ok((found, preferred))
 }
 
 pub fn explicit(path: &Path) -> io::Result<bool> {
@@ -986,7 +1014,9 @@ fn compare_version(
     session: &kdbx::Session,
     path: &Path,
 ) -> io::Result<()> {
-    let copies = kdbx::versions(path)?;
+    let mut copies = access.versions(session)?;
+    // Older Chain versions kept their predecessors beside the document.
+    copies.extend(kdbx::versions(path)?);
     let mut choices = copies
         .iter()
         .map(|path| {
@@ -1006,13 +1036,13 @@ fn compare_version(
     let other = match copies.get(index) {
         Some(path) => path.clone(),
         None => choose_path(false)?,
-    }
-    .canonicalize()?;
-    if other == path {
+    };
+    let source = kdbx::RecoverySource::open(&other)?;
+    if source.path() == path {
         return Err(io::Error::other("Choose a different file"));
     }
     notice!("Unlock the other copy with its own factors.");
-    let copy = kdbx::Session::open(&other, factors(false)?, None)?;
+    let copy = kdbx::Session::open(source.path(), factors(false)?, None)?;
     let differences = access.owner_metadata(session, None, || session.compare(&copy))?;
     let mut report = Vec::new();
     for (label, ids) in [
@@ -1038,9 +1068,10 @@ fn compare_version(
     crate::workspace::dialog::message("Encrypted copy comparison", &report.join("\n"), false)?;
     if prompt("Type MERGE to combine independent entry edits into a new encrypted file, or Enter to finish: ")? == "MERGE" {
         notice!("Choose the common backup from before either branch changed, then unlock it.");
-        let ancestor = choose_path(false)?.canonicalize()?;
-        if ancestor == path || ancestor == other {return Err(io::Error::other("Choose the earlier common backup"));}
-        let base = kdbx::Session::open(&ancestor,factors(false)?,None)?;
+        let ancestor = choose_path(false)?;
+        let earlier = kdbx::RecoverySource::open(&ancestor)?;
+        if earlier.path() == path || ancestor == other || earlier.path() == source.path() {return Err(io::Error::other("Choose the earlier common backup"));}
+        let base = kdbx::Session::open(earlier.path(),factors(false)?,None)?;
         notice!("Choose a new .kdbx file. The result uses the selected vault’s unlock factors.");
         let destination = absolute_destination(&choose_path(true)?)?;
         access.merge_copy(session,&base,&copy,&destination)?;

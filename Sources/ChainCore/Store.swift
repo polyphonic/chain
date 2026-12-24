@@ -4,6 +4,8 @@ public protocol SecretStore: AnyObject {
     func summaries() throws -> [ItemSummary]
     func summary(_ id: UUID) throws -> ItemSummary?
     func read(_ id: UUID) throws -> SecretItem
+    /// Preflight a batch before the first mutation. Stores still enforce this on insert.
+    func validateInsertion(_ item: SecretItem) throws
     func insert(_ item: SecretItem) throws
     func update(_ item: SecretItem) throws
     func delete(_ id: UUID) throws
@@ -13,6 +15,7 @@ public protocol SecretStore: AnyObject {
 }
 
 public extension SecretStore {
+    func validateInsertion(_ item: SecretItem) throws {}
     func summary(_ id: UUID) throws -> ItemSummary? {
         let matches = try summaries().filter { $0.id == id }
         guard matches.count <= 1 else { throw ChainError.conflict }

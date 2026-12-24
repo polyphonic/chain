@@ -10,6 +10,8 @@ use uuid::Uuid;
 
 #[cfg(target_os = "macos")]
 mod companion;
+#[cfg(target_os = "macos")]
+pub(crate) use companion::read_version;
 
 // All XCFramework slices export the same header. Only macOS hosts a CLI.
 #[cfg(not(target_os = "macos"))]
@@ -87,16 +89,7 @@ fn query(db: &AuditStore, agent: Option<&str>) -> io::Result<Vec<AuditEvent>> {
 // location: a copy has the same root, and a replacement can reuse the path.
 #[cfg(target_os = "macos")]
 pub(super) fn identity(source: &Path, root: Uuid, _registration: Uuid) -> io::Result<Uuid> {
-    use sha2::{Digest, Sha256};
-    let path = source.canonicalize()?;
-    let digest = Sha256::new()
-        .chain_update(b"chain.v1/keepass-history\0")
-        .chain_update(root.as_bytes())
-        .chain_update(path.as_os_str().as_encoded_bytes())
-        .finalize();
-    let mut bytes = [0; 16];
-    bytes.copy_from_slice(&digest[..16]);
-    Ok(uuid::Builder::from_custom_bytes(bytes).into_uuid())
+    crate::backups::identity(source, root)
 }
 
 #[cfg(not(target_os = "macos"))]

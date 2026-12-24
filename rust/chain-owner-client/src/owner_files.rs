@@ -20,7 +20,6 @@ impl FileJob {
     pub fn attachment_policy(&self) -> Option<&'static str> {
         match self.format {
             "attachment" => Some("iCloud"),
-            "attachment-local" => Some("localOnly"),
             _ => None,
         }
     }
@@ -84,11 +83,7 @@ impl FileJob {
             }
             insert = 1;
             lines.push(format!("{label} · {bytes} bytes"));
-            lines.push(if policy == "localOnly" {
-                "This Mac only. Manual backups include this file.".into()
-            } else {
-                "Eligible for iCloud Keychain sync.".into()
-            });
+            lines.push("Apple syncs this file when iCloud Keychain is on.".into());
         } else if self.format == "chain-archive" {
             for kind in ["insert", "unchanged", "conflicts"] {
                 let ids = plan[kind]

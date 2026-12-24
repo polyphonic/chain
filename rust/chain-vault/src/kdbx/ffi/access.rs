@@ -112,6 +112,20 @@ extern "C" fn chain_document_catalog_id(
 }
 
 #[no_mangle]
+extern "C" fn chain_document_backup_id(
+    binding: &DocumentBinding,
+    context: *mut c_void,
+    receive: Receive,
+) -> bool {
+    call(|| {
+        let text = binding.backup_id()?.to_string();
+        receive(context, text.as_ptr(), text.len());
+        Ok(())
+    })
+    .is_some()
+}
+
+#[no_mangle]
 unsafe extern "C" fn chain_document_unbind(binding: *mut DocumentBinding) {
     if !binding.is_null() {
         drop(unsafe { Box::from_raw(binding) });

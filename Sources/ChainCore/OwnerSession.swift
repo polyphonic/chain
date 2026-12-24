@@ -34,7 +34,7 @@ public struct BackendCapabilities: Encodable, Sendable {
     public let recentlyDeleted = true
     public let trashRecoveryDays = 30
     public let categories = Category.allCases.map(\.rawValue)
-    public let localOnlyCredentials = true
+    public let localOnlyCredentials = false
     public let persistentAgentGrants = true
     public let grantVersions = [1, 2]
     public let itemGrantPolicy = true
@@ -526,6 +526,9 @@ private actor OwnerSessionBackend {
                 return try (id(object), CredentialFieldDiagnosis.attributing(record: payload) { try payload.decoded(CredentialRecord.self) }, bool(object, "allowDuplicate"))
             }
             guard Set(parsed.map(\.0)).count == parsed.count else { throw ChainError.invalidInput }
+            for (itemID, record, _) in parsed {
+                try access.store.validateInsertion(record.item(id: itemID))
+            }
             let results = try parsed.map { itemID, record, duplicates -> JSONValue in
                 try access.checkOperation()
                 do {

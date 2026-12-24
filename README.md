@@ -43,7 +43,7 @@ For a [Chainpass check](docs/mcp.md#check-a-credential-with-chainpass-on-mac), t
 
 The [Chain skill](skills/chain/SKILL.md) covers Chainpass, scoped reads and owner-approved Git commits. See [skill installation](docs/mcp.md#install-the-chain-skill) for local testing, the Skills CLI and Claude Code.
 
-Run `chain` to open the vault manager. Select a vault and press `d` to go straight to its unlock prompt on future launches. `chain tui` always opens the manager, where you can press `d` again to clear the default. Press `r` to remove a vault from the list and keep its contents.
+Run `chain tui` to open the vault manager. Select a vault and press `d` to set or clear the terminal default. Bare `chain` opens that vault first. Without a terminal preference, the signed Mac terminal follows the app’s explicit **Default vault** if it recognizes the registration. Otherwise it opens the manager. Press `r` to remove a registration and keep its contents.
 
 Use `chain menu` to search commands from your shell. Type a few words, move with Up and Down, then press Enter to print the selected command's help. Esc closes the menu. Browsing commands never opens a vault or runs the selection.
 
@@ -81,7 +81,7 @@ Replace `UUID` with the vault ID and `ID` with an item ID from the list. `inspec
 
 `chain generate --reveal` prints a generated password as JSON. Use `--kind pin` or `--kind passphrase` for other formats. The standalone Rust executable supports the same three choices.
 
-With iCloud Keychain enabled, Apple syncs ordinary Chain credentials automatically between approved devices on the same Apple Account. Device-only items, permissions and access history stay on the Mac. Chain vaults are separate from the Apple Passwords library.
+Chain saves new Keychain credentials with synchronization enabled. Turn on iCloud Keychain on each approved device using the same Apple Account. Apple controls delivery. Existing device-only items, signing links and permissions stay on the Mac. You can opt into encrypted access history sync in the app’s **Settings → Vaults**. Chain vaults are separate from the Apple Passwords library.
 
 Both vault types support `ls`, `show` and `analyze`. For example, `chain --vault UUID show ID` inspects an item. Add `--field username --reveal` to read one field or use `--totp --reveal` with an authenticator ID. `analyze` checks for weak and reused passwords locally.
 
@@ -105,14 +105,14 @@ Use F2 to add a login interactively. `chain help db` lists file operations. Exis
 
 ## Store a small file
 
-In an Apple Keychain vault, open **Import and recovery** (`I`) and choose **Import a small file** for iCloud Keychain or this Mac only. Enter the absolute path and a title. Check the size and storage choice before typing `IMPORT`. In a KeePass vault, press F2 and choose **Import a small file**.
+In an Apple Keychain vault, open **Import and recovery** (`I`) and choose **Import a small file**. Enter the absolute path and a title. Check the size and destination before typing `IMPORT`. In a KeePass vault, press F2 and choose **Import a small file**.
 
 ```sh
 chain --vault UUID attachment import /absolute/path/.env --label Example
 chain --vault /absolute/path/Example.kdbx attachment import /absolute/path/.env --label Example
 ```
 
-Add `--local-only` to the Apple command to exclude the record from iCloud Keychain. Both commands preserve the filename and up to 8 KiB of data. The original file stays on disk. Chain treats `.env` as a file without interpreting or encrypting individual variables.
+Keychain attachments use iCloud Keychain. KeePass attachments travel with the database. Both commands preserve the filename and up to 8 KiB of data. The original file stays on disk. Chain treats `.env` as a file without interpreting individual variables.
 
 ### Find a key backup
 

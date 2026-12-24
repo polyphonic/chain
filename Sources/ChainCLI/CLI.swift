@@ -484,11 +484,10 @@ struct Arguments {
             let action = try args.command()
             if action == "import" {
                 let source = try args.positional(), label = try args.require("--label")
-                let local = args.flag("--local-only")
                 try args.finish(); try await authenticate(controller)
                 let file = URL(fileURLWithPath: source)
                 let data = try RegularInputFile.read(file, limit: CredentialAttachment.maximumBytes)
-                let record = try OwnerFiles.fileRecord(file, data: data, label: label, localOnly: local)
+                let record = try OwnerFiles.fileRecord(file, data: data, label: label)
                 try output(controller.createRecord(record, caller: .human))
                 return
             }
@@ -576,7 +575,7 @@ struct Arguments {
             case "list":
                 try args.finish()
                 let apple = try controller.perform(.human, .vaultStatus) { try keychainStore().vaults() }
-                try console.write(Vaults.forDisplay(apple.map(ListedVault.init) + Vaults.registeredFiles()), human: human, format: console.vaults)
+                try console.write(Vaults.forDisplay(Vaults.registeredFiles(apple: apple.map(ListedVault.init))), human: human, format: console.vaults)
             case "create":
                 let name = try args.require("--name"); try args.finish()
                 try await authenticate(controller)
@@ -713,6 +712,9 @@ struct Arguments {
                 let input = try boundedStdin(limit: 600_000)
                 let record = try CredentialFieldDiagnosis.attributing(record: try? Codec.decode(JSONValue.self, input)) {
                     let record = try Codec.decode(CredentialRecord.self, input)
+                    guard record.storagePolicy == .iCloud || (operation == "replace" && !storageChange) else {
+                        throw ChainError.localCustodyUnsupported
+                    }
                     _ = try record.item()
                     return record
                 }

@@ -8,11 +8,11 @@ final class FunctionalWorkflowTests: XCTestCase {
         let id = UUID().uuidString
         let read = ["--vault", UUID().uuidString, "attachment", "read", id, "--field", "document"]
         let importFile = ["attachment", "import", "/unused/synthetic", "--label"]
-        for args in [read, read + ["--reveal", "--output", "/unused/synthetic"], importFile + [""]] {
+        for args in [read, read + ["--reveal", "--output", "/unused/synthetic"], importFile + [""], importFile + ["Synthetic", "--local-only"]] {
             let plan = try RustCLI.plan(args, console: .current)
             XCTAssertThrowsError(try plan.require(at: "command"))
         }
-        for args in [read + ["--reveal"], importFile + ["Synthetic", "--local-only"]] {
+        for args in [read + ["--reveal"], importFile + ["Synthetic"]] {
             let plan = try RustCLI.plan(args, console: .current)
             XCTAssertNoThrow(try plan.require(at: "command"))
         }
