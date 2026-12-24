@@ -9,6 +9,7 @@ AGENTS.local.md
 *.pem
 *.key
 *.rev
+chain-release-secret.asc
 SHA256SUMS
 SHA256SUMS.asc
 SHA256SUMS.ml-dsa-87
