@@ -27,11 +27,22 @@ class RuntimeTests(unittest.TestCase):
     def test_release_requires_system_libraries(self):
         for name in ('chain', 'chain-tui'):
             listing = f'{name}:\n\t/usr/lib/swift/libswiftCore.dylib (compatibility version 1.0.0)\n'.encode()
-            with patch.object(self.verifier, 'run', side_effect=[b'arm64\n', listing]):
+            with patch.object(self.verifier, 'run', side_effect=[b'arm64\n', listing]), \
+                    patch.object(Path, 'read_bytes', return_value=b'/Users/runner/_work/opentui/opentui/'):
                 self.verifier.verify_runtime(Path(name))
             with patch.object(self.verifier, 'run', side_effect=[b'arm64\n', listing.replace(b'/usr/lib/swift/', b'@rpath/')]):
                 with self.assertRaisesRegex(ValueError, 'system libraries'):
                     self.verifier.verify_runtime(Path(name))
+
+    def test_release_rejects_paths_from_another_build_account(self):
+        listing = b'chain:\n\t/usr/lib/libSystem.B.dylib (compatibility version 1.0.0)\n'
+        for name in ('chain', 'chain-tui'):
+            payload = b'/Users/runner/_work/opentui/opentui/\0/Users/Synthetic Builder/.cargo/registry/'
+            with patch.object(self.verifier, 'run', side_effect=[b'arm64\n', listing]), \
+                    patch.object(Path, 'read_bytes', return_value=payload):
+                with self.assertRaisesRegex(ValueError, 'local account path') as error:
+                    self.verifier.verify_runtime(Path(name))
+                self.assertNotIn('Synthetic Builder', str(error.exception))
 
 
 class SigningTests(unittest.TestCase):

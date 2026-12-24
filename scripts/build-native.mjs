@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
-import { chmodSync, copyFileSync, mkdirSync } from "node:fs";
+import { chmodSync, copyFileSync, mkdirSync, readFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { resolve } from "node:path";
 
 if (process.platform !== "darwin" || process.arch !== "arm64") {
@@ -21,6 +22,27 @@ const env = {
   CLANG_MODULE_CACHE_PATH: resolve(".build/module-cache"),
   SWIFTPM_MODULECACHE_OVERRIDE: resolve(".build/module-cache"),
 };
+// Rust embeds source paths in panic messages even without debug information.
+// Use Cargo's encoded form so a checkout path with spaces stays one argument.
+const buildPaths = new Map([
+  [homedir(), "/chain-build/home"],
+  [resolve(env.CARGO_HOME || `${homedir()}/.cargo`), "/chain-build/cargo"],
+  [process.cwd(), "/chain-build/src"],
+]);
+if (!development) {
+  const flags =
+    env.CARGO_ENCODED_RUSTFLAGS ??
+    (env.RUSTFLAGS ?? "").split(" ").filter(Boolean).join("\x1f");
+  env.CARGO_ENCODED_RUSTFLAGS = [
+    flags,
+    ...Array.from(
+      buildPaths,
+      ([path, alias]) => `--remap-path-prefix=${path}=${alias}`
+    ),
+  ]
+    .filter(Boolean)
+    .join("\x1f");
+}
 function run(command, args, capture = false) {
   const result = spawnSync(command, args, {
     encoding: "utf8",
@@ -89,6 +111,16 @@ for (const [name, source] of [
   }
   copyFileSync(source, output);
   chmodSync(output, 0o755);
+  if (!development) {
+    // The Darwin linker also records absolute object paths in the debug map.
+    run("xcrun", ["strip", "-S", output]);
+    const binary = readFileSync(output);
+    for (const path of buildPaths.keys()) {
+      if (binary.includes(`${path}/`)) {
+        throw new Error(`${name} contains a local build path.`);
+      }
+    }
+  }
   run("/usr/bin/codesign", ["--force", "--sign", "-", output]);
 }
 run("dist/chain", ["--version"]);

@@ -25,6 +25,9 @@ def run(*args, **kwargs):
 def inputs_digest(apple):
     """Content hash of everything the engine library is built from."""
     digest = hashlib.sha256(b'apple' if apple else b'macos')
+    # Never reuse an engine built without the CLI's source path remapping.
+    flags = os.environ.get('CARGO_ENCODED_RUSTFLAGS', os.environ.get('RUSTFLAGS', ''))
+    digest.update(flags.encode() + b'\0')
     files = [ROOT / 'rust/Cargo.toml', ROOT / 'rust/Cargo.lock', ROOT / 'rust-toolchain.toml', Path(__file__).resolve()]
     for crate in ['chain-engine', 'chain-audit', 'chain-vault', 'chain-apple-library', 'vendor/keepass']:
         files += sorted(path for path in (ROOT / 'rust' / crate).rglob('*') if path.is_file())

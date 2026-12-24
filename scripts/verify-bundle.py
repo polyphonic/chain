@@ -4,6 +4,7 @@ import argparse
 import importlib.util
 from pathlib import Path
 import plistlib
+import re
 import subprocess
 
 
@@ -19,6 +20,10 @@ def verify_runtime(executable):
     libraries = [line.strip() for line in listing.splitlines() if line.startswith('\t')]
     if not libraries or any(not path.startswith(('/usr/lib/', '/System/Library/')) for path in libraries):
         raise ValueError(f'{executable.name} must link directly to macOS system libraries.')
+    # OpenTUI's published static library includes its public GitHub runner path.
+    # Check the finished binaries even when the verifier is on a different Mac.
+    if re.search(rb'/Users/(?!runner/_work/opentui/)[^/\0\r\n]+/', executable.read_bytes()):
+        raise ValueError(f'{executable.name} contains a local account path. Rebuild before release.')
 
 
 def verify(bundle, *, storage_probe=False, release=False):

@@ -23,7 +23,9 @@ claude plugin validate .claude-plugin/plugin.json
 
 Check that the archive includes `skills/chain`, `.claude-plugin`, `.cursor-plugin` and `brand/assets/chain-mark-flat-gold.svg`. The formula installs those files in `share/chain`. Neither installer should register an agent, run setup or change client permissions.
 
-Increment the [Apple build number](apple-signing.md) and run `npm run build` with arm64 Node.js on an Apple silicon Mac. The package requires macOS 15 or later. Both `chain` and `chain-tui` must contain only arm64 code and load their libraries from macOS.
+Increment the [Apple build number](apple-signing.md) and run `npm run build` with arm64 Node.js on an Apple silicon Mac. The package requires macOS 15 or later. Both `chain` and `chain-tui` must contain only arm64 code and load their dynamic libraries from macOS.
+
+The release build remaps Rust source paths and strips the linker's debug map before signing. If verification finds a local account path, rebuild from a clean checkout. Editing a signed binary invalidates its signature and notarization ticket.
 
 Sign the CLI with Developer ID and its `chain.cli` provisioning profile. `chain-tui` keeps its `chain.tui` signing identifier. The `notarytool` profile is a local Keychain label for Apple team credentials. It doesn't change either identifier, the entitlements or the Keychain access group. Use an approved team profile on the release Mac. Give independent release systems their own revocable credentials.
 
