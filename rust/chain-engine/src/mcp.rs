@@ -16,7 +16,7 @@ pub const MAXIMUM_RESPONSE_BYTES: usize = 1_048_576;
 pub const TOOL_BUDGET: f64 = 20.0;
 pub const FRAME_BUDGET: f64 = 128.0;
 pub const FRAME_REFILL_PER_SECOND: f64 = 64.0;
-const SERVER_VERSION: &str = "0.1.0-alpha.1";
+const SERVER_VERSION: &str = "0.5.0-beta.1";
 const SCOPED_READ: &str = "chain/scoped-read";
 const INSTRUCTIONS: &str = "This server is bound to one vault and one agent. Only active owner grants permit reads. On-use grants require fresh owner approval. Never ask for broader access through tool input.";
 const DISCOVERY: &str = "Use chain_list with limit and includeFields=true to find granted fields. Pass the item's id and one fieldScopes[].name as the field to chain_read. Use chain_audit for your receipts.";

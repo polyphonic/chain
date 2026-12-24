@@ -20,6 +20,7 @@ const pluginFiles = [
   ".claude-plugin/marketplace.json",
   ".claude-plugin/plugin.json",
   ".cursor-plugin/plugin.json",
+  "brand/README.md",
   "brand/assets/chain-mark-flat-gold.svg",
   "skills/chain/SKILL.md",
   "skills/chain/scripts/setup.mjs",

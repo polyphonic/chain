@@ -105,6 +105,12 @@ for package in sorted(metadata['packages'], key=lambda p: (p['name'], p['version
         # Use one pinned release archive so the notices don't vary by build host.
         native = Path(subprocess.check_output(
             ['sh', str(ROOT / 'scripts/opentui-native.sh'), 'darwin-arm64'], text=True).strip())
+        if b'deflate 1.4 Copyright' not in (native / 'libopentui.a').read_bytes():
+            raise SystemExit('Review the zlib version in the OpenTUI release and update the source archive.')
+        sections.append('\nOpenTUI 0.9.17 for Apple silicon contains zlib 1.4. Its tagged build script '
+                        'and static library agree. The upstream FFMPEG-SOURCE.md below still names 1.3.2. '
+                        'Use `zlib-1.4.tar.gz` (SHA-256 `02dd159783677a749c04adbdd02b55b8a2bcc7e054f51b76b549199a916ad584`) '
+                        'from the Chain source archive to rebuild it.\n')
         supplied = {p.name for p in candidates}
         for path in sorted(native.iterdir()):
             if path.name not in supplied and path.name.startswith(('LICENSE', 'AUTHORS', 'PATENTS', 'FFMPEG-SOURCE')):

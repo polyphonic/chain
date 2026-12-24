@@ -12,12 +12,13 @@ const unwantedInstallSteps =
   /cask |Applications|node|system |post_install|:no_check|@VERSION@|@SHA256@/u;
 
 test("formula installs the reviewed CLI and optional skill without running setup", () => {
-  const formula = renderFormula("0.1.0-alpha.1", digest);
-  assert.ok(formula.includes('version "0.1.0-alpha.1"'));
+  const formula = renderFormula("0.5.0-beta.1", digest);
+  assert.ok(formula.includes('version "0.5.0-beta.1"'));
+  assert.ok(formula.includes("depends_on arch: :arm64"));
   assert.ok(formula.includes(`sha256 "${digest}"`));
   assert.ok(
     formula.includes(
-      'url "https://registry.npmjs.org/chain/-/chain-0.1.0-alpha.1.tgz"'
+      'url "https://registry.npmjs.org/chain/-/chain-0.5.0-beta.1.tgz"'
     )
   );
   assert.ok(formula.includes('libexec.install "dist/Chain.app"'));

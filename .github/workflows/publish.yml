@@ -38,6 +38,12 @@ jobs:
         run: |
           [[ "$EXPECTED" =~ ^[0-9a-f]{64}$ ]]
           version=$(node -p 'require("./package.json").version')
+          [[ "$version" =~ ^(0\.5\.0-beta\.[1-9][0-9]*|1\.0\.1)$ ]]
+          [[ "$(node -p 'require("./package.json").publishConfig.tag')" == latest ]]
+          tag=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v$version" --jq 'select(.object.type == "tag") | .object.sha')
+          [[ "$tag" =~ ^[0-9a-f]{40}$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/git/tags/$tag" | jq -e --arg ref "v$version" --arg sha "$GITHUB_SHA" \
+            '.tag == $ref and .verification.verified == true and .object.type == "commit" and .object.sha == $sha'
           assets="$RUNNER_TEMP/chain-release"
           mkdir "$assets"
           gh release download "v$version" --dir "$assets" --pattern "chain-$version.tgz" \
@@ -107,11 +113,15 @@ jobs:
         run: |
           [[ "$EXPECTED" =~ ^[0-9a-f]{64}$ ]]
           echo "$EXPECTED  reviewed.tgz" | sha256sum --check
+          if ! npm stage publish --help > /dev/null; then
+            echo "::error::Use a Node.js installation with npm 11.15.0 or later for staged publishing."
+            exit 1
+          fi
           # npm provenance requires public source. Override the manifest only for private repos.
           provenance=--provenance
           if [[ "$REPOSITORY_PRIVATE" == true ]]; then provenance=--no-provenance; fi
-          npm stage publish ./reviewed.tgz --access public --tag next --ignore-scripts "$provenance" --registry=https://registry.npmjs.org/
-          echo 'Approve the reviewed package on npm with 2FA. Homebrew waits for the public tarball.' >> "$GITHUB_STEP_SUMMARY"
+          npm stage publish ./reviewed.tgz --access public --tag latest --ignore-scripts "$provenance" --registry=https://registry.npmjs.org/
+          echo 'Check the staged version and digest on npm. Approval with 2FA makes this build the default install, including during the beta.' >> "$GITHUB_STEP_SUMMARY"
 
   homebrew:
     needs: [verify, stage]
@@ -130,14 +140,14 @@ jobs:
           [[ "$EXPECTED" =~ ^[0-9a-f]{64}$ ]]
           url="https://registry.npmjs.org/chain/-/chain-$VERSION.tgz"
           for attempt in {1..60}; do
-            status=$(curl -sS --max-time 15 -o next.json -w '%{http_code}' https://registry.npmjs.org/chain/next)
+            status=$(curl -sS --max-time 15 -o latest.json -w '%{http_code}' https://registry.npmjs.org/chain/latest)
             if [[ "$status" == 200 ]] && jq -e --arg v "$VERSION" --arg url "$url" \
-              '.name == "chain" and .version == $v and .dist.tarball == $url' next.json > /dev/null; then
+              '.name == "chain" and .version == $v and .dist.tarball == $url' latest.json > /dev/null; then
               curl -fsS --retry 3 --max-time 90 "$url" -o published.tgz
               echo "$EXPECTED  published.tgz" | sha256sum --check
               exit 0
             fi
-            echo "Waiting for chain@$VERSION on next ($attempt/60)"
+            echo "Waiting for chain@$VERSION on latest ($attempt/60)"
             sleep 30
           done
           echo "::error::After npm approval, re-run failed jobs to finish Homebrew."

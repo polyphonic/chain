@@ -2,9 +2,25 @@
 
 Chain opens Chain-owned Apple Keychain vaults on macOS and KeePass `.kdbx` files in the terminal. An owner can grant an agent access to one field without granting access to the rest of the record. A granted read discloses the value to the calling host.
 
-## Try it locally
+## Install the CLI beta
 
-The Mac CLI and terminal require Apple silicon and macOS 15 or later. The npm launcher requires arm64 Node.js 22 or later. The separate Mac app requires macOS 26 or later.
+The CLI and terminal require Apple silicon and macOS 15 or later. Check the [release downloads](https://github.com/polyphonic/chain/releases) for `0.5.0-beta.1` or later before installing. Until the native beta is published, npm serves an unrelated package under the same name.
+
+Choose one installer. Both provide the `chain` command.
+
+```sh
+brew install polyphonic/chain/tap
+```
+
+With arm64 Node.js 22 or later, you can use npm instead:
+
+```sh
+npm install -g chain
+```
+
+Check `chain --version` against the release before opening a vault. The older npm packages `0.4.2` and `1.0.0` are unrelated to this CLI. Each native release includes checksums, [signature verification instructions](docs/release-keys.md) and [source for rebuilding the CLI](docs/rebuilding.md).
+
+## Build from source
 
 Install Rust 1.89 with rustup. On macOS, install Xcode and its command-line tools. `make preview` opens an in-memory demo. In the library, `/` searches, Enter opens a result, F2 opens the owner tools, and Ctrl-L locks. See [terminal controls](rust/chain-tui/README.md).
 

@@ -1,7 +1,7 @@
 {
   "name": "chain",
   "displayName": "Chain",
-  "version": "0.1.0-alpha.1",
+  "version": "0.5.0-beta.1",
   "description": "Request a granted vault field or an owner-approved Git commit through an existing Chain MCP connection.",
   "author": { "name": "Polyphonic" },
   "license": "GPL-3.0-only",

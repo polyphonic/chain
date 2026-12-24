@@ -14,7 +14,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Calculate the proposed version and notes
+      - name: Draft notes for the version in package.json
         run: |
           archive="$RUNNER_TEMP/git-cliff.tgz"
           curl --fail --location --silent --show-error \
@@ -22,4 +22,5 @@ jobs:
             --output "$archive"
           echo "fa21e2fc70046fcfd0e43e5e4613873ab799aff3d9dc8559c00d31b270e417d0  $archive" | sha256sum --check
           tar -xzf "$archive" -C "$RUNNER_TEMP" git-cliff-2.14.2/git-cliff
-          "$RUNNER_TEMP/git-cliff-2.14.2/git-cliff" --config cliff.toml --unreleased --bump >> "$GITHUB_STEP_SUMMARY"
+          version=$(jq -er .version package.json)
+          "$RUNNER_TEMP/git-cliff-2.14.2/git-cliff" --config cliff.toml --unreleased --tag "v$version" >> "$GITHUB_STEP_SUMMARY"

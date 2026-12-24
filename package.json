@@ -1,6 +1,6 @@
 {
   "name": "chain",
-  "version": "0.1.0-alpha.1",
+  "version": "0.5.0-beta.1",
   "description": "macOS Keychain CLI and scoped MCP access for humans and agents",
   "keywords": [
     "macos",
@@ -36,7 +36,8 @@
     ".claude-plugin/marketplace.json",
     ".claude-plugin/plugin.json",
     ".cursor-plugin/plugin.json",
-    "brand/assets/chain-mark-flat-gold.svg"
+    "brand/assets/chain-mark-flat-gold.svg",
+    "brand/README.md"
   ],
   "scripts": {
     "brand:build": "make brand-build",
@@ -84,6 +85,6 @@
   "publishConfig": {
     "access": "public",
     "provenance": true,
-    "tag": "next"
+    "tag": "latest"
   }
 }

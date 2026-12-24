@@ -22742,6 +22742,8 @@ Copyright notice:
   jloup@gzip.org          madler@alumni.caltech.edu
 ```
 
+OpenTUI 0.9.17 for Apple silicon contains zlib 1.4. Its tagged build script and static library agree. The upstream FFMPEG-SOURCE.md below still names 1.3.2. Use `zlib-1.4.tar.gz` (SHA-256 `02dd159783677a749c04adbdd02b55b8a2bcc7e054f51b76b549199a916ad584`) from the Chain source archive to rebuild it.
+
 AUTHORS-LIBWEBP
 
 ```text
