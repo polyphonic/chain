@@ -4,7 +4,7 @@ Both installers use the same signed macOS CLI tarball. The [Homebrew tap](https:
 
 ## Version policy
 
-Use npm `0.5.0-beta.1`, Git `v0.5.0-beta.1` and CLI bundle build `13` for the first beta. Increment the final number for each published beta. Mark the GitHub releases as prereleases. The explicit `latest` tag makes the beta the default npm install after approval. The previous default is `0.4.2`, and the registry already contains `1.0.0`. The first stable release will be `1.0.1` on the same tag. Check compatibility for consumers of the legacy `^1.0.0` range before publishing stable.
+Use npm `0.5.0-beta.1`, Git `v0.5.0-beta.1` and CLI bundle build `14` for the first beta. Increment the final number for each published beta. Mark the GitHub releases as prereleases. The explicit `latest` tag makes the beta the default npm install after approval. The previous default is `0.4.2`, and the registry already contains `1.0.0`. The first stable release will be `1.0.1` on the same tag. Check compatibility for consumers of the legacy `^1.0.0` range before publishing stable.
 
 ## Prepare the release
 

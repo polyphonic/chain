@@ -1,12 +1,23 @@
 # Chain
 
-Chain is a password manager for the Mac terminal. Open an existing KeePass `.kdbx` file or save credentials in a Chain vault in iCloud Keychain. You can keep using the file in other KeePass apps.
+<p align="center">
+  <img src="chain.png" alt="A gold chain" width="720">
+</p>
 
-Search for a login, copy its verification code, or let an agent read just the username through MCP. You choose the fields it can read. The calling host receives the value of each field you share.
+<p align="center">
+  <strong
+    >We're not asking you to trust us. We're asking you to trust
+    yourself.</strong
+  >
+</p>
+
+Chain is a password manager for the Mac terminal. Open a KeePass `.kdbx` file you already have, or keep credentials in a Chain vault in iCloud Keychain. The file still opens in other KeePass apps. The vault stays on your devices.
+
+Search a login, copy a verification code, or let an agent read one field through MCP. You pick the field. The host that asked receives only that value.
 
 ## Install the CLI beta
 
-Requires Apple silicon and macOS 15 or later. Before installing, check [npm’s default version](https://registry.npmjs.org/chain/latest) against the [native releases](https://github.com/polyphonic/chain/releases). Versions `0.4.2` and `1.0.0` belong to an unrelated package. The first native beta is `0.5.0-beta.1`.
+Apple silicon and macOS 15 or later. `0.5.0-beta.1` is the first native release. Versions `0.4.2` and `1.0.0` on npm are an unrelated package that used this name. Check [the current default](https://registry.npmjs.org/chain/latest) against the [signed releases](https://github.com/polyphonic/chain/releases) before you install.
 
 Choose one installer. Both provide the `chain` command.
 
@@ -187,7 +198,7 @@ AWS receives usable credentials for the selected profile. Only use this with a t
 
 ## Project policy
 
-Chain core is open source. For now, we’re keeping development with the maintainers because changes to vault access or the build process can put credentials at risk. We aren’t accepting outside patches or pull requests.
+Chain core is open source. We are not accepting contributions for this beta. That can change later. Until it does, maintainers review every change to vault access, signing and the release build before it lands. Join the Discord for how that review works.
 
 [Report bugs](https://github.com/polyphonic/chain/issues) with sample data. If you find a security issue, [report it privately](https://github.com/polyphonic/chain/blob/production/SECURITY.md). Never attach a real vault or credentials.
 

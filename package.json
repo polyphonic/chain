@@ -1,7 +1,7 @@
 {
   "name": "chain",
   "version": "0.5.0-beta.1",
-  "description": "A terminal password manager for KeePass and iCloud Keychain on Mac, with per-field MCP permissions for agents.",
+  "description": "A password manager for the Mac terminal. Open a KeePass file or an iCloud Keychain vault, and choose each field an agent can read.",
   "keywords": [
     "macos",
     "keychain",
@@ -52,7 +52,7 @@
     "env:check": "sh .husky/check-env",
     "prepack": "node scripts/check-package.mjs",
     "precommit": "lint-staged && git diff --cached --check",
-    "prepare": "node --input-type=module -e \"if (process.env.NODE_ENV !== 'production') (await import('husky')).default()\"",
+    "prepare": "node --input-type=module -e \"if (process.env.NODE_ENV !== 'production') { try { (await import('husky')).default() } catch {} }\"",
     "prepublishOnly": "node scripts/check-release.mjs",
     "test": "swift test --force-resolved-versions",
     "test:install": "node --test Tests/install.test.mjs",
