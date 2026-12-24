@@ -5,11 +5,34 @@ from pathlib import Path
 import subprocess
 import sys
 import unittest
+from unittest.mock import patch
 
 spec = importlib.util.spec_from_file_location('chain_signing', Path(__file__).resolve().parents[1] / 'scripts/build-signed.py')
 SCRIPT = Path(__file__).resolve().parents[1] / 'scripts/build-signed.py'
 module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
+
+class RuntimeTests(unittest.TestCase):
+    def setUp(self):
+        spec = importlib.util.spec_from_file_location('verify_bundle', SCRIPT.with_name('verify-bundle.py'))
+        self.verifier = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.verifier)
+
+    def test_release_requires_only_apple_silicon(self):
+        for archs in (b'x86_64', b'arm64 x86_64', b''):
+            with self.subTest(archs=archs), patch.object(self.verifier, 'run', return_value=archs):
+                with self.assertRaisesRegex(ValueError, 'arm64'):
+                    self.verifier.verify_runtime(Path('chain-tui'))
+
+    def test_release_requires_system_libraries(self):
+        for name in ('chain', 'chain-tui'):
+            listing = f'{name}:\n\t/usr/lib/swift/libswiftCore.dylib (compatibility version 1.0.0)\n'.encode()
+            with patch.object(self.verifier, 'run', side_effect=[b'arm64\n', listing]):
+                self.verifier.verify_runtime(Path(name))
+            with patch.object(self.verifier, 'run', side_effect=[b'arm64\n', listing.replace(b'/usr/lib/swift/', b'@rpath/')]):
+                with self.assertRaisesRegex(ValueError, 'system libraries'):
+                    self.verifier.verify_runtime(Path(name))
+
 
 class SigningTests(unittest.TestCase):
     def test_terminal_signature_is_independent_of_the_provisioned_host(self):

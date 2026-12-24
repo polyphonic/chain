@@ -3203,7 +3203,7 @@
       "args": ["env", "run"],
       "status": 1,
       "stdout": "",
-      "stderr": "chain: localCustodyUnsupported; this operation requires a device-only key and cannot meet the sync policy\n"
+      "stderr": "chain: invalidInput; Check the arguments and input format with chain help COMMAND.\n"
     },
     {
       "args": ["env", "migrate", "--file", "/x", "--recursive"],

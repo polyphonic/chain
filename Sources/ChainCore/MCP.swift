@@ -8,7 +8,11 @@ public final class MCPServer {
     private let caller: Caller
     private let requireAgentAccess: () throws -> Void
     private let gitCommit: ((String) throws -> String)?
-    private var signingLimiter = ApprovalLimiter()
+    private let passTool: String?
+    private let performPass: (() throws -> String)?
+    package var requiresLiveApproval: Bool { passTool != nil || gitCommit != nil }
+    private var passRequests = Set<Data>()
+    private var approvalLimiter = ApprovalLimiter()
     private var pendingValidation: (() throws -> Void)?
     private let uptime: () -> TimeInterval
     /// The serial transport calls this before each response write. It cannot
@@ -34,13 +38,18 @@ public final class MCPServer {
     // switch an existing read connection to this profile during negotiation.
     package init(accessResult: Result<AccessController, ChainError>, agent: String,
                  requireAgentAccess: @escaping () throws -> Void, gitCommit: ((String) throws -> String)?,
+                 passTool: String? = nil, performPass: (() throws -> String)? = nil,
                  uptime: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }) throws {
-        guard Grant.validAgent(agent) else { throw ChainError.invalidInput }
+        guard Grant.validAgent(agent), (passTool == nil) == (performPass == nil),
+              gitCommit == nil || passTool == nil else { throw ChainError.invalidInput }
         self.accessResult = accessResult; caller = .agent(agent)
         self.requireAgentAccess = requireAgentAccess
         self.gitCommit = gitCommit
+        self.passTool = passTool; self.performPass = performPass
         self.uptime = uptime
-        rustState = try RustRecord.request(RustMCP.new, .object(["agent": .string(agent), "uptime": .number(uptime()), "gitOnly": .bool(gitCommit != nil)]))
+        rustState = try RustRecord.request(RustMCP.new, .object([
+            "agent": .string(agent), "uptime": .number(uptime()), "gitOnly": .bool(gitCommit != nil),
+            "passTool": passTool.map(JSONValue.string) ?? .null]))
     }
     /// Protocol state owned by the Rust MCP core; opaque to this host.
     private var rustState = Data()
@@ -83,7 +92,7 @@ extension MCPServer {
             clearPendingValidation()
             // A conflict may be detected *after* Git updated HEAD. Field-read
             // guidance to refresh and retry would risk a second commit.
-            let reported = gitCommit != nil && ["conflict", "notFound"].contains(code) ? "operationFailed" : code
+            let reported = (gitCommit != nil || passTool != nil) && ["conflict", "notFound"].contains(code) ? "operationFailed" : code
             guard let data = try? RustRecord.request(RustMCP.toolError, .object(["id": id, "code": .string(reported), "tool": .string(name)])) else { return nil }
             return reply(data)
         }
@@ -94,11 +103,28 @@ extension MCPServer {
                 "state": step.state, "name": .string(name), "arguments": arguments, "uptime": .number(currentUptime())])))
             setRustState(try Codec.encode(started.state))
             guard let call = started.call else { throw ChainError(rawValue: started.error ?? "") ?? .invalidInput }
+            if let passTool, let performPass {
+                guard name == passTool, call == ["tool": .string(passTool)], arguments == .object([:])
+                else { throw ChainError.denied }
+                try approvalLimiter.reserve(uptime: uptime())
+                let token = try Codec.encode(id)
+                guard token.count <= 512, passRequests.count < 512, passRequests.insert(token).inserted
+                else { throw ChainError.denied }
+                try checkpoint()
+                let text = try performPass()
+                try checkpoint()
+                try requireAgentAccess()
+                pendingValidation = requireAgentAccess
+                return reply(try Codec.encode(JSONValue.object([
+                    "id": id, "jsonrpc": .string("2.0"),
+                    "result": .object(["content": .array([.object(["type": .string("text"), "text": .string(text)])])])
+                ])))
+            }
             try requireAgentAccess()
             let access = try accessResult.get()
             if let gitCommit {
                 guard call["tool"]?.string == "chain_git_commit", let message = call["message"]?.string else { throw ChainError.denied }
-                try signingLimiter.reserve(uptime: uptime())
+                try approvalLimiter.reserve(uptime: uptime())
                 try checkpoint()
                 let oid = try gitCommit(message)
                 guard [40, 64].contains(oid.utf8.count), oid.allSatisfy({ $0.isASCII && $0.isHexDigit }) else { throw ChainError.processFailed }

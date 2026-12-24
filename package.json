@@ -45,7 +45,6 @@
     "brand:prepare-deploy": "make brand-prepare-deploy",
     "brand:serve": "make brand-serve",
     "build": "node scripts/build-native.mjs",
-    "build:universal": "node scripts/build-native.mjs --universal",
     "env:check": "sh .husky/check-env",
     "prepack": "node scripts/check-package.mjs",
     "precommit": "lint-staged && git diff --cached --check",
@@ -80,8 +79,7 @@
     "darwin"
   ],
   "cpu": [
-    "arm64",
-    "x64"
+    "arm64"
   ],
   "publishConfig": {
     "access": "public",

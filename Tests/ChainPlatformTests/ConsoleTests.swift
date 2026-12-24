@@ -87,6 +87,10 @@ final class ConsoleTests: XCTestCase {
             ["tui", "--vault", "my-company"],
             ["key", "list", "--vault", "my-company"],
             ["git", "mcp", "--agent", "build", "--key", item, "--repo", "/Synthetic", "--vault", "my-company"],
+            ["pass", "config", "--client", "hermes", "--agent", "build", "--item", item, "--vault", "my-company",
+             "--operation", "aws-identity", "--target", "work"],
+            ["pass", "mcp", "--agent", "build", "--item", item, "--vault", "my-company",
+             "--operation", "https-basic", "--target", "example.org"],
             ["agent", "config", "--client", "opencode", "--agent", "build", "--vault", "my-company"],
             ["--vault", "my-company", "mcp", "--agent", "build"],
             ["vault", "alias", "--vault", "my-company", "--name", "work"]

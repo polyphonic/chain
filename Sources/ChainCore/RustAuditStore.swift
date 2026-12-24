@@ -1,7 +1,7 @@
 import ChainAudit
 import Foundation
 
-public struct AccessReceipt: Decodable, Sendable, Identifiable {
+public struct AccessReceipt: Codable, Sendable, Identifiable {
     public let event: AuditEvent
     public let action: String
     public let fields: [String]
@@ -56,6 +56,17 @@ public final class RustAuditStore: RotatingAuditSink {
             guard data.withUnsafeBytes({ chain_audit_append(handle, $0.bindMemory(to: UInt8.self).baseAddress, $0.count) }) == 0
             else { throw ChainError.auditFailure }
         }
+    }
+
+    func append(_ event: AuditEvent, chainpass: Chainpass.Operation) throws {
+        let data = try Codec.encode(event), tool = Array(chainpass.tool.utf8)
+        let status = lock.withLock {
+            data.withUnsafeBytes {
+                chain_audit_append_chainpass(handle, $0.bindMemory(to: UInt8.self).baseAddress, $0.count,
+                                             tool, tool.count)
+            }
+        }
+        guard status == 0 else { throw ChainError.auditFailure }
     }
 
     func append(_ event: AuditEvent, field: String, grant: Grant) throws {
@@ -123,15 +134,18 @@ public final class RustAuditStore: RotatingAuditSink {
         }
     }
     func latest(_ filter: AuditQuery, actor: String?, checkpoint: () throws -> Void) throws -> [AuditEvent] {
+        try latestReceipts(filter, actor: actor, checkpoint: checkpoint).map(\.event)
+    }
+    func latestReceipts(_ filter: AuditQuery, actor: String?, checkpoint: () throws -> Void) throws -> [AccessReceipt] {
         try lock.withLock {
             var request = Request(limit: 100, actor: actor ?? filter.actor, itemID: filter.itemID, outcome: filter.outcome,
                 since: filter.since?.timeIntervalSince1970, until: filter.until?.timeIntervalSince1970, ascending: false)
-            var rows = [AuditEvent]()
+            var rows = [AccessReceipt]()
             repeat {
                 try checkpoint()
                 request.limit = min(100, filter.limit - rows.count)
                 let batch = try page(request)
-                rows.append(contentsOf: batch.rows.map(\.event)); request.before = batch.next
+                rows.append(contentsOf: batch.rows); request.before = batch.next
             } while request.before != nil && rows.count < filter.limit
             try checkpoint()
             return rows.reversed()
@@ -170,6 +184,19 @@ public final class RustAuditStore: RotatingAuditSink {
         try lock.withLock {
             guard bytes.withUnsafeBytes({ chain_audit_merge_batch(handle, $0.bindMemory(to: UInt8.self).baseAddress, $0.count) }) == 0
             else { throw ChainError.auditFailure }
+        }
+    }
+    package func capacity() throws -> [String: Int64] {
+        try lock.withLock {
+            var bytes: Int64 = 0, limit: Int64 = 0
+            guard chain_audit_capacity(handle, &bytes, &limit) == 0 else { throw ChainError.auditFailure }
+            return ["allocatedBytes": bytes, "limitMiB": limit,
+                    "remainingBytes": max(0, limit * 1_048_576 - bytes)]
+        }
+    }
+    package func increaseCapacity(to mib: Int64) throws {
+        try lock.withLock {
+            guard chain_audit_increase_capacity(handle, mib) == 0 else { throw ChainError.auditFailure }
         }
     }
     public func rotate() throws -> AuditRotation {

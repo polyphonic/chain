@@ -119,6 +119,63 @@ fn capacity_failure_keeps_committed_history_readable() {
 }
 
 #[test]
+fn concurrent_capacity_increase_records_one_decision() {
+    let dir = root();
+    let writers = [create(dir.path()), open(dir.path())];
+    let start = std::sync::Barrier::new(2);
+    std::thread::scope(|scope| {
+        let jobs = writers.map(|writer| {
+            let start = &start;
+            scope.spawn(move || {
+                start.wait();
+                writer.increase_capacity(1024).is_ok()
+            })
+        });
+        let results = jobs.map(|job| job.join().unwrap());
+        assert_ne!(results[0], results[1]);
+    });
+    let reopened = open(dir.path());
+    assert_eq!(reopened.capacity().unwrap().1, 1024);
+    let rows = reopened.query(&query(10), None).unwrap().rows;
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0].event.request_id, rows[1].event.request_id);
+    assert_eq!(rows[0].details.fields, ["capacityMiB:512:1024"]);
+}
+
+#[test]
+fn capacity_expansion_is_local_durable_and_never_drops_receipts() {
+    let dir = root();
+    let db = create(dir.path());
+    let old = event("human", 10.);
+    db.append(&old, &Details::default()).unwrap();
+    let (allocated, limit) = db.capacity().unwrap();
+    assert_eq!(limit, 512);
+    crate::store::limit_growth(&db.db, allocated).unwrap();
+    assert_eq!(db.capacity_percent().unwrap(), 100);
+    for invalid in [0, 512, 513, 8193, i64::MAX] {
+        assert!(db.increase_capacity(invalid).is_err());
+    }
+    db.increase_capacity(2048).unwrap();
+    drop(db);
+    let db = open(dir.path());
+    assert_eq!(db.capacity().unwrap().1, 2048);
+    assert!(db.increase_capacity(1024).is_err());
+    assert!(db.increase_capacity(2048).is_err());
+    let rows = db.query(&query(10), None).unwrap().rows;
+    assert_eq!(rows.len(), 3);
+    assert_eq!(rows[2].event.id, old.id.to_ascii_uppercase());
+    assert_eq!(rows[0].event.request_id, rows[1].event.request_id);
+    assert_eq!(rows[0].details.fields, ["capacityMiB:512:2048"]);
+    assert_eq!(rows[0].event.actor, "human");
+    assert_eq!(rows[1].event.outcome, "started");
+    db.db.execute_batch("CREATE TEMP TRIGGER stop BEFORE INSERT ON receipts BEGIN SELECT RAISE(ABORT,'full'); END;").unwrap();
+    assert!(db.increase_capacity(4096).is_err());
+    assert_eq!(db.capacity().unwrap().1, 2048);
+    assert_eq!(db.query(&query(10), None).unwrap().rows.len(), 3);
+    db.verify().unwrap();
+}
+
+#[test]
 fn replication_preserves_details_precision_and_rolls_back_conflicting_pages() {
     let src = root();
     let dst = root();
@@ -699,6 +756,81 @@ fn million_receipts() {
         assert!(page.next.is_some());
         eprintln!("100 receipts by {name}: {:?}", start.elapsed());
     }
+}
+
+#[test]
+#[ignore = "synthetic Chainpass history measurement"]
+fn chainpass_million_receipts() {
+    let dir = root();
+    let db = create(dir.path());
+    let tool = "chainpass_vercel_project";
+    let actor = "agent:fixture";
+    // Bulk-load 500,000 requests with two receipts each. Measure only the
+    // public API below, including the first actor query after reopening.
+    let inserted = db
+        .db
+        .execute(
+            "WITH RECURSIVE requests(i,r) AS (
+                VALUES(1,randomblob(16)) UNION ALL
+                SELECT i+1,randomblob(16) FROM requests WHERE i<500000
+             ), stages(s) AS (VALUES(0),(1))
+             INSERT INTO receipts(id,at,actor,operation,item,outcome,request,action,fields)
+             SELECT randomblob(16),i*2+s,CASE WHEN i%4=0 THEN ? ELSE 'agent:other' END,
+                    'authentication',?,CASE WHEN s=0 THEN 'started' WHEN i%3=0 THEN 'denied'
+                    ELSE 'succeeded' END,r,'operation',?
+             FROM requests CROSS JOIN stages",
+            rusqlite::params![actor, ID.as_bytes(), tool],
+        )
+        .unwrap();
+    assert_eq!(inserted, 1_000_000);
+    drop(db);
+    let start = Instant::now();
+    let db = open(dir.path());
+    let reopen = start.elapsed();
+    let q = AuditQuery {
+        actor: Some(actor.into()),
+        ..query(100)
+    };
+    let start = Instant::now();
+    let page = db.query(&q, None).unwrap();
+    let first = start.elapsed();
+    let start = Instant::now();
+    let next = db.query(&q, Some(page.next.unwrap())).unwrap();
+    let second = start.elapsed();
+    assert!(page.rows.last().unwrap().event.time > next.rows[0].event.time);
+    for batch in [page, next] {
+        assert_eq!(batch.rows.len(), 100);
+        for pair in batch.rows.chunks_exact(2) {
+            assert_eq!(pair[0].event.request_id, pair[1].event.request_id);
+            assert_eq!(pair[1].event.outcome, "started");
+            assert!(matches!(
+                pair[0].event.outcome.as_str(),
+                "denied" | "succeeded"
+            ));
+            for row in pair {
+                assert_eq!(row.event.actor, actor);
+                assert_eq!(row.details.fields, [tool]);
+            }
+        }
+    }
+    let details = Details {
+        fields: vec![tool.into()],
+        ..Details::default()
+    };
+    let start = Instant::now();
+    for i in 0..25 {
+        let mut row = event(actor, f64::from(1_000_002 + i * 2));
+        row.operation = "authentication".into();
+        row.outcome = "started".into();
+        db.append(&row, &details).unwrap();
+        row.id = Uuid::new_v4().to_string();
+        row.time += 1.;
+        row.outcome = "succeeded".into();
+        db.append(&row, &details).unwrap();
+    }
+    let pair = start.elapsed() / 25;
+    let capacity = db.capacity_percent().unwrap();
+    eprintln!("Chainpass 1M: {capacity}% allocated; reopen {reopen:?}; 100 by actor {first:?}, next {second:?}; mean durable pair {pair:?}");
 }
 
 #[cfg(unix)]

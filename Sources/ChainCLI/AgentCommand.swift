@@ -11,6 +11,7 @@ extension ChainCLI {
             print("""
             Use only the Chain MCP connection the owner selected for this task.
             Owner commands accept vault UUIDs or local aliases. Configurations and references use the fixed UUID. Renaming a vault leaves its alias unchanged.
+            For a Chainpass check, call the configured chainpass_* tool once with {}. The owner approves each request. Never fall back to a field read or retry automatically.
             Explain why the task needs the field before requesting it. Keep secrets out of the explanation.
             Use chain_list with limit and includeFields=true to find granted field names.
             If discovery is unavailable, ask the owner for an exact item ID and field.
@@ -81,8 +82,17 @@ extension ChainCLI {
                                         "arguments": .object(["id": .string(item), "field": .string(field)])]))
         case "monitor":
             let name = try args.require("--agent")
+            let details = args.flag("--details")
             guard db == nil, let limit = Int(try args.option("--limit") ?? "100") else { throw ChainError.invalidInput }
             try args.finish()
+            if details {
+                let controller = try agentVault(id: scope).access
+                try await HumanAuthentication.authorize(controller) {
+                    let reason = "Show the tools and field names used by launcher \(name) in vault \(scope.uuidString.prefix(8))"
+                    try await AppleDeviceAuthenticator().authenticate(reason: reason, cancelled: { Task.isCancelled })
+                }
+                return try output(controller.agentReceipts(name, limit: limit, caller: .human))
+            }
             let query = try AuditQuery(actor: "agent:" + name, itemID: nil, outcome: nil, since: nil, until: nil, limit: limit)
             try output(try self.vault(id: scope).access.events(caller: .human, query: query))
         default: throw ChainError.invalidInput

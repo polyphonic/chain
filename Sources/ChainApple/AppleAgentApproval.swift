@@ -10,12 +10,16 @@ public enum AppleAgentApproval {
     public static func authorize(_ request: AgentAccessRequest, cancelled: () -> Bool = { false }) throws {
         // No values/URLs enter this prompt. Control/bidi characters cannot spoof its structure.
         let label = String(request.item.label.unicodeScalars.filter { !CharacterSet.controlCharacters.contains($0) && !CharacterSet.illegalCharacters.contains($0) && !((0x202A...0x202E).contains($0.value) || (0x2066...0x2069).contains($0.value)) }.prefix(80).map(Character.init))
-        let reason = "ChainPass: \(request.agent) wants to read ‘\(request.field)’ from ‘\(label)’ (\(request.item.id.uuidString.prefix(8))). Allow once? The agent may keep the value."
+        let reason = "Chain: \(request.agent) wants to read ‘\(request.field)’ from ‘\(label)’ (\(request.item.id.uuidString.prefix(8))). Allow once? The agent may keep the value."
         try approve(reason, cancelled: cancelled)
     }
 
     public static func authorizeGit(_ review: String, cancelled: () -> Bool) throws {
-        try approve("ChainPass: " + review, cancelled: cancelled)
+        try authorizeChainpass(review, cancelled: cancelled)
+    }
+
+    public static func authorizeChainpass(_ review: String, cancelled: () -> Bool) throws {
+        try approve("Chainpass: " + review, cancelled: cancelled)
     }
 
     private static func approve(_ reason: String, cancelled: () -> Bool) throws {

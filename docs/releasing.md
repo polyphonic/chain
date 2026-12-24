@@ -21,7 +21,9 @@ claude plugin validate .claude-plugin/plugin.json
 
 Check that the archive includes `skills/chain`, `.claude-plugin`, `.cursor-plugin` and `brand/assets/chain-mark-flat-gold.svg`. The formula installs those files in `share/chain`. Neither installer should register an agent, run setup or change client permissions.
 
-Increment the [Apple build number](apple-signing.md) and build both macOS architectures with `npm run build:universal`. Sign the host and terminal with Developer ID and the correct entitlements, notarize and staple the bundle, and verify a clean installation. Check that the shared folder still reads **Chain** in Finder after an upgrade. The package includes both executables and the license notices. Validate locally before packaging:
+Increment the [Apple build number](apple-signing.md) and run `npm run build` with arm64 Node.js on an Apple silicon Mac. The package requires macOS 15 or later. Both `chain` and `chain-tui` must contain only arm64 code and load their libraries from macOS.
+
+Sign the host and terminal with Developer ID and the correct entitlements, notarize and staple the bundle, and verify a clean installation. Check that the shared folder still reads **Chain** in Finder after an upgrade. The package includes both executables and the license notices. Validate locally before packaging:
 
 ```sh
 CHAIN_PUBLISH_APPROVED=1 node scripts/check-release.mjs

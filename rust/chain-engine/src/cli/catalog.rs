@@ -84,7 +84,6 @@ const REPLACE: &str = "ID --stdin-json [--expected-revision TOKEN] [--allow-cate
 const LIST: &str = "[--search TEXT] [--category CATEGORY | --codes]";
 const INPUT: &str = "Send one JSON object on stdin with version 1, label, category and a fields object. Run chain capabilities --json for categories. Keep secret values out of arguments.";
 const ACCESS: &str = "Separate item IDs and field names with commas. A grant covers every listed field on every listed item. Use --long-lived for more than a day and --approve-on-use for approval on each read. The MCP host receives any values it reads.";
-const ENV: &str = "Preview only. Applying a migration or running a command requires a device-only key and is disabled.";
 const SHOW: &str = "Without a selector, show returns metadata only. Use --field with a field name or --totp with an authenticator ID. Both require --reveal and write the selected value to stdout.";
 
 // Both spellings are supported; the assignment flag matches the spelling.
@@ -273,15 +272,18 @@ const MAC: &[Section] = &[
         cmd("agent reference", "ID --field FIELD (--vault UUID|ALIAS | --db UUID|ALIAS)", "Make a vault-scoped reference without reading a value"),
         cmd("agent resolve", "URI (--vault UUID|ALIAS | --db UUID|ALIAS)", "Validate a reference and print chain_read arguments")
             .note("Only accepts references for the specified vault. The agent still needs permission for this field."),
-        cmd("agent monitor", "--vault UUID|ALIAS --agent NAME [--limit N]", "Show recent Keychain receipts for one agent")
-            .note("Returns one snapshot. For a KeePass file use chain db audit FILE."),
+        cmd("agent monitor", "--vault UUID|ALIAS --agent NAME [--limit N] [--details]", "Show recent Keychain receipts for one agent")
+            .note("Use --details to include the Chainpass tool or granted field on each receipt. Returns one snapshot. For a KeePass file use chain db audit FILE."),
         cmd("mcp", "[--vault UUID|ALIAS | --db UUID|ALIAS | --kdbx-vault UUID|ALIAS] --agent NAME [--no-prompt]", "Start an MCP server over stdio")
             .note("Start one server per vault. Use a UUID or local alias from chain vault list. For KeePass, use --db with an open sharing window. Both the Mac and the vault must allow agent access. The agent can find granted fields with chain_list, read one with chain_read and check receipts with chain_audit. --no-prompt denies reads that need approval.")
             .example("chain --vault UUID mcp --agent build"),
         cmd("audit", "[--actor human|agent:NAME] [--item ID] [--outcome OUTCOME] [--since ISO_DATE] [--until ISO_DATE] [--limit N]", "Show recent activity")
             .example("chain audit --outcome denied --limit 10"),
-        cmd("audit verify", "", "Check receipts for gaps and unfinished operations"),
-        cmd("audit rotate", "", "Start a new log segment and keep the old one"),
+        cmd("audit verify", "", "Scan the history for requests missing a final receipt"),
+        cmd("audit capacity", "[--increase-mib 1024|2048|4096|8192]", "Check or raise the local Keychain vault history limit")
+            .note("Increasing the limit requires Mac authentication. Reopen existing sessions to use the new allowance."),
+        cmd("audit rotate", "", "Checkpoint the encrypted history and keep all receipts")
+            .note("Flush the journal into the database. This does not archive receipts or reset the database size limit."),
     ]),
     ("Developer keys", &[
         cmd("key discover", "[--home DIR] [--provider homebrew|macgpg|macports]", "Show OpenPGP fingerprints and signing availability").readable()
@@ -293,6 +295,14 @@ const MAC: &[Section] = &[
         cmd("git commit", "--key NAME -m MESSAGE --vault UUID|ALIAS", "Sign the staged changes with a linked OpenPGP key")
             .note("Use a trusted repository. Review the staged changes first. Git runs its normal hooks. Chain asks for approval on each commit. GnuPG handles passphrases.")
             .example("chain git commit --key work -m Update --vault UUID"),
+        cmd("pass config", "--client opencode|hermes --agent NAME --vault UUID|ALIAS --item ID --operation OP --target NAME", "Preview a Chainpass connection without saving settings or granting access")
+            .note("Choose aws-identity with a profile, https-basic with a hostname, vercel-project or neon-project with a project ID, or gcp-project with a project number. Use a dedicated credential without read grants.")
+            .example("chain pass config --client opencode --agent build --vault UUID --item ID --operation aws-identity --target work"),
+        cmd("pass adopt", "--vault UUID|ALIAS --operation OP --target ID --stdin", "Save one project access token on this Mac with owner approval")
+            .note("Pipe a dedicated Vercel or Neon token or a short-lived Google Cloud access token. Use vercel-project, neon-project or gcp-project. No automatic refresh."),
+        cmd("pass mcp", "--agent NAME --vault UUID|ALIAS --item ID --operation OP --target NAME", "Request one fixed Chainpass operation with Mac approval on every use")
+            .note("Keychain only. Use pass config to preview the launcher. A paused device or disabled vault blocks every operation.")
+            .example("chain pass mcp --agent build --vault UUID --item ID --operation https-basic --target staging.example.org"),
         cmd("git mcp", "--agent NAME --vault UUID|ALIAS --key ID --repo DIR", "Start a Git-only MCP connection for one trusted repository")
             .note("Use a link ID from key list and the absolute worktree root. The only tool accepts a commit message. The owner must approve Git and local hooks, then the exact signing request. No read tools or unattended signing.")
             .example("chain git mcp --agent build --vault UUID --key ID --repo /path/to/project"),
@@ -327,11 +337,7 @@ const MAC: &[Section] = &[
         cmd("record inspect", "ID", "Inspect record metadata").readable(),
         cmd("record get", "ID --reveal", "Reveal a whole record and its revision"),
     ]),
-    ("Environment and files", &[
-        cmd("init", "[PATH] [--recursive]", "Preview environment files").note(ENV),
-        cmd("env init", "[PATH] [--recursive]", "Preview environment files").note(ENV),
-        cmd("env migrate", "[PATH [--recursive] | --file PATH]", "Preview an environment file migration").note(ENV),
-        cmd("env recover", "--stage PATH", "Inspect a retained migration stage").note(ENV),
+    ("Files", &[
         cmd("files inspect", "PATH", "Check the file vault format"),
         cmd("files add", "PATH --label NAME --stdin", "Register a file vault using stdin"),
         cmd("files list", "", "List registered file vaults").readable(),

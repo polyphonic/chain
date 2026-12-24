@@ -35,6 +35,35 @@ To verify app/CLI parity, open the same synthetic vault in the development-signe
 
 For signed KeePass tests, use a disposable Mac account and set `CHAIN_EXPECT_ENCRYPTED_HISTORY=1`. The history and its catalog key persist outside `CHAIN_HOME`. The signed selector fixture needs `Sources/ChainCLI/KeePassPolicy.swift` and `-DCHAIN_SIGNED_SELECTOR_FIXTURE` to serve the terminal's history requests.
 
+## Chainpass checks
+
+On an Apple silicon Mac, build the fixtures and run the protocol tests. The optional AWS tests need Amazon's signed CLI at `/usr/local/aws-cli/aws`. The installed-client tests need OpenCode and Hermes Agent in Applications.
+
+```sh
+swift build --force-resolved-versions
+CHAIN_TEST_AWS_CLI=/usr/local/aws-cli/aws swift test --force-resolved-versions --filter ChainpassTests
+CHAIN_TEST_AWS_CLI=/usr/local/aws-cli/aws python3 -B Tests/chainpass.test.py -v
+CHAIN_TEST_AWS_CLI=/usr/local/aws-cli/aws python3 -B Tests/chainpass-agents.py -v
+```
+
+The client tests use disposable profiles, a scripted local model and the real MCP transport. A fixture supplies synthetic records and approval decisions. Only the fixture can redirect provider requests to local HTTP. The tests check which requests reached the destination, reopen the encrypted receipts and look for credential markers in model requests, process output and selected client files.
+
+For the separate `chain.proof` storage test, use the debug objects and a fresh output path. This test adds one synthetic, device-only Keychain row in a random namespace. It checks vault disablement, denial, one approved use and device pause, then removes the row. The policy files and encrypted history are temporary. Both runs simulate the HTTPS exchange.
+
+```sh
+xcrun swiftc -target arm64-apple-macos15.0 -I .build/debug -I .build/debug/include \
+  -L .build/debug -lChainRustEngine -framework IOKit -framework Security \
+  .build/debug/{Crypto,ChainCore,ChainApple,ChainClient}.o Tests/Signing/ChainpassProof.swift \
+  -o .build/ChainpassStorage
+python3 scripts/build-signed.py --test-probe proof --binary .build/ChainpassStorage --output .build/ChainpassStorage.app
+python3 scripts/verify-bundle.py --storage-probe .build/ChainpassStorage.app
+.build/ChainpassStorage.app/Contents/MacOS/chain
+```
+
+The default run simulates the decisions. For the attended check, run `.build/ChainpassStorage.app/Contents/MacOS/chain --attended` from a terminal in the test login. Look for **Synthetic Chainpass proof**, `https://staging.example.invalid/` and **Unverified launcher: synthetic**. Deny the first prompt, then approve the second with Touch ID. Repeat with the Mac password fallback. Stop if the prompt is incomplete.
+
+Before release, follow [Chainpass setup](mcp.md#check-a-credential-with-chainpass-on-mac) with the signed `chain.cli` host, disposable accounts and a staging site you control. Deny and approve each check from both clients. Confirm the destination’s request count and compare the result with `agent monitor --details`. Pause the device during a request, close the client during another and let one expire. Check that a denied request never sends a credential. Keep real credentials and existing client profiles out of the test.
+
 ## OpenPGP signing checks
 
 On an Apple silicon Mac with Homebrew GnuPG, use the signed CLI above for discovery and Git’s signing callback:

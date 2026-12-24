@@ -64,6 +64,11 @@ def render(check=False):
     normal, git = tools("automatic"), tools("git-only")
     assert set(normal) == {"chain_list", "chain_read", "chain_audit"}
     assert set(git) == {"chain_git_commit"}
+    passes = {}
+    for operation in ["aws-identity", "https-basic", "vercel-project", "neon-project", "gcp-project"]:
+        profile = tools("pass-" + operation)
+        assert set(profile) == {"chainpass_" + operation.replace("-", "_")}
+        passes.update(profile)
     assert tools("automatic", scoped=True) == {"chain_read": normal["chain_read"]}
     categories = normal["chain_list"]["properties"]["category"]["enum"]
     assert json.loads(subprocess.check_output(["dist/chain", "capabilities", "--json"], cwd=ROOT))["categories"] == categories
@@ -71,7 +76,7 @@ def render(check=False):
              f"including {sum(k.startswith('db ') for k in portable)} database commands. "
              "These counts exclude aliases and startup shortcuts.",
              "", "### MCP arguments", ""]
-    for name, schema in {**normal, **git}.items():
+    for name, schema in {**normal, **git, **passes}.items():
         assert schema["additionalProperties"] is False
         args = [parameter(k, v, schema.get("required", [])) for k, v in schema["properties"].items()]
         lines.append(f"- `{name}`: " + ("; ".join(args) if args else "empty object `{}`") + ".")

@@ -8,7 +8,8 @@ use std::{
 };
 use uuid::Uuid;
 
-const RECEIPT_DATABASE_BYTES: i64 = 512 * 1024 * 1024;
+const MIB: i64 = 1024 * 1024;
+const DEFAULT_LIMIT_MIB: i64 = 512;
 const RETAINED_JOURNAL_BYTES: i64 = 4 * 1024 * 1024;
 
 // SQLite enforces this across all write paths on the connection, including
@@ -194,6 +195,93 @@ pub(super) fn create_database(
 }
 
 impl AuditStore {
+    // Keep the original schema and default for existing stores. The optional
+    // allowance is local to this encrypted database and never replicated.
+    fn allowance(db: &Connection) -> Result<i64, Error> {
+        let exists: bool = db.query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name='history_budget')",
+            [],
+            |r| r.get(0),
+        )?;
+        if !exists {
+            return Ok(DEFAULT_LIMIT_MIB);
+        }
+        let limit = db.query_row(
+            "SELECT mib FROM history_budget WHERE singleton=1",
+            [],
+            |r| r.get(0),
+        )?;
+        match limit {
+            1024 | 2048 | 4096 | 8192 => Ok(limit),
+            _ => Err(Error::WrongStore),
+        }
+    }
+
+    pub(super) fn capacity(&self) -> Result<(i64, i64), Error> {
+        self.check_live_file()?;
+        let pages: i64 = self.db.query_row("PRAGMA page_count", [], |r| r.get(0))?;
+        let page = self
+            .db
+            .query_row("PRAGMA cipher_page_size", [], |r| r.get::<_, String>(0))?
+            .parse::<i64>()
+            .map_err(|_| Error::Unavailable)?;
+        let allocated = pages.checked_mul(page).ok_or(Error::Unavailable)?;
+        Ok((allocated, Self::allowance(&self.db)?))
+    }
+
+    /// Called only by the authenticated owner. No vault data or history is
+    /// removed. Reserve room on this connection before writing the decision
+    /// so a database that has hit its page limit can still recover.
+    pub(super) fn increase_capacity(&self, mib: i64) -> Result<(), Error> {
+        let (allocated, previous) = self.capacity()?;
+        if !matches!(mib, 1024 | 2048 | 4096 | 8192) || mib <= previous || mib * MIB <= allocated {
+            return Err(Error::Invalid);
+        }
+        limit_growth(&self.db, mib * MIB)?;
+        let result = (|| {
+            let tx = rusqlite::Transaction::new_unchecked(
+                &self.db,
+                rusqlite::TransactionBehavior::Immediate,
+            )?;
+            if Self::allowance(&tx)? != previous {
+                return Err(Error::Invalid);
+            }
+            tx.execute_batch(
+                "CREATE TABLE IF NOT EXISTS history_budget (
+                singleton INTEGER PRIMARY KEY CHECK(singleton=1), mib INTEGER NOT NULL
+            ) STRICT;",
+            )?;
+            tx.execute("INSERT INTO history_budget VALUES(1,?) ON CONFLICT(singleton) DO UPDATE SET mib=excluded.mib", [mib])?;
+            let request_id = Uuid::new_v4().to_string();
+            let details = Details {
+                fields: vec![format!("capacityMiB:{previous}:{mib}")],
+                ..Details::default()
+            };
+            for outcome in ["started", "succeeded"] {
+                let event = AuditEvent {
+                    id: Uuid::new_v4().to_string(),
+                    time: std::time::UNIX_EPOCH
+                        .elapsed()
+                        .map_err(|_| Error::Unavailable)?
+                        .as_secs_f64(),
+                    actor: "human".into(),
+                    operation: "auditRotate".into(),
+                    item_id: None,
+                    outcome: outcome.into(),
+                    request_id: request_id.clone(),
+                };
+                self.insert(&event, &details)?;
+            }
+            self.check_live_file()?;
+            tx.commit()?;
+            Ok(())
+        })();
+        if result.is_err() {
+            limit_growth(&self.db, previous * MIB)?;
+        }
+        result
+    }
+
     /// Fraction of the configured database limit occupied by allocated pages.
     /// A live WAL can require additional disk space.
     pub fn capacity_percent(&self) -> Result<u8, Error> {
@@ -237,7 +325,7 @@ impl AuditStore {
         if mode != "wal" {
             return Err(Error::Unavailable);
         }
-        limit_growth(&db, RECEIPT_DATABASE_BYTES)?;
+        limit_growth(&db, Self::allowance(&db)? * MIB)?;
         Ok(Self { db, vault, path })
     }
 

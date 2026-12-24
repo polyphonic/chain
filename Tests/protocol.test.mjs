@@ -890,7 +890,7 @@ test("vault selection isolates audit streams and rejects invalid IDs", () => {
   }
 });
 
-test("iCloud-only policy refuses new local-only environment custody", () => {
+test("the release CLI rejects environment execution", () => {
   const home = mkdtempSync(join(tmpdir(), "chain-custody-"));
   try {
     const result = spawnSync(
@@ -903,7 +903,7 @@ test("iCloud-only policy refuses new local-only environment custody", () => {
       }
     );
     assert.equal(result.status, 1);
-    assert.ok(result.stderr.includes("localCustodyUnsupported"));
+    assert.ok(!result.stderr.includes("synthetic-private"));
     assert.equal(result.stdout, "");
   } finally {
     rmSync(home, { recursive: true, force: true });
@@ -1125,7 +1125,7 @@ test("Chain JSON imports reject malformed or unsupported records before authenti
   }
 });
 
-test("environment previews bound aggregate input and keep apply disabled without disclosing values", () => {
+test("retired environment previews reject all inputs without disclosing values", () => {
   const home = mkdtempSync(join(tmpdir(), "chain-env-preview-"));
   const project = join(home, "project");
   try {
@@ -1138,33 +1138,21 @@ test("environment previews bound aggregate input and keep apply disabled without
         encoding: "utf8",
         timeout: 10_000,
       });
-    const preview = run("init", project);
-    assert.equal(preview.error, undefined);
-    assert.equal(preview.status, 0, preview.stderr);
-    assert.equal(JSON.parse(preview.stdout)[0].status, "plaintext");
-    assert.ok(!preview.stdout.includes("synthetic-private-preview-marker"));
-    const disabled = run("init", project, "--apply");
-    assert.equal(disabled.status, 1);
-    assert.equal(
-      JSON.parse(disabled.stderr).error.code,
-      "localCustodyUnsupported"
-    );
-    assert.equal(disabled.stdout, "");
-    assert.deepEqual(readdirSync(project), [".env"]);
-    for (let index = 0; index < 17; index += 1) {
-      writeFileSync(
-        join(project, `.env.synthetic-${index}`),
-        Buffer.alloc(1_048_576, 120)
-      );
+    for (const args of [
+      ["init", project],
+      ["init", project, "--apply"],
+      ["env", "init", project],
+      ["env", "migrate", project],
+      ["env", "recover", "--stage", project],
+    ]) {
+      const result = run(...args);
+      assert.equal(result.error, undefined);
+      assert.equal(result.status, 1);
+      assert.equal(result.stdout, "");
+      assert.ok(!result.stderr.includes("synthetic-private-preview-marker"));
     }
-    const bounded = run("init", project, "--recursive");
-    assert.equal(bounded.error, undefined);
-    assert.equal(bounded.status, 1);
-    assert.equal(JSON.parse(bounded.stderr).error.code, "invalidInput");
-    assert.equal(bounded.stdout, "");
-    assert.ok(!bounded.stderr.includes("synthetic-private-preview-marker"));
     assert.equal(readFileSync(join(project, ".env"), "utf8"), original);
-    assert.equal(readdirSync(project).length, 18);
+    assert.deepEqual(readdirSync(project), [".env"]);
   } finally {
     rmSync(home, { recursive: true, force: true });
   }

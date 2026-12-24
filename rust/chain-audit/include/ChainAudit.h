@@ -8,6 +8,8 @@ extern "C" {
 #endif
 
 typedef struct ChainAuditStore ChainAuditStore;
+int32_t chain_audit_append_chainpass(const ChainAuditStore *store, const uint8_t *event, size_t event_len,
+                                    const uint8_t *tool, size_t tool_len);
 int32_t chain_audit_append_granted_read(const ChainAuditStore *store, const uint8_t *event, size_t event_len,
                                         const uint8_t *field, size_t field_len, const uint8_t grant[16], bool on_use);
 /* Vault and item identifiers are 16 UUID bytes in network order. key is 32
@@ -65,6 +67,9 @@ int32_t chain_audit_owner_page(ChainAuditStore *store, const uint8_t *query, siz
     void *context, void (*receive)(void *, const uint8_t *, size_t));
 
 int32_t chain_audit_checkpoint(const ChainAuditStore *store);
+/* Owner maintenance only. An increase requires native authentication by the host. */
+int32_t chain_audit_capacity(const ChainAuditStore *store, int64_t *allocated_bytes, int64_t *limit_mib);
+int32_t chain_audit_increase_capacity(const ChainAuditStore *store, int64_t limit_mib);
 int32_t chain_audit_repair_marker(const ChainAuditStore *store, const uint8_t *source, size_t len, bool authorize);
 /* Owner replication: complete metadata, ordered by local commit sequence. */
 int32_t chain_audit_export_batch(const ChainAuditStore *store, int64_t after, int64_t end, int64_t *through,

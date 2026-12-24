@@ -374,6 +374,15 @@ impl Theme {
             self.rgb(255, 143, 143)
         }
     }
+    pub fn trash_selected(self) -> Style {
+        if self.basic() {
+            self.selected(true)
+        } else {
+            Style::default()
+                .fg(self.rgb(255, 255, 255))
+                .bg(self.rgb(175, 0, 0))
+        }
+    }
     pub fn canvas(self) -> Style {
         if self.basic() {
             Style::default()

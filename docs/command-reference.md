@@ -9,7 +9,7 @@ Use `chain help --json` to check your installed edition. For help with a single 
 - Replace uppercase names with values. `ID` and `UUID` are UUIDs. Pass each value as a separate argument, for example `--label "Test login"`. Avoid `--flag=value`. Supply each option once.
 - Brackets mean optional. Parentheses group alternatives; choose one side of `|`. Omit the punctuation. A flag without a value is a switch. `--yes`, `--apply` and `--reveal` have different effects: confirmation, writing a preview and disclosing protected data. Use only the flags shown for that action, plus the applicable global options below.
 - `-h` or `--help` opens help. `-V` or `--version` prints the version. `chain menu` searches commands; Enter shows help, Esc closes. `--all` prints the index. `--json` requests machine output where shown. Many commands always print JSON and reject an extra `--json`. Plaintext export requires both `--json` and `--reveal`.
-- On Mac, `--vault UUID|ALIAS` selects a Keychain vault for owner commands, before the command or at the end. The default is the original Keychain vault. `vault create` allocates a new UUID and `vault list` lists vaults. Use the explicit selectors shown for `agent`, `key` and `git`. Omit vault selectors for discovery, generation and diagnostics. Mac `--json-errors` requests structured stderr for native commands. Database operations and portable builds do not accept it.
+- On Mac, `--vault UUID|ALIAS` selects a Keychain vault for owner commands, before the command or at the end. The default is the original Keychain vault. `vault create` allocates a new UUID and `vault list` lists vaults. Use the explicit selectors shown for `agent`, `pass`, `key` and `git`. Omit vault selectors for discovery, generation and diagnostics. Mac `--json-errors` requests structured stderr for native commands. Database operations and portable builds do not accept it.
 - On both editions, `chain --vault /absolute/file.kdbx ACTION …` selects a file for supported actions. Put the selector first. A registration UUID for MCP goes after `mcp --db`; a file path goes after `db ACTION`. Never pass a password as a command argument.
 - Bare `chain` opens the startup vault or picker. `chain tui` opens the picker. `chain /absolute/file.kdbx`, `chain --kdbx FILE` and `chain tui --kdbx FILE` open a file. On Mac, `chain tui --vault UUID|ALIAS` opens a Keychain vault. Use `chain tui --demo` alone for sample data. In the terminal, `/` searches, Enter opens, F2 shows owner tools and Ctrl-L locks. See [terminal controls](../rust/chain-tui/README.md).
 
@@ -25,6 +25,11 @@ The Mac catalog has 138 commands. The portable catalog has 44, including 36 data
 - `chain_read`: `field` (required, string, 1 to 64 UTF-8 bytes); `id` (required, uuid).
 - `chain_audit`: empty object `{}`.
 - `chain_git_commit`: `message` (required, string, 1 to 120 UTF-8 bytes).
+- `chainpass_aws_identity`: empty object `{}`.
+- `chainpass_https_basic`: empty object `{}`.
+- `chainpass_vercel_project`: empty object `{}`.
+- `chainpass_neon_project`: empty object `{}`.
+- `chainpass_gcp_project`: empty object `{}`.
 
 ### Categories
 
@@ -156,12 +161,13 @@ Entries marked **Both** accept the same syntax on Mac and portable builds. Unmar
 - `chain agent config (--vault UUID|ALIAS | --db UUID|ALIAS) --agent NAME --client CLIENT [--no-prompt]`: Print a scoped MCP configuration.
 - `chain agent reference ID --field FIELD (--vault UUID|ALIAS | --db UUID|ALIAS)`: Make a vault-scoped reference without reading a value.
 - `chain agent resolve URI (--vault UUID|ALIAS | --db UUID|ALIAS)`: Validate a reference and print chain_read arguments.
-- `chain agent monitor --vault UUID|ALIAS --agent NAME [--limit N]`: Show recent Keychain receipts for one agent.
+- `chain agent monitor --vault UUID|ALIAS --agent NAME [--limit N] [--details]`: Show recent Keychain receipts for one agent.
 - `chain mcp [--vault UUID|ALIAS | --db UUID|ALIAS | --kdbx-vault UUID|ALIAS] --agent NAME [--no-prompt]`: Start an MCP server over stdio.
 - **Portable** `chain mcp (--db UUID|ALIAS | --kdbx-vault UUID|ALIAS) --agent NAME [--no-prompt]`: Start an MCP server for a file vault over stdio.
 - `chain audit [--actor human|agent:NAME] [--item ID] [--outcome OUTCOME] [--since ISO_DATE] [--until ISO_DATE] [--limit N]`: Show recent activity.
-- `chain audit verify`: Check receipts for gaps and unfinished operations.
-- `chain audit rotate`: Start a new log segment and keep the old one.
+- `chain audit verify`: Scan the history for requests missing a final receipt.
+- `chain audit capacity [--increase-mib 1024|2048|4096|8192]`: Check or raise the local Keychain vault history limit.
+- `chain audit rotate`: Checkpoint the encrypted history and keep all receipts.
 
 #### Developer keys
 
@@ -169,6 +175,9 @@ Entries marked **Both** accept the same syntax on Mac and portable builds. Unmar
 - `chain key link NAME --fingerprint FINGERPRINT --vault UUID|ALIAS [--home DIR] [--provider homebrew|macgpg|macports]`: Link an existing GnuPG signer on this Mac.
 - `chain key list --vault UUID|ALIAS [--json]`: List this Mac's linked OpenPGP signers.
 - `chain git commit --key NAME -m MESSAGE --vault UUID|ALIAS`: Sign the staged changes with a linked OpenPGP key.
+- `chain pass config --client opencode|hermes --agent NAME --vault UUID|ALIAS --item ID --operation OP --target NAME`: Preview a Chainpass connection without saving settings or granting access.
+- `chain pass adopt --vault UUID|ALIAS --operation OP --target ID --stdin`: Save one project access token on this Mac with owner approval.
+- `chain pass mcp --agent NAME --vault UUID|ALIAS --item ID --operation OP --target NAME`: Request one fixed Chainpass operation with Mac approval on every use.
 - `chain git mcp --agent NAME --vault UUID|ALIAS --key ID --repo DIR`: Start a Git-only MCP connection for one trusted repository.
 - `chain key ssh-add ID (--vault UUID|ALIAS | --file PATH)`: Load a selected SSH key into your current SSH agent for 15 minutes.
 - `chain key aws-process ID --profile NAME (--vault UUID|ALIAS | --file PATH)`: Supply one static profile to an AWS credential_process pipe.
@@ -195,12 +204,8 @@ Entries marked **Both** accept the same syntax on Mac and portable builds. Unmar
 - `chain record inspect ID [--json]`: Inspect record metadata.
 - `chain record get ID --reveal`: Reveal a whole record and its revision.
 
-#### Environment and files
+#### Files
 
-- `chain init [PATH] [--recursive]`: Preview environment files.
-- `chain env init [PATH] [--recursive]`: Preview environment files.
-- `chain env migrate [PATH [--recursive] | --file PATH]`: Preview an environment file migration.
-- `chain env recover --stage PATH`: Inspect a retained migration stage.
 - `chain files inspect PATH`: Check the file vault format.
 - `chain files add PATH --label NAME --stdin`: Register a file vault using stdin.
 - `chain files list [--json]`: List registered file vaults.
@@ -278,7 +283,7 @@ If an alias is missing, run `chain vault list` and check the storage type and re
 
 `backup` and `restore` use a separate recovery password of 16 to 512 UTF-8 bytes. Use the hidden prompt or `--password-stdin`. Preview `restore` before adding `--apply`. Restoring records does not restore grants. Keychain `import` takes the four CSV formats listed above or `chain-json`, from one file or stdin. `--apply` writes the previewed records. `export` writes plaintext; choose `chain-json` for reimport. `attachment import --local-only` keeps the small file on the device.
 
-`init`, `env init`, `env migrate` and `env recover` are previews. `--apply` on these commands and `env run` return `localCustodyUnsupported`. `env migrate --file PATH` excludes directory and recursive arguments. `files` operates on Cryptomator vaults. Use absolute engine and mount paths. Pick a provider from `files mounters`. Use an empty mount directory for a filesystem provider; omit `--mount` for `org.cryptomator.frontend.webdav.mount.FallbackMounter`.
+`files` operates on Cryptomator vaults. Use absolute engine and mount paths. Pick a provider from `files mounters`. Use an empty mount directory for a filesystem provider; omit `--mount` for `org.cryptomator.frontend.webdav.mount.FallbackMounter`.
 
 `serve --stdio` starts the locked owner JSON-RPC interface. `--exit-on-lock` ends that process on lock; `--mac-password` selects Mac password authentication. Keep this interface private. Agent clients use MCP.
 
@@ -289,7 +294,7 @@ Agent names contain 1 to 64 ASCII characters. Start with a letter or digit, then
 - Preview the same scope before `grant add`. Use a positive `--ttl` in seconds, up to 86,400 normally or 31,536,000 with `--long-lived`. `--until-revoked` excludes both TTL flags. `--approve-on-use` requires a fresh decision for each use.
 - `grant revoke` takes a single grant ID. `grant revoke-agent --agent NAME` previews the change. Apply with `--expected-revision TOKEN --yes`. `--include-any-agent` also removes shared grants, affecting other agents. Disabling vault access or pausing the device preserves grants.
 - `agent config` supports `opencode`, `hermes`, `claude`, `cursor` and `vscode`. Review its output before installation. `agent reference` and `agent resolve` use `chain://keychain/VAULT_UUID/ITEM_UUID/FIELD` or `chain://db/VAULT_UUID/ITEM_UUID/FIELD`. Use the matching lowercase vault UUID. Reference fields take 1 to 64 ASCII letters, numbers, dots, underscores or hyphens except `.` and `..`. Resolving returns call arguments without reading the field.
-- `agent monitor` is a single Keychain snapshot, limit 1 to 100 (default 100). `audit` accepts `human` or `agent:NAME`, item UUID, outcomes `started`, `succeeded`, `denied`, `failed`, ISO 8601 dates and limit 1 to 10,000 (default 100). Keep `--since` before `--until`. `audit verify` and `audit rotate` have no filter flags.
+- `agent monitor` is a single Keychain snapshot, limit 1 to 100 (default 100). `--details` requires Mac authentication and wraps each `event` with receipt metadata. For a Chainpass check the `fields` array contains the tool name. `audit` accepts `human` or `agent:NAME`, item UUID, outcomes `started`, `succeeded`, `denied`, `failed`, ISO 8601 dates and limit 1 to 10,000 (default 100). Keep `--since` before `--until`. `audit verify` and `audit rotate` have no filter flags.
 
 ## Signing
 
@@ -316,16 +321,21 @@ Start one server per scope. Ordinary Keychain MCP defaults to the original vault
 chain mcp --vault "$VAULT_ID" --agent build
 chain mcp --db "$REGISTRATION_ID" --agent build --no-prompt
 chain git mcp --agent build --vault "$VAULT_ID" --key "$LINK_ID" --repo "$WORKTREE"
+chain pass mcp --agent build --vault "$VAULT_ID" --item "$ITEM_ID" --operation aws-identity --target work
 ```
 
 Send one JSON-RPC 2.0 object per line on stdio. `initialize` takes `protocolVersion`, `clientInfo` with `name` and `version`, and `capabilities`. Supported versions are `2025-06-18` and `2025-11-25`. Check the negotiated version. Send `notifications/initialized`, then `tools/list` and `tools/call`. `ping` checks liveness. `notifications/cancelled` takes `requestId`. Supply only `name`, `arguments` and optional `_meta` to `tools/call`. Tool arguments reject extra properties.
 
-| Connection              | Tool               | Result in `result.content[0].text` (parse as JSON)                       |
-| ----------------------- | ------------------ | ------------------------------------------------------------------------ |
-| Ordinary                | `chain_list`       | Granted item summaries. With `limit`, returns `items` and `nextCursor`.  |
-| Ordinary or scoped read | `chain_read`       | `{"value":"…"}` for one permitted field. The client receives the secret. |
-| Ordinary                | `chain_audit`      | Recent receipts for this agent.                                          |
-| Git only                | `chain_git_commit` | `{"commit":"…"}` containing the new Git object ID.                       |
+| Connection              | Tool                     | Result in `result.content[0].text` (parse as JSON)                       |
+| ----------------------- | ------------------------ | ------------------------------------------------------------------------ |
+| Ordinary                | `chain_list`             | Granted item summaries. With `limit`, returns `items` and `nextCursor`.  |
+| Ordinary or scoped read | `chain_read`             | `{"value":"…"}` for one permitted field. The client receives the secret. |
+| Ordinary                | `chain_audit`            | Recent receipts for this agent.                                          |
+| Git only                | `chain_git_commit`       | `{"commit":"…"}` containing the new Git object ID.                       |
+| Chainpass AWS           | `chainpass_aws_identity` | `{"account":"123456789012"}` with the account number.                    |
+| Other Chainpass checks  | One `chainpass_*` tool   | `{"verified":true}` on a successful check.                               |
+
+`pass mcp` fixes one Keychain item, operation and target. See [Chainpass setup](mcp.md#check-a-credential-with-chainpass-on-mac) for the accepted targets. Send `{}` with a fresh call ID. The Mac owner must approve each request. Never retry automatically.
 
 See [all arguments](#mcp-arguments). For example, call `chain_list` with `{"search":"Fixture","limit":10,"includeFields":true}`. Search matches titles. Both `cursor` and `includeFields` require `limit`, even if `includeFields` is false. Keep the same filters and page size when passing `nextCursor` as `cursor`. `fieldScopes` describes allowed names, types, approval and expiry. Call `chain_read` with `{"id":"00000000-0000-0000-0000-000000000042","field":"value"}`. Call `chain_audit` with `{}`.
 

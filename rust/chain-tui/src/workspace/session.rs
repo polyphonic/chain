@@ -214,13 +214,7 @@ impl<M: Model + 'static> Workspace<M> {
         ] {
             configure(list, area, nav.theme, !nav.searching && nav.focus == pane);
         }
-        self.rail
-            .options(super::rail_rows(&nav.sections, nav.rail.height));
-        self.rail.select(super::rail_index(
-            nav.section,
-            self.rail.option_count(),
-            nav.sections.len(),
-        ));
+        super::refresh_rail(&self.rail, &nav.sections, nav.rail.height, nav.section);
         self.items.options(nav.rows).select(nav.selected);
         place(&self.input, nav.search);
         self.input
@@ -269,6 +263,15 @@ impl<M: Model + 'static> Workspace<M> {
             && !key.matches("ctrl+l")
             && !key.matches("ctrl+c")
         {
+            return;
+        }
+        if self.rail.is_focused() && key.code == KeyCode::Home {
+            cx.stop_propagation();
+            cx.prevent_default();
+            if self.widget_ready(cx) {
+                self.model.borrow_mut().select_row(Focus::Categories, 0);
+                self.paint(cx.app());
+            }
             return;
         }
         if (self.items.is_focused() || self.rail.is_focused() || self.menu.is_focused())
@@ -389,7 +392,12 @@ pub fn run<M: Model + 'static>(model: Rc<RefCell<M>>) -> io::Result<bool> {
                     let Some(nav) = model.navigation() else {
                         return;
                     };
-                    super::rail_section(index, nav.section, nav.sections.len())
+                    super::rail_section(
+                        index,
+                        nav.section,
+                        nav.sections.len(),
+                        ui.rail.option_count(),
+                    )
                 } else {
                     index
                 };

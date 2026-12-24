@@ -1,6 +1,6 @@
 # Vault terminal
 
-From the repository root on macOS or Linux:
+From the repository root on an Apple silicon Mac or Linux:
 
 ```sh
 export OPENTUI_LIB_DIR="$(sh scripts/opentui-native.sh)"
@@ -25,7 +25,7 @@ Use Left and Right to move between the library, results and item details. Up and
 
 Ctrl-F or `/` starts a search. Down moves to results. In a Keychain vault, Enter also searches usernames, domains and tags. Use Ctrl-N to create an item, Ctrl-E to edit and Ctrl-D or `*` to toggle a favorite. In a form, Up and Down change fields and Ctrl-S starts a review. Ctrl-L locks.
 
-Both vault types use OpenTUI, including in monochrome and 16-color terminals. The selection arrow works without color. Below Licenses, Down moves through Manage folders and Password health to Trash. Press Shift-T to go straight to Trash.
+Both vault types use OpenTUI, including in monochrome and 16-color terminals. The selection arrow works without color. Keys sits between Passkeys and Licenses. Below Licenses, Down moves through Manage folders, Overview, Password health, Access activity and Agent access. Trash stays at the bottom as the list scrolls. Press Shift-T to go straight there.
 
 | To                  | From the library                                                                                                |
 | ------------------- | --------------------------------------------------------------------------------------------------------------- |

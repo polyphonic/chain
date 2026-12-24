@@ -6,7 +6,7 @@ platform=${1:-}
 if [ -z "$platform" ]; then
     case "$(uname -s)-$(uname -m)" in
         Darwin-arm64) platform=darwin-arm64 ;;
-        Darwin-x86_64) platform=darwin-x64 ;;
+        Darwin-*) echo 'Chain for Mac requires Apple silicon.' >&2; exit 1 ;;
         Linux-x86_64) platform=linux-x64 ;;
         Linux-aarch64) platform=linux-arm64 ;;
         *) echo 'Specify the OpenTUI native release platform.' >&2; exit 1 ;;
@@ -15,7 +15,6 @@ if [ -z "$platform" ]; then
 fi
 case "$platform" in
     darwin-arm64) hash=aabc662a451a102f143e726516de762c59f76625b5ca0bff530b31e30c49c5d9 ;;
-    darwin-x64) hash=27364fa2d8a8157d03e5e39ecf5878ccf4deb07769822431f9c2ed5178cd9e63 ;;
     linux-arm64) hash=67849b3d9486bc63e0c9713cf1df270b9f4f907c11dffe5541dc4ccd0f94811b ;;
     linux-x64) hash=1b0b60821192abe843acba8559d453c62ddfbdf11680c2cbdf6d34290039fb19 ;;
     linux-arm64-musl) hash=60516000d133586318a06e31b87ce46f45a0d9766aed0966d445d928618a9722 ;;

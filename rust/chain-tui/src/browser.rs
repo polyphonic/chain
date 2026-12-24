@@ -18,12 +18,16 @@ pub enum Section {
     Files,
     Codes,
     Passkeys,
+    Keys,
     Licenses,
     Folders,
+    Overview,
     Review,
+    Activity,
+    Agents,
     Deleted,
 }
-pub const SECTIONS: [Section; 13] = [
+pub const SECTIONS: [Section; 17] = [
     Section::Search,
     Section::Favorites,
     Section::Logins,
@@ -33,9 +37,13 @@ pub const SECTIONS: [Section; 13] = [
     Section::Otp,
     Section::Notes,
     Section::Passkeys,
+    Section::Keys,
     Section::Licenses,
     Section::Folders,
+    Section::Overview,
     Section::Review,
+    Section::Activity,
+    Section::Agents,
     Section::Deleted,
 ];
 pub fn shortcut(c: char) -> Option<Section> {
@@ -89,6 +97,8 @@ pub fn filter_label(
         }
         (Category::SecureNote, Some(Collection::File | Collection::Environment)) => "Text",
         (Category::SecureNote, Some(Collection::BinaryFile)) => "Binary",
+        (Category::SecureNote, Some(Collection::KeyFile)) => "Key files",
+        (Category::SecureNote, Some(Collection::SigningLink)) => "OpenPGP",
         (Category::SecureNote, None) => "Notes",
         (Category::ApiKey, Some(Collection::Secret)) => "Secrets",
         (Category::ApiKey, _) => "API Keys",
@@ -113,9 +123,13 @@ impl Section {
             Self::Files => "Files",
             Self::Secrets => "Secrets",
             Self::Passkeys => "Passkeys",
+            Self::Keys => "Keys",
             Self::Licenses => "Licenses",
             Self::Folders => "Manage folders",
+            Self::Overview => "Overview",
             Self::Review => "Password health",
+            Self::Activity => "Access activity",
+            Self::Agents => "Agent access",
             Self::Api => "API Keys",
             Self::Wifi => "Wi-Fi",
             Self::Codes => "Recovery codes",
@@ -137,12 +151,17 @@ impl Section {
             Self::Cards => Category::CreditCard,
             Self::Recovery => Category::WalletRecovery,
             Self::Otp => Category::Totp,
-            Self::Notes | Self::Files => Category::SecureNote,
+            Self::Notes | Self::Files | Self::Keys => Category::SecureNote,
             Self::Secrets => Category::EnvironmentKey,
             Self::Api => Category::ApiKey,
             Self::Wifi => Category::Wifi,
             Self::Codes => Category::RecoveryCode,
-            Self::Folders | Self::Review | Self::Deleted => Category::Deleted,
+            Self::Folders
+            | Self::Overview
+            | Self::Review
+            | Self::Activity
+            | Self::Agents
+            | Self::Deleted => Category::Deleted,
             Self::Passkeys => Category::Passkey,
             Self::Licenses => Category::SoftwareLicense,
             _ => Category::Password,
@@ -151,8 +170,8 @@ impl Section {
     pub fn matches(self, row: &Summary, linked: &HashSet<String>) -> bool {
         use chain_engine::wire::Collection;
         match self {
-            Self::Search | Self::Favorites => row.category != Category::Deleted,
-            Self::Folders | Self::Review => false,
+            Self::Search | Self::Favorites | Self::Agents => row.category != Category::Deleted,
+            Self::Folders | Self::Overview | Self::Review | Self::Activity => false,
             Self::Mfa => {
                 row.category == Category::Password
                     && (linked.contains(&row.id.to_ascii_lowercase())
@@ -163,6 +182,10 @@ impl Section {
             }
             Self::Recovery | Self::Codes | Self::Wifi => row.category == self.category(),
             _ => match (row.category, row.library.and_then(|i| i.collection)) {
+                (Category::SecureNote, Some(Collection::KeyFile)) => {
+                    matches!(self, Self::Files | Self::Keys)
+                }
+                (Category::SecureNote, Some(Collection::SigningLink)) => self == Self::Keys,
                 (Category::RecoveryCode, Some(Collection::RecoveryFile)) => {
                     matches!(self, Self::Files | Self::Otp)
                 }

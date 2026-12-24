@@ -4,6 +4,8 @@ Chain opens Chain-owned Apple Keychain vaults on macOS and KeePass `.kdbx` files
 
 ## Try it locally
 
+The Mac CLI and terminal require Apple silicon and macOS 15 or later. The npm launcher requires arm64 Node.js 22 or later. The separate Mac app requires macOS 26 or later.
+
 Install Rust 1.89 with rustup. On macOS, install Xcode and its command-line tools. `make preview` opens an in-memory demo. In the library, `/` searches, Enter opens a result, F2 opens the owner tools, and Ctrl-L locks. See [terminal controls](rust/chain-tui/README.md).
 
 ```sh
@@ -13,7 +15,7 @@ rust/target/release/chain-tui /absolute/path/to/Personal.kdbx
 
 For a real Keychain vault, follow the [signed Mac build](docs/apple-signing.md). An ordinary development executable cannot access the provisioned group. The npm package is not a substitute for a signed source build until a native release has been published.
 
-The Mac app includes a free menu for saved verification codes. Control-click the menu bar icon and choose **[ChainPass: Agent Access…](docs/mcp.md#control-access-on-mac)** to pause agent access across all vaults. The signed CLI works even if you quit the Mac app.
+The Mac app includes a free menu for saved verification codes. In **[Settings → Agents](docs/mcp.md#control-access-on-mac)**, you can pause agent access across all vaults. The signed CLI works even if you quit the Mac app.
 
 ## Find a command
 
@@ -21,7 +23,9 @@ The [CLI and MCP reference](docs/command-reference.md) lists flags, aliases, sup
 
 Run `chain vault list` for names, local aliases and UUIDs. **My Company** gets `my-company`. If that alias is taken, Chain tries `my-company-2`, then `my-company-3`. Rename the vault and its alias stays the same. Change just the alias with `chain vault alias --vault my-company --name work` for Keychain or `chain vault alias --db my-company-2 --name work-file` for a KeePass registration.
 
-The [Chain skill](skills/chain/SKILL.md) covers scoped reads and owner-approved Git commits. See [skill installation](docs/mcp.md#install-the-chain-skill) for local testing, the Skills CLI and Claude Code.
+For a [Chainpass check](docs/mcp.md#check-a-credential-with-chainpass-on-mac), the owner chooses one item and destination. For example, the agent can ask which AWS account a profile belongs to. After Mac approval, the agent receives the account number. The AWS CLI receives the credential.
+
+The [Chain skill](skills/chain/SKILL.md) covers Chainpass, scoped reads and owner-approved Git commits. See [skill installation](docs/mcp.md#install-the-chain-skill) for local testing, the Skills CLI and Claude Code.
 
 Run `chain` to open the vault manager. Select a vault and press `d` to go straight to its unlock prompt on future launches. `chain tui` always opens the manager, where you can press `d` again to clear the default. Press `r` to remove a vault from the list and keep its contents.
 

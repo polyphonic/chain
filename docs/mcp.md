@@ -8,7 +8,7 @@ Aliases are local to the device and catalog. A vault rename leaves the alias unc
 
 ## Control access on Mac
 
-In the Mac app, choose **Chain → ChainPass: Agent Access…** or Control-click the Chain menu bar icon and choose the same command. You can pause access across all vaults while Chain is locked. Unlock the library to resume access or review individual permissions.
+In the Mac app, choose **Settings → Agents**. You can pause access across all vaults while Chain is locked. Unlock the library to resume access or review individual permissions.
 
 Closing the last window leaves Chain in the menu bar if you’ve enabled it. **Settings → General → Open Chain at login** starts the same app when you sign in. The signed CLI can prompt for approval even after you quit the Mac app. Starting Chain at login grants no access.
 
@@ -25,7 +25,53 @@ For a KeePass file, use `--db UUID` with the terminal registration ID. Each chan
 
 `active` means both settings allow access. The owner must still grant specific items and fields. Disabling access stops further reads on open connections and preserves the grants. Revoke a grant to remove it permanently. Grants can expire or require approval on each read. `--no-prompt` denies reads that require approval.
 
-For a Keychain read that needs approval, the **ChainPass** prompt shows the configured agent name, field, item title and a short item ID. The name comes from the launcher. It cannot prove which application sent the request. Check the item and field before you approve. Cancel an unexpected request.
+For a Keychain read that needs approval, the prompt shows the configured agent name, field, item title and a short item ID. The name comes from the launcher. It cannot prove which application sent the request. Check the item and field before you approve. Cancel an unexpected request.
+
+**Chainpass** lets an agent request an operation without receiving the credential. For example, the Git tool can return a signed commit ID while GnuPG keeps the private key. A `chain_read` grant releases the field value to the host, which can keep it.
+
+## Check a credential with Chainpass on Mac
+
+Use a signed Mac build that lists `chain help pass config`. Enable agent access for the device and the selected Chain Keychain vault. Keep the credential out of field grants. Each check requires Touch ID or your Mac password, even with vault access enabled. You can approve a single use without creating a grant. If you pause the device or disable the vault, the check stops without offering an override.
+
+For a staging site that uses HTTP Basic authentication, save a dedicated login with the site's root URL. Use the login ID in the preview:
+
+```sh
+chain login add --label Staging --url https://staging.example.org/ --vault my-company
+chain pass config --client opencode --agent build --vault my-company \
+  --item ID --operation https-basic --target staging.example.org
+```
+
+Use `--client hermes` for Hermes. The preview contains an absolute launcher path, vault and item UUIDs, an agent label, an operation and its target. Review these settings before merging the one server entry into your private client config. The command makes no edits. Each AWS profile gets a distinct server name even when several profiles share a file. Remove obsolete entries when changing scope.
+
+| Operation        | `--target`                                 | What to save in Chain                                                                                                                                       |
+| ---------------- | ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `https-basic`    | Lowercase hostname, without a path or port | Login with a username, password and `https://HOST/` as its website. The trailing slash is optional.                                                         |
+| `aws-identity`   | Exact profile name, such as `work`         | [A file attachment](../README.md#store-a-small-file) containing static AWS credentials. Requires the Amazon package at `/usr/local/aws-cli/aws`.            |
+| `vercel-project` | Project ID                                 | API key with a bearer token in `value` and `https://api.vercel.com/v9/projects/ID` in `url`.                                                                |
+| `neon-project`   | Project ID                                 | API key with a bearer token in `value` and `https://console.neon.tech/api/v2/projects/ID` in `url`.                                                         |
+| `gcp-project`    | Numeric project number                     | API key with an OAuth access token in `value` and `https://cloudresourcemanager.googleapis.com/v3/projects/NUMBER` in `url`. Expired tokens need replacing. |
+
+For a project check, use a dedicated token with the least access the provider allows. In a trusted owner terminal, pipe just the access token to `chain pass adopt`. For example, with the intended Google Cloud account already selected:
+
+```sh
+gcloud auth print-access-token | chain pass adopt --vault UUID --operation gcp-project --target 123456789012 --stdin
+```
+
+Check the vault and destination in the Mac prompt. The command stores a local API key and returns a receipt with the item ID for `pass config`. It leaves the original session in place. Adoption does not validate the token with the provider or narrow its permissions. The first approved project check tests access. Use the same command with `vercel-project` or `neon-project` and a trusted source of raw token bytes. Keep tokens out of command arguments, shell history and chat. Never pipe in a credentials file, refresh token or service account key.
+
+Alternatively, create an **API Key** in the terminal editor. Fill in `value` and `url` together. Choose a short title without secrets. Chain declines titles over 80 UTF-8 bytes or with hidden formatting characters. When a token expires, update the value in the owner editor and restart the connection. Chain does not refresh tokens.
+
+The agent calls the single advertised `chainpass_*` tool with `{}`. Verify the destination, item and requested result in the Mac prompt. The launcher name is unverified. Deny any unexpected or truncated request. AWS returns `{"account":"123456789012"}`. The other checks return `{"verified":true}`. The agent receives no provider response body, browser session or session cookie.
+
+Keep the original credential files out of the agent's reach. Importing a file leaves its original in place. The project checks use fixed API requests. They do not read the local gcloud, Neon or Vercel CLI session. The HTTPS check requires a `401 Basic` challenge followed by `200` on `HEAD /`. It cannot sign in to a web form, complete MFA or give an agent control of a logged-in browser.
+
+Use a fresh request ID for each explicit request. The connection accepts five approval requests per minute and up to 512 distinct calls before reconnecting. A request has 60 seconds including queue time. An item revision change requires a new connection. A timeout or failed receipt can occur after the provider received the request. Check activity before trying again:
+
+```sh
+chain agent monitor --vault my-company --agent build --details --limit 20
+```
+
+The Mac asks you to authenticate before showing `--details`. Match the `started` and final events by `requestID`. For Chainpass, `operation` is `authentication` and `fields` holds the tool name. A missing final event leaves the outcome unknown. If a later denial or failure shares the same request ID, it supersedes the earlier success. The [security notes](threat-model.md#chainpass-checks-on-mac) describe what each process can see.
 
 ## Find and read a granted field
 

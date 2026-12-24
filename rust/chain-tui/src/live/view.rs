@@ -164,15 +164,17 @@ impl App {
             );
         } else {
             if columns[0].width > 0 {
-                let entries: Vec<_> = SECTIONS.iter().map(|s| TextRows::new(s.title())).collect();
-                self.sidebar_state.select(Some(self.section.index()));
-                frame.choices(
-                    Choices::new(entries)
-                        .block(panel(" Library ".into(), self.focus == Focus::Categories))
-                        .highlight_style(theme.selected(self.focus == Focus::Categories))
-                        .highlight_symbol(" ▶ "),
+                let focused = self.focus == Focus::Categories;
+                frame.paint(
+                    crate::workspace::review_rail(
+                        &SECTIONS.map(|s| s.title().to_owned()),
+                        self.section.index(),
+                        columns[0],
+                        theme,
+                        focused,
+                    )
+                    .block(panel(" Library ".into(), focused)),
                     columns[0],
-                    &mut self.sidebar_state,
                 );
             }
             if columns[1].width > 0 {
@@ -418,6 +420,21 @@ impl App {
                 } else {
                     content.push(Line::styled("Loading selected entry…", theme.muted()));
                 }
+            } else if self.section == Section::Overview {
+                let overview = crate::workspace::overview(self.rows.iter().map(|row| {
+                    (
+                        row.category == Category::Deleted,
+                        self.favorites.contains(&row.id.to_ascii_lowercase()),
+                        matches!(
+                            row.library.and_then(|info| info.collection),
+                            Some(
+                                chain_engine::wire::Collection::KeyFile
+                                    | chain_engine::wire::Collection::SigningLink
+                            )
+                        ),
+                    )
+                }));
+                content.extend(overview.lines().map(|line| Line::from(line.to_owned())));
             } else {
                 // Wrapped: the details pane does not wrap (QR rows must not).
                 for line in self.empty_state() {

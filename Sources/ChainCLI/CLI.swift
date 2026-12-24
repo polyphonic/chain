@@ -102,6 +102,12 @@ struct Arguments {
     @MainActor static func vault(id: UUID = VaultDefaults.defaultID) throws -> OwnedVault {
         OwnedVault(store: try keychainStore(vaultID: id), audit: try audit(vaultID: id), recovery: AppleRecoveryEngine())
     }
+    /// Opening history can enroll a new database. A launcher-supplied UUID
+    /// must identify a registered Keychain vault before that can happen.
+    @MainActor static func agentVault(id: UUID) throws -> OwnedVault {
+        guard (try? keychainStore(vaultID: id).vaultDescriptor().id) == id else { throw ChainError.denied }
+        return try vault(id: id)
+    }
     static func boundedStdin(limit: Int) throws -> Data {
         guard isatty(STDIN_FILENO) == 0 else { throw ChainError.invalidInput }
         var data = Data()
@@ -245,7 +251,7 @@ struct Arguments {
             try RustTerminal.agent(vault: uuid(catalogID), name: agent, noPrompt: noPrompt)
         }
         // MCP must never wait for a legacy Keychain authorization dialog.
-        if command == "mcp" || (command == "git" && args.values.first == "mcp") {
+        if command == "mcp" || (["git", "pass"].contains(command) && args.values.first == "mcp") {
             SecKeychainSetUserInteractionAllowed(false)
         }
         if command == "mcp" {
@@ -255,9 +261,12 @@ struct Arguments {
             let cancellation = MCPCancellation()
             let access: Result<AccessController, ChainError>
             do {
-                access = .success(try vault(id: vaultID).access(approveAgentAccess: noPrompt ? nil : { request in
+                access = .success(try agentVault(id: vaultID).access(approveAgentAccess: noPrompt ? nil : { request in
                     try AppleAgentApproval.authorize(request, cancelled: { cancellation.isCancelled })
                 }))
+            } catch ChainError.denied {
+                // Preserve protocol discovery and ping without opening storage.
+                access = .failure(.denied)
             } catch is AuditUnavailable {
                 access = .failure(.auditFailure)
             }
@@ -299,6 +308,33 @@ struct Arguments {
             try RustTerminal.run(demo: demo, vault: requestedVaultID, file: file, startup: input.isEmpty)
         }
         try plan.require(at: "command")
+        if command == "audit", args.values.first == "capacity" {
+            _ = try args.command()
+            let increase = try args.option("--increase-mib")
+            try args.finish()
+            guard (try? keychainStore(vaultID: vaultID).vaultDescriptor().id) == vaultID else {
+                throw ChainError.denied
+            }
+            let history = try audit(vaultID: vaultID)
+            if let increase {
+                let capacity = try history.capacity()
+                guard let mib = Int64(increase), [1024, 2048, 4096, 8192].contains(mib),
+                      let previous = capacity["limitMiB"], mib > previous,
+                      let allocated = capacity["allocatedBytes"], mib * 1_048_576 > allocated
+                else { throw ChainError.invalidInput }
+                // Normal authentication writes a receipt before prompting. At the
+                // limit, Rust must commit the new allowance and its receipts together.
+                let reason = "Raise the history limit for vault \(vaultID.uuidString) from \(previous) to \(mib) MiB on this Mac"
+                try await AppleDeviceAuthenticator().authenticate(reason: reason, cancelled: { Task.isCancelled })
+                try history.increaseCapacity(to: mib)
+            }
+            try output(history.capacity())
+            return
+        }
+        if command == "pass" {
+            try await chainpass(&args, vault: requestedVaultID)
+            return
+        }
         if command == "git" {
             try await GitCommit.run(&args, vault: requestedVaultID)
             return
@@ -775,39 +811,6 @@ struct Arguments {
             try args.finish()
             let query = try AuditQuery(actor: actor, itemID: item, outcome: outcome, since: since, until: until, limit: limit)
             try output(controller.events(caller: .human, query: query))
-        case "init": try await initialize(&args, controller)
-        case "env":
-            switch try args.command() {
-            case "init": try await initialize(&args, controller)
-            case "recover":
-                let stage = URL(fileURLWithPath: try args.require("--stage")).standardizedFileURL
-                let apply = args.flag("--apply"); try args.finish()
-                if apply {
-                    throw ChainError.localCustodyUnsupported
-                } else { try output(controller.perform(.human, .environmentPlan) { try EnvironmentFiles.recoveryStatus(stage) }) }
-            case "migrate":
-                let rawFile = try args.option("--file"), recursive = args.flag("--recursive"), apply = args.flag("--apply")
-                let files: [URL]
-                if let rawFile {
-                    guard !recursive else { throw ChainError.invalidInput }
-                    files = [URL(fileURLWithPath: rawFile).standardizedFileURL]
-                } else {
-                    let root = args.values.isEmpty ? FileManager.default.currentDirectoryPath : try args.positional()
-                    files = try EnvironmentFiles.candidates(root: URL(fileURLWithPath: root), recursive: recursive)
-                        .filter { $0.status == "already-encrypted" }.map { URL(fileURLWithPath: $0.path) }
-                }
-                try plan.require(at: "afterScan")
-                try args.finish()
-                if !apply {
-                    try output(controller.perform(.human, .environmentPlan) {
-                        files.map { EnvironmentMigration(path: $0.path, status: "native-migration-planned") }
-                    }); return
-                }
-                throw ChainError.localCustodyUnsupported
-            case "run":
-                throw ChainError.localCustodyUnsupported
-            default: throw ChainError.invalidInput
-            }
         case "files":
             switch try args.command() {
             case "list":
@@ -853,16 +856,6 @@ struct Arguments {
     static func validateLoginLabel(_ label: String) throws {
         guard !label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, label.utf8.count <= 256
         else { throw ChainError.invalidInput }
-    }
-    @MainActor static func initialize(_ args: inout Arguments, _ controller: AccessController) async throws {
-        let recursive = args.flag("--recursive"), apply = args.flag("--apply")
-        let root = args.values.isEmpty ? FileManager.default.currentDirectoryPath : try args.positional()
-        try args.finish()
-        let plan = try controller.perform(.human, .environmentPlan) {
-            try EnvironmentFiles.candidates(root: URL(fileURLWithPath: root), recursive: recursive)
-        }
-        if !apply { try output(plan); return }
-        throw ChainError.localCustodyUnsupported
     }
     static func serve(_ server: MCPServer) throws { try MCPStdio.serve(server) }
     static func demo(_ console: Console, human: Bool) throws {

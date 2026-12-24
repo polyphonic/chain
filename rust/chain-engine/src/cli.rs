@@ -31,8 +31,6 @@ pub enum Stage {
     Early,
     /// After the selected vault and its audit log are opened.
     Command,
-    /// `env migrate PATH`: after the directory scan.
-    AfterScan,
 }
 impl Stage {
     pub fn name(self) -> &'static str {
@@ -40,7 +38,6 @@ impl Stage {
             Stage::Global => "global",
             Stage::Early => "early",
             Stage::Command => "command",
-            Stage::AfterScan => "afterScan",
         }
     }
 }
@@ -320,6 +317,7 @@ fn agent(args: &mut Args, vault: Option<&str>) -> Result<Stage> {
         }
         "monitor" => {
             check(vault.is_some() && valid_agent(args.require("--agent")?.as_bytes()))?;
+            args.flag("--details");
             if let Some(limit) = args.option("--limit")? {
                 check(limit.parse::<u32>().is_ok_and(|n| (1..=100).contains(&n)))?;
             }
@@ -331,8 +329,7 @@ fn agent(args: &mut Args, vault: Option<&str>) -> Result<Stage> {
 }
 
 /// Grammar for one command after global options; mirrors the Swift `switch`.
-/// `after_scan` is set when a rejection is raised after a directory scan.
-fn command(name: &str, args: &mut Args, after_scan: &mut bool) -> Result<Stage> {
+fn command(name: &str, args: &mut Args) -> Result<Stage> {
     match name {
         "capabilities" => {
             args.flag("--json");
@@ -480,6 +477,57 @@ fn command(name: &str, args: &mut Args, after_scan: &mut bool) -> Result<Stage> 
             check(args.flag("--stdio"))?;
             args.flag("--exit-on-lock");
             args.flag("--mac-password");
+            args.finish()?;
+        }
+        "pass" => {
+            let verb = args.positional()?;
+            match verb.as_str() {
+                "adopt" => check(args.flag("--stdin"))?,
+                "config" => check(matches!(
+                    args.require("--client")?.as_str(),
+                    "hermes" | "opencode"
+                ))?,
+                "mcp" => {}
+                _ => return Err(Code::InvalidInput),
+            }
+            if verb != "adopt" {
+                item_id(&args.require("--item")?)?;
+                check(valid_agent(args.require("--agent")?.as_bytes()))?;
+            }
+            let target = args.require("--target")?;
+            let op = args.require("--operation")?;
+            if verb == "adopt" {
+                check(matches!(
+                    op.as_str(),
+                    "vercel-project" | "neon-project" | "gcp-project"
+                ))?;
+            }
+            check(!target.is_empty() && target.len() <= 96)?;
+            check(match op.as_str() {
+                "aws-identity" => target
+                    .bytes()
+                    .all(|c| c.is_ascii_alphanumeric() || b"_.-".contains(&c)),
+                "https-basic" => {
+                    target.contains('.')
+                        && target.split('.').all(|label| {
+                            !label.is_empty()
+                                && label.len() <= 63
+                                && !label.starts_with('-')
+                                && !label.ends_with('-')
+                                && label.bytes().all(|c| {
+                                    c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-'
+                                })
+                        })
+                        && target.rsplit('.').next().is_some_and(|tld| {
+                            tld.len() >= 2 && tld.bytes().all(|c| c.is_ascii_lowercase())
+                        })
+                }
+                "vercel-project" | "neon-project" => {
+                    valid_agent(target.as_bytes()) && !target.contains('.')
+                }
+                "gcp-project" => target.len() <= 20 && target.bytes().all(|c| c.is_ascii_digit()),
+                _ => false,
+            })?;
             args.finish()?;
         }
         "git" => {
@@ -851,6 +899,14 @@ fn command(name: &str, args: &mut Args, after_scan: &mut bool) -> Result<Stage> 
             _ => return Err(Code::InvalidInput),
         },
         "audit" => {
+            if args.values.first().is_some_and(|v| v == "capacity") {
+                args.positional()?;
+                if let Some(mib) = args.option("--increase-mib")? {
+                    check(matches!(mib.as_str(), "1024" | "2048" | "4096" | "8192"))?;
+                }
+                args.finish()?;
+                return Ok(Stage::Command);
+            }
             if args.values == ["verify"] || args.values == ["rotate"] {
                 return Ok(Stage::Command);
             }
@@ -891,34 +947,6 @@ fn command(name: &str, args: &mut Args, after_scan: &mut bool) -> Result<Stage> 
             }
             args.finish()?;
         }
-        "init" => initialize(args)?,
-        "env" => match args.positional()?.as_str() {
-            "init" => initialize(args)?,
-            "recover" => {
-                args.require("--stage")?;
-                args.flag("--apply");
-                args.finish()?;
-            }
-            "migrate" => {
-                let file = args.option("--file")?;
-                let recursive = args.flag("--recursive");
-                args.flag("--apply");
-                if file.is_some() {
-                    check(!recursive)?;
-                } else {
-                    if !args.values.is_empty() {
-                        args.positional()?;
-                    }
-                    *after_scan = true;
-                    args.finish()?;
-                    return Ok(Stage::AfterScan);
-                }
-                args.finish()?;
-            }
-            // Disabled by the iCloud-only custody policy; never parsed further.
-            "run" => return Err(Code::LocalCustodyUnsupported),
-            _ => return Err(Code::InvalidInput),
-        },
         "files" => match args.positional()?.as_str() {
             "list" => args.finish()?,
             "add" => {
@@ -954,14 +982,6 @@ fn command(name: &str, args: &mut Args, after_scan: &mut bool) -> Result<Stage> 
         _ => return Err(Code::InvalidInput),
     }
     Ok(Stage::Command)
-}
-fn initialize(args: &mut Args) -> Result<()> {
-    args.flag("--recursive");
-    args.flag("--apply");
-    if !args.values.is_empty() {
-        args.positional()?;
-    }
-    args.finish()
 }
 
 trait OptionalChecks {
@@ -1142,11 +1162,10 @@ fn plan_for(argv: &[String], interactive: bool) -> Plan {
         name = route.0.to_owned();
         args.values.insert(0, route.1.to_owned());
     }
-    let mut after_scan = false;
     let valid_store = match (name.as_str(), args.values.first().map(String::as_str)) {
         ("vault", Some("alias")) => vault.is_some() != args.values.iter().any(|v| v == "--db"),
         ("key", Some("discover")) => vault.is_none(),
-        ("key", Some("link" | "list")) | ("git", _) => vault.is_some(),
+        ("key", Some("link" | "list")) | ("git" | "pass", _) => vault.is_some(),
         ("key", _) => vault.is_some() != args.values.iter().any(|v| v == "--file"),
         _ => true,
     };
@@ -1162,7 +1181,7 @@ fn plan_for(argv: &[String], interactive: bool) -> Plan {
         "tui",
     ]
     .contains(&name.as_str());
-    match command(&name, &mut args, &mut after_scan) {
+    match command(&name, &mut args) {
         Ok(stage) => Plan::Command {
             stage,
             path: name,
@@ -1172,13 +1191,7 @@ fn plan_for(argv: &[String], interactive: bool) -> Plan {
             readable,
         },
         Err(code) => {
-            let stage = if early {
-                Stage::Early
-            } else if after_scan {
-                Stage::AfterScan
-            } else {
-                Stage::Command
-            };
+            let stage = if early { Stage::Early } else { Stage::Command };
             reject(stage, code)
         }
     }
@@ -1554,6 +1567,9 @@ mod tests {
             format!("agent reference {id} --vault {id} --field value"),
             format!("agent resolve {uri} --db {id}"),
             format!("agent monitor --vault {id} --agent fixture"),
+            format!("agent monitor --vault {id} --agent fixture --details --limit 5"),
+            format!("pass config --client hermes --vault {id} --item {id} --agent fixture --operation https-basic --target example.org"),
+            format!("pass mcp --vault {id} --item {id} --agent fixture --operation aws-identity --target work"),
         ] {
             assert!(matches!(p(&line), Plan::Command { .. }), "{line}");
         }
@@ -1572,6 +1588,11 @@ mod tests {
             format!("agent resolve {uri}/more --db {id}"),
             format!("agent resolve {uri}?other --db {id}"),
             format!("agent monitor --db {id} --agent fixture"),
+            format!("pass mcp --item {id} --agent fixture --operation aws-identity --target work"),
+            format!("pass mcp --vault {id} --item {id} --agent fixture --operation aws-identity --target work --yes"),
+            format!("pass mcp --vault {id} --item {id} --agent fixture --operation https-basic --target a.org:80"),
+            format!("pass mcp --vault {id} --item {id} --agent fixture --operation https-basic --target a.c"),
+            format!("pass config --client hermes --vault {id} --item {id} --agent fixture --operation run --target work"),
         ] {
             assert!(rejected(&p(&line)).is_some(), "{line}");
         }
@@ -1606,14 +1627,20 @@ mod tests {
             rejected(&p("engine self-test --extra")),
             Some((Stage::Early, Code::InvalidInput))
         );
-        assert_eq!(
-            rejected(&p("env run")),
-            Some((Stage::Command, Code::LocalCustodyUnsupported))
-        );
-        assert_eq!(
-            rejected(&p("env migrate a b")),
-            Some((Stage::AfterScan, Code::InvalidInput))
-        );
+        for retired in [
+            "env run",
+            "env migrate a b",
+            "init",
+            "env init",
+            "env recover",
+        ] {
+            assert!(rejected(&p(retired)).is_some());
+        }
+        assert!(matches!(
+            p("audit capacity --increase-mib 1024"),
+            Plan::Command { .. }
+        ));
+        assert!(rejected(&p("audit capacity --increase-mib 10000")).is_some());
         assert!(matches!(
             p("engine self-test --require-rust"),
             Plan::Command {

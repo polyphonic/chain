@@ -112,13 +112,18 @@ public final class AccessController {
                             body: () throws -> T) throws -> T {
         try performRecorded(caller, operation, item: item, grantedField: { nil }, validateReturn: validateReturn, body: body)
     }
-    private func performRecorded<T>(_ caller: Caller, _ operation: AuditOperation, item: UUID?,
-                                    grantedField: () -> (String, Grant)?, validateReturn: () throws -> Void,
-                                    body: () throws -> T) throws -> T {
+    func performRecorded<T>(_ caller: Caller, _ operation: AuditOperation, item: UUID?,
+                            chainpass: Chainpass.Operation? = nil,
+                            grantedField: () -> (String, Grant)?, validateReturn: () throws -> Void,
+                            body: () throws -> T) throws -> T {
         try checkOperation()
         let request = UUID()
         func receipt(_ outcome: AuditOutcome) throws {
-            if let native = audit as? RustAuditStore, let (field, grant) = grantedField() {
+            if let native = audit as? RustAuditStore, let chainpass {
+                let event = AuditEvent(id: UUID(), time: now(), actor: caller.auditName, operation: operation,
+                                       itemID: item, outcome: outcome, requestID: request)
+                try native.append(event, chainpass: chainpass)
+            } else if let native = audit as? RustAuditStore, let (field, grant) = grantedField() {
                 let event = AuditEvent(id: UUID(), time: now(), actor: caller.auditName, operation: operation,
                                        itemID: item, outcome: outcome, requestID: request)
                 try native.append(event, field: field, grant: grant)
@@ -828,7 +833,7 @@ public final class AccessController {
     public func events(caller: Caller) throws -> [AuditEvent] {
         try events(caller: caller, query: AuditQuery())
     }
-    /// Preserve all receipts while starting a new segment. Never available through MCP.
+    /// Preserve all receipts. Encrypted stores checkpoint their journal. Never available through MCP.
     public func rotateAudit(caller: Caller) throws -> AuditRotation {
         try human(caller)
         guard let file = audit as? any RotatingAuditSink else { throw ChainError.invalidInput }
@@ -856,6 +861,15 @@ public final class AccessController {
     func ownerActivityPage(before cursor: RustAuditStore.Cursor?) throws -> RustAuditStore.Page {
         guard let encrypted = audit as? RustAuditStore else { throw ChainError.unsupported }
         return try perform(.human, .audit) { try encrypted.ownerPage(before: cursor) }
+    }
+    package func agentReceipts(_ agent: String, limit: Int, caller: Caller) throws -> [AccessReceipt] {
+        try human(caller)
+        guard Grant.validAgent(agent), (1...100).contains(limit) else { throw ChainError.invalidInput }
+        guard let encrypted = audit as? RustAuditStore else { throw ChainError.unsupported }
+        let filter = try AuditQuery(actor: "agent:" + agent, limit: limit)
+        return try perform(caller, .audit) {
+            try encrypted.latestReceipts(filter, actor: filter.actor, checkpoint: checkOperation)
+        }
     }
     public func events(caller: Caller, query: AuditQuery) throws -> [AuditEvent] {
         try events(caller: caller, query: query, checkpoint: {})

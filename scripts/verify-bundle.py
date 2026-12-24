@@ -11,6 +11,16 @@ def run(args):
     return subprocess.run(args, check=True, capture_output=True, timeout=30).stdout
 
 
+def verify_runtime(executable):
+    if run(['/usr/bin/lipo', '-archs', str(executable)]).split() != [b'arm64']:
+        raise ValueError(f'{executable.name} must contain only arm64 code.')
+    # The npm bundle ships no dynamic libraries or private Swift runtime.
+    listing = run(['/usr/bin/otool', '-L', str(executable)]).decode()
+    libraries = [line.strip() for line in listing.splitlines() if line.startswith('\t')]
+    if not libraries or any(not path.startswith(('/usr/lib/', '/System/Library/')) for path in libraries):
+        raise ValueError(f'{executable.name} must link directly to macOS system libraries.')
+
+
 def verify(bundle, *, storage_probe=False, release=False):
     info = plistlib.loads((bundle / 'Contents/Info.plist').read_bytes())
     profile = plistlib.loads(run(['/usr/bin/security', 'cms', '-D', '-i', str(bundle / 'Contents/embedded.provisionprofile')]))
@@ -44,6 +54,9 @@ def verify(bundle, *, storage_probe=False, release=False):
             raise ValueError('Expected a standalone storage proof bundle.')
     else:
         run(['/usr/bin/codesign', '--verify', '--strict', '--all-architectures', '-R', requirement(signing.TUI_IDENTIFIER), str(terminal)])
+        if release:
+            verify_runtime(bundle / 'Contents/MacOS/chain')
+            verify_runtime(terminal)
     actual = plistlib.loads(run(['/usr/bin/codesign', '--display', '--entitlements', ':-', str(bundle)]))
     # Standalone CLI only: reject debugging, sandbox inheritance, unexpected groups,
     # and all other entitlements rather than silently widening the release contract.

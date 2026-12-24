@@ -2,6 +2,7 @@ import Foundation
 
 public protocol SecretStore: AnyObject {
     func summaries() throws -> [ItemSummary]
+    func summary(_ id: UUID) throws -> ItemSummary?
     func read(_ id: UUID) throws -> SecretItem
     func insert(_ item: SecretItem) throws
     func update(_ item: SecretItem) throws
@@ -9,6 +10,14 @@ public protocol SecretStore: AnyObject {
     func grants() throws -> [Grant]
     func insertGrant(_ grant: Grant) throws
     func revokeGrant(_ id: UUID) throws
+}
+
+public extension SecretStore {
+    func summary(_ id: UUID) throws -> ItemSummary? {
+        let matches = try summaries().filter { $0.id == id }
+        guard matches.count <= 1 else { throw ChainError.conflict }
+        return matches.first
+    }
 }
 
 /// Atomic per-record comparison, implemented by native stores without a read/write race.

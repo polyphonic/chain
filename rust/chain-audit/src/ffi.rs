@@ -235,6 +235,36 @@ unsafe extern "C" fn chain_audit_append(db: *mut AuditStore, p: *const u8, n: us
 }
 
 #[no_mangle]
+unsafe extern "C" fn chain_audit_append_chainpass(
+    db: *const AuditStore,
+    p: *const u8,
+    n: usize,
+    tool: *const u8,
+    tool_len: usize,
+) -> i32 {
+    run(|| {
+        let db = unsafe { db.as_ref() }.ok_or(1)?;
+        let input = json::parse(unsafe { bytes(p, n, 8192)? }).map_err(|_| 1)?;
+        let event = AuditEvent::from_json(&input).map_err(|_| 1)?;
+        let name = unsafe { text(tool, tool_len, 64)? };
+        if event.operation != "authentication"
+            || !event.actor.starts_with("agent:")
+            || event.item_id.is_none()
+            || !chain_engine::mcp::PASS_TOOLS
+                .iter()
+                .any(|(t, _)| *t == name)
+        {
+            return Err(1);
+        }
+        // Older native clients share this database. Keep the existing action
+        // and operation vocabulary; the only detail is a fixed tool identifier.
+        let mut details = Details::for_event(&event);
+        details.fields.push(name.into());
+        db.append(&event, &details).map_err(status)
+    })
+}
+
+#[no_mangle]
 unsafe extern "C" fn chain_audit_append_granted_read(
     db: *const AuditStore,
     p: *const u8,
@@ -502,6 +532,31 @@ unsafe extern "C" fn chain_audit_merge_batch(db: *const AuditStore, p: *const u8
         unsafe { db.as_ref() }
             .ok_or(1)?
             .merge_batch(unsafe { bytes(p, n, 2 * 1024 * 1024)? })
+            .map_err(status)
+    })
+}
+#[no_mangle]
+unsafe extern "C" fn chain_audit_capacity(
+    db: *const AuditStore,
+    allocated_bytes: *mut i64,
+    limit_mib: *mut i64,
+) -> i32 {
+    run(|| {
+        let (allocated, limit) = unsafe { db.as_ref() }
+            .ok_or(1)?
+            .capacity()
+            .map_err(status)?;
+        *unsafe { allocated_bytes.as_mut() }.ok_or(1)? = allocated;
+        *unsafe { limit_mib.as_mut() }.ok_or(1)? = limit;
+        Ok(())
+    })
+}
+#[no_mangle]
+unsafe extern "C" fn chain_audit_increase_capacity(db: *const AuditStore, limit_mib: i64) -> i32 {
+    run(|| {
+        unsafe { db.as_ref() }
+            .ok_or(1)?
+            .increase_capacity(limit_mib)
             .map_err(status)
     })
 }

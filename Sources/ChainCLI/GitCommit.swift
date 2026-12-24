@@ -226,7 +226,7 @@ struct GitCommit {
         let cancellation = MCPCancellation()
         let policy = try MacAgentAccess()
         let server = try signingServer(directory: directory, id: id, agent: agent, host: host,
-                                       access: ChainCLI.vault(id: vault).access, checkPolicy: {
+                                       access: ChainCLI.agentVault(id: vault).access, checkPolicy: {
             guard !cancellation.isCancelled else { throw ChainError.cancelled }
             try policy.requireEnabled(for: vault, in: .keychain)
         }, approve: AppleAgentApproval.authorizeGit)

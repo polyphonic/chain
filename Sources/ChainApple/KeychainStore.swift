@@ -115,8 +115,15 @@ public final class KeychainStore: VaultStore, VaultCatalog, ConditionalSecretSto
         try itemRows().map(\.summary)
     }
 
-    private func itemRows() throws -> [(summary: ItemSummary, kind: String?)] {
-        var q = query("record", policy: nil)
+    public func summary(_ id: UUID) throws -> ItemSummary? {
+        let rows = try itemRows(id)
+        guard let row = rows.first else { return nil }
+        guard rows.count == 1, row.summary.id == id else { throw ChainError.conflict }
+        return row.summary
+    }
+
+    private func itemRows(_ id: UUID? = nil) throws -> [(summary: ItemSummary, kind: String?)] {
+        var q = query("record", id, policy: nil)
         q[kSecReturnAttributes as String] = true
         q[kSecMatchLimit as String] = kSecMatchLimitAll
         var result: CFTypeRef?

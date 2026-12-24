@@ -1315,7 +1315,7 @@ impl Share {
                 Some(Uuid::parse_str(item).map_err(|_| Code::InvalidInput)?),
             ),
             Call::Audit => ("audit", None),
-            Call::GitCommit { .. } => return Err(Code::Denied),
+            Call::GitCommit { .. } | Call::Chainpass(_) => return Err(Code::Denied),
         };
         let actor = format!("agent:{}", self.agent);
         let request = Uuid::new_v4();
@@ -1399,7 +1399,7 @@ impl Share {
                     original = vec![grant];
                     mcp::finish_read(id, call, value, true)?
                 }
-                Call::GitCommit { .. } => return Err(Code::Denied),
+                Call::GitCommit { .. } | Call::Chainpass(_) => return Err(Code::Denied),
                 Call::Audit => {
                     original.clear();
                     mcp::finish_audit(
