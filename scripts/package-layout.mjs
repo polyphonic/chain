@@ -23,6 +23,17 @@ export function command(file, args, options = {}) {
 
 export function inspectPackage(root = process.cwd()) {
   const manifest = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
+  for (const field of [
+    "dependencies",
+    "optionalDependencies",
+    "peerDependencies",
+    "bundleDependencies",
+    "bundledDependencies",
+  ]) {
+    if (manifest[field] === true || Object.keys(manifest[field] ?? {}).length) {
+      throw new Error("The native CLI cannot ship npm runtime dependencies.");
+    }
+  }
   if (lstatSync(join(root, "dist")).isSymbolicLink()) {
     throw new Error("Package dist directory must not be a symbolic link.");
   }

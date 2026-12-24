@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
   mkdtempSync,
+  readFileSync,
   renameSync,
   rmSync,
   symlinkSync,
@@ -14,6 +15,29 @@ import { inspectPackage } from "../scripts/package-layout.mjs";
 import { packageFixture } from "./package-fixture.mjs";
 
 const signatureFailure = /Package verification failed|Developer ID/u;
+const runtimeDependencies = /runtime dependencies/u;
+
+test("the base installer rejects plugin and runtime dependencies", () => {
+  const root = mkdtempSync(join(tmpdir(), "chain package dependencies "));
+  try {
+    packageFixture(root);
+    const file = join(root, "package.json");
+    const manifest = JSON.parse(readFileSync(file, "utf8"));
+    for (const field of [
+      "dependencies",
+      "optionalDependencies",
+      "peerDependencies",
+      "bundleDependencies",
+      "bundledDependencies",
+    ]) {
+      const added = field.startsWith("bundle") ? ["example"] : { example: "1" };
+      writeFileSync(file, JSON.stringify({ ...manifest, [field]: added }));
+      assert.throws(() => inspectPackage(root), runtimeDependencies);
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
 
 test("bundle layout rejects missing custody files, version drift and unexpected payloads", () => {
   const root = mkdtempSync(join(tmpdir(), "chain package layout "));
