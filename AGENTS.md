@@ -8,6 +8,7 @@
 - Read README.md, docs/mcp.md, and docs/threat-model.md before changing credential behavior.
 - Use only synthetic credentials in tests, examples, logs, and screenshots.
 - Reuse Apple Security/LocalAuthentication/CryptoKit and upstream encryption engines. Do not implement custom vault cryptography or use private Apple APIs.
+- Keep core dependencies to a minimum. Review transitive and statically linked code, pin required versions and enable only the features each target needs. Keep optional dependencies in their plugins. Installing a plugin grants no vault access.
 - Keep ChainCore portable to Swift apps. Keep Process-based integrations in ChainCLI or the dedicated macOS ChainClient host adapter, never in ChainCore/ChainApple or an app extension.
 - Default deny for agents; never expose grant mutation, generic shell execution, or arbitrary Keychain searches through MCP.
 - Preserve the distinction between Chain-owned Keychain items and Apple Passwords. Document unsupported features explicitly.

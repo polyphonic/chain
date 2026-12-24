@@ -1,10 +1,12 @@
 # Chain
 
-Chain opens Chain-owned Apple Keychain vaults on macOS and KeePass `.kdbx` files in the terminal. An owner can grant an agent access to one field without granting access to the rest of the record. A granted read discloses the value to the calling host.
+Chain is a password manager for the Mac terminal. Open an existing KeePass `.kdbx` file or save credentials in a Chain vault in iCloud Keychain. You can keep using the file in other KeePass apps.
+
+Search for a login, copy its verification code, or let an agent read just the username through MCP. You choose the fields it can read. The calling host receives the value of each field you share.
 
 ## Install the CLI beta
 
-The CLI and terminal require Apple silicon and macOS 15 or later. Check the [release downloads](https://github.com/polyphonic/chain/releases) for `0.5.0-beta.1` or later before installing. Until the native beta is published, npm serves an unrelated package under the same name.
+Requires Apple silicon and macOS 15 or later. Before installing, check [npm’s default version](https://registry.npmjs.org/chain/latest) against the [native releases](https://github.com/polyphonic/chain/releases). Versions `0.4.2` and `1.0.0` belong to an unrelated package. The first native beta is `0.5.0-beta.1`.
 
 Choose one installer. Both provide the `chain` command.
 
@@ -18,30 +20,39 @@ With arm64 Node.js 22 or later, you can use npm instead:
 npm install -g chain
 ```
 
-Check `chain --version` against the release before opening a vault. The older npm packages `0.4.2` and `1.0.0` are unrelated to this CLI. Each native release includes checksums, [signature verification instructions](docs/release-keys.md) and [source for rebuilding the CLI](docs/rebuilding.md).
+```sh
+chain --version
+chain tui --demo
+```
+
+Try the demo with sample logins. Press `/` to search, Enter to open a result and Ctrl-L to lock. When you’re ready to use your own vault, run `chain tui`.
+
+## The same login in Safari
+
+If you already keep your logins in a KeePass file, you can open that file in [Chain for Mac](https://chainpasswords.com/) and select Chain in AutoFill settings. The Mac app also puts verification codes in the menu bar. The CLI works on its own, even when the app is closed.
+
+The [app beta waitlist](https://chainpasswords.com/beta) covers Mac, iPhone and iPad. Invitations are separate from the CLI beta.
 
 ## Build from source
 
-Install Rust 1.89 with rustup. On macOS, install Xcode and its command-line tools, Python 3.12+ and Zig 0.17.1. The [Mac build](docs/rebuilding.md) compiles OpenTUI without video support. `make preview` opens an in-memory demo. In the library, `/` searches, Enter opens a result, F2 opens the owner tools, and Ctrl-L locks. See [terminal controls](rust/chain-tui/README.md).
+Each native release includes [checksums and signatures](https://github.com/polyphonic/chain/blob/production/docs/release-keys.md) and [source for rebuilding the CLI](https://github.com/polyphonic/chain/blob/production/docs/rebuilding.md). Install Rust 1.89 with rustup. On macOS, install Xcode and its command-line tools, Python 3.12+ and Zig 0.17.1. The Mac build compiles OpenTUI without video support. `make preview` opens an in-memory demo. See [terminal controls](https://github.com/polyphonic/chain/blob/production/rust/chain-tui/README.md).
 
 ```sh
 make preview
 rust/target/release/chain-tui /absolute/path/to/Personal.kdbx
 ```
 
-For a real Keychain vault, follow the [signed Mac build](docs/apple-signing.md). An ordinary development executable cannot access the provisioned group.
-
-The Mac app includes a free menu for saved verification codes. In **[Settings → Agents](docs/mcp.md#control-access-on-mac)**, you can pause agent access across all vaults. The signed CLI works even if you quit the Mac app.
+For a real Keychain vault, follow the [signed Mac build](https://github.com/polyphonic/chain/blob/production/docs/apple-signing.md). An ordinary development executable cannot access the provisioned group.
 
 ## Find a command
 
-The [CLI and MCP reference](docs/command-reference.md) lists flags, aliases, supported vaults and every tool argument.
+The [CLI and MCP reference](https://github.com/polyphonic/chain/blob/production/docs/command-reference.md) lists flags, aliases, supported vaults and every tool argument.
 
 Run `chain vault list` for names, local aliases and UUIDs. **My Company** gets `my-company`. If that alias is taken, Chain tries `my-company-2`, then `my-company-3`. Rename the vault and its alias stays the same. Change just the alias with `chain vault alias --vault my-company --name work` for Keychain or `chain vault alias --db my-company-2 --name work-file` for a KeePass registration.
 
-For a [Chainpass check](docs/mcp.md#check-a-credential-with-chainpass-on-mac), the owner chooses one item and destination. For example, the agent can ask which AWS account a profile belongs to. After Mac approval, the agent receives the account number. The AWS CLI receives the credential.
+For a [Chainpass check](https://github.com/polyphonic/chain/blob/production/docs/mcp.md#check-a-credential-with-chainpass-on-mac), the owner chooses one item and destination. For example, the agent can ask which AWS account a profile belongs to. After Mac approval, the agent receives the account number. The AWS CLI receives the credential. In the Mac app, [Settings → Agents](https://github.com/polyphonic/chain/blob/production/docs/mcp.md#control-access-on-mac) lets you pause agent access across all vaults.
 
-The [Chain skill](skills/chain/SKILL.md) covers Chainpass, scoped reads and owner-approved Git commits. See [skill installation](docs/mcp.md#install-the-chain-skill) for local testing, the Skills CLI and Claude Code.
+The [Chain skill](https://github.com/polyphonic/chain/blob/production/skills/chain/SKILL.md) covers Chainpass, scoped reads and owner-approved Git commits. See [skill installation](https://github.com/polyphonic/chain/blob/production/docs/mcp.md#install-the-chain-skill) for local testing, the Skills CLI and Claude Code.
 
 Run `chain tui` to open the vault manager. Select a vault and press `d` to set or clear the terminal default. Bare `chain` opens that vault first. Without a terminal preference, the signed Mac terminal follows the app’s explicit **Default vault** if it recognizes the registration. Otherwise it opens the manager. Press `r` to remove a registration and keep its contents.
 
@@ -54,15 +65,15 @@ chain help db attachment  # File attachment commands
 chain tui --demo          # Try the library with sample data
 ```
 
-Run `chain vault list` on Mac to see Keychain vaults and known KeePass files. Use `chain --vault UUID` for Apple Keychain or `chain --vault /absolute/path/to/file.kdbx` for a file. Both accept `ls`, `search`, `show`, `clip`, `add`, `edit`, `rm` and `analyze`. A file command asks for the master password and any required key file.
+Use `chain --vault UUID` for Apple Keychain or `chain --vault /absolute/path/to/file.kdbx` for a file. Both accept `ls`, `search`, `show`, `clip`, `add`, `edit`, `rm` and `analyze`. A file command asks for the master password and any required key file.
 
-The [command index](docs/commands.md) groups related actions. For example, `favorite add` marks an item, `favorite rm` unmarks it and `trash restore` brings a deleted item back. Run `chain help favorite add` for Keychain syntax or `chain help db favorite add` for file syntax.
+The [command index](https://github.com/polyphonic/chain/blob/production/docs/commands.md) groups related actions. For example, `favorite add` marks an item, `favorite rm` unmarks it and `trash restore` brings a deleted item back. Run `chain help favorite add` for Keychain syntax or `chain help db favorite add` for file syntax.
 
 Folders organize entries. Categories show matching entries across folders. For example, an API key in the Work folder also appears in Secrets. Environment files appear in Files. A file vault stores folders as native groups. Keychain uses a flat folder index.
 
 For scripts, `chain help --json` prints a versioned catalog. Narrow it to a group or action with `chain help item --json` or `chain help item inspect --json`. Use `chain capabilities --json` on Mac to check backend support. The catalog describes command syntax, not permissions.
 
-Commands marked `[--json]` show a readable summary in an interactive terminal and write JSON when piped. Use `--json` to request JSON in a terminal, `--json-errors` for structured errors on stderr, or `NO_COLOR=1` for plain help. Piping `chain menu` prints the index. Agents use the [MCP server](docs/mcp.md) for granted reads.
+Commands marked `[--json]` show a readable summary in an interactive terminal and write JSON when piped. Use `--json` to request JSON in a terminal, `--json-errors` for structured errors on stderr, or `NO_COLOR=1` for plain help. Piping `chain menu` prints the index. Agents use the [MCP server](https://github.com/polyphonic/chain/blob/production/docs/mcp.md) for granted reads.
 
 ## Read one field on Mac
 
@@ -85,7 +96,7 @@ Chain saves new Keychain credentials with synchronization enabled. Turn on iClou
 
 Both vault types support `ls`, `show` and `analyze`. For example, `chain --vault UUID show ID` inspects an item. Add `--field username --reveal` to read one field or use `--totp --reveal` with an authenticator ID. `analyze` checks for weak and reused passwords locally.
 
-To update a Keychain field, pipe the new value to `chain --vault UUID edit ID --field password --stdin --expected-revision TOKEN`. Copy `TOKEN` from the top-level `revision` in `show`. If the item changed since you inspected it, Chain refuses the update. For a file, use [edit with --field](docs/keepass-vaults.md#edit-one-field).
+To update a Keychain field, pipe the new value to `chain --vault UUID edit ID --field password --stdin --expected-revision TOKEN`. Copy `TOKEN` from the top-level `revision` in `show`. If the item changed since you inspected it, Chain refuses the update. For a file, use [edit with --field](https://github.com/polyphonic/chain/blob/production/docs/keepass-vaults.md#edit-one-field).
 
 `get` and `show` return the current code for an authenticator field. For attachments, use the attachment commands. For a recovery code, use `recovery-code use` on Mac or **Consume recovery code** in the KeePass library.
 
@@ -101,7 +112,7 @@ chain --vault "$HOME/Example.kdbx" show ID
 chain --vault "$HOME/Example.kdbx" clip ID --field password
 ```
 
-Use F2 to add a login interactively. `chain help db` lists file operations. Existing `kdbx` commands still work. The [file vault guide](docs/keepass-vaults.md) covers private input, editing, backups and conflicts.
+Use F2 to add a login interactively. `chain help db` lists file operations. Existing `kdbx` commands still work. The [file vault guide](https://github.com/polyphonic/chain/blob/production/docs/keepass-vaults.md) covers private input, editing, backups and conflicts.
 
 ## Store a small file
 
@@ -151,7 +162,7 @@ The first Mac prompt allows Git and local hooks to run. The second asks you to s
 
 If the command stops, check `git log -1` and `git status` before retrying. Git may already have created the commit when Chain reports a failed final check. With `--json-errors`, look for `mayHaveCommitted: true`.
 
-Agents need a [separate Git connection](docs/mcp.md#request-a-signed-git-commit-on-mac) and owner approval for each commit. Signing links require macOS and a Chain Keychain vault. These commands do not generate keys or import private files.
+Agents need a [separate Git connection](https://github.com/polyphonic/chain/blob/production/docs/mcp.md#request-a-signed-git-commit-on-mac) and owner approval for each commit. Signing links require macOS and a Chain Keychain vault. These commands do not generate keys or import private files.
 
 ## Use a stored SSH key or AWS profile on Mac
 
@@ -172,10 +183,16 @@ credential_process = /absolute/path/to/chain key aws-process ID --profile work -
 
 AWS receives usable credentials for the selected profile. Only use this with a trusted consumer: any process reading the pipe can see the JSON. Existing static credentials can take precedence. The file may contain access key IDs, secret access keys and optional session tokens. Chain won’t run another provider or refresh expired tokens. Remove the new profile to undo this change.
 
-[Vault files](docs/keepass-vaults.md) · [Agent access](docs/mcp.md) · [Backup and restore](docs/recovery.md) · [Security boundaries](docs/threat-model.md) · [Contributing](CONTRIBUTING.md) · [Design guide](brand/GUIDE.md)
+[Vault files](https://github.com/polyphonic/chain/blob/production/docs/keepass-vaults.md) · [Agent access](https://github.com/polyphonic/chain/blob/production/docs/mcp.md) · [Backup and restore](https://github.com/polyphonic/chain/blob/production/docs/recovery.md) · [Security boundaries](https://github.com/polyphonic/chain/blob/production/docs/threat-model.md) · [Design guide](https://github.com/polyphonic/chain/blob/production/brand/GUIDE.md)
+
+## Project policy
+
+Chain core is open source. For now, we’re keeping development with the maintainers because changes to vault access or the build process can put credentials at risk. We aren’t accepting outside patches or pull requests.
+
+[Report bugs](https://github.com/polyphonic/chain/issues) with sample data. If you find a security issue, [report it privately](https://github.com/polyphonic/chain/blob/production/SECURITY.md). Never attach a real vault or credentials.
 
 ## License
 
-Chain core is available under the [GNU GPL version 3 only](LICENSE). If you distribute a modified version under this license, your recipients get the same GPL rights. For binaries, you must also provide access to the corresponding source under the GPL. You can keep private changes private.
+Chain core is available under the [GNU GPL version 3 only](https://github.com/polyphonic/chain/blob/production/LICENSE). If you distribute a modified version under this license, your recipients get the same GPL rights. For binaries, you must also provide access to the corresponding source under the GPL. You can keep private changes private.
 
-Contact Polyphonic for separate commercial licensing. See [NOTICE](NOTICE) for the licenses included with binaries.
+Contact Polyphonic for separate commercial licensing. See [NOTICE](https://github.com/polyphonic/chain/blob/production/NOTICE) for the licenses included with binaries.

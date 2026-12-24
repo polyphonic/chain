@@ -1,16 +1,19 @@
 {
   "name": "chain",
   "version": "0.5.0-beta.1",
-  "description": "macOS Keychain CLI and scoped MCP access for humans and agents",
+  "description": "A terminal password manager for KeePass and iCloud Keychain on Mac, with per-field MCP permissions for agents.",
   "keywords": [
     "macos",
     "keychain",
+    "keepass",
+    "kdbx",
+    "tui",
     "password-manager",
     "mcp",
     "secrets",
     "agents"
   ],
-  "homepage": "https://github.com/polyphonic/chain#readme",
+  "homepage": "https://chainpasswords.com/",
   "bugs": {
     "url": "https://github.com/polyphonic/chain/issues"
   },
