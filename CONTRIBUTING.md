@@ -2,6 +2,14 @@
 
 Use synthetic vaults and credentials. Keep process-based integrations in the CLI and native host adapters. Report security issues privately as described in [SECURITY.md](SECURITY.md).
 
+## Dependencies
+
+Keep the core dependency-free. Review transitive and statically linked code too: it runs with the same access to credentials as the rest of the process. For the terminal UI or KeePass, add a package only when a required feature cannot work safely without it. Explain why, pin the version and enable only the features and targets that need it. Keep using established cryptographic implementations.
+
+Optional plugins own their dependencies. For example, installing Chain alone must never install or load packages for a Hermes plugin. Verify that core operations still work with the plugin absent. Installing a plugin grants no vault access.
+
+## Local checks
+
 On an Apple silicon Mac with Xcode, Swift 6.4 and Rust 1.89, install the Apple targets and run:
 
 ```sh
