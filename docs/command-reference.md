@@ -17,7 +17,7 @@ Use `chain help --json` to check your installed edition. For help with a single 
 
 <!-- catalog:start -->
 
-The Mac catalog has 138 commands. The portable catalog has 44, including 36 database commands. These counts exclude aliases and startup shortcuts.
+The Mac catalog has 139 commands. The portable catalog has 44, including 36 database commands. These counts exclude aliases and startup shortcuts.
 
 ### MCP arguments
 
@@ -173,7 +173,8 @@ Entries marked **Both** accept the same syntax on Mac and portable builds. Unmar
 
 - `chain key discover [--home DIR] [--provider homebrew|macgpg|macports] [--json]`: Show OpenPGP fingerprints and signing availability.
 - `chain key link NAME --fingerprint FINGERPRINT --vault UUID|ALIAS [--home DIR] [--provider homebrew|macgpg|macports]`: Link an existing GnuPG signer on this Mac.
-- `chain key list --vault UUID|ALIAS [--json]`: List this Mac's linked OpenPGP signers.
+- `chain key list --vault UUID|ALIAS [--files] [--json]`: List linked OpenPGP signers or stored key files.
+- `chain key refresh-label ID --expected-revision TOKEN --vault UUID|ALIAS`: Refresh one key file or signer label in Keychain Access.
 - `chain git commit --key NAME -m MESSAGE --vault UUID|ALIAS`: Sign the staged changes with a linked OpenPGP key.
 - `chain pass config --client opencode|hermes --agent NAME --vault UUID|ALIAS --item ID --operation OP --target NAME`: Preview a Chainpass connection without saving settings or granting access.
 - `chain pass adopt --vault UUID|ALIAS --operation OP --target ID --stdin`: Save one project access token on this Mac with owner approval.
@@ -295,6 +296,12 @@ Agent names contain 1 to 64 ASCII characters. Start with a letter or digit, then
 - `grant revoke` takes a single grant ID. `grant revoke-agent --agent NAME` previews the change. Apply with `--expected-revision TOKEN --yes`. `--include-any-agent` also removes shared grants, affecting other agents. Disabling vault access or pausing the device preserves grants.
 - `agent config` supports `opencode`, `hermes`, `claude`, `cursor` and `vscode`. Review its output before installation. `agent reference` and `agent resolve` use `chain://keychain/VAULT_UUID/ITEM_UUID/FIELD` or `chain://db/VAULT_UUID/ITEM_UUID/FIELD`. Use the matching lowercase vault UUID. Reference fields take 1 to 64 ASCII letters, numbers, dots, underscores or hyphens except `.` and `..`. Resolving returns call arguments without reading the field.
 - `agent monitor` is a single Keychain snapshot, limit 1 to 100 (default 100). `--details` requires Mac authentication and wraps each `event` with receipt metadata. For a Chainpass check the `fields` array contains the tool name. `audit` accepts `human` or `agent:NAME`, item UUID, outcomes `started`, `succeeded`, `denied`, `failed`, ISO 8601 dates and limit 1 to 10,000 (default 100). Keep `--since` before `--until`. `audit verify` and `audit rotate` have no filter flags.
+
+## Key files
+
+Use `chain key list --files --vault UUID --json` to see recognized key backups in a Keychain vault. Each result contains `id`, `label`, `revision` and `storagePolicy`. A matching filename or header helps Chain display the file in **Keys**. It grants no signing permission.
+
+For older records that still say **Secure Note** in Keychain Access, run `chain key refresh-label ID --expected-revision TOKEN --vault UUID`. Use the `revision` from the file list or, for a signer, from `chain key list --vault UUID --json`. After Mac authentication, Chain updates only the label and description of that item.
 
 ## Signing
 

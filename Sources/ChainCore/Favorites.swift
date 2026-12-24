@@ -20,32 +20,34 @@ public struct FavoriteReceipt: Codable, Sendable {
     }
 }
 
+package extension SecretItem {
+    // The KeePass terminal uses the same display rule. It grants no permissions.
+    var noteCollection: String? {
+        get throws {
+            guard summary.category == .secureNote else { return nil }
+            let hint = try RustRecord.call(.noteKind, RustRecord.encoded(self))
+            return hint.isEmpty ? nil : String(decoding: hint, as: UTF8.self)
+        }
+    }
+}
+
+package struct KeyFileSummary: Encodable, Sendable {
+    package let id: UUID
+    package let label: String
+    package let storagePolicy: RecordStoragePolicy
+    package let revision: String
+}
+
 struct LibraryRow: Encodable {
     let item: ItemSummary
     let favorite: Bool
     let collection: String?
 
-    // A presentation hint only. Never infer identity or permission from a filename.
-    static func keyFilename(_ name: String) -> Bool {
-        let base = (name as NSString).lastPathComponent.lowercased()
-        return [".p8", ".mobileprovision", ".provisionprofile", ".pub", ".ppk", ".ssh",
-                ".asc", ".pgp", ".gpg"].contains(where: base.hasSuffix)
-            || ["id_ed25519", "id_ed25519_sk", "id_ecdsa", "id_ecdsa_sk", "id_rsa", "id_dsa"].contains(base)
-    }
-
     init(_ record: SecretItem) throws {
         item = record.summary
         favorite = try FavoriteMetadata.isFavorite(record)
-        if item.category == .secureNote, record.metadata["openPGPSignerV1"] != nil {
-            collection = "signingLink"
-        } else if item.category == .secureNote, record.fieldType("attachment") == .attachment,
-           let raw = record.fields["attachment"], let file = try? CredentialAttachment(value: raw) {
-            let name = file.name.lowercased()
-            if record.metadata["chain"]?.object?["keySourceV1"] != nil || Self.keyFilename(name) {
-                collection = "keyFile"
-            } else if String(data: file.data, encoding: .utf8) == nil { collection = "binaryFile" }
-            else if name.hasSuffix(".md") || name.hasSuffix(".markdown"), !name.hasPrefix(".env.") { collection = nil }
-            else { collection = name == ".env" || name.hasPrefix(".env.") ? "environment" : "file" }
+        if item.category == .secureNote {
+            collection = try record.noteCollection
         } else if item.category == .apiKey && record.metadata["chain"]?.object?["kind"]?.string == "secret" {
             collection = "secret"
         } else if item.category == .recoveryCode, record.fields["sourceFile"] != nil {
@@ -73,6 +75,13 @@ public extension AccessController {
     internal func libraryRows() throws -> [LibraryRow] {
         try mapLibrary(.human, limit: 10_000, transform: LibraryRow.init)
     }
+    package func keyFiles(caller: Caller) throws -> [KeyFileSummary] {
+        try mapLibrary(caller, limit: 10_000, category: .secureNote) { item in
+            guard try item.noteCollection == "keyFile" else { return nil }
+            return try KeyFileSummary(id: item.summary.id, label: item.summary.label, storagePolicy: item.storagePolicy,
+                                      revision: RecordRevision.token(item.summary))
+        }
+    }
     func favorites(caller: Caller) throws -> [FavoriteReceipt] {
         let matches: [FavoriteReceipt] = try mapLibrary(caller, limit: 1000) { item in
             try FavoriteMetadata.isFavorite(item) ? FavoriteReceipt(item) : nil
@@ -82,7 +91,7 @@ public extension AccessController {
             return order == .orderedSame ? $0.item.id.uuidString < $1.item.id.uuidString : order == .orderedAscending
         }
     }
-    private func mapLibrary<T>(_ caller: Caller, limit: Int, transform: (SecretItem) throws -> T?) throws -> [T] {
+    private func mapLibrary<T>(_ caller: Caller, limit: Int, category: Category? = nil, transform: (SecretItem) throws -> T?) throws -> [T] {
         guard case .human = caller else { throw ChainError.denied }
         func summaries() throws -> [ItemSummary] {
             try checkOperation()
@@ -96,7 +105,7 @@ public extension AccessController {
         }) {
             before = try summaries()
             var matches: [T] = [], bytes = 0
-            for summary in before {
+            for summary in before where category == nil || summary.category == category {
                 try checkOperation()
                 let item = try store.read(summary.id)
                 guard try Codec.encode(item.summary) == Codec.encode(summary) else { throw ChainError.conflict }

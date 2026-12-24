@@ -339,7 +339,7 @@ struct Arguments {
             try await GitCommit.run(&args, vault: requestedVaultID)
             return
         }
-        if command == "key", let action = args.values.first, ["discover", "link", "list"].contains(action) {
+        if command == "key", let action = args.values.first, ["discover", "link", "list", "refresh-label"].contains(action) {
             try await SigningLink.run(&args, vault: requestedVaultID, console: console, human: human)
             return
         }

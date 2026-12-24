@@ -190,7 +190,7 @@ impl App {
                         };
                         TextRows::new(vec![
                             Line::from(format!("{star}{}", display_safe(&row.label))),
-                            Line::styled(browser::category_title(row.category), theme.muted()),
+                            Line::styled(browser::row_title(row), theme.muted()),
                         ])
                     })
                     .collect();
@@ -348,7 +348,7 @@ impl App {
                 }
             } else if let Some(row) = self.selected().cloned() {
                 content.push(Line::styled(display_safe(&row.label), theme.accent()));
-                content.push(Line::from(browser::category_title(row.category)));
+                content.push(Line::from(browser::row_title(&row)));
                 content.push(Line::styled(
                     if row.category == Category::RecoveryCode {
                         if self.used_revision(&row).is_some() {

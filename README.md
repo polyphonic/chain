@@ -13,7 +13,7 @@ make preview
 rust/target/release/chain-tui /absolute/path/to/Personal.kdbx
 ```
 
-For a real Keychain vault, follow the [signed Mac build](docs/apple-signing.md). An ordinary development executable cannot access the provisioned group. The npm package is not a substitute for a signed source build until a native release has been published.
+For a real Keychain vault, follow the [signed Mac build](docs/apple-signing.md). An ordinary development executable cannot access the provisioned group.
 
 The Mac app includes a free menu for saved verification codes. In **[Settings → Agents](docs/mcp.md#control-access-on-mac)**, you can pause agent access across all vaults. The signed CLI works even if you quit the Mac app.
 
@@ -98,6 +98,14 @@ chain --vault /absolute/path/Example.kdbx attachment import /absolute/path/.env 
 
 Add `--local-only` to the Apple command to exclude the record from iCloud Keychain. Both commands preserve the filename and up to 8 KiB of data. The original file stays on disk. Chain treats `.env` as a file without interpreting or encrypting individual variables.
 
+### Find a key backup
+
+Open **Keys** in the terminal or run `chain key list --files --vault UUID` for a Keychain vault. This lists file titles, IDs and storage policies. `iCloud` means the item can sync. Check a second approved device to confirm it arrived.
+
+Chain recognizes common key filenames and checks for a key header in `.key` and `.pem` files. These hints help you find a backup under **Keys** and **Files**. They do not validate a key or enable signing. The portable record category for these files and signer links is `secure-note`.
+
+If Keychain Access still shows **Secure Note** for an older entry, use the `id` and `revision` from `chain key list --files --vault UUID --json` for a file, or omit `--files` for a signer. Run `chain key refresh-label ID --expected-revision TOKEN --vault UUID` to update that item's label and description.
+
 ## Sign a Git commit with an existing OpenPGP key on Mac
 
 In `chain tui`, open **Settings → OpenPGP signing**. Choose a Keychain vault, then **Find a signer** or **Choose a GnuPG home**. To commit, start the terminal in the worktree root and choose **Linked signers → your signer → Commit staged changes**.
@@ -112,9 +120,9 @@ chain key list --vault UUID
 
 Chain checks `GNUPGHOME`, then `~/.gnupg` if the variable is unset. For another trusted keyring, pass `--home /absolute/path` to both `discover` and `link`. To select an installation, add `--provider homebrew`, `--provider macgpg` or `--provider macports`. The directory must be private to your account. GnuPG may start its agent and maintain locks or trust data during discovery.
 
-The signed CLI saves `OpenPGP: work` as a local-only secure note in the selected Chain Keychain vault. It contains public fingerprints and a reference to the installation and keyring. **Keep the complete keyring and its backups.** GnuPG handles your private key and any passphrase prompt.
+The signed CLI saves `OpenPGP: work` as a local link in the selected Chain Keychain vault. It contains public fingerprints and a reference to the installation and keyring. **Keep the complete keyring and its backups.** GnuPG handles your private key and any passphrase prompt.
 
-To unlink a signer, find its item ID with `chain key list --vault UUID`. Run `chain rm ID --yes --vault UUID` to move the note to Trash. This leaves the keyring in place. After a provider upgrade or a change of keyring, you may need to unlink the old reference, check the fingerprint and link it again.
+To unlink a signer, find its item ID with `chain key list --vault UUID`. Run `chain rm ID --yes --vault UUID` to move the link to Trash. This leaves the keyring in place. After a provider upgrade or a change of keyring, you may need to unlink the old reference, check the fingerprint and link it again.
 
 From the root of a trusted Git worktree, stage the changes yourself, then run:
 

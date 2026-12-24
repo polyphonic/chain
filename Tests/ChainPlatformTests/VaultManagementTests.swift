@@ -40,17 +40,38 @@ final class VaultManagementTests: XCTestCase {
 
     func testFileAndNamedSecretUseTheirConcreteKindOnWritesAndRenames() throws {
         let file = try CredentialAttachment(name: "fixture.txt", data: Data("sample".utf8))
+        let key = try CredentialAttachment(name: "private.key", data: Data("-----BEGIN ENCRYPTED PRIVATE KEY-----\nsynthetic".utf8))
         let items = [
             try SecretItem(label: "Fixture", category: .secureNote, fields: ["value": "fixture.txt", "attachment": file.value()],
                            fieldTypes: ["attachment": .attachment], metadata: ["chain": .object(["kind": .string("file")])]),
             try SecretItem(label: "Fixture", category: .apiKey, fields: ["value": "sample"],
                            metadata: ["chain": .object(["kind": .string("secret")])]),
+            try SecretItem(label: "Fixture", category: .secureNote, fields: ["value": key.name, "attachment": key.value()],
+                           fieldTypes: ["attachment": .attachment], metadata: ["chain": .object(["kind": .string("file")])]),
+            try SecretItem(label: "Fixture", category: .secureNote, fields: ["value": "synthetic"],
+                           metadata: ["openPGPSignerV1": .object([:])], storagePolicy: .localOnly),
+            try SecretItem(label: "Fixture", category: .secureNote, fields: ["value": "synthetic"]),
         ]
         let store = KeychainStore()
-        for (item, kind) in zip(items, ["Chain File", "Chain Secret"]) {
-            XCTAssertEqual(try store.itemAttributes(item, vaultName: "Personal")[kSecAttrDescription as String] as? String, kind)
-            XCTAssertEqual(try store.itemAttributes(item.summary, vaultName: "Renamed", existingKind: kind)[kSecAttrDescription as String] as? String, kind)
+        for (item, title) in zip(items, ["File", "Secret", "Key File", "OpenPGP Link", "Secure Note"]) {
+            let kind = "Chain " + title
+            let written = try store.itemAttributes(item, vaultName: "Personal")
+            let renamed = try store.itemAttributes(item.summary, vaultName: "Renamed", existingKind: kind)
+            if title == "Key File" || title == "OpenPGP Link" {
+                let changes = try store.keyLabelAttributes(item, vaultName: "Personal")
+                XCTAssertEqual(Set(changes.keys), [kSecAttrLabel as String, kSecAttrDescription as String])
+            } else {
+                XCTAssertThrowsError(try store.keyLabelAttributes(item, vaultName: "Personal"))
+            }
+            for (attributes, vault) in [(written, "Personal"), (renamed, "Renamed")] {
+                XCTAssertEqual(attributes[kSecAttrDescription as String] as? String, kind)
+                XCTAssertEqual(attributes[kSecAttrLabel as String] as? String, "Chain • \(vault) • \(title) • Fixture")
+                XCTAssertEqual(attributes[kSecAttrGeneric as String] as? Data, try Codec.encode(item.summary))
+                XCTAssertFalse(String(describing: attributes).contains(key.name))
+            }
         }
+        let unknown = try store.itemAttributes(items[0].summary, vaultName: "Personal", existingKind: "Chain Untrusted")
+        XCTAssertEqual(unknown[kSecAttrDescription as String] as? String, "Chain Secure Note")
     }
 
 }

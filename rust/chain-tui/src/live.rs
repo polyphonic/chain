@@ -117,7 +117,7 @@ impl crate::workspace::session::Model for App {
                     };
                     (
                         format!("{star}{}", display_safe(&row.label)),
-                        browser::category_title(row.category).into(),
+                        browser::row_title(row).into(),
                     )
                 })
                 .collect(),

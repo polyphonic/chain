@@ -551,10 +551,12 @@ fn command(name: &str, args: &mut Args) -> Result<Stage> {
             args.finish()?;
         }
         "key"
-            if args
-                .values
-                .first()
-                .is_some_and(|action| matches!(action.as_str(), "discover" | "link" | "list")) =>
+            if args.values.first().is_some_and(|action| {
+                matches!(
+                    action.as_str(),
+                    "discover" | "link" | "list" | "refresh-label"
+                )
+            }) =>
         {
             match args.positional()?.as_str() {
                 "discover" => gpg_location(args)?,
@@ -566,7 +568,16 @@ fn command(name: &str, args: &mut Args) -> Result<Stage> {
                     )?;
                     gpg_location(args)?;
                 }
-                _ => args.finish()?,
+                "list" => {
+                    args.flag("--files");
+                    args.finish()?;
+                }
+                "refresh-label" => {
+                    item_id(&args.positional()?)?;
+                    revision(&args.require("--expected-revision")?)?;
+                    args.finish()?;
+                }
+                _ => return Err(Code::InvalidInput),
             }
         }
         "key" => {
@@ -1165,7 +1176,7 @@ fn plan_for(argv: &[String], interactive: bool) -> Plan {
     let valid_store = match (name.as_str(), args.values.first().map(String::as_str)) {
         ("vault", Some("alias")) => vault.is_some() != args.values.iter().any(|v| v == "--db"),
         ("key", Some("discover")) => vault.is_none(),
-        ("key", Some("link" | "list")) | ("git" | "pass", _) => vault.is_some(),
+        ("key", Some("link" | "list" | "refresh-label")) | ("git" | "pass", _) => vault.is_some(),
         ("key", _) => vault.is_some() != args.values.iter().any(|v| v == "--file"),
         _ => true,
     };
@@ -1504,6 +1515,8 @@ mod tests {
             "key discover --provider macgpg --home /example".to_string(),
             format!("key link work --fingerprint {fp} --vault {id}"),
             format!("--vault {id} key list --json"),
+            format!("--vault {id} key list --files --json"),
+            format!("--vault {id} key refresh-label {id} --expected-revision {id}"),
             format!("git commit --key work -m example --vault {id}"),
             format!("git mcp --key {id} --repo /example --agent build --vault {id}"),
         ] {
@@ -1518,6 +1531,12 @@ mod tests {
             format!("key link work --fingerprint {fp} --vault {id} --move"),
             format!("key link ../work --fingerprint {fp} --vault {id}"),
             format!("key list --file /example.kdbx --vault {id}"),
+            "key list --files".to_string(),
+            format!("key list --files --files --vault {id}"),
+            format!("key list --files --reveal --vault {id}"),
+            format!("key refresh-label {id} --vault {id}"),
+            format!("key refresh-label {id} --expected-revision {id}"),
+            format!("key refresh-label {id} --expected-revision invalid --vault {id}"),
             format!("git commit --key work -m example --vault {id} --amend"),
             format!("git commit --key work -m example --vault {id} --yes"),
             "git commit --key work -m example".to_string(),

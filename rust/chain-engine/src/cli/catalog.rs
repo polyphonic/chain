@@ -291,7 +291,11 @@ const MAC: &[Section] = &[
             .example("chain key discover --provider macgpg"),
         cmd("key link", "NAME --fingerprint FINGERPRINT --vault UUID|ALIAS [--home DIR] [--provider homebrew|macgpg|macports]", "Link an existing GnuPG signer on this Mac")
             .note("Choose the full fingerprint of a signing key or subkey from key discover. The local link contains public identifiers and the provider location. Keep the entire original keyring."),
-        cmd("key list", "--vault UUID|ALIAS", "List this Mac's linked OpenPGP signers").readable(),
+        cmd("key list", "--vault UUID|ALIAS [--files]", "List linked OpenPGP signers or stored key files").readable()
+            .note("By default, show this Mac's signer links. Use --files to see key file titles, item IDs and storage policies in a Keychain vault. To store a backup, use attachment import. A file alone cannot authorize signing.")
+            .example("chain key list --files --vault UUID"),
+        cmd("key refresh-label", "ID --expected-revision TOKEN --vault UUID|ALIAS", "Refresh one key file or signer label in Keychain Access")
+            .note("Use the ID and revision from key list --json or key list --files --json. Updates the Keychain label and description only. The title, record revision, stored data and sync choice stay the same."),
         cmd("git commit", "--key NAME -m MESSAGE --vault UUID|ALIAS", "Sign the staged changes with a linked OpenPGP key")
             .note("Use a trusted repository. Review the staged changes first. Git runs its normal hooks. Chain asks for approval on each commit. GnuPG handles passphrases.")
             .example("chain git commit --key work -m Update --vault UUID"),

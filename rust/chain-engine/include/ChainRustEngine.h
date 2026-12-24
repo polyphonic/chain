@@ -44,6 +44,7 @@ uint32_t chain_engine_valid_agent(const uint8_t *value, size_t length);
  * 88 AutoFill host, 89 AutoFill selection, 90 passkey attestation, 91 passkey assertion.
  * 92 item grant editor projection, 93 replacement plan, 94 final confirmation, 95 grant targets.
  * 96 recovery manifest validation, 97 owner-only Credential Exchange login comparison key.
+ * 98 owner library hint for a secure note (item JSON in, collection or empty UTF-8 out).
  * Authorization operations (JSON requests; grants carry wire JSON plus exact
  * issuedAt/expiresAt seconds): 20 grant decode, 21 grant valid, 22 grant
  * create, 23 permitted, 24 visible, 25 read grant, 26 disclosure, 27 preview,

@@ -74,6 +74,13 @@ struct Console {
         return "    \(prefix) \(action)"
     }
 
+    func keyFiles(_ rows: [KeyFileSummary]) -> String {
+        guard !rows.isEmpty else { return "  No recognized key files in this vault." }
+        return details("Key files", rows.map {
+            ($0.storagePolicy == .localOnly ? "This Mac only" : "iCloud Keychain", "\($0.label)  \($0.id.uuidString)")
+        })
+    }
+
     func items(_ rows: [ItemSummary]) -> String {
         guard !rows.isEmpty else { return "  No matching items." }
         let width = rows.map(\.category.rawValue.count).max() ?? 0

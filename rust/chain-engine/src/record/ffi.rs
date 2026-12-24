@@ -64,6 +64,18 @@ pub fn run(operation: u32, input: &[u8]) -> Result<Option<String>, Code> {
         92..=95 => return crate::authz::abi::run(operation, input),
         96 => return super::recovery::validate(&json::parse(input)?).map(Some),
         97 => return super::csv::exchange_login(&json::parse(input)?).map(Some),
+        98 => {
+            use super::presentation::{note_kind, NoteKind};
+            let hint = match note_kind(&Item::decode(input)?) {
+                NoteKind::Note => "",
+                NoteKind::File => "file",
+                NoteKind::BinaryFile => "binaryFile",
+                NoteKind::Environment => "environment",
+                NoteKind::KeyFile => "keyFile",
+                NoteKind::SigningLink => "signingLink",
+            };
+            return Ok(Some(hint.into()));
+        }
         90 => return super::passkey::registration(&json::parse(input)?).map(Some),
         91 => return super::passkey::assertion(&json::parse(input)?).map(Some),
         87 => return super::autofill::identity(&Item::decode(input)?).map(Some),

@@ -2,6 +2,117 @@
 use super::{date, field_type_name, json, text, validate, Code, Item, Json, Result};
 use crate::policy::{Category, FieldType};
 
+/// Owner display only. A matching filename or header never authorizes key use.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NoteKind {
+    Note,
+    File,
+    BinaryFile,
+    Environment,
+    KeyFile,
+    SigningLink,
+}
+
+fn file_kind(name: &str, bytes: &[u8], has_source: bool) -> NoteKind {
+    let name = name.to_ascii_lowercase();
+    if name == ".env" || name.starts_with(".env.") {
+        return NoteKind::Environment;
+    }
+    // .key is also a Keynote document; .pem can contain just a certificate.
+    let pem_key = (name.ends_with(".key") || name.ends_with(".pem"))
+        && matches!(
+            bytes.split(|&c| c == b'\r' || c == b'\n').next(),
+            Some(
+                b"-----BEGIN ENCRYPTED PRIVATE KEY-----"
+                    | b"-----BEGIN PRIVATE KEY-----"
+                    | b"-----BEGIN OPENSSH PRIVATE KEY-----"
+                    | b"-----BEGIN RSA PRIVATE KEY-----"
+                    | b"-----BEGIN EC PRIVATE KEY-----"
+                    | b"-----BEGIN PUBLIC KEY-----"
+            )
+        );
+    if has_source
+        || pem_key
+        || [
+            ".p8",
+            ".mobileprovision",
+            ".provisionprofile",
+            ".pub",
+            ".ppk",
+            ".ssh",
+            ".asc",
+            ".pgp",
+            ".gpg",
+        ]
+        .iter()
+        .any(|suffix| name.ends_with(suffix))
+        || matches!(
+            name.as_str(),
+            "id_ed25519" | "id_ed25519_sk" | "id_ecdsa" | "id_ecdsa_sk" | "id_rsa" | "id_dsa"
+        )
+    {
+        NoteKind::KeyFile
+    } else if std::str::from_utf8(bytes).is_err() {
+        NoteKind::BinaryFile
+    } else if name.ends_with(".md") || name.ends_with(".markdown") {
+        NoteKind::Note
+    } else {
+        NoteKind::File
+    }
+}
+
+pub fn note_kind(item: &Item) -> NoteKind {
+    if item.summary.category != Category::SecureNote {
+        return NoteKind::Note;
+    }
+    if item.field_type("attachment") == FieldType::Attachment {
+        if let Some((name, bytes)) = item
+            .field("attachment")
+            .and_then(|s| validate::attachment(s).ok())
+        {
+            let has_source = item
+                .metadata
+                .get("chain")
+                .and_then(|v| v.as_object())
+                .and_then(|m| m.get("keySourceV1"))
+                .is_some();
+            return file_kind(&name, &bytes, has_source);
+        }
+    }
+    if item.summary.storage_policy == Some(super::StoragePolicy::LocalOnly)
+        && item
+            .metadata
+            .get("openPGPSignerV1")
+            .and_then(|v| v.as_object())
+            .is_some()
+    {
+        return NoteKind::SigningLink;
+    }
+    NoteKind::Note
+}
+
+#[test]
+fn distinguish_key_backups_from_documents_and_dotenv() {
+    let header = b"-----BEGIN ENCRYPTED PRIVATE KEY-----\r\nsynthetic";
+    assert_eq!(
+        file_kind("backup.asc", b"fixture", false),
+        NoteKind::KeyFile
+    );
+    assert_eq!(file_kind("signing.KEY", header, false), NoteKind::KeyFile);
+    assert_eq!(file_kind("signing.pem", header, false), NoteKind::KeyFile);
+    assert_eq!(
+        file_kind("slides.key", &[0xff], false),
+        NoteKind::BinaryFile
+    );
+    assert_eq!(file_kind("other.key", b"fixture", false), NoteKind::File);
+    assert_eq!(file_kind("other.key.txt", header, false), NoteKind::File);
+    assert_eq!(
+        file_kind(".env.test.gpg", header, false),
+        NoteKind::Environment
+    );
+    assert_eq!(file_kind(".env.KEY", header, true), NoteKind::Environment);
+}
+
 pub struct PresentedField<'a> {
     pub key: &'a str,
     pub kind: FieldType,

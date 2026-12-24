@@ -266,6 +266,24 @@ pub fn score(query: &str, title: &str) -> Option<i64> {
     }
     Some(1_000 + points - ((last - first) * 2 + first) as i64 - len)
 }
+pub fn row_title(row: &Summary) -> &'static str {
+    item_title(row.category, row.library.and_then(|info| info.collection))
+}
+pub fn item_title(
+    category: Category,
+    hint: Option<chain_engine::wire::Collection>,
+) -> &'static str {
+    use chain_engine::wire::Collection;
+    match (category, hint) {
+        (Category::SecureNote, Some(Collection::KeyFile)) => "Key file",
+        (Category::SecureNote, Some(Collection::SigningLink)) => "OpenPGP link",
+        (
+            Category::SecureNote,
+            Some(Collection::File | Collection::BinaryFile | Collection::Environment),
+        ) => "File",
+        _ => category_title(category),
+    }
+}
 pub fn category_title(category: Category) -> &'static str {
     match category {
         Category::Password => "Logins",
@@ -343,6 +361,24 @@ fn raw_field_label(key: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn key_files_and_signer_links_have_distinct_titles_and_sections() {
+        use chain_engine::wire::{Collection, LibraryInfo};
+        let mut row: Summary = serde_json::from_str(r#"{"id":"fixture","label":"Fixture","category":"secure-note","createdAt":"","updatedAt":""}"#).unwrap();
+        for (hint, title, files) in [
+            (Collection::KeyFile, "Key file", true),
+            (Collection::SigningLink, "OpenPGP link", false),
+        ] {
+            row.library = Some(LibraryInfo {
+                collection: Some(hint),
+                favorite: false,
+            });
+            assert_eq!(row_title(&row), title);
+            assert!(Section::Keys.matches(&row, &HashSet::new()));
+            assert_eq!(Section::Files.matches(&row, &HashSet::new()), files);
+            assert!(!Section::Notes.matches(&row, &HashSet::new()));
+        }
+    }
     #[test]
     fn fuzzy_ordering_and_unicode_follow_title_only_contract() {
         assert!(score("github", "GitHub").unwrap() > score("github", "GitHub work").unwrap());

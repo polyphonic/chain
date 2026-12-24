@@ -4,7 +4,8 @@ import XCTest
 final class FavoriteTests: XCTestCase {
     func testOwnerKeyHintsNeverSendAttachmentNamesOrContents() throws {
         for (name, expected) in [("id_ed25519", "keyFile"), ("test.P8", "keyFile"),
-                                 ("test.pub", "keyFile"), ("test.gpg", "keyFile"),
+                                 ("test.pub", "keyFile"), ("test.gpg", "keyFile"), ("backup.asc", "keyFile"),
+                                 (".env.work.gpg", "environment"), ("slides.key", "file"),
                                  ("test.pub.txt", "file"), ("credentials", "file")] {
             let file = try CredentialAttachment(name: name, data: Data("private-fixture".utf8))
             let item = try CredentialRecord(label: "Fixture", category: .secureNote,
@@ -16,6 +17,33 @@ final class FavoriteTests: XCTestCase {
             XCTAssertFalse(json.contains(name))
             XCTAssertFalse(json.contains("private-fixture"))
         }
+    }
+
+    func testOwnerKeyFileListSeparatesBackupsFromLinksAndRejectsAgentAccess() throws {
+        let store = MemoryStore(), access = AccessController(store: store, audit: MemoryAudit())
+        let data = Data("-----BEGIN ENCRYPTED PRIVATE KEY-----\nsynthetic".utf8)
+        var ids = Set<UUID>()
+        for (name, policy) in [("fixture.key", RecordStoragePolicy.iCloud), ("fixture.asc", .localOnly)] {
+            let file = try CredentialAttachment(name: name, data: data)
+            let item = try SecretItem(label: "Backup", category: .secureNote,
+                fields: ["value": name, "attachment": file.value()], fieldTypes: ["attachment": .attachment],
+                metadata: ["chain": .object(["kind": .string("file")])], storagePolicy: policy)
+            try store.insert(item)
+            ids.insert(item.summary.id)
+            XCTAssertEqual(try LibraryRow(item).collection, "keyFile")
+        }
+        let link = try SecretItem(label: "OpenPGP: fixture", category: .secureNote,
+            fields: ["value": "synthetic"], metadata: ["openPGPSignerV1": .object([:])], storagePolicy: .localOnly)
+        try store.insert(link)
+        XCTAssertEqual(try LibraryRow(link).collection, "signingLink")
+        let rows = try access.keyFiles(caller: .human)
+        XCTAssertEqual(Set(rows.map(\.id)), ids)
+        XCTAssertEqual(Set(rows.map(\.storagePolicy)), [.iCloud, .localOnly])
+        let output = String(decoding: try Codec.encode(rows), as: UTF8.self)
+        for value in ["fixture", "synthetic", "attachment", data.base64EncodedString()] {
+            XCTAssertFalse(output.contains(value))
+        }
+        XCTAssertThrowsError(try access.keyFiles(caller: .agent("synthetic")))
     }
 
     func testFavoriteMutationPreservesPayloadCustodyLinksAndUnrelatedMetadata() throws {

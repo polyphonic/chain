@@ -67,6 +67,7 @@ fn unlock(
 }
 
 fn snapshot(session: &kdbx::Session) -> (Vec<Row>, Vec<Option<Reviewed>>) {
+    use chain_engine::record::presentation::{note_kind, NoteKind};
     use chain_engine::wire::Collection;
     let mut linked = std::collections::HashSet::new();
     let mut rows = vec![];
@@ -97,77 +98,37 @@ fn snapshot(session: &kdbx::Session) -> (Vec<Row>, Vec<Option<Reviewed>>) {
         } else if kdbx::code_field(&item).is_some() {
             linked.insert(id.to_string());
         }
-        let mut collection = crate::browser::collection(category);
-        let hint =
-            if category == Category::SecureNote && item.metadata.get("openPGPSignerV1").is_some() {
-                collection = crate::browser::Section::Keys;
-                Some(Collection::SigningLink)
-            } else if category == Category::SecureNote
-                && item.field_type("attachment") == FieldType::Attachment
-            {
-                item.field("attachment")
-                    .and_then(|value| record::validate::attachment(value).ok())
-                    .and_then(|(name, bytes)| {
-                        let name = name.to_lowercase();
-                        let base = name.rsplit('/').next().unwrap_or_default();
-                        if item
-                            .metadata
-                            .get("chain")
-                            .and_then(|app| app.as_object())
-                            .and_then(|app| app.get("keySourceV1"))
-                            .is_some()
-                            || [
-                                ".p8",
-                                ".mobileprovision",
-                                ".provisionprofile",
-                                ".pub",
-                                ".ppk",
-                                ".ssh",
-                                ".asc",
-                                ".pgp",
-                                ".gpg",
-                            ]
-                            .iter()
-                            .any(|suffix| base.ends_with(suffix))
-                            || [
-                                "id_ed25519",
-                                "id_ed25519_sk",
-                                "id_ecdsa",
-                                "id_ecdsa_sk",
-                                "id_rsa",
-                                "id_dsa",
-                            ]
-                            .contains(&base)
-                        {
-                            collection = crate::browser::Section::Files;
-                            return Some(Collection::KeyFile);
-                        }
-                        let text = std::str::from_utf8(&bytes).is_ok();
-                        if text
-                            && !name.starts_with(".env.")
-                            && (name.ends_with(".md") || name.ends_with(".markdown"))
-                        {
-                            return None;
-                        }
-                        collection = crate::browser::Section::Files;
-                        Some(if text {
-                            Collection::File
-                        } else {
-                            Collection::BinaryFile
-                        })
-                    })
-            } else if item
-                .metadata
-                .get("chain")
-                .and_then(|app| app.as_object())
-                .and_then(|app| app.get("kind"))
-                .and_then(|kind| kind.as_str())
-                == Some("secret")
-            {
-                Some(Collection::Secret)
-            } else {
-                None
-            };
+        let hint = if category == Category::SecureNote {
+            match note_kind(&item) {
+                NoteKind::Note => None,
+                NoteKind::File => Some(Collection::File),
+                NoteKind::BinaryFile => Some(Collection::BinaryFile),
+                NoteKind::Environment => Some(Collection::Environment),
+                NoteKind::KeyFile => Some(Collection::KeyFile),
+                NoteKind::SigningLink => Some(Collection::SigningLink),
+            }
+        } else if item
+            .metadata
+            .get("chain")
+            .and_then(|app| app.as_object())
+            .and_then(|app| app.get("kind"))
+            .and_then(|kind| kind.as_str())
+            == Some("secret")
+        {
+            Some(Collection::Secret)
+        } else {
+            None
+        };
+        let collection = match hint {
+            Some(Collection::SigningLink) => crate::browser::Section::Keys,
+            Some(
+                Collection::KeyFile
+                | Collection::File
+                | Collection::BinaryFile
+                | Collection::Environment,
+            ) => crate::browser::Section::Files,
+            _ => crate::browser::collection(category),
+        };
         let favorite = record::is_favorite(&item).unwrap_or(false);
         let fields: Vec<_> = item
             .fields
@@ -192,7 +153,7 @@ fn snapshot(session: &kdbx::Session) -> (Vec<Row>, Vec<Option<Reviewed>>) {
             filter_label: crate::browser::filter_label(category, hint, false),
             title,
             search: zeroize::Zeroizing::new(record::search::candidates(&item)),
-            kind: crate::browser::category_title(category).into(),
+            kind: crate::browser::item_title(category, hint).into(),
             collection: collection.title().into(),
             favorite,
             deleted: category == Category::Deleted,
