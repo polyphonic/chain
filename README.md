@@ -22,7 +22,7 @@ Check `chain --version` against the release before opening a vault. The older np
 
 ## Build from source
 
-Install Rust 1.89 with rustup. On macOS, install Xcode and its command-line tools. `make preview` opens an in-memory demo. In the library, `/` searches, Enter opens a result, F2 opens the owner tools, and Ctrl-L locks. See [terminal controls](rust/chain-tui/README.md).
+Install Rust 1.89 with rustup. On macOS, install Xcode and its command-line tools, Python 3.12+ and Zig 0.17.1. The [Mac build](docs/rebuilding.md) compiles OpenTUI without video support. `make preview` opens an in-memory demo. In the library, `/` searches, Enter opens a result, F2 opens the owner tools, and Ctrl-L locks. See [terminal controls](rust/chain-tui/README.md).
 
 ```sh
 make preview

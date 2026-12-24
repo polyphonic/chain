@@ -1,6 +1,6 @@
 # Vault terminal
 
-From the repository root on an Apple silicon Mac or Linux:
+Use Rust 1.89 on an Apple silicon Mac or Linux. Mac builds also need Python 3.12+ and Zig 0.17.1 to [build OpenTUI without video](../../docs/rebuilding.md). From the repository root:
 
 ```sh
 export OPENTUI_LIB_DIR="$(sh scripts/opentui-native.sh)"

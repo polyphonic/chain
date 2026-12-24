@@ -35,8 +35,9 @@ for package in sorted(metadata['packages'], key=lambda p: (p['name'], p['version
         if package['version'] != '0.7.0':
             raise SystemExit('Review the bundled libusb version and license')
         candidates.update([directory / 'libusb/COPYING', directory / 'libusb/AUTHORS'])
-        license_note = ('The MIT license covers the Rust bindings. The macOS build statically links '
-                        'libusb 1.0.27 (LGPL-2.1-or-later) from the libusb directory of this crate. '
+        license_note = ('The MIT license covers the Rust bindings. The Mac app library uses '
+                        'libusb 1.0.27 (LGPL-2.1-or-later) for YubiKey support. '
+                        'The distributed CLI and terminal omit this feature. '
                         'See libusb/AUTHORS and libusb/COPYING below.')
     license_root = directory
     if not candidates and package['name'] == 'proc-macro-hack-impl':
@@ -89,6 +90,9 @@ for package in sorted(metadata['packages'], key=lambda p: (p['name'], p['version
         if 'CC0 1.0 Universal' not in next(iter(candidates)).read_text():
             raise SystemExit('Missing universal CC0 text')
         license_note = 'The registry archive omits the full CC0 text declared by its manifest/source headers. The identical universal legal code is supplied by locked bip39 3.0.0; no license is inferred.'
+    if package['name'] == 'opentui-sys':
+        # The Mac CLI builds from source with video disabled.
+        candidates -= {directory / 'LICENSE-FFMPEG', directory / 'LICENSE-ZLIB'}
     if not candidates:
         raise SystemExit(f"Missing license text: {package['name']} {package['version']}")
     name, version = package['name'], package['version']
@@ -101,19 +105,16 @@ for package in sorted(metadata['packages'], key=lambda p: (p['name'], p['version
     for path in sorted(candidates):
         sections.append(f'\n{path.relative_to(license_root)}\n\n```text\n{chr(10).join(line.rstrip() for line in path.read_text().splitlines()).rstrip()}\n```\n')
     if name == 'opentui-sys':
-        # The static library bundles components not shipped in the Rust crate.
-        # Use one pinned release archive so the notices don't vary by build host.
+        # The upstream release includes attribution for native components
+        # missing from the Rust crate. Never link the library from this ZIP.
         native = Path(subprocess.check_output(
-            ['sh', str(ROOT / 'scripts/opentui-native.sh'), 'darwin-arm64'], text=True).strip())
-        if b'deflate 1.4 Copyright' not in (native / 'libopentui.a').read_bytes():
-            raise SystemExit('Review the zlib version in the OpenTUI release and update the source archive.')
-        sections.append('\nOpenTUI 0.9.17 for Apple silicon contains zlib 1.4. Its tagged build script '
-                        'and static library agree. The upstream FFMPEG-SOURCE.md below still names 1.3.2. '
-                        'Use `zlib-1.4.tar.gz` (SHA-256 `02dd159783677a749c04adbdd02b55b8a2bcc7e054f51b76b549199a916ad584`) '
-                        'from the Chain source archive to rebuild it.\n')
-        supplied = {p.name for p in candidates}
+            ['sh', str(ROOT / 'scripts/opentui-native.sh'), 'darwin-arm64-notices'], text=True).strip())
+        sections.append('\nThe Apple silicon CLI builds OpenTUI 0.9.17 from source with '
+                        '`-Dvideo=false`. It omits FFmpeg and its bundled zlib. '
+                        'For other platforms using upstream binaries, retain their separate notices.\n')
+        supplied = {p.name for p in candidates} | {'LICENSE-FFMPEG', 'LICENSE-ZLIB'}
         for path in sorted(native.iterdir()):
-            if path.name not in supplied and path.name.startswith(('LICENSE', 'AUTHORS', 'PATENTS', 'FFMPEG-SOURCE')):
+            if path.name not in supplied and path.name.startswith(('LICENSE', 'AUTHORS', 'PATENTS')):
                 text = '\n'.join(line.rstrip() for line in path.read_text().splitlines())
                 sections.append(f'\n{path.name}\n\n```text\n{text.rstrip()}\n```\n')
 (ROOT / 'rust/THIRD_PARTY_NOTICES.md').write_text(''.join(sections))

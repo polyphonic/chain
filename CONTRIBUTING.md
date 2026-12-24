@@ -10,10 +10,12 @@ Optional plugins own their dependencies. For example, installing Chain alone mus
 
 ## Local checks
 
-On an Apple silicon Mac with Xcode, Swift 6.4 and Rust 1.89, install the Apple targets and run:
+On an Apple silicon Mac with Xcode, Swift 6.4, Rust 1.89, Python 3.12+ and Zig 0.17.1, install the Apple targets and run:
 
 ```sh
 rustup target add aarch64-apple-darwin aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios
+cargo +1.89.0 fetch --locked --manifest-path rust/Cargo.toml
+python3 Tests/terminal-dependencies.test.py
 make test
 make test-tui
 make test-owner test-mcp

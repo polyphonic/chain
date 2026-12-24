@@ -14,7 +14,11 @@ if [ -z "$platform" ]; then
     case "$platform" in linux-*) if ldd --version 2>&1 | grep -qi musl; then platform="$platform-musl"; fi ;; esac
 fi
 case "$platform" in
-    darwin-arm64) hash=aabc662a451a102f143e726516de762c59f76625b5ca0bff530b31e30c49c5d9 ;;
+    darwin-arm64) exec python3 "$(dirname "$0")/opentui_macos.py" ;;
+    # Only the notice generator needs the upstream bundle's license files.
+    darwin-arm64-notices)
+        platform=darwin-arm64
+        hash=aabc662a451a102f143e726516de762c59f76625b5ca0bff530b31e30c49c5d9 ;;
     linux-arm64) hash=67849b3d9486bc63e0c9713cf1df270b9f4f907c11dffe5541dc4ccd0f94811b ;;
     linux-x64) hash=1b0b60821192abe843acba8559d453c62ddfbdf11680c2cbdf6d34290039fb19 ;;
     linux-arm64-musl) hash=60516000d133586318a06e31b87ce46f45a0d9766aed0966d445d928618a9722 ;;

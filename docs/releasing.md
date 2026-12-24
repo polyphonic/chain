@@ -4,7 +4,7 @@ Both installers use the same signed macOS CLI tarball. The [Homebrew tap](https:
 
 ## Version policy
 
-Use npm `0.5.0-beta.1`, Git `v0.5.0-beta.1` and CLI bundle build `11` for the first beta. Increment the final number for each published beta. Mark the GitHub releases as prereleases. The explicit `latest` tag makes the beta the default npm install after approval. The previous default is `0.4.2`, and the registry already contains `1.0.0`. The first stable release will be `1.0.1` on the same tag. Check compatibility for consumers of the legacy `^1.0.0` range before publishing stable.
+Use npm `0.5.0-beta.1`, Git `v0.5.0-beta.1` and CLI bundle build `12` for the first beta. Increment the final number for each published beta. Mark the GitHub releases as prereleases. The explicit `latest` tag makes the beta the default npm install after approval. The previous default is `0.4.2`, and the registry already contains `1.0.0`. The first stable release will be `1.0.1` on the same tag. Check compatibility for consumers of the legacy `^1.0.0` range before publishing stable.
 
 ## Prepare the release
 
@@ -23,7 +23,9 @@ claude plugin validate .claude-plugin/plugin.json
 
 Check that the archive includes `skills/chain`, `.claude-plugin`, `.cursor-plugin` and `brand/assets/chain-mark-flat-gold.svg`. The formula installs those files in `share/chain`. Neither installer should register an agent, run setup or change client permissions.
 
-Increment the [Apple build number](apple-signing.md) and run `npm run build` with arm64 Node.js on an Apple silicon Mac. The package requires macOS 15 or later. Both `chain` and `chain-tui` must contain only arm64 code and load their dynamic libraries from macOS.
+Increment the [Apple build number](apple-signing.md) and run `npm run build` in a clean checkout with arm64 Node.js, Python 3.12+ and Zig 0.17.1 on an Apple silicon Mac. The package requires macOS 15 or later. Both `chain` and `chain-tui` must contain only arm64 code and load their dynamic libraries from macOS.
+
+The Mac build compiles the pinned OpenTUI sources with video disabled. Build `chain-tui` separately so Cargo keeps the Mac app's USB feature out of the terminal. Run `python3 Tests/terminal-dependencies.test.py` after fetching the locked crates. Check both executables for unexpected libraries before signing. The release verifier rejects known FFmpeg and libusb markers.
 
 The release build remaps Rust source paths and strips the linker's debug map before signing. If verification finds a local account path, rebuild from a clean checkout. Editing a signed binary invalidates its signature and notarization ticket.
 
@@ -69,12 +71,10 @@ When ready for the first release, add a [GitHub Actions trusted publisher](https
 
 Provide recipients with the complete corresponding source for that binary, including build scripts, at no additional charge. Link it from the package listing and release alongside the binary. Check the Swift, Rust and native dependency notices in the packed archive before approval.
 
-The macOS build statically links libusb under LGPL 2.1 or later. Include the exact libusb source from the locked `libusb1-sys` crate, any patches and the source or object files needed to relink the executable. Verify that the release instructions let a recipient rebuild with a modified libusb without access to Polyphonic signing keys.
-
-From the clean release commit, use Python 3.12+ to package the [rebuild instructions](rebuilding.md) and source. Point `OPENTUI` at a Git checkout of `anomalyco/opentui` tag `v0.9.17`. Put `ffmpeg-9.0.2.tar.xz` from `https://ffmpeg.org/releases/` and `zlib-1.4.tar.gz` from `https://zlib.net/fossils/` in `DOWNLOADS`. The script checks their digests, the locked Cargo archives and the Git revisions. Attach `chain-<version>-source.tar.gz` alongside the signed package. Check the source digest separately. The signed manifest covers only the installer tarball.
+From the clean release commit, use Python 3.12+ to package the [rebuild instructions](rebuilding.md) and source. Point `OPENTUI` at a Git checkout of `anomalyco/opentui` tag `v0.9.17`. The script verifies the native source tree, locked Cargo archives and Git revisions. Attach `chain-<version>-source.tar.gz` alongside the signed package. Check the source digest separately. The signed manifest covers only the installer tarball.
 
 ```sh
-python3 scripts/package-source.py --opentui "$OPENTUI" --downloads "$DOWNLOADS" --output "$assets"
+python3 scripts/package-source.py --opentui "$OPENTUI" --output "$assets"
 ```
 
 ## Publish
@@ -98,5 +98,7 @@ chain --version
 ```
 
 The `tap` formula installs the `chain` command. Use `brew upgrade polyphonic/chain/tap` for updates. For npm, run `npm install -g chain` with arm64 Node.js 22 or later and check `chain --version` against the same release.
+
+Run `chain tui --demo` from each install. Check that the library opens, `/` searches sample records and Ctrl-L locks the screen. On the test Mac with the `make test-tui` environment, run `.build/tui-venv/bin/python Tests/installed-terminal.test.py "$(command -v chain)"` to exercise the installed launcher in a real terminal session.
 
 For a local rehearsal, run `node --test Tests/homebrew.test.mjs` and `python3 Tests/homebrew-lifecycle.test.py --output .build/brew-proof` with a fresh output directory. The lifecycle test uses synthetic packages in its own Homebrew prefix. Use a directory outside system temporary storage so Homebrew can protect its own files during installation.

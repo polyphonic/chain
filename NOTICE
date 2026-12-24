@@ -9,6 +9,6 @@ permission to relicense. Third-party components retain their own licenses.
 The Chain banner was carried forward from the existing Chain project.
 Brand assets are not a grant to impersonate the official Chain project.
 
-The macOS build uses libusb 1.0.27 under the GNU Lesser General Public License,
-version 2.1 or later. See rust/THIRD_PARTY_NOTICES.md for authors and terms.
+The Apple silicon CLI and terminal omit libusb and FFmpeg. The workspace also
+contains the Mac app library, which uses libusb for YubiKey support.
 Include THIRD_PARTY_NOTICES.txt and rust/THIRD_PARTY_NOTICES.md with binaries.

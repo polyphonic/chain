@@ -28,7 +28,7 @@ class RuntimeTests(unittest.TestCase):
         for name in ('chain', 'chain-tui'):
             listing = f'{name}:\n\t/usr/lib/swift/libswiftCore.dylib (compatibility version 1.0.0)\n'.encode()
             with patch.object(self.verifier, 'run', side_effect=[b'arm64\n', listing]), \
-                    patch.object(Path, 'read_bytes', return_value=b'/Users/runner/_work/opentui/opentui/'):
+                    patch.object(Path, 'read_bytes', return_value=b'/chain-build/cargo/registry/'):
                 self.verifier.verify_runtime(Path(name))
             with patch.object(self.verifier, 'run', side_effect=[b'arm64\n', listing.replace(b'/usr/lib/swift/', b'@rpath/')]):
                 with self.assertRaisesRegex(ValueError, 'system libraries'):
@@ -43,6 +43,16 @@ class RuntimeTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, 'local account path') as error:
                     self.verifier.verify_runtime(Path(name))
                 self.assertNotIn('Synthetic Builder', str(error.exception))
+
+    def test_release_rejects_static_video_and_usb_components(self):
+        listing = b'chain:\n\t/usr/lib/libSystem.B.dylib (compatibility version 1.0.0)\n'
+        for name in ('chain', 'chain-tui'):
+            for marker in (b'_libusb_open', b'_avcodec_open2', b'_avformat_open_input', b'FFmpeg'):
+                with self.subTest(name=name, marker=marker), \
+                        patch.object(self.verifier, 'run', side_effect=[b'arm64\n', listing]), \
+                        patch.object(Path, 'read_bytes', return_value=marker):
+                    with self.assertRaisesRegex(ValueError, 'USB or video'):
+                        self.verifier.verify_runtime(Path(name))
 
 
 class SigningTests(unittest.TestCase):

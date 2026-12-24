@@ -15,11 +15,6 @@ import tomllib
 
 
 ROOT = Path(__file__).resolve().parents[1]
-OPENTUI = 'cb9e089dc7df546336f04580886bb3277e4ac7bd'
-DOWNLOADS = {
-    'ffmpeg-9.0.2.tar.xz': '8c3850283eb25fa026482078a04051e0be17347b09ef81a0849bec15a96e002e',
-    'zlib-1.4.tar.gz': '02dd159783677a749c04adbdd02b55b8a2bcc7e054f51b76b549199a916ad584',
-}
 
 
 def git(repo, *args):
@@ -62,9 +57,10 @@ def write_archive(root, output):
 
 
 def main():
+    from opentui_macos import COMMIT, check_sources
+
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--opentui', type=Path, required=True, help='OpenTUI v0.9.17 Git checkout')
-    parser.add_argument('--downloads', type=Path, required=True, help='FFmpeg and zlib archives')
     parser.add_argument('--output', type=Path, required=True, help='Directory for the source tarball')
     args = parser.parse_args()
     if git(ROOT, 'status', '--porcelain', '--untracked-files=no'):
@@ -101,14 +97,11 @@ def main():
             if not source:
                 raise SystemExit('Missing locked crate: ' + filename)
             verified_copy(source, crates / filename, pkg['checksum'])
-        if not (crates / 'libusb1-sys-0.7.0.crate').is_file():
-            raise SystemExit('Review the libusb relinking instructions for this release.')
         for pin in json.loads((root / 'Package.resolved').read_text())['pins']:
             dep = pin['identity']
             add_sources(ROOT / '.build/arm64/checkouts' / dep, pin['state']['revision'], vendor / dep)
-        add_sources(args.opentui, OPENTUI, vendor / 'opentui', ('LICENSE', 'packages/native'))
-        for filename, digest in DOWNLOADS.items():
-            verified_copy(args.downloads / filename, vendor / filename, digest)
+        add_sources(args.opentui, COMMIT, vendor / 'opentui', ('LICENSE', 'packages/native'))
+        check_sources(vendor / 'opentui/packages/native')
         write_archive(root, Path(work) / output.name)
         os.link(Path(work) / output.name, output)
     with output.open('rb') as stream:

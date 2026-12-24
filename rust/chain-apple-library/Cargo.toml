@@ -11,3 +11,8 @@ crate-type = ["staticlib"]
 [dependencies]
 chain-audit = { path = "../chain-audit" }
 chain-vault = { path = "../chain-vault" }
+
+# Only the Mac app's document API accepts a hardware slot. Keep the
+# terminal's separate Cargo build free of the USB backend.
+[target.'cfg(target_os = "macos")'.dependencies]
+chain-vault = { path = "../chain-vault", features = ["mac-yubikey"] }

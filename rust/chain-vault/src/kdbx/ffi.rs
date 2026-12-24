@@ -121,7 +121,7 @@ unsafe extern "C" fn chain_document_open(
 fn with_slot(key: keepass::DatabaseKey, slot: u8) -> io::Result<keepass::DatabaseKey> {
     match slot {
         0 => Ok(key),
-        #[cfg(target_os = "macos")]
+        #[cfg(all(target_os = "macos", feature = "mac-yubikey"))]
         1 | 2 => {
             use keepass::ChallengeResponseKey;
             let device = ChallengeResponseKey::get_yubikey(None)
@@ -766,6 +766,11 @@ mod tests {
         };
         assert!(create(3).is_null());
         assert!(!file.exists());
+        #[cfg(not(all(target_os = "macos", feature = "mac-yubikey")))]
+        for slot in [1, 2] {
+            assert!(create(slot).is_null());
+            assert!(!file.exists());
+        }
         let handle = create(0);
         assert!(!handle.is_null());
         unsafe { chain_document_close(handle) };
