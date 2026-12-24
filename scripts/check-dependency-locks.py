@@ -11,6 +11,7 @@ import json
 import os
 from pathlib import Path
 import platform
+import plistlib
 import shutil
 import signal
 import subprocess
@@ -58,9 +59,20 @@ def swift(work, triple):
     for relative in ("Package.swift", "Package.resolved",
                      "Tests/Consumer/Package.swift", "Tests/Consumer/Package.resolved"):
         copy(relative, work)
-    # Resolution only reads the manifest, which requires the (generated) engine
-    # artifact to exist; an empty placeholder keeps this check source-only.
-    (work / "Artifacts/ChainRustEngine.xcframework").mkdir(parents=True, exist_ok=True)
+    # SwiftPM reads the local XCFramework metadata even during `resolve`.
+    # Keep this source-only probe independent of an Xcode or Rust build.
+    framework = work / "Artifacts/ChainRustEngine.xcframework"
+    framework.mkdir(parents=True)
+    (framework / "Info.plist").write_bytes(plistlib.dumps({
+        "CFBundlePackageType": "XFWK",
+        "XCFrameworkFormatVersion": "1.0",
+        "AvailableLibraries": [{
+            "LibraryIdentifier": "macos-arm64",
+            "LibraryPath": "libChainRustEngine.a",
+            "SupportedArchitectures": ["arm64"],
+            "SupportedPlatform": "macos",
+        }],
+    }))
     env = dict(os.environ)
     options = ["--triple", triple] if triple else []
     packages = [work]
