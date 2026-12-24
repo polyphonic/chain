@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Assemble source for the CLI from a clean release commit and pinned inputs."""
 import argparse
+import gzip
 import hashlib
 import json
 import os
@@ -43,6 +44,21 @@ def verified_copy(source, target, digest):
     with target.open('rb') as stream:
         if hashlib.file_digest(stream, 'sha256').hexdigest() != digest:
             raise SystemExit('Source checksum mismatch: ' + target.name)
+
+
+def write_archive(root, output):
+    """Keep builder names, ownership and local timestamps out of the download."""
+    def metadata(member):
+        if not (member.isdir() or member.isfile()):
+            raise ValueError('Expected only source files and directories')
+        member.uid = member.gid = member.mtime = 0
+        member.uname = member.gname = ''
+        member.mode = 0o755 if member.isdir() or member.mode & 0o111 else 0o644
+        return member
+
+    with output.open('xb') as target, gzip.GzipFile(filename='', mode='wb', fileobj=target, mtime=0) as stream:
+        with tarfile.open(fileobj=stream, mode='w') as archive:
+            archive.add(root, arcname=root.name, filter=metadata)
 
 
 def main():
@@ -93,8 +109,7 @@ def main():
         add_sources(args.opentui, OPENTUI, vendor / 'opentui', ('LICENSE', 'packages/native'))
         for filename, digest in DOWNLOADS.items():
             verified_copy(args.downloads / filename, vendor / filename, digest)
-        with tarfile.open(Path(work) / output.name, 'w:gz') as archive:
-            archive.add(root, arcname=name)
+        write_archive(root, Path(work) / output.name)
         os.link(Path(work) / output.name, output)
     with output.open('rb') as stream:
         print(hashlib.file_digest(stream, 'sha256').hexdigest(), output.name, sep='  ')
