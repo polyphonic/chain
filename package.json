@@ -69,7 +69,7 @@
     "*.{js,cjs,mjs,jsx,ts,tsx,json,jsonc,css,scss,md,mdx}": "biome check --write --no-errors-on-unmatched"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.10",
+    "@biomejs/biome": "2.6.12",
     "@commitlint/cli": "21.3.0",
     "@commitlint/config-conventional": "21.3.0",
     "husky": "9.1.7",
