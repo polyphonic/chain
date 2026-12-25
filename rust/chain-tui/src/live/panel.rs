@@ -13,7 +13,7 @@ use chain_owner_client::{Action, GrantView};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use opentui::style::Attributes;
 
-const FILES: [(&str, &str); 8] = [
+const FILES: [(&str, &str); 7] = [
     ("Import Apple Passwords CSV", "apple-csv"),
     ("Import Chrome CSV", "chrome-csv"),
     ("Import Firefox CSV", "firefox-csv"),
@@ -21,7 +21,6 @@ const FILES: [(&str, &str); 8] = [
     ("Back up to an encrypted archive", "backup"),
     ("Restore an encrypted archive", "chain-archive"),
     ("Import a small file · iCloud Keychain", "attachment"),
-    ("Import a small file · this Mac only", "attachment-local"),
 ];
 
 pub enum Kind {

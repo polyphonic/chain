@@ -57,7 +57,7 @@ For a project check, use a dedicated token with the least access the provider al
 gcloud auth print-access-token | chain pass adopt --vault UUID --operation gcp-project --target 123456789012 --stdin
 ```
 
-Check the vault and destination in the Mac prompt. The command stores a local API key and returns a receipt with the item ID for `pass config`. It leaves the original session in place. Adoption does not validate the token with the provider or narrow its permissions. The first approved project check tests access. Use the same command with `vercel-project` or `neon-project` and a trusted source of raw token bytes. Keep tokens out of command arguments, shell history and chat. Never pipe in a credentials file, refresh token or service account key.
+Check the vault and destination in the Mac prompt. The command saves the API key in iCloud Keychain and returns a receipt with the item ID for `pass config`. It leaves the original session in place. Adoption does not validate the token with the provider or narrow its permissions. The first approved project check tests access. Use the same command with `vercel-project` or `neon-project` and a trusted source of raw token bytes. Keep tokens out of command arguments, shell history and chat. Never pipe in a credentials file, refresh token or service account key.
 
 Alternatively, create an **API Key** in the terminal editor. Fill in `value` and `url` together. Choose a short title without secrets. Chain declines titles over 80 UTF-8 bytes or with hidden formatting characters. When a token expires, update the value in the owner editor and restart the connection. Chain does not refresh tokens.
 

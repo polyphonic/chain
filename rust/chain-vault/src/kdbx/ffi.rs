@@ -716,7 +716,9 @@ unsafe extern "C" fn chain_document_write_fields(
 
 #[no_mangle]
 extern "C" fn chain_document_save(session: &mut Session) -> bool {
-    call(|| session.save()).is_some()
+    // This handle edits a private working copy. The native document owner
+    // preserves the actual source before installing the proposal.
+    call(|| session.save_with_backup(None, |_| Ok(()))).is_some()
 }
 
 #[no_mangle]

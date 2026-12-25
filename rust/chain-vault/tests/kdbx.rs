@@ -16,7 +16,7 @@ fn create_edit_reopen_and_change_factors_with_encrypted_backup() {
     let id = s
         .add_login(field("label"), field("username"), field("original"))
         .unwrap();
-    let first = s.save().unwrap();
+    let first = s.save_in(dir.path(), None).unwrap();
     drop(s);
     let mut s = Session::open(&path, key(PASSWORD, None).unwrap(), Some(&first)).unwrap();
     assert_eq!(s.entries(), vec![(id, "Synthetic login".into())]);
@@ -30,7 +30,7 @@ fn create_edit_reopen_and_change_factors_with_encrypted_backup() {
     let revision = s.set_password(id, &reviewed, field("replacement")).unwrap();
     assert_ne!(revision, reviewed);
     assert!(s.set_password(id, &reviewed, "synthetic-stale").is_err());
-    let second = s.save().unwrap();
+    let second = s.save_in(dir.path(), None).unwrap();
     let reopened = Session::open(&path, key(PASSWORD, None).unwrap(), Some(&second)).unwrap();
     assert_eq!(reopened.password_revision(id).unwrap(), revision);
     let db = keepass::Database::open(
@@ -49,7 +49,10 @@ fn create_edit_reopen_and_change_factors_with_encrypted_backup() {
     let keyfile = dir.path().join("synthetic.key");
     fs::write(&keyfile, [42u8; 32]).unwrap();
     let third = s
-        .change_factors(key("synthetic-new-master", Some(&keyfile)).unwrap())
+        .save_in(
+            dir.path(),
+            Some(key("synthetic-new-master", Some(&keyfile)).unwrap()),
+        )
         .unwrap();
     drop(s);
     assert!(Session::open(&path, key(PASSWORD, None).unwrap(), Some(&third)).is_err());
@@ -65,7 +68,8 @@ fn create_edit_reopen_and_change_factors_with_encrypted_backup() {
         Some(&third)
     )
     .is_ok());
-    let backups: Vec<_> = fs::read_dir(dir.path())
+    assert!(chain_vault::kdbx::versions(&path).unwrap().is_empty());
+    let backups: Vec<_> = fs::read_dir(dir.path().join("Backups/KeePass"))
         .unwrap()
         .flatten()
         .filter(|e| e.file_name().to_string_lossy().ends_with("backup.kdbx"))
@@ -96,10 +100,10 @@ fn competing_writers_reject_stale_save_and_preserve_current_bytes() {
     let mut a = Session::create(&path, "Synthetic", key(PASSWORD, None).unwrap()).unwrap();
     let mut b = Session::open(&path, key(PASSWORD, None).unwrap(), Some(&a.fingerprint())).unwrap();
     a.add_login("A", "user", "synthetic").unwrap();
-    a.save().unwrap();
+    a.save_in(dir.path(), None).unwrap();
     let latest = fs::read(&path).unwrap();
     b.add_login("B", "user", "synthetic").unwrap();
-    assert!(b.save().is_err());
+    assert!(b.save_in(dir.path(), None).is_err());
     assert_eq!(fs::read(&path).unwrap(), latest);
 }
 #[test]
@@ -159,7 +163,7 @@ fn typed_records_use_native_fields_binaries_and_shared_lifecycle() {
         )
         .unwrap();
     let rev = s.transition(id, &rev, Action::Trash).unwrap();
-    s.save().unwrap();
+    s.save_in(dir.path(), None).unwrap();
     let trashed = keepass::Database::open(
         &mut fs::File::open(&path).unwrap(),
         key(PASSWORD, None).unwrap(),
@@ -184,7 +188,7 @@ fn typed_records_use_native_fields_binaries_and_shared_lifecycle() {
         },
     )
     .unwrap();
-    let receipt = s.save().unwrap();
+    let receipt = s.save_in(dir.path(), None).unwrap();
     drop(s);
     let s = Session::open(&path, key(PASSWORD, None).unwrap(), Some(&receipt)).unwrap();
     let item = s.record(id).unwrap();
@@ -225,7 +229,7 @@ fn typed_records_use_native_fields_binaries_and_shared_lifecycle() {
         .transition(id, &s.password_revision(id).unwrap(), Action::Trash)
         .unwrap();
     s.purge(id, &rev).unwrap();
-    s.save().unwrap();
+    s.save_in(dir.path(), None).unwrap();
     let db = keepass::Database::open(
         &mut fs::File::open(&path).unwrap(),
         key(PASSWORD, None).unwrap(),
@@ -279,7 +283,7 @@ fn groups_and_large_native_attachment_survive_moves_and_reopen() {
     assert!(session
         .change_group(GroupChange::RemoveEmpty { id: folder })
         .is_err());
-    session.save().unwrap();
+    session.save_in(dir.path(), None).unwrap();
     drop(session);
     let mut session = Session::open(&db, key(PASSWORD, None).unwrap(), None).unwrap();
     let revision = session.password_revision(entry).unwrap();
@@ -312,7 +316,7 @@ fn groups_and_large_native_attachment_survive_moves_and_reopen() {
             "sample.bin",
         )
         .unwrap();
-    session.save().unwrap();
+    session.save_in(dir.path(), None).unwrap();
     let model = keepass::Database::open(
         &mut fs::File::open(db).unwrap(),
         key(PASSWORD, None).unwrap(),
@@ -347,7 +351,7 @@ fn offline_branches_merge_into_a_new_file_or_report_same_entry_conflict() {
     let second = base
         .add_login("Second", "user", "synthetic-original")
         .unwrap();
-    base.save().unwrap();
+    base.save_in(directory.path(), None).unwrap();
     let left_file = path("left.kdbx");
     let right_file = path("offline.kdbx");
     fs::copy(&base_file, &left_file).unwrap();
@@ -368,8 +372,8 @@ fn offline_branches_merge_into_a_new_file_or_report_same_entry_conflict() {
         )
         .unwrap();
     right.add_login("New", "user", "synthetic-new").unwrap();
-    left.save().unwrap();
-    right.save().unwrap();
+    left.save_in(directory.path(), None).unwrap();
+    right.save_in(directory.path(), None).unwrap();
     let originals = [&base_file, &left_file, &right_file].map(|p| fs::read(p).unwrap());
     let output = path("merged.kdbx");
     left.merge_copy(&base, &right, &output).unwrap();
@@ -394,7 +398,7 @@ fn offline_branches_merge_into_a_new_file_or_report_same_entry_conflict() {
             "synthetic-conflict",
         )
         .unwrap();
-    right.save().unwrap();
+    right.save_in(directory.path(), None).unwrap();
     let refused = path("conflict.kdbx");
     assert!(left.merge_copy(&base, &right, &refused).is_err());
     assert!(!refused.exists());
@@ -414,7 +418,7 @@ fn reviewed_csv_batches_preserve_links_and_rerun_without_duplicates() {
         [(2, "insert"), (3, "insert"), (3, "insert")]
     );
     assert_eq!(preview.apply().unwrap(), 3);
-    vault.save().unwrap();
+    vault.save_in(dir.path(), None).unwrap();
     let mut reopened = Session::open(&path, key(PASSWORD, None).unwrap(), None).unwrap();
     let entries = reopened.entries();
     let login = entries

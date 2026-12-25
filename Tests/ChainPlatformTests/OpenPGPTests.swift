@@ -2,6 +2,7 @@ import Foundation
 import XCTest
 @testable import ChainCLI
 @testable import ChainClient
+import ChainApple
 @testable import ChainCore
 
 final class OpenPGPTests: XCTestCase {
@@ -164,6 +165,14 @@ final class OpenPGPTests: XCTestCase {
         XCTAssertNotEqual(signer.fingerprint, certificate.fingerprint)
         XCTAssertThrowsError(try SigningLink.select("work", fingerprint: certificate.fingerprint, in: inventory))
         let link = try SigningLink.select("work", fingerprint: signer.fingerprint.lowercased(), in: inventory)
+        try KeychainStore().validateInsertion(link.record().item())
+        var organized = try link.record().item()
+        organized.tags = ["work"]
+        organized.metadata["chain"] = .object(["favorite": .bool(true)])
+        organized.metadata[FolderCatalog.itemMetadataKey] = .string(UUID().uuidString.lowercased())
+        try KeychainStore().validateInsertion(organized)
+        organized.metadata["chain"] = .object(["notes": .string("synthetic")])
+        XCTAssertThrowsError(try KeychainStore().validateInsertion(organized))
         let store = MemoryStore()
         let history = root.appendingPathComponent("history")
         try fm.createDirectory(at: history, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])

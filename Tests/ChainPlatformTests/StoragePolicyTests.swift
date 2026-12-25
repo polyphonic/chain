@@ -4,6 +4,17 @@ import ChainCore
 @testable import ChainApple
 
 final class NativeStoragePolicyTests: XCTestCase {
+    func testNewCredentialsRequireICloudAndCannotImpersonateSignerReferences() throws {
+        let store = KeychainStore()
+        let fields = ["value": String(repeating: "A", count: 40)]
+        try store.validateInsertion(SecretItem(label: "Synthetic", category: .secureNote, fields: fields))
+        for metadata: [String: JSONValue] in [[:], ["openPGPSignerV1": .object(["fingerprint": .string(fields["value"]!)])]] {
+            let item = try SecretItem(label: "OpenPGP: synthetic", category: .secureNote,
+                                      fields: fields, metadata: metadata, storagePolicy: .localOnly)
+            XCTAssertThrowsError(try store.validateInsertion(item)) { XCTAssertEqual($0 as? ChainError, .localCustodyUnsupported) }
+        }
+    }
+
     func testLocalNativeQueriesNeverSilentlyEnableSync() throws {
         let store = KeychainStore()
         XCTAssertEqual(store.query("record", policy: .localOnly)[kSecAttrSynchronizable as String] as? Bool, false)

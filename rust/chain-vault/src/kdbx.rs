@@ -23,7 +23,7 @@ use std::{
     path::{Path, PathBuf},
 };
 use uuid::Uuid;
-pub use versions::{versions, Comparison};
+pub use versions::{versions, Comparison, RecoverySource};
 
 const REVISION_KEY: &str = "chain.v1.revision";
 pub(crate) const MAX_FILE: u64 = 32 * 1024 * 1024;
@@ -745,19 +745,25 @@ impl Session {
     }
     /// Save a verified encrypted image with a versioned encrypted predecessor.
     /// This is a local durability receipt, never a provider sync receipt.
-    pub fn save(&mut self) -> io::Result<String> {
-        self.save_with_key(self.key.clone())
+    pub fn save_in(&mut self, home: &Path, key: Option<DatabaseKey>) -> io::Result<String> {
+        let source = crate::backups::identity(&self.path, self.root_id())?;
+        self.save_with_backup(key, |bytes| {
+            crate::backups::Backups::new(home, source).preserve(bytes)
+        })
     }
-    pub fn change_factors(&mut self, new_key: DatabaseKey) -> io::Result<String> {
-        self.save_with_key(new_key)
-    }
-    fn save_with_key(&mut self, key: DatabaseKey) -> io::Result<String> {
+    pub(crate) fn save_with_backup(
+        &mut self,
+        key: Option<DatabaseKey>,
+        preserve: impl FnOnce(&[u8]) -> io::Result<()>,
+    ) -> io::Result<String> {
         let _guard = files::lock(&self.path.with_extension("kdbx.chain-lock"))?;
         self.unchanged()?;
+        let key = key.unwrap_or_else(|| self.key.clone());
         let bytes = self.portable.encode(&key)?;
         if crate::provider::status(&self.path) == crate::provider::Status::Conflict {
             return Err(invalid("iCloud Drive reports unresolved conflicts. Preserve the competing files and compare them before editing."));
         }
+        preserve(&self.original)?;
         files::coordinate(&self.path, true, || self.install(&bytes))?;
         self.original = bytes;
         self.invalidate_grants.clear();
@@ -773,9 +779,11 @@ impl Session {
             ));
         }
         let staged = files::stage(&self.path, bytes)?;
+        // The exchange must stay on the same filesystem. Its displaced inode
+        // is temporary unless a conflict or an uncertain installation occurs.
         let backup = self
             .path
-            .with_extension(format!("{}.backup.kdbx", Uuid::new_v4()));
+            .with_file_name(format!(".chain-{}.swap.kdbx", Uuid::new_v4()));
         self.unchanged()?;
         files::replace_with_backup(&self.path, staged, &backup)?;
         files::sync_parent(&self.path)?;
@@ -786,7 +794,12 @@ impl Session {
         if files::read(&self.path, MAX_FILE).as_deref().ok() != Some(bytes) {
             return Err(io::Error::other("Vault replacement occurred but local readback failed. Inspect the file before another edit."));
         }
-        Ok(())
+        std::fs::remove_file(&backup).map_err(|_| {
+            io::Error::other(format!(
+                "Vault saved. Could not remove the encrypted exchange file at {}.",
+                crate::display(&backup.to_string_lossy())
+            ))
+        })
     }
     pub(crate) fn unchanged(&self) -> io::Result<()> {
         self.verify_source(&self.path)
@@ -939,7 +952,7 @@ mod fidelity {
                 "synthetic-change",
             )
             .unwrap();
-        let receipt = session.save().unwrap();
+        let receipt = session.save_in(dir.path(), None).unwrap();
         drop(session);
         let restored = Session::open(
             &path,

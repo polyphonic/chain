@@ -22,7 +22,7 @@ struct Tile {
     id: Option<uuid::Uuid>,
 }
 
-fn tiles(store: &Store, apple: bool) -> Vec<Tile> {
+fn tiles(store: &Store, apple: bool, mac_default: Option<uuid::Uuid>) -> Vec<Tile> {
     let mut rows = vec![];
     let aliases = super::aliases::display(store).unwrap_or_default();
     for (i, e) in store.catalog.entries.iter().enumerate() {
@@ -30,10 +30,14 @@ fn tiles(store: &Store, apple: bool) -> Vec<Tile> {
             Location::Kdbx { .. } => "KeePass",
             Location::AppleKeychain { .. } => "Apple Keychain",
         };
-        let suffix = if Some(e.id) == store.catalog.startup {
-            "  ·  Default"
-        } else {
-            ""
+        let suffix = match (
+            Some(e.id) == store.catalog.startup,
+            Some(e.id) == mac_default,
+        ) {
+            (true, true) => "  ·  Terminal and Mac default",
+            (true, false) => "  ·  Terminal default",
+            (false, true) => "  ·  Mac default",
+            _ => "",
         };
         rows.push(Tile {
             tab: 0,
@@ -219,10 +223,11 @@ pub(super) fn choose(
     store: &Store,
     helper: bool,
     files: &[(String, String)],
+    mac_default: Option<uuid::Uuid>,
 ) -> io::Result<String> {
     let app = workspace::terminal()?;
     let palette = app.theme();
-    let mut rows = tiles(store, helper && cfg!(target_os = "macos"));
+    let mut rows = tiles(store, helper && cfg!(target_os = "macos"), mac_default);
     for (i, (name, path)) in files.iter().enumerate() {
         rows.push(Tile {
             tab: 0,

@@ -8,13 +8,13 @@ import ChainApple
 struct OwnerFiles: Sendable {
     private let key = SymmetricKey(size: .bits256)
 
-    static func fileRecord(_ file: URL, data: Data, label: String, localOnly: Bool) throws -> CredentialRecord {
+    static func fileRecord(_ file: URL, data: Data, label: String) throws -> CredentialRecord {
         let attachment = try CredentialAttachment(name: file.lastPathComponent, data: data)
         return try CredentialRecord(label: label, category: .secureNote,
             fields: ["value": attachment.name, "attachment": attachment.value()],
             fieldTypes: ["attachment": .attachment],
             metadata: ["chain": .object(["kind": .string("file"), "fileType": .string("public.data")])],
-            storagePolicy: localOnly ? .localOnly : .iCloud)
+            storagePolicy: .iCloud)
     }
 
     func perform(_ method: String, _ params: [String: JSONValue], _ access: AccessController) throws -> JSONValue {
@@ -32,7 +32,8 @@ struct OwnerFiles: Sendable {
         let apply = method == "file.apply"
         guard apply || method == "file.preview", let format = params["format"]?.string else { throw ChainError.invalidInput }
         let archive = format == "chain-archive"
-        let attachment = format == "attachment" || format == "attachment-local"
+        let attachment = format == "attachment"
+        guard format != "attachment-local" else { throw ChainError.localCustodyUnsupported }
         var keys: Set<String> = ["path", "format"]
         if archive { keys.insert("password") }
         if attachment { keys.insert("label") }
@@ -64,7 +65,7 @@ struct OwnerFiles: Sendable {
         }
         if attachment {
             guard let label = params["label"]?.string else { throw ChainError.invalidInput }
-            let record = try Self.fileRecord(file, data: data, label: label, localOnly: format == "attachment-local")
+            let record = try Self.fileRecord(file, data: data, label: label)
             struct FilePlan: Encodable {
                 let label: String
                 let bytes: Int

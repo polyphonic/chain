@@ -175,7 +175,17 @@ class KeePassCommands(unittest.TestCase):
         trash = self.command("delete", item, "--expected-revision", live, "--yes")["revision"]
         self.command("purge", item, "--expected-revision", trash, "--yes")
         self.assertEqual(self.command("list", "--trash"), [])
-        self.assertTrue(list(self.root.glob("Synthetic.*.backup.kdbx")))
+        self.assertFalse(list(self.root.glob("Synthetic.*.backup.kdbx")))
+        versions = self.command("status")["localBackups"]
+        self.assertTrue(versions)
+        self.assertTrue(all(Path(p).parent.name == "KeePass" for p in versions))
+        source = Path(versions[0])
+        target = self.root / "From inventory.kdbx"
+        self.command("recover", target, path=source, password="synthetic-wrong", reject=True)
+        self.assertFalse(target.exists())
+        self.command("recover", target, path=source)
+        self.assertEqual(self.command("list", "--trash", path=target)[0]["id"], item)
+        self.assertEqual(self.command("list", "--trash"), [])
         for file in self.root.rglob("*"):
             if file.is_file():
                 data = file.read_bytes()
@@ -661,7 +671,8 @@ class KeePassCommands(unittest.TestCase):
         self.command("list", reject=True)
         self.command("list", password=new["masterPassword"], reject=True)
         self.assertEqual(self.command("list", raw=json.dumps(new)), [])
-        self.assertEqual(self.command("list", path=next(self.root.glob("Synthetic.*.backup.kdbx"))), [])
+        previous, = self.command("status", raw=json.dumps(new))["localBackups"]
+        self.assertEqual(self.command("list", path=Path(previous)), [])
         revert = json.dumps(dict(new, newFactors={"masterPassword": MASTER}))
         self.command(*args, "--yes", raw=revert, reject=True)
         self.command("db-edit", "--expected-revision", self.command("db-info", raw=json.dumps(new))["revision"], "--yes", raw=revert)

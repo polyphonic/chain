@@ -298,7 +298,7 @@ const MAC: &[Section] = &[
         cmd("pass config", "--client opencode|hermes --agent NAME --vault UUID|ALIAS --item ID --operation OP --target NAME", "Preview a Chainpass connection without saving settings or granting access")
             .note("Choose aws-identity with a profile, https-basic with a hostname, vercel-project or neon-project with a project ID, or gcp-project with a project number. Use a dedicated credential without read grants.")
             .example("chain pass config --client opencode --agent build --vault UUID --item ID --operation aws-identity --target work"),
-        cmd("pass adopt", "--vault UUID|ALIAS --operation OP --target ID --stdin", "Save one project access token on this Mac with owner approval")
+        cmd("pass adopt", "--vault UUID|ALIAS --operation OP --target ID --stdin", "Save one project access token in iCloud Keychain with owner approval")
             .note("Pipe a dedicated Vercel or Neon token or a short-lived Google Cloud access token. Use vercel-project, neon-project or gcp-project. No automatic refresh."),
         cmd("pass mcp", "--agent NAME --vault UUID|ALIAS --item ID --operation OP --target NAME", "Request one fixed Chainpass operation with Mac approval on every use")
             .note("Keychain only. Use pass config to preview the launcher. A paused device or disabled vault blocks every operation.")
@@ -321,7 +321,7 @@ const MAC: &[Section] = &[
         cmd("export", "--json --reveal --output PATH [--format snapshot-json|chain-json]", "Export plaintext records to a new file")
             .note("The file contains secrets. Choose chain-json to import the records again."),
         cmd("attachment export", "ID --field FIELD --output PATH --reveal", "Save an attachment to a new file"),
-        cmd("attachment import", "SOURCE --label NAME [--local-only]", "Store a file up to 8 KiB as a new item"),
+        cmd("attachment import", "SOURCE --label NAME", "Store a file up to 8 KiB in iCloud Keychain"),
         cmd("attachment read", "ID --field FIELD --reveal", "Read a small attachment as JSON with a name and base64 data"),
     ]),
     ("Fields and records", &[

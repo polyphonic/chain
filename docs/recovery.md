@@ -1,8 +1,18 @@
 # Record backup and restore
 
+## Moving to another Mac
+
+Enable iCloud Keychain on the same Apple Account and use **Find Apple Keychain vaults** in Chain. Apple syncs eligible records, including new credentials and attachments. Check the destination before retiring the original Mac. Reconnect GnuPG, review agent permissions and set up AutoFill again. For a [KeePass vault](keepass-vaults.md#backups-and-conflicts), open the `.kdbx` file with the original factors.
+
+In the Apple app, choose **Settings → Vaults → [vault]**. **Back Up Now** checks for local changes. Automatic Keychain snapshots use a device-only key. For recovery after losing the device, enable **Back up changed vault daily** and save the recovery code independently. **Sync access history** is a separate opt-in. Both use private iCloud storage. Check the last verified dates before relying on either.
+
+## Manual Keychain archive
+
 `chain backup --output PATH` asks privately for a separate recovery password and its confirmation, authenticates with macOS immediately before reading the vault, then creates an Apple Encrypted Archive using Apple's scrypt password profile. No custom cipher or key derivation is implemented. Choose a strong recovery password of 16–512 UTF-8 bytes and store it independently of this Mac. The Mac login password is not the backup password.
 
 The archive contains the selected vault's Chain records, including fields, tags, IDs, timestamps and inline attachments. A manual backup includes local-only records. If the same vault stores an encrypted document and its decryption key, this backup contains both. Back up any other vaults, external keys and external files separately. The archive excludes agent grants and audit history.
+
+The current Keychain backend refuses to create a new device-only credential, including one from an older archive. If preview reports `localCustodyUnsupported`, keep the original archive and source device. Chain stops before inserting records and never silently uploads the older secrets. Test restoration before replacing a device.
 
 Chain encrypts the records in memory, writes to a new path and decrypts the result to check it. A failure after the write may leave a valid archive. Inspect it before retrying.
 

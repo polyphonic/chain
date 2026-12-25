@@ -416,6 +416,7 @@ public final class AccessController {
                 let id = item.summary.id
                 guard let summary = existing[id] else {
                     guard summaries.count + insert.count < 10_000 else { throw ChainError.invalidInput }
+                    try store.validateInsertion(item)
                     insert.append(id); continue
                 }
                 let stored = try perform(caller, .read, item: id) { try store.read(id) }
@@ -555,6 +556,7 @@ public final class AccessController {
                     }
                     if status == "insert" {
                         guard expected.count + pending.count < 10_000 else { throw ChainError.invalidInput }
+                        try store.validateInsertion(item)
                         pending.append((entry.row, item)); cached[item.summary.id] = item
                         try index.stage(item.summary)
                     }
@@ -618,6 +620,11 @@ public final class AccessController {
             let item = try Codec.decode(SecretItem.self, RustRecord.request(RustRecord.Operation.ownerEdit.rawValue, .object(request)))
             if item.storagePolicy != previous.storagePolicy {
                 guard allowStoragePolicyChange, expectedRevision != nil else { throw ChainError.conflict }
+                if let loginID = item.summary.linkedLoginID { try validateOTPLink(loginID, policy: item.storagePolicy) }
+                if previous.summary.category == .password,
+                   try store.summaries().contains(where: {
+                       $0.linkedLoginID == id && ($0.storagePolicy ?? .iCloud) != item.storagePolicy
+                   }) { throw ChainError.conflict }
             }
             // Category changes are a single conditional write, with no inherited grants or OTP links.
             if item.summary.category != previous.summary.category {
@@ -650,7 +657,7 @@ public final class AccessController {
             let otp = try RustRecord.transition("linkOtp", previous, expected: expectedRevision ?? RecordRevision.token(previous.summary),
                                                 now: now(), arguments: ["login": loginID.map { .string($0.uuidString) } ?? .null])
             if let loginID {
-                guard try store.read(loginID).summary.category == .password else { throw ChainError.invalidInput }
+                try validateOTPLink(loginID, policy: otp.storagePolicy)
             }
             if let conditional = store as? any ConditionalSecretStore, conditional.supportsConditionalWrites {
                 try conditional.replace(otp, matching: previous)
@@ -751,8 +758,7 @@ public final class AccessController {
             try human(caller)
             try CredentialRecord.validateMutation(item)
             if let loginID = item.summary.linkedLoginID {
-                try FolderCatalog.requireUserID(loginID)
-                guard try store.read(loginID).summary.category == .password else { throw ChainError.invalidInput }
+                try validateOTPLink(loginID, policy: item.storagePolicy)
             }
             try requireNoOrphanGrants(item.summary.id)
             try store.insert(item)

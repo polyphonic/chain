@@ -176,7 +176,7 @@ Entries marked **Both** accept the same syntax on Mac and portable builds. Unmar
 - `chain key list --vault UUID|ALIAS [--json]`: List this Mac's linked OpenPGP signers.
 - `chain git commit --key NAME -m MESSAGE --vault UUID|ALIAS`: Sign the staged changes with a linked OpenPGP key.
 - `chain pass config --client opencode|hermes --agent NAME --vault UUID|ALIAS --item ID --operation OP --target NAME`: Preview a Chainpass connection without saving settings or granting access.
-- `chain pass adopt --vault UUID|ALIAS --operation OP --target ID --stdin`: Save one project access token on this Mac with owner approval.
+- `chain pass adopt --vault UUID|ALIAS --operation OP --target ID --stdin`: Save one project access token in iCloud Keychain with owner approval.
 - `chain pass mcp --agent NAME --vault UUID|ALIAS --item ID --operation OP --target NAME`: Request one fixed Chainpass operation with Mac approval on every use.
 - `chain git mcp --agent NAME --vault UUID|ALIAS --key ID --repo DIR`: Start a Git-only MCP connection for one trusted repository.
 - `chain key ssh-add ID (--vault UUID|ALIAS | --file PATH)`: Load a selected SSH key into your current SSH agent for 15 minutes.
@@ -189,7 +189,7 @@ Entries marked **Both** accept the same syntax on Mac and portable builds. Unmar
 - `chain import FORMAT (--file PATH | --stdin) [--apply]`: Preview an import from CSV or JSON.
 - `chain export --json --reveal --output PATH [--format snapshot-json|chain-json]`: Export plaintext records to a new file.
 - `chain attachment export ID --field FIELD --output PATH --reveal`: Save an attachment to a new file.
-- `chain attachment import SOURCE --label NAME [--local-only]`: Store a file up to 8 KiB as a new item.
+- `chain attachment import SOURCE --label NAME`: Store a file up to 8 KiB in iCloud Keychain.
 - `chain attachment read ID --field FIELD --reveal`: Read a small attachment as JSON with a name and base64 data.
 
 #### Fields and records
@@ -250,6 +250,8 @@ Each operation asks for the file factors or accepts a single UTF-8 object up to 
 
 Use `chain vault list --json` for names, aliases and IDs. An empty vault can be deleted with `vault delete --yes`. `vault init` defaults to `Personal`. `setup --url` requires `--login`. The startup preference for bare `chain` has no effect on command scope.
 
+On Mac, `macDefault: true` marks the explicit opening choice in the app. Bare `chain` honors a terminal default first. The Mac default can be used only for a visible Keychain vault or a KeePass file already registered at the same path. `chain tui` always opens the manager. Setting `CHAIN_HOME` isolates the terminal catalog from the app’s file list and opening choice. The AutoFill save destination never selects a command target.
+
 ### Vault aliases
 
 Wherever a command takes a vault UUID, you can use its local alias instead. Choose `--vault` for Keychain and `--db` for a KeePass registration. Legacy `--kdbx-vault` takes the same alias as `--db`. Item, link, folder and grant IDs still require UUIDs. A file path remains a path.
@@ -281,7 +283,7 @@ If an alias is missing, run `chain vault list` and check the storage type and re
 
 ### Transfers and local files
 
-`backup` and `restore` use a separate recovery password of 16 to 512 UTF-8 bytes. Use the hidden prompt or `--password-stdin`. Preview `restore` before adding `--apply`. Restoring records does not restore grants. Keychain `import` takes the four CSV formats listed above or `chain-json`, from one file or stdin. `--apply` writes the previewed records. `export` writes plaintext; choose `chain-json` for reimport. `attachment import --local-only` keeps the small file on the device.
+`backup` and `restore` use a separate recovery password of 16 to 512 UTF-8 bytes. Use the hidden prompt or `--password-stdin`. Preview `restore` before adding `--apply`. Restoring records does not restore grants. Keychain `import` takes the four CSV formats listed above or `chain-json`, from one file or stdin. `--apply` writes the previewed records. `export` writes plaintext; choose `chain-json` for reimport. New credentials and attachments use iCloud Keychain. The `--local-only` option has been removed.
 
 `files` operates on Cryptomator vaults. Use absolute engine and mount paths. Pick a provider from `files mounters`. Use an empty mount directory for a filesystem provider; omit `--mount` for `org.cryptomator.frontend.webdav.mount.FallbackMounter`.
 

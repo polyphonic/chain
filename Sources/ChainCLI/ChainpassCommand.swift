@@ -49,13 +49,13 @@ extension ChainCLI {
         let controller = try access()
         try await HumanAuthentication.authorize(controller) {
             try await authenticate("""
-            Save the supplied token on this Mac for \(request.destination)?
+            Save the supplied token in iCloud Keychain for \(request.destination)?
             Vault: \(request.vault.uuidString). No agent gets read access.
             """)
         }
         try Task.checkCancellation()
         let saved = try controller.createRecord(record, id: request.item, caller: .human)
-        guard saved.item.storagePolicy == .localOnly, saved.item.id == request.item else {
+        guard (saved.item.storagePolicy ?? .iCloud) == .iCloud, saved.item.id == request.item else {
             throw ChainError.storageFailure
         }
         return saved

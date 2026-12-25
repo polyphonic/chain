@@ -16,14 +16,16 @@ final class ImportTests: XCTestCase {
         let access = AccessController(store: store, audit: MemoryAudit())
         var params: [String: JSONValue] = ["format": .string("attachment-local"), "path": .string(file.path),
                                            "label": .string("Synthetic configuration")]
+        XCTAssertThrowsError(try owner.perform("file.preview", params, access))
+        params["format"] = .string("attachment")
         let preview = try owner.perform("file.preview", params, access)
         let plan = try XCTUnwrap(preview.object?["plan"]?.object)
         XCTAssertEqual(Set(plan.keys), ["label", "bytes", "storagePolicy"])
-        XCTAssertEqual(plan["storagePolicy"], .string("localOnly"))
+        XCTAssertEqual(plan["storagePolicy"], .string("iCloud"))
         XCTAssertEqual(plan["label"], params["label"])
         XCTAssertEqual(plan["bytes"], try .encoded(bytes.count))
         params["receipt"] = try XCTUnwrap(preview.object?["receipt"])
-        for (key, value) in [("format", "attachment"), ("label", "Another title")] {
+        for (key, value) in [("format", "attachment-local"), ("label", "Another title")] {
             var changed = params
             changed[key] = .string(value)
             XCTAssertThrowsError(try owner.perform("file.apply", changed, access))
@@ -34,7 +36,7 @@ final class ImportTests: XCTestCase {
         try bytes.write(to: file)
         _ = try owner.perform("file.apply", params, access)
         let item = try XCTUnwrap(store.summaries().first)
-        XCTAssertEqual(item.storagePolicy, .localOnly)
+        XCTAssertEqual(try store.read(item.id).storagePolicy, .iCloud)
         XCTAssertEqual(try AttachmentExport.read(item.id, field: "attachment", access: access),
                        try CredentialAttachment(name: ".env.production", data: bytes))
         XCTAssertThrowsError(try owner.perform("file.apply", params, access))

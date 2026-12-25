@@ -281,13 +281,13 @@ fn fresh_catalog_restores_exact_version_using_original_factors_without_overwrite
     let login = db
         .add_login("Login", "synthetic-user", "synthetic-first")
         .unwrap();
-    db.save().unwrap();
+    db.save_in(dir.path(), None).unwrap();
     let reviewed = db.password_revision(login).unwrap();
     db.set_password(login, &reviewed, "synthetic-second")
         .unwrap();
-    db.save().unwrap();
+    db.save_in(dir.path(), None).unwrap();
     let mut fresh = Store::open(&dir.path().join("fresh-device")).unwrap();
-    let backup = std::fs::read_dir(dir.path())
+    let backup = std::fs::read_dir(dir.path().join("Backups/KeePass"))
         .unwrap()
         .flatten()
         .map(|p| p.path())
@@ -299,8 +299,7 @@ fn fresh_catalog_restores_exact_version_using_original_factors_without_overwrite
                 .is_ok()
         })
         .unwrap();
-    let listed = chain_vault::kdbx::versions(&original).unwrap();
-    assert!(listed.contains(&backup));
+    assert!(chain_vault::kdbx::versions(&original).unwrap().is_empty());
     let previous = Session::open(&backup, factors(), None).unwrap();
     let comparison = db.compare(&previous).unwrap();
     assert_eq!(comparison.changed, vec![login]);
@@ -536,7 +535,7 @@ fn exact_field_grants_stay_with_the_authenticated_device_catalog() {
     external
         .add_login("Other", "other", "synthetic-other")
         .unwrap();
-    external.save().unwrap();
+    external.save_in(temp.path(), None).unwrap();
     let external = Session::open(&file, factors(), None).unwrap();
     assert!(device
         .access(vault, &external)

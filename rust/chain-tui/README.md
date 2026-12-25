@@ -13,6 +13,8 @@ The demo uses in-memory records. Cargo builds `rust/target/debug/chain-tui`. Wit
 
 Tab moves between **My vaults**, **Add vault** and **Settings**. Press `/` to search across tabs. On a registered vault, `d` sets or clears the default for bare `chain`. Press `r` to remove the registration. The vault and its backups stay in place. **Refresh Apple vaults** brings hidden Keychain registrations back. To register a KeePass file again, choose **Open a KeePass file**.
 
+When you clear the terminal default, the signed Mac terminal follows the app’s **Default vault** if it recognizes the same registration or file path. An app-only file needs to be opened in the terminal first. Use `chain tui` to go straight to the manager.
+
 On Mac, **Create in iCloud Drive** proposes a filename in the Chain folder. Choose another location to open the system save dialog. When entering a path by hand, use Tab to complete it. At a default KeePass vault's password prompt, press F3 to include a key file.
 
 On Mac, **Settings → OpenPGP signing** lets you link a signing key or subkey from an existing GnuPG home. Choose a Chain Keychain vault and review the full fingerprint. The private key stays with GnuPG or its token. To sign a commit, start `chain tui` in the trusted worktree root, review your staged changes and choose **Linked signers → your signer → Commit staged changes**. The Mac asks separately before running Git hooks and signing.

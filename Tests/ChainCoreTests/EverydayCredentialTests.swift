@@ -113,7 +113,8 @@ final class EverydayCredentialTests: XCTestCase {
         let store = MemoryStore(), access = AccessController(store: store, audit: MemoryAudit())
         let item = try CredentialRecord(label: "Synthetic login", category: .password, fields: ["password": "synthetic-password"], tags: ["test"], metadata: ["custom": .string("retained")], storagePolicy: .localOnly).item()
         try access.create(item, caller: .human)
-        let otp = try access.importOTP(uri: "otpauth://totp/Synthetic?secret=JBSWY3DPEHPK3PXP", label: "Synthetic OTP", loginID: item.summary.id, caller: .human)
+        let otp = try access.importOTP(uri: "otpauth://totp/Synthetic?secret=JBSWY3DPEHPK3PXP", label: "Synthetic OTP",
+                                       loginID: item.summary.id, storagePolicy: .localOnly, caller: .human)
         try access.grant(Grant(agent: "synthetic", itemIDs: [item.summary.id], fields: ["password"], expiresAt: Date().addingTimeInterval(60)), caller: .human)
         let deleted = try access.moveToTrash(item.summary.id, expectedRevision: RecordRevision.token(item.summary), caller: .human)
         XCTAssertTrue(deleted.canRestore)

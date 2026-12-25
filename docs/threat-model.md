@@ -28,6 +28,16 @@ Git uses Chain as its OpenPGP program for one invocation. The helper relays a bo
 
 The existing authentication and record-read receipts cover approvals and use of the public link. Git history is the record of the resulting commit. Revocation and cancellation cannot recall an issued signature, reverse hooks or undo a commit. An agent with independent shell or filesystem access may already be able to use GnuPG outside Chain. Limit that access separately.
 
+## Vault storage and recovery
+
+Chain marks new Keychain credentials for iCloud Keychain sync. Apple controls delivery, which depends on the Apple Account and device settings. A successful write confirms local storage only. Older device-only credentials keep their existing policy. Chain rejects new links between a login and a verification code with different sync policies. GnuPG links and agent permissions stay on the device.
+
+On Mac, the app and AutoFill have separate sandboxes. The signed CLI can access the shared App Group. Its terminal process has no App Group entitlement. The two executables verify each other before the CLI accepts encrypted KeePass versions or returns a recovery copy from the shared inventory. The terminal stages ciphertext in its private catalog for comparison or recovery. `CHAIN_HOME` changes the catalog location. It doesn't move the signed helper's shared backups or history.
+
+A KeePass file and every saved version can contain old passwords, deleted records and attachments. Protect them even after purging an entry from the working vault. Saving verifies an encrypted predecessor before replacement. Automatic rotation keeps ten pre-edit copies per root and path, separate from the app's seven changed snapshots. Conflict and archived files require manual review. Local copies share the device's failure risk. Anyone who gets a copy and its original unlock factors can read it without Chain.
+
+The Apple app can upload encrypted backups and access history to private iCloud storage. Each option starts off and requires recovery enrollment. Only the main apps can access the recovery keys. Automatic Keychain snapshots omit device-only records and agent permissions. Local Keychain snapshots depend on a device-only key. Keep the recovery code for the cloud archive separately. [Manual archives](recovery.md) have different contents and use a password you choose.
+
 ## Local history
 
 On Mac, the signed clients keep SQLCipher databases in their shared App Group. A device-only Keychain item protects the catalog. Changing `CHAIN_HOME` selects a different terminal catalog without redirecting encrypted history. Each receipt database starts with a 512 MiB growth limit. A larger existing database keeps its current size. The 4 MiB journal target applies after a checkpoint; a reader can keep a larger live journal open.
@@ -39,6 +49,8 @@ After unlocking a KeePass file, the Mac clients use its authenticated root UUID 
 `chain db status FILE` and F2 **Check history capacity** show the percentage of the encrypted database in use without adding receipts. A standalone, unprovisioned Rust build stores unencrypted JSON receipts in private directories and reports remaining slots. It allows 16,384 directory entries per vault for access and another 16,384 per catalog for edits. A normal read needs two slots. Access history is append-only through the API. Someone with control of the local account can change files.
 
 On Mac, `chain audit verify` scans the history for requests that started without a final receipt. It cannot detect the removal of a whole request. `chain audit rotate` checkpoints the encrypted journal. It keeps every receipt and leaves the database size limit in place. Use `chain agent monitor` for an indexed snapshot of one launcher's recent activity.
+
+When **Sync access history** is on, the unlocked Apple app uploads batches from that vault's local log. Receipts can identify agents, operations, field names, timestamps and item or grant IDs. They exclude credential values. Recovery keeps the downloaded history separate and reports verified coverage per device. A gap or fork stops confirmation at the last continuous batch. The most recent events may still be on the original device. A KeePass file, an iCloud Drive upload or a successful vault backup alone says nothing about history coverage.
 
 Chain does not discard old receipts by age. If a writer is busy, close other sessions before retrying. If storage is full, even an audited history query can fail. Keep the original files and device keys. Free unrelated disk space for a disk-full error. For a full portable receipt directory, close all writers, preserve the directory in a separate private archive and verify the copy before moving the original out of the active catalog. The archived events will no longer appear in recent activity. This procedure applies only to portable JSON receipts. Do not move an enrolled SQLCipher database or its journal. Automatic archival and capacity increases for KeePass history remain open.
 

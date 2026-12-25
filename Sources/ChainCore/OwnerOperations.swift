@@ -2,6 +2,15 @@ import Foundation
 import Crypto
 
 public extension AccessController {
+    /// A login must not publish a link to a code held on another device,
+    /// or copy a device-only seed into a synchronizing login on a later edit.
+    internal func validateOTPLink(_ loginID: UUID, policy: RecordStoragePolicy) throws {
+        try FolderCatalog.requireUserID(loginID)
+        let login = try store.read(loginID)
+        guard login.summary.category == .password else { throw ChainError.invalidInput }
+        guard login.storagePolicy == policy else { throw ChainError.conflict }
+    }
+
     /// A linked OTP is inserted as one record, after validating both URI and login.
     func importOTP(uri: String, label: String, id: UUID = UUID(), loginID: UUID? = nil, allowDuplicate: Bool = false, storagePolicy: RecordStoragePolicy = .iCloud, caller: Caller) throws -> RecordEnvelope {
         var saved: SecretItem?
@@ -12,8 +21,7 @@ public extension AccessController {
             var item = try CredentialRecord(label: label, category: .totp, fields: profile.fields, fieldTypes: ["value": .mfa], storagePolicy: storagePolicy).item(id: id)
             try CredentialRecord.validate(item)
             if let loginID {
-                try FolderCatalog.requireUserID(loginID)
-                guard try store.read(loginID).summary.category == .password else { throw ChainError.invalidInput }
+                try validateOTPLink(loginID, policy: item.storagePolicy)
                 item.summary.linkedLoginID = loginID
             }
             if !allowDuplicate {
