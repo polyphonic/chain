@@ -3,7 +3,17 @@ title: Release notes
 description: Changes to the Chain CLI, terminal library and local MCP server.
 ---
 
-Package: `chain@0.5.0-beta.1`. Check [installation and availability](/docs/guide) before choosing a package manager. [View the repository](https://github.com/polyphonic/chain).
+Package: `chain@0.5.0-beta.2`. Check [installation and availability](/docs/guide) before choosing a package manager. [View the repository](https://github.com/polyphonic/chain).
+
+## 0.5.0-beta.2: Larger KeePass attachments and private key backups
+
+You can now import a file up to 16 MiB as a separate item in a KeePass database. Chain stores it as a native KeePass attachment. In a Chain vault in iCloud Keychain, the limit is 16 KiB per file.
+
+Use chain key import to back up an OpenSSH private key or an OpenPGP export. Chain leaves the original in place. Saving a backup gives no one permission to sign with it.
+
+The terminal keeps your selection when you search for a login. If another app changes an open KeePass file, Chain checks for changes before saving so it won’t overwrite the newer copy.
+
+[GitHub release](https://github.com/polyphonic/chain/releases/tag/v0.5.0-beta.2) · [npm package](https://www.npmjs.com/package/chain/v/0.5.0-beta.2)
 
 ## 0.5.0-beta.1: A Mac terminal for your KeePass file
 
