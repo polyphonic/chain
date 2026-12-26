@@ -10,13 +10,24 @@ test("the developer homepage and share previews use the product tagline", async 
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
     `${tagline}.`
   );
-  await expect(page).toHaveTitle(`Chain | ${tagline}`);
+  await expect(page).toHaveTitle(`Chain · ${tagline}`);
   await expect(page.locator('meta[property="og:title"]')).toHaveAttribute(
     "content",
-    `Chain | ${tagline}`
+    `Chain · ${tagline}`
   );
   const overview = await request.get("/markdown");
   expect(await overview.text()).toContain(`${tagline}.`);
+});
+
+test("docs use the same separator and a complete share preview", async ({ page }) => {
+  await page.goto("/docs/cli");
+  const title = "Command line · Chain Docs";
+  await expect(page).toHaveTitle(title);
+  for (const field of ["og:title", "twitter:title"]) {
+    await expect(page.locator(`meta[property="${field}"],meta[name="${field}"]`)).toHaveAttribute("content", title);
+  }
+  await expect(page.locator('meta[property="og:url"]')).toHaveAttribute("content", "https://chainpass.dev/docs/cli");
+  await expect(page.locator('meta[property="og:image"]')).toHaveAttribute("content", "https://chainpass.dev/social.png");
 });
 
 for (const [scheme, mark] of [
