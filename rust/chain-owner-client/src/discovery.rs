@@ -93,7 +93,7 @@ fn inventory(mut result: serde_json::Value) -> Result<Inventory, Failure> {
         .as_array_mut()
         .ok_or(Failure::Protocol)?
         .retain(|row| {
-            row.get("backend").map_or(true, |kind| kind == "keychain") && row.get("path").is_none()
+            row.get("backend").is_none_or(|kind| kind == "keychain") && row.get("path").is_none()
         });
     Ok(Inventory {
         keychain: named_rows(&result, 64, 128)?,

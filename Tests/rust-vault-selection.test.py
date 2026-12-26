@@ -23,6 +23,7 @@ SIGNED = os.environ.get('CHAIN_EXPECT_ENCRYPTED_HISTORY') == '1'
 FILE_VAULT = 'Synthetic KeePass'
 PASSWORD = b'synthetic-master-terminal-only'
 SECRET = b'synthetic-entry-terminal-only'
+FILE_MARKER = b'synthetic-file-contents'
 
 
 class Terminal:
@@ -132,6 +133,7 @@ class Terminal:
         os.close(self.master)
         # Never include captured terminal output in failures.
         assert PASSWORD not in self.output and SECRET not in self.output, 'Secret was echoed'
+        assert FILE_MARKER not in self.output, 'Attachment contents were echoed'
 
 
 class VaultSelection(unittest.TestCase):
@@ -581,7 +583,7 @@ exec {fixture} --tui-fixture {flags} "$@"
             finally:
                 t.close()
             source, backup = root / '.env', root / 'copy.kdbx'
-            source.write_bytes(b'TOKEN=' + SECRET + b'\r\n' + b'# test\r\n' * 4096)
+            source.write_bytes(b'EXAMPLE=' + FILE_MARKER + b'\r\n' + b'# test\r\n' * 4096)
             key = root / 'sample.gpg'
             key.write_bytes(b'\xc5\x06\x04\0\0\0\0\x01' + bytes(32768))
             key.chmod(0o600)
