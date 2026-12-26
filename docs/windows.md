@@ -41,7 +41,7 @@ The 2,560-byte Windows limit includes the encoded record and metadata. Use KeePa
 
 `windows share` requires an item ID, its current revision, a field (`username` or `password`) and an agent name. The owner reviews the request in the terminal. The launcher runs `chain-tui.exe mcp --windows UUID --agent NAME --no-prompt` and can call only `chain_read`. The name is an unverified label. Keep the sharing window open for up to five minutes. Closing it or changing the login ends access. A recipient can keep any value it has already received. Never put unlock factors in an MCP configuration.
 
-For `db clip` and `windows clip`, leave the CLI running until the lease ends. Chain requests exclusion from clipboard monitoring and checks the clipboard sequence before clearing its copy. Crashes, forced termination or a busy clipboard can prevent cleanup.
+For `db clip` and `windows clip`, leave the CLI running until the copy expires. Chain asks Windows to exclude the copy from clipboard history. Before clearing the clipboard, Chain checks the owner and a marker unique to that copy. Copying something else replaces the marker. Crashes, forced termination or a busy clipboard can prevent cleanup.
 
 ## Imported OpenPGP keys
 

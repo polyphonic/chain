@@ -53,7 +53,9 @@ fn put(format: u32, words: &[u16]) -> io::Result<()> {
 
 #[must_use]
 pub struct Lease {
-    sequence: u32,
+    owner: isize,
+    format: u32,
+    marker: [u16; 8],
 }
 impl Lease {
     pub fn terminal(text: &str) -> io::Result<Self> {
@@ -64,28 +66,34 @@ impl Lease {
             return Err(io::Error::other("Cannot copy this value"));
         }
         let data = Zeroizing::new(text.encode_utf16().chain([0]).collect::<Vec<_>>());
+        let id = uuid::Uuid::new_v4().into_bytes();
+        let marker = std::array::from_fn(|i| u16::from_le_bytes([id[2 * i], id[2 * i + 1]]));
         let _open = Open::acquire(window)?;
-        // SAFETY: the clipboard remains locked through the sequence check.
+        // CloseClipboard can synthesize more text formats and advance the
+        // sequence. Publish a per-copy marker before the text, under one lock.
         unsafe {
+            let format = RegisterClipboardFormatW(windows_sys::w!("Chain.ClipboardLease.v1"));
             let exclude = RegisterClipboardFormatW(windows_sys::w!(
                 "ExcludeClipboardContentFromMonitorProcessing"
             ));
-            if exclude == 0 || EmptyClipboard() == 0 {
+            if format == 0 || exclude == 0 || EmptyClipboard() == 0 {
                 return Err(io::Error::last_os_error());
             }
             put(exclude, &[1, 0])?;
+            put(format, &marker)?;
             put(UNICODE_TEXT, &data)?;
-            let sequence = GetClipboardSequenceNumber();
-            if sequence == 0 {
-                EmptyClipboard();
-                return Err(io::Error::other("Clipboard tracking unavailable"));
-            }
-            Ok(Self { sequence })
+            Ok(Self {
+                owner: window,
+                format,
+                marker,
+            })
         }
     }
     pub fn wait(self, duration: Duration) {
         let end = Instant::now() + duration.min(Duration::from_secs(30));
-        while Instant::now() < end && unsafe { GetClipboardSequenceNumber() } == self.sequence {
+        // Only use the post-close sequence as a hint to wake the terminal.
+        let sequence = unsafe { GetClipboardSequenceNumber() };
+        while Instant::now() < end && unsafe { GetClipboardSequenceNumber() } == sequence {
             thread::sleep(
                 Duration::from_millis(100).min(end.saturating_duration_since(Instant::now())),
             );
@@ -94,21 +102,35 @@ impl Lease {
     /// True once this lease is gone or a newer clipboard owner has taken over.
     /// A desktop timer can retry contention without clearing a later copy.
     pub fn clear(&mut self) -> bool {
-        if self.sequence == 0 {
+        if self.owner == 0 {
             return true;
         }
         // A null window is valid for clearing and avoids using a closed HWND.
         let Ok(_open) = Open::acquire(0) else {
             return false;
         };
-        // SAFETY: compare and clear while holding exclusive clipboard access.
+        // SAFETY: check ownership, compare only our bounded marker, and clear
+        // under the same clipboard lock. Never read the clipboard text.
         unsafe {
-            let current = GetClipboardSequenceNumber();
-            if current == 0 || (current == self.sequence && EmptyClipboard() == 0) {
-                return false;
+            if GetClipboardOwner() as isize == self.owner
+                && IsClipboardFormatAvailable(self.format) != 0
+            {
+                let mem = GetClipboardData(self.format);
+                if mem.is_null() || GlobalSize(mem) < std::mem::size_of_val(&self.marker) {
+                    return false;
+                }
+                let data = GlobalLock(mem);
+                if data.is_null() {
+                    return false;
+                }
+                let matches = data.cast::<[u16; 8]>().read_unaligned() == self.marker;
+                GlobalUnlock(mem);
+                if matches && EmptyClipboard() == 0 {
+                    return false;
+                }
             }
         }
-        self.sequence = 0;
+        self.owner = 0;
         true
     }
 }
@@ -116,4 +138,43 @@ impl Drop for Lease {
     fn drop(&mut self) {
         self.clear();
     }
+}
+
+#[test]
+#[ignore = "replaces the clipboard; use an isolated Windows desktop"]
+fn clear_only_the_current_copy_after_close() {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        CreateWindowExW, DestroyWindow, HWND_MESSAGE,
+    };
+
+    // A real HWND is required even when the runner has no console.
+    let window = unsafe {
+        CreateWindowExW(
+            0,
+            windows_sys::w!("STATIC"),
+            ptr::null(),
+            0,
+            0,
+            0,
+            0,
+            0,
+            HWND_MESSAGE,
+            ptr::null_mut(),
+            ptr::null_mut(),
+            ptr::null(),
+        )
+    };
+    assert!(!window.is_null());
+    let text_present = || unsafe { IsClipboardFormatAvailable(UNICODE_TEXT) != 0 };
+    let mut first = Lease::copy(window as isize, "fixture A").unwrap();
+    let second = Lease::copy(window as isize, "fixture B").unwrap();
+    assert!(first.clear());
+    assert!(text_present());
+    drop(second);
+    assert!(!text_present());
+    Lease::copy(window as isize, "fixture C")
+        .unwrap()
+        .wait(Duration::ZERO);
+    assert!(!text_present());
+    unsafe { DestroyWindow(window) };
 }
