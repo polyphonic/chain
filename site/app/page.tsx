@@ -12,9 +12,11 @@ import { LinkArt } from "@/components/link-art";
 import { Logo, navigation } from "@/lib/navigation";
 import {
   apps,
+  audience,
   description,
   metadata as makeMetadata,
   origin,
+  product,
   repo,
   title,
 } from "@/lib/site";
@@ -68,9 +70,7 @@ export default function Home() {
             CLI {version} <ChevronRight size={14} />
           </Link>
           <h1>
-            Passwords and secrets
-            <br />
-            <span>for humans and agents.</span>
+            {product} <span>{audience}.</span>
           </h1>
           <p className="lead">
             Open KeePass files and Chain vaults in iCloud Keychain from your Mac
