@@ -59,9 +59,9 @@ test("navigation sends the developer origin without the guide path or query", as
   await page.goto(`${origin}/docs/guide/mac?secret=private`);
   await page
     .locator("article")
-    .getByRole("link", { name: "Join the app beta waitlist" })
+    .getByRole("link", { name: "Mac, iPhone and iPad apps" })
     .click();
-  await expect(page).toHaveURL("https://chainpasswords.com/beta");
+  await expect(page).toHaveURL("https://chainpasswords.com/#apps");
   expect(referrers).toEqual([`${origin}/`]);
 });
 
@@ -104,8 +104,11 @@ test("the two domains share reporting only after local consent", async ({
   expect(scripts).toEqual(["/gtm.js", "/gtm.js"]);
   const link = page
     .locator("article")
-    .getByRole("link", { name: "Join the app beta waitlist" });
-  await expect(link).toHaveAttribute("href", "https://chainpasswords.com/beta");
+    .getByRole("link", { name: "Mac, iPhone and iPad apps" });
+  await expect(link).toHaveAttribute(
+    "href",
+    "https://chainpasswords.com/#apps"
+  );
   await link.evaluate((el) =>
     el.addEventListener("click", (event) => event.preventDefault())
   );
@@ -137,8 +140,8 @@ test("the two domains share reporting only after local consent", async ({
   await expect(
     page
       .locator("article")
-      .getByRole("link", { name: "Join the app beta waitlist" })
-  ).toHaveAttribute("href", "https://chainpasswords.com/beta");
+      .getByRole("link", { name: "Mac, iPhone and iPad apps" })
+  ).toHaveAttribute("href", "https://chainpasswords.com/#apps");
   expect(events).toHaveLength(before);
 });
 
