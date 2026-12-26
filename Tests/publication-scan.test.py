@@ -160,7 +160,8 @@ class PublicationScanTests(unittest.TestCase):
 
     def test_changed_source_artifact_refs_or_untracked_files_invalidate_result(self):
         with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary)
+            # Match the canonical Git root even when macOS puts TMPDIR under /var.
+            root = Path(temporary).resolve()
             for name in ['source', 'artifact']:
                 (root / name).write_bytes(b'synthetic')
             inventory = {'refs': ['refs/heads/main synthetic'], 'head': 'synthetic',
