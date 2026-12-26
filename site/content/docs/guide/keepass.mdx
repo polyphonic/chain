@@ -37,9 +37,11 @@ Include `keyFile` with its path if the file requires one. To replace an entire e
 
 Use `chain db folder list FILE` to find the parent folder's ID and revision. Folder names can repeat. To move an item, use the item's revision and the destination folder's ID. Chain refuses to remove the root or a nonempty folder.
 
-`chain db attachment import FILE SOURCE --label NAME` creates a separate item. The limit is 8 KiB in `0.5.0-beta.1` and 16 MiB in builds from source.
+`chain db attachment import FILE SOURCE --label NAME` creates a separate item. To add a file to an existing entry, use `chain db attachment add FILE ID SOURCE --expected-revision TOKEN`. Choose a filename that’s new on that entry.
 
-To attach a file up to 16 MiB to an existing entry, use `chain db attachment add FILE ID SOURCE --expected-revision TOKEN`. The name must be new on that entry. The database must fit within 128 MiB. [Exporting an attachment](/docs/cli/db#chain-db-attachment-export) creates an unencrypted copy.
+Build 15 accepts up to 16 MiB per file or key. The encrypted database and its expanded contents must each fit within 128 MiB, including history. On the Mac beta (build 14), separate file items still have an 8 KiB limit. Check `chain help db attachment import` for your build.
+
+Use `chain db inspect FILE ID` to find attachment names and the current revision. You can [export a larger attachment](/docs/cli/db#chain-db-attachment-export) saved by KeePassXC. The exported copy has no vault encryption.
 
 ## Check a save
 
