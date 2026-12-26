@@ -1,7 +1,9 @@
-# Chain
-
 <p align="center">
-  <img src="chain.png" alt="A gold chain" width="720">
+  <img
+    src="https://raw.githubusercontent.com/polyphonic/chain/dbd908765466c00b33b2ce51146aa6e31d13819e/brand/assets/banners/veil/LinkedIn-Profile-1584x396.png"
+    alt="Chain"
+    width="100%"
+  >
 </p>
 
 <p align="center">
@@ -11,8 +13,18 @@
 Search logins, copy verification codes and manage SSH keys from your Mac terminal. Open a KeePass `.kdbx` file or create a Chain vault in iCloud Keychain. Your KeePass file still opens in other KeePass apps.
 
 <p align="center">
-  <a href="https://chainpasswords.com/beta"><img src="https://testflight.apple.com/images/tf-web-ios-512-light.png" width="32" height="32" align="middle" alt="">&nbsp; <strong>Join the Chain beta waitlist</strong></a><br>
-  We send iPhone and iPad invitations through TestFlight and Mac invitations by email.
+  <a href="https://chainpasswords.com/beta">
+    <img
+      src="https://testflight.apple.com/images/tf-web-ios-512-light.png"
+      width="48"
+      height="48"
+      alt=""
+    ><br>
+    <strong>Join the Chain beta waitlist</strong>
+  </a><br>
+  We send iPhone and iPad invitations through TestFlight and Mac invitations by
+  email.<br>
+  Windows and Linux support is coming soon.
 </p>
 
 ## Try Chain
