@@ -3,7 +3,6 @@ use chain_vault::{
     kdbx::{key, Session},
 };
 use std::fs;
-const PASSWORD: &str = "synthetic-master-password-only";
 
 #[test]
 fn chainlock_guards_create_and_save_and_respects_existing_legacy_locks() {
@@ -85,9 +84,10 @@ fn key_backup_keeps_native_provenance_and_original_bytes_across_reopen() {
 
 #[test]
 fn create_edit_reopen_and_change_factors_with_encrypted_backup() {
+    let master = uuid::Uuid::new_v4().to_string();
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("synthetic.kdbx");
-    let mut s = Session::create(&path, "Synthetic", key(PASSWORD, None).unwrap()).unwrap();
+    let mut s = Session::create(&path, "Synthetic", key(&master, None).unwrap()).unwrap();
     let fixture: serde_json::Value =
         serde_json::from_str(include_str!("../../../Tests/Fixtures/password-edit.json")).unwrap();
     let field = |name: &str| fixture[name].as_str().unwrap();
@@ -96,7 +96,7 @@ fn create_edit_reopen_and_change_factors_with_encrypted_backup() {
         .unwrap();
     let first = s.save_in(dir.path(), None).unwrap();
     drop(s);
-    let mut s = Session::open(&path, key(PASSWORD, None).unwrap(), Some(&first)).unwrap();
+    let mut s = Session::open(&path, key(&master, None).unwrap(), Some(&first)).unwrap();
     assert_eq!(s.entries(), vec![(id, "Synthetic login".into())]);
     let reviewed = s.password_revision(id).unwrap();
     for invalid in fixture["invalid"].as_array().unwrap() {
@@ -109,11 +109,11 @@ fn create_edit_reopen_and_change_factors_with_encrypted_backup() {
     assert_ne!(revision, reviewed);
     assert!(s.set_password(id, &reviewed, "synthetic-stale").is_err());
     let second = s.save_in(dir.path(), None).unwrap();
-    let reopened = Session::open(&path, key(PASSWORD, None).unwrap(), Some(&second)).unwrap();
+    let reopened = Session::open(&path, key(&master, None).unwrap(), Some(&second)).unwrap();
     assert_eq!(reopened.password_revision(id).unwrap(), revision);
     let db = keepass::Database::open(
         &mut fs::File::open(&path).unwrap(),
-        key(PASSWORD, None).unwrap(),
+        key(&master, None).unwrap(),
     )
     .unwrap();
     let e = db.iter_all_entries().next().unwrap();
@@ -133,7 +133,7 @@ fn create_edit_reopen_and_change_factors_with_encrypted_backup() {
         )
         .unwrap();
     drop(s);
-    assert!(Session::open(&path, key(PASSWORD, None).unwrap(), Some(&third)).is_err());
+    assert!(Session::open(&path, key(&master, None).unwrap(), Some(&third)).is_err());
     assert!(Session::open(
         &path,
         key("synthetic-new-master", None).unwrap(),
@@ -157,14 +157,14 @@ fn create_edit_reopen_and_change_factors_with_encrypted_backup() {
     for file in backups {
         let restored = keepass::Database::open(
             &mut fs::File::open(file.path()).unwrap(),
-            key(PASSWORD, None).unwrap(),
+            key(&master, None).unwrap(),
         )
         .unwrap();
         restored_entries += restored.num_entries();
         assert!(!fs::read(file.path())
             .unwrap()
-            .windows(PASSWORD.len())
-            .any(|v| v == PASSWORD.as_bytes()));
+            .windows(master.len())
+            .any(|v| v == master.as_bytes()));
     }
     assert_eq!(
         restored_entries, 2,
@@ -173,10 +173,11 @@ fn create_edit_reopen_and_change_factors_with_encrypted_backup() {
 }
 #[test]
 fn competing_writers_reject_stale_save_and_preserve_current_bytes() {
+    let master = uuid::Uuid::new_v4().to_string();
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("synthetic.kdbx");
-    let mut a = Session::create(&path, "Synthetic", key(PASSWORD, None).unwrap()).unwrap();
-    let mut b = Session::open(&path, key(PASSWORD, None).unwrap(), Some(&a.fingerprint())).unwrap();
+    let mut a = Session::create(&path, "Synthetic", key(&master, None).unwrap()).unwrap();
+    let mut b = Session::open(&path, key(&master, None).unwrap(), Some(&a.fingerprint())).unwrap();
     a.add_login("A", "user", "synthetic").unwrap();
     a.save_in(dir.path(), None).unwrap();
     let latest = fs::read(&path).unwrap();
@@ -186,26 +187,28 @@ fn competing_writers_reject_stale_save_and_preserve_current_bytes() {
 }
 #[test]
 fn missing_external_corrupted_and_existing_targets_are_never_replaced() {
+    let master = uuid::Uuid::new_v4().to_string();
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("synthetic.kdbx");
-    assert!(Session::open(&path, key(PASSWORD, None).unwrap(), None).is_err());
+    assert!(Session::open(&path, key(&master, None).unwrap(), None).is_err());
     assert!(!path.exists());
     fs::write(&path, b"external-or-corrupted").unwrap();
-    assert!(Session::open(&path, key(PASSWORD, None).unwrap(), None).is_err());
-    assert!(Session::create(&path, "Synthetic", key(PASSWORD, None).unwrap()).is_err());
+    assert!(Session::open(&path, key(&master, None).unwrap(), None).is_err());
+    assert!(Session::create(&path, "Synthetic", key(&master, None).unwrap()).is_err());
     assert_eq!(fs::read(&path).unwrap(), b"external-or-corrupted");
 }
 #[test]
 fn moved_known_file_can_reopen_without_recreating_old_path() {
+    let master = uuid::Uuid::new_v4().to_string();
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("synthetic.kdbx");
-    let s = Session::create(&path, "Synthetic", key(PASSWORD, None).unwrap()).unwrap();
+    let s = Session::create(&path, "Synthetic", key(&master, None).unwrap()).unwrap();
     let receipt = s.fingerprint();
     drop(s);
     let moved = dir.path().join("moved.kdbx");
     fs::rename(&path, &moved).unwrap();
-    assert!(Session::open(&path, key(PASSWORD, None).unwrap(), Some(&receipt)).is_err());
-    assert!(Session::open(&moved, key(PASSWORD, None).unwrap(), Some(&receipt)).is_ok());
+    assert!(Session::open(&path, key(&master, None).unwrap(), Some(&receipt)).is_err());
+    assert!(Session::open(&moved, key(&master, None).unwrap(), Some(&receipt)).is_ok());
     assert!(!path.exists());
     assert_eq!(digest(&fs::read(moved).unwrap()), receipt);
 }
@@ -217,9 +220,10 @@ fn typed_records_use_native_fields_binaries_and_shared_lifecycle() {
     };
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("typed.kdbx");
-    Session::create(&path, "Synthetic", key(PASSWORD, None).unwrap()).unwrap();
+    let master = uuid::Uuid::new_v4().to_string();
+    Session::create(&path, "Synthetic", key(&master, None).unwrap()).unwrap();
     // Simulate a synced or restored file on a device with no receipt.
-    let mut s = Session::open(&path, key(PASSWORD, None).unwrap(), None).unwrap();
+    let mut s = Session::open(&path, key(&master, None).unwrap(), None).unwrap();
     let otp = Interchange::decode(br#"{"version":1,"category":"totp","label":"Synthetic OTP","fields":{"value":"JBSWY3DPEHPK3PXP","account":"example:owner"}}"#).unwrap();
     let otp_id = s.add_record(&otp).unwrap();
     let mut login = Interchange::decode(br#"{"version":2,"category":"password","label":"Synthetic login","fields":{"username":"user","password":"synthetic-initial","custom":"synthetic-custom","document":"{\"name\":\"synthetic.bin\",\"data\":\"AAEC\"}"},"fieldTypes":{"custom":"password","document":"attachment"}}"#).unwrap();
@@ -244,7 +248,7 @@ fn typed_records_use_native_fields_binaries_and_shared_lifecycle() {
     s.save_in(dir.path(), None).unwrap();
     let trashed = keepass::Database::open(
         &mut fs::File::open(&path).unwrap(),
-        key(PASSWORD, None).unwrap(),
+        key(&master, None).unwrap(),
     )
     .unwrap();
     assert_eq!(
@@ -268,7 +272,7 @@ fn typed_records_use_native_fields_binaries_and_shared_lifecycle() {
     .unwrap();
     let receipt = s.save_in(dir.path(), None).unwrap();
     drop(s);
-    let s = Session::open(&path, key(PASSWORD, None).unwrap(), Some(&receipt)).unwrap();
+    let s = Session::open(&path, key(&master, None).unwrap(), Some(&receipt)).unwrap();
     let item = s.record(id).unwrap();
     assert!(chain_engine::record::is_favorite(&item).unwrap());
     assert_eq!(item.field("username"), Some("updated-user"));
@@ -280,7 +284,7 @@ fn typed_records_use_native_fields_binaries_and_shared_lifecycle() {
     );
     let db = keepass::Database::open(
         &mut fs::File::open(&path).unwrap(),
-        key(PASSWORD, None).unwrap(),
+        key(&master, None).unwrap(),
     )
     .unwrap();
     let entry = db.entry(keepass::db::EntryId::from_uuid(id)).unwrap();
@@ -302,7 +306,7 @@ fn typed_records_use_native_fields_binaries_and_shared_lifecycle() {
         "example:owner"
     );
     drop(db);
-    let mut s = Session::open(&path, key(PASSWORD, None).unwrap(), None).unwrap();
+    let mut s = Session::open(&path, key(&master, None).unwrap(), None).unwrap();
     let rev = s
         .transition(id, &s.password_revision(id).unwrap(), Action::Trash)
         .unwrap();
@@ -310,7 +314,7 @@ fn typed_records_use_native_fields_binaries_and_shared_lifecycle() {
     s.save_in(dir.path(), None).unwrap();
     let db = keepass::Database::open(
         &mut fs::File::open(&path).unwrap(),
-        key(PASSWORD, None).unwrap(),
+        key(&master, None).unwrap(),
     )
     .unwrap();
     assert!(db.deleted_objects.contains_key(&id));
@@ -326,7 +330,8 @@ fn groups_and_large_native_attachment_survive_moves_and_reopen() {
     use uuid::Uuid;
     let dir = tempfile::tempdir().unwrap();
     let db = dir.path().join("synthetic.kdbx");
-    let mut session = Session::create(&db, "Synthetic", key(PASSWORD, None).unwrap()).unwrap();
+    let master = Uuid::new_v4().to_string();
+    let mut session = Session::create(&db, "Synthetic", key(&master, None).unwrap()).unwrap();
     let root = session.groups()[0].id;
     let folder = Uuid::new_v4();
     session
@@ -363,7 +368,7 @@ fn groups_and_large_native_attachment_survive_moves_and_reopen() {
         .is_err());
     session.save_in(dir.path(), None).unwrap();
     drop(session);
-    let mut session = Session::open(&db, key(PASSWORD, None).unwrap(), None).unwrap();
+    let mut session = Session::open(&db, key(&master, None).unwrap(), None).unwrap();
     let revision = session.password_revision(entry).unwrap();
     assert_eq!(
         session.attachments(entry).unwrap(),
@@ -397,7 +402,7 @@ fn groups_and_large_native_attachment_survive_moves_and_reopen() {
     session.save_in(dir.path(), None).unwrap();
     let model = keepass::Database::open(
         &mut fs::File::open(db).unwrap(),
-        key(PASSWORD, None).unwrap(),
+        key(&master, None).unwrap(),
     )
     .unwrap();
     assert!(model.deleted_objects.contains_key(&folder));
@@ -420,7 +425,8 @@ fn groups_and_large_native_attachment_survive_moves_and_reopen() {
 fn offline_branches_merge_into_a_new_file_or_report_same_entry_conflict() {
     let directory = tempfile::tempdir().unwrap();
     let path = |name: &str| directory.path().join(name);
-    let key = || key(PASSWORD, None).unwrap();
+    let master = uuid::Uuid::new_v4().to_string();
+    let key = || key(&master, None).unwrap();
     let base_file = path("base.kdbx");
     let mut base = Session::create(&base_file, "Synthetic", key()).unwrap();
     let first = base
@@ -489,7 +495,8 @@ fn reviewed_csv_batches_preserve_links_and_rerun_without_duplicates() {
     let path = dir.path().join("synthetic.kdbx");
     let csv = dir.path().join("synthetic.csv");
     fs::write(&csv,b"title,username,password,otpauth\nSynthetic,one,first-synthetic,\nSynthetic,two,second-synthetic,otpauth://totp/Synthetic?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ\n").unwrap();
-    let mut vault = Session::create(&path, "Synthetic", key(PASSWORD, None).unwrap()).unwrap();
+    let master = uuid::Uuid::new_v4().to_string();
+    let mut vault = Session::create(&path, "Synthetic", key(&master, None).unwrap()).unwrap();
     let preview = vault.preview_csv(&csv, Format::Generic).unwrap();
     assert_eq!(
         preview.rows(),
@@ -497,7 +504,7 @@ fn reviewed_csv_batches_preserve_links_and_rerun_without_duplicates() {
     );
     assert_eq!(preview.apply().unwrap(), 3);
     vault.save_in(dir.path(), None).unwrap();
-    let mut reopened = Session::open(&path, key(PASSWORD, None).unwrap(), None).unwrap();
+    let mut reopened = Session::open(&path, key(&master, None).unwrap(), None).unwrap();
     let entries = reopened.entries();
     let login = entries
         .iter()
