@@ -148,7 +148,7 @@ pub(super) fn run(store: &mut Store, helper: Option<&Path>) -> io::Result<()> {
         target.label(),
         target.location_label()
     );
-    notice!("Current fields: {}. Includes tags and inline attachments up to 8 KiB each. History, folder membership, separate linked records and device permissions stay at the source.",
+    notice!("Current fields: {}. Includes tags and inline attachments up to 16 KiB each. History, folder membership, separate linked records and device permissions stay at the source.",
         reviewed.fields.0.iter().map(|(name,_)|display(name)).collect::<Vec<_>>().join(", "));
     if prompt("Type COPY to confirm: ")? != "COPY" {
         return Ok(());

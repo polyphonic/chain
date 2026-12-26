@@ -10,6 +10,7 @@ enum RustRecord {
         case favorite, folders, trashMarker, otpURI, website, csvImport, interchange, searchQuery, searchMatch, walletPhrase, ownerEdit, generate, otpProfile, otpCode
         case lifecycle = 70, wifiPayload, passwordHealth, diagnoseField, publicField, normalizeDraft, makeRecord, breachPlan, breachRange, presentation, ownerRequest, compareImport, importTitle, shareFilename, strength, passwordDrafts, loginFields, autoFillIdentity, autoFillHost, autoFillSelection, passkeyRegistration, passkeyAssertion
         case recoveryManifest = 96, exchangeLogin, noteKind
+        case keyBackup = 100
     }
 
     @discardableResult

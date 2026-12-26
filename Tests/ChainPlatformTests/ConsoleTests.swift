@@ -4,6 +4,20 @@ import XCTest
 @testable import ChainCore
 
 final class ConsoleTests: XCTestCase {
+    func testVaultListDiagnosticsIdentifyTheStageWithoutPathsOrUnderlyingErrors() throws {
+        let privateError = NSError(domain: "fixture", code: 1, userInfo: [NSLocalizedDescriptionKey: "/private/fixture.kdbx"])
+        for stage in [Vaults.InventoryFailure.Stage.keychain, .catalog, .history] {
+            let failure = Vaults.InventoryFailure(stage, privateError)
+            let line = String(decoding: try XCTUnwrap(RustCLI.errorLine(failure)), as: UTF8.self)
+            XCTAssertTrue(line.contains(stage.rawValue))
+            XCTAssertFalse(line.contains("fixture"))
+            XCTAssertFalse(failure.problem.mayHaveCommitted)
+        }
+        let history = Vaults.InventoryFailure(.history, AuditUnavailable())
+        XCTAssertEqual(history.problem.code, "auditFailure")
+        XCTAssertFalse(history.problem.mayHaveCommitted)
+    }
+
     func testTerminalIdlePreferenceIsBoundedAndPrivate() throws {
         let manager = FileManager.default
         let root = manager.temporaryDirectory.appending(path: UUID().uuidString)

@@ -208,6 +208,30 @@ fn revision(value: &str) -> Result<()> {
 fn label(value: &str) -> Result<()> {
     check(!text::blank(value) && value.len() <= 256)
 }
+fn key_path(value: &str) -> Result<()> {
+    let path = std::path::Path::new(value);
+    check(
+        path.is_absolute()
+            && path.file_name().is_some()
+            && !value.ends_with(std::path::is_separator)
+            && value.len() <= 4096
+            && !text::has_control(value),
+    )
+}
+fn key_import(args: &mut Args) -> Result<(String, String)> {
+    let path = args.positional()?;
+    key_path(&path)?;
+    let name = args.require("--label")?;
+    label(&name)?;
+    check(!text::has_control(&name))?;
+    Ok((path, name))
+}
+fn key_output(args: &mut Args) -> Result<String> {
+    let path = args.require("--output")?;
+    key_path(&path)?;
+    check(args.flag("--reveal"))?;
+    Ok(path)
+}
 /// Swift `Double(String)`, including hexadecimal floats.
 pub fn swift_double(value: &str) -> Option<f64> {
     if value.is_empty() || value.bytes().any(|b| b.is_ascii_whitespace()) {
@@ -554,12 +578,22 @@ fn command(name: &str, args: &mut Args) -> Result<Stage> {
             if args.values.first().is_some_and(|action| {
                 matches!(
                     action.as_str(),
-                    "discover" | "link" | "list" | "refresh-label"
+                    "discover" | "link" | "list" | "refresh-label" | "import" | "export"
                 )
             }) =>
         {
             match args.positional()?.as_str() {
                 "discover" => gpg_location(args)?,
+                "import" => {
+                    key_import(args)?;
+                    args.finish()?;
+                }
+                "export" => {
+                    item_id(&args.positional()?)?;
+                    revision(&args.require("--expected-revision")?)?;
+                    key_output(args)?;
+                    args.finish()?;
+                }
                 "link" => {
                     signing_name(&args.positional()?)?;
                     let fp = args.require("--fingerprint")?;
@@ -1175,7 +1209,8 @@ fn plan_for(argv: &[String], interactive: bool) -> Plan {
     let valid_store = match (name.as_str(), args.values.first().map(String::as_str)) {
         ("vault", Some("alias")) => vault.is_some() != args.values.iter().any(|v| v == "--db"),
         ("key", Some("discover")) => vault.is_none(),
-        ("key", Some("link" | "list" | "refresh-label")) | ("git" | "pass", _) => vault.is_some(),
+        ("key", Some("link" | "list" | "refresh-label" | "import" | "export"))
+        | ("git" | "pass", _) => vault.is_some(),
         ("key", _) => vault.is_some() != args.values.iter().any(|v| v == "--file"),
         _ => true,
     };
@@ -1504,6 +1539,45 @@ mod tests {
                 .map(str::to_owned)
                 .collect::<Vec<_>>(),
         )
+    }
+    #[test]
+    fn key_backups_are_explicit_and_export_requires_a_store_specific_review() {
+        let id = "6f9619ff-8b86-d011-b42d-00c04fc964ff";
+        let dir = if cfg!(windows) { "C:/fixture" } else { "/fixture" };
+        let file = format!("{dir}/vault.kdbx");
+        let import = format!("key import {dir}/backup.asc --label Fixture");
+        let export = format!("key export {id} --output {dir}/new.asc --expected-revision");
+        let review = format!("{id}@{}", "a".repeat(64));
+        for line in [
+            format!("{import} --file {file} --stdin-json"),
+            format!("--vault {file} key list --files --json"),
+            format!("key list --file {file}"),
+            format!("{export} {review} --reveal --file {file}"),
+        ] {
+            assert!(matches!(p(&line), Plan::Command { path, vault: None, .. } if path == "db"), "{line}");
+        }
+        for line in [
+            format!("{import} --vault {id}"),
+            format!("{export} {id} --reveal --vault {id}"),
+        ] {
+            assert!(matches!(p(&line), Plan::Command { path, vault: Some(_), .. } if path == "key"), "{line}");
+        }
+        for line in [
+            import.clone(),
+            format!("{import} --vault {id} --file {file}"),
+            format!("--vault {id} {import} --file {file}"),
+            format!("{import} --file relative.kdbx"),
+            format!("{import} --file {file} --file {file}"),
+            format!("{import} --file {file} --allow-duplicate"),
+            format!("key list --file {file} --reveal"),
+            format!("key import relative.asc --label Fixture --vault {id}"),
+            format!("{export} {id} --vault {id}"),
+            format!("{export} {review} --file {file}"),
+            format!("{export} {id} --reveal --file {file}"),
+            format!("{export} {review} --reveal --vault {id}"),
+        ] {
+            assert!(matches!(p(&line), Plan::Reject { .. }), "{line}");
+        }
     }
     #[test]
     fn openpgp_discovery_links_and_signed_commits_have_distinct_inputs() {

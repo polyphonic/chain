@@ -5,6 +5,39 @@ import Darwin
 @testable import ChainCLI
 
 final class RecoveryTests: XCTestCase {
+    func testKeychainFileAndKeyImportsCheckSizeBeforeSaving() throws {
+        let dir = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let access = AccessController(store: MemoryStore(), audit: MemoryAudit())
+        for size in [8192, 8193, 16384, 16385, 1_048_576] {
+            let source = dir.appending(path: "fixture.gpg")
+            let data = Data([0xc5, 6, 4, 0, 0, 0, 0, 1]) + Data(count: size - 8)
+            try PrivateFileExport.write(data, to: source)
+            for key in [false, true] {
+                if size > 16384 {
+                    XCTAssertThrowsError(try RegularInputFile.keychainAttachment(source, privateOnly: key)) { error in
+                        XCTAssertTrue(error is RegularInputFile.AttachmentTooLarge)
+                        let text = String(decoding: RustCLI.errorLine(error) ?? Data(), as: UTF8.self)
+                        XCTAssertTrue(text.contains("16 KiB") && text.contains("16 MiB"))
+                        XCTAssertFalse(text.contains(source.path))
+                    }
+                    continue
+                }
+                let bytes = try RegularInputFile.keychainAttachment(source, privateOnly: key)
+                let label = "\(size)-\(key)"
+                let record = try key ? DeveloperKey.backup(label: label, source: source, data: bytes)
+                    : OwnerFiles.fileRecord(source, data: bytes, label: label)
+                let id = try access.createRecord(record, caller: .human).item.id
+                let output = dir.appending(path: label)
+                try AttachmentExport.save(id, field: "attachment", to: output, access: access)
+                XCTAssertEqual(try Data(contentsOf: output), data)
+            }
+            XCTAssertEqual(try Data(contentsOf: source), data)
+            try FileManager.default.removeItem(at: source)
+        }
+    }
+
     func testAuthenticatedContainerLengthRejectsTrailingDataWithoutChangingInput() throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: false)

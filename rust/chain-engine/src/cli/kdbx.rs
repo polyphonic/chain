@@ -19,6 +19,9 @@ pub(super) fn operation(noun: &str, action: &str) -> Option<&'static str> {
         ("attachment", "add") => "attachment-import",
         ("attachment", "rm" | "delete" | "remove") => "attachment-rm",
         ("attachment", "export") => "attachment-export",
+        ("key", "import") => "key-import",
+        ("key", "list") => "key-list",
+        ("key", "export") => "key-export",
         ("trash", "list") => "trash-list",
         ("trash", "restore") => "restore",
         ("trash", "purge") => "purge",
@@ -30,6 +33,17 @@ pub(super) fn operation(noun: &str, action: &str) -> Option<&'static str> {
 /// when an operation isn't available for the selected file.
 pub fn file_args(argv: &[String]) -> Option<Vec<String>> {
     match argv {
+        [noun, action, tail @ ..] if noun == "key" => {
+            let verb = operation(noun, action)?;
+            let mut args = Args {
+                values: tail.to_vec(),
+            };
+            let file = args.option("--file").ok()??;
+            // Leave any second selector in the request so finish() rejects it.
+            let mut values = vec![verb.into(), file];
+            values.extend(args.values);
+            Some(values)
+        }
         [prefix, noun, action, tail @ ..]
             if matches!(prefix.as_str(), "db" | "kdbx") && operation(noun, action).is_some() =>
         {
@@ -88,6 +102,9 @@ pub enum Operation {
     Analyze,
     Audit,
     ImportFile(String, String),
+    ImportKey(String, String),
+    ListKeys,
+    ExportKey(String, String, String),
     List {
         trash: bool,
         codes: bool,
@@ -148,8 +165,26 @@ impl Request {
         let verb = args.positional()?;
         let file = args.positional()?;
         check(!file.is_empty())?;
+        if verb.starts_with("key-") {
+            super::key_path(&file)?;
+            check(file.to_ascii_lowercase().ends_with(".kdbx"))?;
+        }
         let stdin = args.flag("--stdin-json");
         let operation = match verb.as_str() {
+            "key-import" => {
+                let (path, label) = super::key_import(&mut args)?;
+                Operation::ImportKey(path, label)
+            }
+            "key-list" => {
+                args.flag("--files");
+                args.flag("--json");
+                Operation::ListKeys
+            }
+            "key-export" => {
+                let id = item_id(&args.positional()?)?;
+                let token = review(&mut args, None)?;
+                Operation::ExportKey(id, token, super::key_output(&mut args)?)
+            }
             "create" | "db-create" => Operation::Create,
             "info" | "db-info" => Operation::Info,
             "change-key" | "db-edit" if args.flag("--yes") => {

@@ -83,6 +83,8 @@ chain --vault "$HOME/Example.kdbx" clip ID --field password
 
 Use F2 to add a login interactively. `chain help db` lists file operations. Existing `kdbx` commands still work. The [file vault guide](https://github.com/polyphonic/chain/blob/production/docs/keepass-vaults.md) covers private input, editing, backups and conflicts.
 
+Leave the empty [`Example.kdbx.chainlock`](keepass-vaults.md#why-a-chainlock-file-appears) beside the vault. Chain uses it to coordinate local saves. Its presence alone does not mean a save is in progress.
+
 ## Store a small file
 
 In an Apple Keychain vault, open **Import and recovery** (`I`) and choose **Import a small file**. Enter the absolute path and a title. Check the size and destination before typing `IMPORT`. In a KeePass vault, press F2 and choose **Import a small file**.
@@ -92,9 +94,11 @@ chain --vault UUID attachment import /absolute/path/.env --label Example
 chain --vault /absolute/path/Example.kdbx attachment import /absolute/path/.env --label Example
 ```
 
-Keychain attachments use iCloud Keychain. KeePass attachments travel with the database. Both commands preserve the filename and up to 8 KiB of data. The original file stays on disk. Chain treats `.env` as a file without interpreting individual variables.
+Keychain accepts files and key backups up to 16 KiB (16,384 bytes) each. For larger files, use KeePass. Chain imports up to 16 MiB per file and keeps the original on disk. Attachments travel with the database. Chain treats `.env` as a file without interpreting individual variables.
 
 ### Find a key backup
+
+If `chain help key import` is available, use `chain key import SOURCE --label NAME --file PATH` to save an OpenPGP export or OpenSSH private key directly in **Keys**. Use `chain key list --file PATH --json` to review the backups in that KeePass file. See [key files](command-reference.md#key-files) for private file permissions, Keychain import and reviewed export. The published Mac CLI build 14 predates these commands.
 
 Open **Keys** in the terminal or run `chain key list --files --vault UUID` for a Keychain vault. This lists file titles, IDs and storage policies. `iCloud` means the item can sync. Check a second approved device to confirm it arrived.
 

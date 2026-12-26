@@ -76,7 +76,7 @@ impl FileJob {
             let label = self.label.as_deref().ok_or(Failure::Protocol)?;
             let bytes = plan["bytes"]
                 .as_u64()
-                .filter(|n| *n <= 8192)
+                .filter(|n| *n <= chain_engine::record::validate::INLINE_BYTES as u64)
                 .ok_or(Failure::Protocol)?;
             if plan["label"] != label || plan["storagePolicy"] != policy {
                 return Err(Failure::Protocol);

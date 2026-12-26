@@ -13,6 +13,7 @@ pub mod edit;
 pub mod ffi;
 pub mod health;
 pub mod json;
+pub mod key_backup;
 pub mod lifecycle;
 pub mod mnemonic;
 pub mod passkey;
@@ -412,7 +413,12 @@ impl Item {
             || new.tags.len() > 32
             || new.tags.iter().any(|t| t.len() > 128)
             || !new.fields.0.iter().all(|(k, v)| {
-                !k.is_empty() && k.len() <= 64 && control_free(k) && v.len() <= 16_384
+                let limit = if new.field_types.get(k) == Some(&FieldType::Attachment) {
+                    validate::ATTACHMENT_FIELD_BYTES
+                } else {
+                    16_384
+                };
+                !k.is_empty() && k.len() <= 64 && control_free(k) && v.len() <= limit
             })
         {
             return Err(Code::InvalidInput);

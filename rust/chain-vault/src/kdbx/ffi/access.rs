@@ -102,6 +102,36 @@ unsafe extern "C" fn chain_document_bind_checked(
 }
 
 #[no_mangle]
+unsafe extern "C" fn chain_document_reopen(
+    binding: &DocumentBinding,
+    current: &Session,
+    working: *const c_char,
+    provider: *const c_char,
+    retry: &mut bool,
+) -> *mut Session {
+    *retry = false;
+    super::handle(call(|| {
+        // Never register a new path or inherit a different vault's history or grants.
+        let path = Path::new(unsafe { text(working)? });
+        let source = Path::new(unsafe { text(provider)? });
+        let reopen = || {
+            binding.access(current)?;
+            current.unchanged()?;
+            let next = Session::open(path, current.key.clone(), None)?;
+            binding.check_replacement(&next, source)?;
+            Ok(next)
+        };
+        reopen().inspect_err(|error: &io::Error| {
+            use io::ErrorKind::*;
+            *retry = matches!(
+                error.kind(),
+                Interrupted | WouldBlock | TimedOut | NotFound | ResourceBusy
+            );
+        })
+    }))
+}
+
+#[no_mangle]
 extern "C" fn chain_document_catalog_id(
     binding: &DocumentBinding,
     context: *mut c_void,
@@ -130,6 +160,21 @@ unsafe extern "C" fn chain_document_unbind(binding: *mut DocumentBinding) {
     if !binding.is_null() {
         drop(unsafe { Box::from_raw(binding) });
     }
+}
+
+#[cfg(target_vendor = "apple")]
+#[no_mangle]
+extern "C" fn chain_document_grant_stamp(
+    binding: &DocumentBinding,
+    context: *mut c_void,
+    receive: Receive,
+) -> bool {
+    call(|| {
+        let stamp = binding.grant_stamp()?;
+        receive(context, stamp.as_ptr(), stamp.len());
+        Ok(())
+    })
+    .is_some()
 }
 
 #[no_mangle]

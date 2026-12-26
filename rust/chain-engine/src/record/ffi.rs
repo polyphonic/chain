@@ -64,6 +64,17 @@ pub fn run(operation: u32, input: &[u8]) -> Result<Option<String>, Code> {
         92..=95 => return crate::authz::abi::run(operation, input),
         96 => return super::recovery::validate(&json::parse(input)?).map(Some),
         97 => return super::csv::exchange_login(&json::parse(input)?).map(Some),
+        100 => {
+            let row = json::parse(input)?;
+            row.only_keys(&["label", "path", "attachment"])?;
+            let field = |name| row.get(name).ok_or(Code::InvalidInput)?.str();
+            let record = super::key_backup::record(
+                field("label")?,
+                field("path")?,
+                field("attachment")?,
+            )?;
+            return Ok(Some(record.encode()));
+        }
         98 => {
             use super::presentation::{note_kind, NoteKind};
             let hint = match note_kind(&Item::decode(input)?) {

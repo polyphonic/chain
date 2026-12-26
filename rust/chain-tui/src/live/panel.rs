@@ -20,7 +20,7 @@ const FILES: [(&str, &str); 7] = [
     ("Import generic CSV", "generic-csv"),
     ("Back up to an encrypted archive", "backup"),
     ("Restore an encrypted archive", "chain-archive"),
-    ("Import a small file · iCloud Keychain", "attachment"),
+    ("Import a file · 16 KiB max · iCloud Keychain", "attachment"),
 ];
 
 pub enum Kind {

@@ -82,6 +82,18 @@ public extension AccessController {
                                       revision: RecordRevision.token(item.summary))
         }
     }
+    package func keyBackup(_ id: UUID, expectedRevision: String, caller: Caller) throws -> CredentialAttachment {
+        try withHumanRecord(id, expectedRevision: expectedRevision, caller: caller) { item in
+            guard try item.noteCollection == "keyFile", item.fieldType("attachment") == .attachment,
+                  let value = item.fields["attachment"] else { throw ChainError.invalidInput }
+            let file = try CredentialAttachment(value: value)
+            guard !file.data.isEmpty, item.metadata["chain"]?.object?["keyFilesV1"] == nil,
+                  !item.fieldTypes.contains(where: { $0.key != "attachment" && $0.value == .attachment }),
+                  ["chainPublicKey", "chainPart2", "chainPart3", "chainPart4"].allSatisfy({ item.fields[$0] == nil }),
+                  file.name.lowercased() != "chain-profile-1.part" else { throw ChainError.unsupported }
+            return file
+        }
+    }
     func favorites(caller: Caller) throws -> [FavoriteReceipt] {
         let matches: [FavoriteReceipt] = try mapLibrary(caller, limit: 1000) { item in
             try FavoriteMetadata.isFavorite(item) ? FavoriteReceipt(item) : nil

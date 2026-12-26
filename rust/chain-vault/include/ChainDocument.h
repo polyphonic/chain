@@ -21,6 +21,10 @@ bool chain_document_serve_history(const char *root);
 // Device-local Rust catalog. The provider path refers to the actual selected vault.
 ChainDocumentBinding *chain_document_bind(const ChainDocument *, const char *catalog_directory, const char *provider_path);
 ChainDocumentBinding *chain_document_bind_checked(const ChainDocument *, const char *catalog_directory, const char *provider_path, uint8_t failed_history[16]);
+// Open a replacement working copy for the same registered provider and root.
+// The caller owns both documents and keeps the original binding.
+// On failure, retry is true only for a temporary I/O failure.
+ChainDocument *chain_document_reopen(const ChainDocumentBinding *, const ChainDocument *, const char *working_path, const char *provider_path, bool *retry);
 void chain_document_unbind(ChainDocumentBinding *);
 void chain_document_catalog_id(const ChainDocumentBinding *, void *, ChainReceiveJSON);
 bool chain_document_backup_id(const ChainDocumentBinding *, void *, ChainReceiveJSON);
@@ -28,6 +32,8 @@ bool chain_document_grants(const ChainDocumentBinding *, const ChainDocument *, 
 bool chain_document_activity(const ChainDocumentBinding *, const ChainDocument *, void *, ChainReceiveJSON);
 bool chain_document_backup_eligible(const ChainDocument *);
 #ifdef __APPLE__
+// Opaque UTF-8 polling hint, never authorization to read or change permissions.
+bool chain_document_grant_stamp(const ChainDocumentBinding *, void *, ChainReceiveJSON);
 bool chain_document_activity_page(const ChainDocumentBinding *, const ChainDocument *, double time, int64_t sequence, const char *portable_id, void *, ChainReceiveJSON);
 bool chain_document_history_batch(const ChainDocumentBinding *, const ChainDocument *, int64_t after, int64_t end, void *, ChainReceiveJSON);
 #endif
@@ -69,6 +75,11 @@ bool chain_document_wallet_read(const ChainDocument *, const char *id, const cha
                                 void *context, void (*receive)(void *, const uint8_t *, size_t));
 bool chain_document_login_attachment(const ChainDocument *, const char *id, const char *revision,
                                      const char *name, void *context, ChainReceiveJSON);
+// Borrow one binary separately from its bounded record. Neither call saves to disk.
+bool chain_document_write_file(ChainDocument *, const char *id, const char *revision,
+                               const uint8_t *record, size_t length, const uint8_t *data, size_t size);
+bool chain_document_change_attachment(ChainDocument *, const char *id, const char *revision,
+                                      const char *name, const uint8_t *data, size_t size, bool remove);
 // Authenticated root UUID used to bind a provider request to a particular document.
 bool chain_document_identity(const ChainDocument *, void *context, void (*receive)(void *, const uint8_t *, size_t));
 // A nil revision inserts the caller's UUID; a replacement requires its exact revision.

@@ -171,7 +171,7 @@ impl Portable {
         })
         .map_err(|_| invalid("Could not encrypt the original KeePass document"))?;
         if bytes.len() as u64 > MAX_FILE {
-            return Err(invalid("Vault exceeds 32 MiB"));
+            return Err(invalid("Vault exceeds 128 MiB"));
         }
         let other = Self::open(&bytes, key)?;
         if other.xml != self.xml
@@ -221,6 +221,18 @@ impl Portable {
         Ok(())
     }
 
+    pub(super) fn put_file(&mut self, id: Uuid, item: &Item, bytes: &[u8]) -> io::Result<()> {
+        let name = chain_engine::record::presentation::native_file(item)
+            .filter(|s| super::portable_name(s))
+            .ok_or_else(structure)?;
+        if item.summary.category != chain_engine::policy::Category::SecureNote
+            || bytes.len() as u64 > super::MAX_ATTACHMENT
+        {
+            return Err(invalid("KeePass files and keys can be up to 16 MiB"));
+        }
+        self.attach(id, name, bytes.to_vec())
+    }
+
     pub(super) fn attach(&mut self, id: Uuid, name: &str, bytes: Vec<u8>) -> io::Result<()> {
         let doc = parse(&self.xml)?;
         let entry = find_entry(&doc, id)?;
@@ -236,7 +248,7 @@ impl Portable {
         self.attachments.push(Value::protected(bytes));
         Ok(())
     }
-    /// Called after change() has captured the previous entry in History. Only
+    /// Called after the previous entry has been captured in History. Only
     /// unlink the live node; other entries and history may share the pool index.
     pub(super) fn detach(&mut self, id: Uuid, name: &str) -> io::Result<()> {
         let doc = parse(&self.xml)?;
@@ -248,18 +260,22 @@ impl Portable {
     pub(super) fn change(&mut self, id: Uuid, previous: &Item, next: &Item) -> io::Result<()> {
         let old = Image::new(previous)?;
         let new = Image::new(next)?;
-        let revision = next.summary.revision_token();
-        let unix_time = next.summary.updated_at as i64;
         let doc = parse(&self.xml)?;
         let entry = find_entry(&doc, id)?;
         let mut edits = Vec::new();
         let mut additions = String::new();
         let mut pool = Vec::new();
+        let external = keyed(entry, "String", records::DESCRIPTOR)?.is_none();
         for (name, value) in &new.fields {
-            if old.fields.get(name) == Some(value) {
+            let field = keyed(entry, "String", name)?;
+            // A document-only entry from another editor may omit Notes or
+            // Title. Materialize the projected value when we first bind it.
+            let projected = external
+                && matches!(name.as_str(), "Notes" | "Title")
+                && field.map(|f| required(f, "Value")).transpose()?.and_then(|v| v.text()).unwrap_or("").is_empty();
+            if old.fields.get(name) == Some(value) && !projected {
                 continue;
             }
-            let field = keyed(entry, "String", name)?;
             if let Some(existing) = field.filter(|_| !old.fields.contains_key(name)) {
                 // KeePassXC inserts empty standard fields even on unrelated edits.
                 // Never overwrite an unbound value or claim a custom field.
@@ -288,9 +304,7 @@ impl Portable {
             let field = keyed(entry, "String", name)?.ok_or_else(structure)?;
             edits.push((field.range(), String::new()));
         }
-        if old.descriptor != new.descriptor
-            || keyed(entry, "String", records::DESCRIPTOR)?.is_none()
-        {
+        if old.descriptor != new.descriptor || external {
             set_string(
                 keyed(entry, "String", records::DESCRIPTOR)?,
                 records::DESCRIPTOR,
@@ -358,6 +372,27 @@ impl Portable {
                 additions.push_str(&format!("<Tags>{content}</Tags>"));
             }
         }
+        self.xml = Self::with_history(entry, next, edits, additions)?;
+        self.attachments.extend(pool);
+        Ok(())
+    }
+
+    /// An attachment edit must not bind projected fields or write a synthetic
+    /// title or note into a KeePassXC entry.
+    pub(super) fn touch(&mut self, id: Uuid, next: &Item) -> io::Result<()> {
+        let doc = parse(&self.xml)?;
+        self.xml = Self::with_history(find_entry(&doc, id)?, next, Vec::new(), String::new())?;
+        Ok(())
+    }
+
+    fn with_history(
+        entry: Element<'_>,
+        next: &Item,
+        mut edits: Vec<(Range<usize>, String)>,
+        mut additions: String,
+    ) -> io::Result<Zeroizing<String>> {
+        let revision = next.summary.revision_token();
+        let unix_time = next.summary.updated_at as i64;
         let modified = required(required(entry, "Times")?, "LastModificationTime")?;
         if modified.children().any(|n| !n.is_text()) {
             return Err(structure());
@@ -403,9 +438,7 @@ impl Portable {
             }
             edits.push((end..end, additions));
         }
-        self.xml = apply(&self.xml, edits)?;
-        self.attachments.extend(pool);
-        Ok(())
+        apply(entry.document().input_text(), edits)
     }
 }
 
@@ -503,7 +536,7 @@ fn apply(source: &str, mut edits: Vec<(Range<usize>, String)>) -> io::Result<Zer
     }
     output.push_str(&source[from..]);
     if output.len() as u64 > MAX_FILE {
-        return Err(invalid("Expanded vault exceeds 32 MiB"));
+        return Err(invalid("Expanded vault exceeds 128 MiB"));
     }
     Ok(output)
 }

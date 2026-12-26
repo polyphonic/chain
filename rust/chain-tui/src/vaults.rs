@@ -690,7 +690,8 @@ fn tools(store: &mut Store, id: Uuid, quick: &mut Quick) -> io::Result<()> {
             ("a", "Add login"),
             ("G", "Add generated login"),
             ("r", "Add typed record"),
-            ("file", "Import a small file"),
+            ("file", "Import a file (up to 16 MiB)"),
+            ("key", "Import a private key backup (up to 16 MiB)"),
             ("O", "Import authenticator URI"),
             ("I", "Import CSV"),
             ("s", "Inspect field names"),
@@ -763,7 +764,7 @@ fn tools(store: &mut Store, id: Uuid, quick: &mut Quick) -> io::Result<()> {
                 search = Some(query);
             }
             "favorites" | "l" | "t" | "b" | "h" | "H" | "i" | "j" | "c" | "m" | "I" | "audit"
-            | "backup" | "file" | "space" => {}
+            | "backup" | "file" | "key" | "space" => {}
             "a" | "G" => {
                 login = Some((
                     prompt("Title: ")?,
@@ -838,9 +839,16 @@ fn tools(store: &mut Store, id: Uuid, quick: &mut Quick) -> io::Result<()> {
             notice!("Encrypted backup saved. Keep its original master factors.");
             continue;
         }
-        if action == "file" {
-            let source = prompt("File to store (up to 8 KiB): ")?;
-            record = Some(kdbx::file_record(Path::new(&source), &prompt("Title: ")?)?);
+        if action == "file" || action == "key" {
+            let source = prompt(if action == "key" {
+                "Private OpenPGP or OpenSSH file (up to 16 MiB, original stays in place): "
+            } else { "File to store (up to 16 MiB): " })?;
+            let label = prompt("Title: ")?;
+            let file = if action == "key" { kdbx::key_record(&source, &label)? }
+                else { kdbx::file_record(Path::new(&source), &label)? };
+            let added = store.create_file(id, session, file)?;
+            notice!("Saved entry {added} locally. Original file retained. Locked.");
+            continue;
         }
         if action == "f" {
             *quick = None;

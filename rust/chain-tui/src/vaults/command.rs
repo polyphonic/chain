@@ -457,8 +457,27 @@ fn execute(request: Request) -> io::Result<Value> {
         }
         ImportFile(source, label) => {
             let record = kdbx::file_record(Path::new(&source), &label)?;
-            let id = store.create_record(vault, session, &record, false)?;
+            let id = store.create_file(vault, session, record)?;
             Ok(json!({"id":id.to_string()}))
+        }
+        ImportKey(source, label) => {
+            let record = kdbx::key_record(&source, &label)?;
+            let id = store.create_file(vault, session, record)?;
+            Ok(json!({"id":id.to_string()}))
+        }
+        ListKeys => store.access(vault, &session)?.owner_metadata(&session, None, || {
+            let rows = session
+                .key_backups()?
+                .into_iter()
+                .map(|(id, label, revision)| json!({"id":id.to_string(), "label":label, "revision":revision}))
+                .collect();
+            Ok(Value::Array(rows))
+        }),
+        ExportKey(id, token, output) => {
+            let revision = reviewed(&token, &session)?;
+            let destination = absolute_destination(Path::new(&output))?;
+            store.access(vault, &session)?.export_key(&session, uuid(&id)?, &revision, &destination)?;
+            Ok(json!({"exported":true}))
         }
         Favorites(target) => {
             let target = target.as_deref().map(uuid).transpose()?;
@@ -523,14 +542,7 @@ fn execute(request: Request) -> io::Result<Value> {
         Attachment(id, field) => {
             let id = uuid(&id)?;
             let revision = session.password_revision(id)?;
-            let item = store.access(vault, &session)?.editable_record(&session, id, &revision)?;
-            if item.field_type(&field) != chain_engine::policy::FieldType::Attachment {
-                return Err(invalid());
-            }
-            let raw = item.field(&field).ok_or_else(invalid)?;
-            let (name, _) = record::validate::attachment(raw).map_err(|_| invalid())?;
-            let mut attachment: Value = serde_json::from_str(raw).map_err(|_| invalid())?;
-            Ok(json!({"name":name, "data":attachment["data"].take()}))
+            store.access(vault, &session)?.read_attachment(&session, id, &revision, &field)
         }
         Get(id, field) => {
             let id = uuid(&id)?;
