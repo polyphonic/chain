@@ -70,6 +70,61 @@ class PublicationScanTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     scan.Snapshot(Path(temporary)).add('synthetic', archive)
 
+    def test_only_top_level_source_archive_has_a_larger_budget(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            member = tarfile.TarInfo('p256_point.br.c.inc')
+            member.size = 13
+            path = root / 'chain-0.5.0-beta.1-source.tar.gz'
+            with tarfile.open(path, 'w:gz') as tar:
+                tar.addfile(member, io.BytesIO(b'synthetic C++'))
+            with patch.object(scan, 'MAX_FILE', 64), patch.object(scan, 'MAX_SOURCE', 4096):
+                with self.assertRaises(ValueError):
+                    scan.read_regular(path)
+                snap = scan.Snapshot(root)
+                scan.add_artifact(snap, path, path.name)
+                self.assertTrue(any(row['input'].endswith('.br.c.inc') and row['snapshot'].endswith('.txt')
+                                    for row in snap.entries))
+                with self.assertRaises(ValueError):
+                    snap.add('artifact:' + path.name, path.read_bytes(), depth=1)
+                with self.assertRaises(ValueError):
+                    scan.add_artifact(snap, path, 'other.tgz')
+                with self.assertRaises(ValueError):
+                    scan.add_artifact(snap, path, path.name)
+                for bounds in [{'MAX_SOURCE': path.stat().st_size - 1},
+                               {'SOURCE_TOTAL': path.stat().st_size + member.size - 1},
+                               {'SOURCE_ENTRIES': 1}]:
+                    with patch.multiple(scan, **bounds), self.assertRaises(ValueError):
+                        scan.add_artifact(scan.Snapshot(root), path, path.name)
+                path.write_bytes(b'not a tar archive' * 10)
+                with self.assertRaises(ValueError):
+                    scan.add_artifact(scan.Snapshot(root), path, path.name)
+
+    def test_gzip_fixtures_are_checked_with_the_same_limits_as_tar_members(self):
+        import gzip
+        data = gzip.compress(b'fixture') + gzip.compress(b' content')
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            snapshot = scan.Snapshot(root)
+            snapshot.add('example.gz', data)
+            self.assertTrue(any((root / row['snapshot']).read_bytes() == b'fixture content'
+                                for row in snapshot.entries))
+            with patch.object(scan, 'MAX_FILE', 80), self.assertRaises(ValueError):
+                scan.Snapshot(root).add('example.gz', gzip.compress(b'x' * 81))
+            with patch.object(scan, 'MAX_DEPTH', 1), self.assertRaises(ValueError):
+                scan.Snapshot(root).add('example.gz', gzip.compress(data))
+            with self.assertRaises((ValueError, EOFError, OSError)):
+                scan.Snapshot(root).add('example.gz', data[:-3])
+
+    def test_scanner_read_error_invalidates_empty_report(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (root/'dir.json').write_text('[]')
+            for diagnostic in [b'ERR unexpected failure', b'could not read file: brotli']:
+                result = scan.subprocess.CompletedProcess([], 0, b'', diagnostic)
+                with patch.object(scan.subprocess, 'run', return_value=result), self.assertRaises(ValueError):
+                    scan.scan('scanner', 'dir', root, root, root/'config', root/'ignore', root)
+
     def test_input_symlinks_and_fifo_are_rejected_without_waiting(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary); (root / 'file').write_text('synthetic')
