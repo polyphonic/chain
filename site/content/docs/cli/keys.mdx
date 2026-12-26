@@ -31,19 +31,39 @@ chain key link NAME --fingerprint FINGERPRINT --vault UUID|ALIAS [--home DIR] [-
 
 Choose the full fingerprint of a signing key or subkey from key discover. The local link contains public identifiers and the provider location. Keep the entire original keyring.
 
+## chain key import
+
+Store an OpenPGP or OpenSSH backup in Keys.
+
+```text
+chain key import SOURCE --label NAME (--vault UUID|ALIAS | --file PATH [--stdin-json])
+```
+
+Use absolute paths and a private file up to 16 KiB in Keychain or 16 MiB in KeePass. Check protection and identity separately. Keychain backups are marked for iCloud sync. The original stays in place. No signing permission is granted.
+
 ## chain key list
 
 List linked OpenPGP signers or stored key files.
 
 ```text
-chain key list --vault UUID|ALIAS [--files] [--json]
+chain key list (--vault UUID|ALIAS | --file PATH [--stdin-json]) [--files] [--json]
 ```
 
-By default, show this Mac's signer links. Use --files to see key file titles, item IDs and storage policies in a Keychain vault. To store a backup, use attachment import. A file alone cannot authorize signing.
+Keychain lists signer links by default. Use --files for backups. KeePass lists backups only. Use --json to see revisions for export.
 
 ```sh
 chain key list --files --vault UUID
 ```
+
+## chain key export
+
+Save one reviewed key backup to a new private file.
+
+```text
+chain key export ID --output PATH --expected-revision TOKEN --reveal (--vault UUID|ALIAS | --file PATH [--stdin-json])
+```
+
+Use the ID and revision from key list --files --json. Choose a new absolute output path. Only the original attachment is written, without vault encryption.
 
 ## chain key refresh-label
 

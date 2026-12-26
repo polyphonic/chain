@@ -42,16 +42,18 @@ To unlink, find the link’s item ID with `chain key list --vault UUID`. Run `ch
 
 ## Save a key file
 
-Use **Import a small file** in the terminal or choose one destination:
+`chain key import` and `chain key export` require a build from source. In `0.5.0-beta.1`, use `chain --vault UUID attachment import /absolute/path/example.key --label Example` for a Keychain file up to 8 KiB.
+
+To back up an OpenPGP export or an OpenSSH private key, check its fingerprint and passphrase protection in the original tool. Use a private file (mode `0600`, no extended ACL) and choose one destination:
 
 ```sh
-chain --vault UUID attachment import /absolute/path/example.key --label Example
-chain --vault /absolute/path/Example.kdbx attachment import /absolute/path/example.key --label Example
+chain key import /absolute/path/example.key --label Example --vault UUID
+chain key import /absolute/path/example.key --label Example --file /absolute/path/Example.kdbx
 ```
 
-Chain stores up to 8 KiB in the new item’s `attachment` field. It leaves the original file in place. Keychain attachments can sync through iCloud Keychain. KeePass attachments travel with the database.
+Chain leaves the original in place. Keychain accepts up to 16 KiB per backup and can sync the copy through iCloud Keychain. KeePass stores up to 16 MiB per backup inside the database.
 
-Open **Keys** or run `chain key list --files --vault UUID` for a Keychain vault. Chain recognizes common filenames and some key headers. This helps you find backups but doesn’t validate them. For an older Keychain Access label, see [chain key refresh-label](/docs/cli/keys#chain-key-refresh-label).
+Open **Keys** or run `chain key list --files --json --vault UUID`. For KeePass, replace `--vault UUID` with `--file /absolute/path/Example.kdbx`. Check the item ID and revision before [exporting a backup](/docs/cli/keys#chain-key-export). The exported file has only the key’s original protection. For an older Keychain Access label, see [chain key refresh-label](/docs/cli/keys#chain-key-refresh-label).
 
 ## Use an SSH key
 
