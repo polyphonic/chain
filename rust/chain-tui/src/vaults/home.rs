@@ -62,8 +62,8 @@ fn tiles(store: &Store, apple: bool, mac_default: Option<uuid::Uuid>) -> Vec<Til
         })
     };
     if apple {
-        add(1,"i","Create in iCloud Drive","KeePass  ·  Recommended","Save an encrypted .kdbx file in the Chain folder. You can choose another folder before saving.");
-        add(1,"a","Add Apple Keychain vault","Use Touch ID or Mac password","Sync eligible Chain items through iCloud Keychain. Your Apple Passwords library stays separate.");
+        add(1,"i","Create in iCloud Drive","KeePass  ·  Recommended","Save an encrypted .kdbx in the Chain folder. Files up to 16 MiB each, 128 MiB per vault.");
+        add(1,"a","Add Apple Keychain vault","Use Touch ID or Mac password","Sync eligible items through iCloud Keychain. Files and keys up to 16 KiB each. Apple Passwords stays separate.");
     }
     add(
         1,
@@ -106,7 +106,7 @@ fn tiles(store: &Store, apple: bool, mac_default: Option<uuid::Uuid>) -> Vec<Til
             "c",
             "Create a KeePass vault",
             "Local or synced folder",
-            "Create an encrypted .kdbx file protected by your master password.",
+            "Protect the file with your master password. Files up to 16 MiB each, 128 MiB per vault.",
         );
     } else {
         add(
@@ -114,7 +114,7 @@ fn tiles(store: &Store, apple: bool, mac_default: Option<uuid::Uuid>) -> Vec<Til
             "c",
             "Create a KeePass vault by path",
             "Advanced  ·  Local or synced folder",
-            "Enter a destination or press Enter to open the file picker.",
+            "Enter a destination or open the picker. Files up to 16 MiB each, 128 MiB per vault.",
         );
     }
     // Keep vault maintenance discoverable through the global search.

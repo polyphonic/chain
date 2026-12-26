@@ -61,9 +61,25 @@ fn file_kind(name: &str, bytes: &[u8], has_source: bool) -> NoteKind {
     }
 }
 
+/// A KeePass binary locator is scoped to this entry. Never use it as a path.
+pub fn native_file(item: &Item) -> Option<&str> {
+    let app = item.metadata.get("chain")?.as_object()?;
+    let name = app.get("nativeFileV1")?.as_str()?;
+    (app.get("kind")?.as_str()? == "file"
+        && item.field("value") == Some(name)
+        && item.field("attachment").is_none()
+        && !app.contains("keyFilesV1"))
+        .then_some(name)
+}
+
 pub fn note_kind(item: &Item) -> NoteKind {
     if item.summary.category != Category::SecureNote {
         return NoteKind::Note;
+    }
+    if let Some(name) = native_file(item) {
+        let source = item.metadata.get("chain").and_then(|v| v.as_object())
+            .is_some_and(|m| m.contains("keySourceV1"));
+        return file_kind(name, &[], source);
     }
     if item.field_type("attachment") == FieldType::Attachment {
         if let Some((name, bytes)) = item

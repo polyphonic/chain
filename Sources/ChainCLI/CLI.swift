@@ -488,7 +488,7 @@ struct Arguments {
                 let source = try args.positional(), label = try args.require("--label")
                 try args.finish(); try await authenticate(controller)
                 let file = URL(fileURLWithPath: source)
-                let data = try RegularInputFile.read(file, limit: CredentialAttachment.maximumBytes)
+                let data = try RegularInputFile.keychainAttachment(file)
                 let record = try OwnerFiles.fileRecord(file, data: data, label: label)
                 try output(controller.createRecord(record, caller: .human))
                 return
@@ -937,7 +937,10 @@ struct RustCLI: Decodable {
         let unconfirmed = error is GitSigningPipe.UnconfirmedCommit
         let problem: MachineError
         let message: String?
-        if let inventory = error as? Vaults.InventoryFailure {
+        if error is RegularInputFile.AttachmentTooLarge {
+            problem = MachineError(ChainError.invalidInput, mayHaveCommitted: false)
+            message = "Keychain files and keys can be up to 16 KiB (16,384 bytes). Use a KeePass vault for files up to 16 MiB."
+        } else if let inventory = error as? Vaults.InventoryFailure {
             problem = inventory.problem
             message = inventory.stage.rawValue
         } else if let alias = error as? Vaults.AliasError {

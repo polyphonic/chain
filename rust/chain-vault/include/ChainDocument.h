@@ -75,6 +75,11 @@ bool chain_document_wallet_read(const ChainDocument *, const char *id, const cha
                                 void *context, void (*receive)(void *, const uint8_t *, size_t));
 bool chain_document_login_attachment(const ChainDocument *, const char *id, const char *revision,
                                      const char *name, void *context, ChainReceiveJSON);
+// Borrow one binary separately from its bounded record. Neither call saves to disk.
+bool chain_document_write_file(ChainDocument *, const char *id, const char *revision,
+                               const uint8_t *record, size_t length, const uint8_t *data, size_t size);
+bool chain_document_change_attachment(ChainDocument *, const char *id, const char *revision,
+                                      const char *name, const uint8_t *data, size_t size, bool remove);
 // Authenticated root UUID used to bind a provider request to a particular document.
 bool chain_document_identity(const ChainDocument *, void *context, void (*receive)(void *, const uint8_t *, size_t));
 // A nil revision inserts the caller's UUID; a replacement requires its exact revision.

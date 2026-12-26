@@ -12,7 +12,7 @@ extension ChainCLI {
             let label = try args.require("--label")
             try args.finish()
             try await HumanAuthentication.authorize(access, using: AppleDeviceAuthenticator.vaultUnlock(vaultID: vaultID))
-            let data = try RegularInputFile.read(source, limit: CredentialAttachment.maximumBytes, privateOnly: true)
+            let data = try RegularInputFile.keychainAttachment(source, privateOnly: true)
             let record = try DeveloperKey.backup(label: label, source: source, data: data)
             let receipt = try access.createRecord(record, caller: .human)
             try output(["id": receipt.item.id.uuidString])

@@ -50,7 +50,7 @@ Entries marked **Both** accept the same syntax on Mac and portable builds. Unmar
 
 #### Database files
 
-- **Both** `chain db create FILE [--stdin-json]`: Create a new encrypted .kdbx file. Alias: `chain db db-create`.
+- **Both** `chain db create FILE [--stdin-json]`: Create an encrypted .kdbx file (128 MiB per vault, 16 MiB per import). Alias: `chain db db-create`.
 - **Both** `chain db info FILE [--stdin-json]`: Count folders, items by category, trash and unsupported entries.
 - **Both** `chain db change-key FILE --expected-revision TOKEN --yes [--stdin-json]`: Replace the master password and optional key file.
 - **Both** `chain db import FILE SOURCE --format FORMAT [--apply --expected-revision TOKEN] [--stdin-json]`: Preview a CSV or import the reviewed rows.
@@ -73,8 +73,8 @@ Entries marked **Both** accept the same syntax on Mac and portable builds. Unmar
 - **Both** `chain db inspect FILE ID [--stdin-json]`: Show fields, native attachment names and the current revision.
 - **Both** `chain db show FILE ID [(--field FIELD | --totp) --reveal] [--stdin-json]`: Inspect an entry or reveal one value.
 - **Both** `chain db get FILE ID --field FIELD --reveal [--stdin-json]`: Write one field to stdout as JSON.
-- **Both** `chain db attachment import FILE SOURCE --label NAME [--stdin-json]`: Store a file up to 8 KiB as a new item.
-- **Both** `chain db attachment read FILE ID --field FIELD --reveal [--stdin-json]`: Read a small attachment as JSON with a name and base64 data.
+- **Both** `chain db attachment import FILE SOURCE --label NAME [--stdin-json]`: Store a file up to 16 MiB as a new item.
+- **Both** `chain db attachment read FILE ID --field FIELD --reveal [--stdin-json]`: Read a file item up to 16 MiB as JSON. Use attachment export for named binaries.
 - **Both** `chain db attachment add FILE ID SOURCE --expected-revision TOKEN [--stdin-json]`: Attach a file up to 16 MiB to an existing entry.
 - **Both** `chain db attachment rm FILE ID NAME --expected-revision TOKEN --yes [--stdin-json]`: Remove a native attachment from the current entry. Alias: `chain db attachment delete`.
 - **Both** `chain db attachment export FILE ID NAME --output PATH --expected-revision TOKEN --reveal [--stdin-json]`: Save a native attachment to a new private file.
@@ -111,7 +111,7 @@ Entries marked **Both** accept the same syntax on Mac and portable builds. Unmar
 - **Portable** `chain vault alias --db UUID|ALIAS --name NEW`: Change a local alias without renaming the vault.
 - `chain vault status [--json]`: Show the vault, item count and grants. Alias: `chain status`.
 - `chain vault init [--name NAME]`: Initialize the selected vault.
-- `chain vault create --name NAME`: Create another vault.
+- `chain vault create --name NAME`: Create a Keychain vault (files and keys up to 16 KiB each).
 - `chain vault rename --name NAME`: Rename the selected vault.
 - `chain vault delete --yes`: Delete the selected vault if empty.
 - `chain vault drive-folder`: Locate the Chain folder in iCloud Drive.
@@ -195,7 +195,7 @@ Entries marked **Both** accept the same syntax on Mac and portable builds. Unmar
 - `chain import FORMAT (--file PATH | --stdin) [--apply]`: Preview an import from CSV or JSON.
 - `chain export --json --reveal --output PATH [--format snapshot-json|chain-json]`: Export plaintext records to a new file.
 - `chain attachment export ID --field FIELD --output PATH --reveal`: Save an attachment to a new file.
-- `chain attachment import SOURCE --label NAME`: Store a file up to 8 KiB in iCloud Keychain.
+- `chain attachment import SOURCE --label NAME`: Store a file up to 16 KiB in iCloud Keychain.
 - `chain attachment read ID --field FIELD --reveal`: Read a small attachment as JSON with a name and base64 data.
 
 #### Fields and records
@@ -250,7 +250,7 @@ Each operation asks for the file factors or accepts a single UTF-8 object up to 
 - Copy the entire `revision` from a fresh read. Item tokens combine the revision and file digest with `@`; folder tokens combine the folder UUID and digest. Use the parent token for folder creation and the item token for assignment. Refresh after each save.
 - `change-key` uses the 64-hex revision from `db info` and a `newFactors` object. Omitting `keyFile` inside `newFactors` removes that requirement. Keep the old factors for backups.
 - `import` accepts `apple-csv`, `chrome-csv`, `firefox-csv` or `generic-csv`. `merge` takes the second file, common ancestor and a new output location. Supply `otherFactors` and `baseFactors` for the extra files. Preview first, then use the same inputs with `--apply --expected-revision TOKEN` from that preview. Both flags are required together.
-- `attachment import` creates a small typed file item (8 KiB maximum). `attachment add` puts a named binary on an existing entry (16 MiB maximum). Use an absolute source path and a new name. `attachment export` writes unencrypted bytes to a new file. Removing the attachment can leave copies in entry history and backups.
+- `attachment import` creates a file item. `attachment add` puts a named binary on an existing entry. KeePass accepts up to 16 MiB per import. Use an absolute source path and a new name. `attachment export` writes unencrypted bytes to a new file. Removing the attachment can leave copies in entry history and backups.
 
 ## Keychain
 
@@ -314,7 +314,7 @@ chain key list --file "$DATABASE" --json
 chain key export "$ID" --file "$DATABASE" --expected-revision "$REVISION" --output "$NEW_FILE" --reveal
 ```
 
-Use an absolute path to a private, owner-readable regular file up to 8 KiB. On Mac use mode `0600` with no extended ACL. Chain recognizes binary or armored OpenPGP key exports and OpenSSH private key blocks. Verify the fingerprint and passphrase protection with the original tool before importing. Chain keeps the original file and stores a copy with its source path in the encrypted record. The import returns the new item ID. A duplicate title in the same category stops the import.
+Use an absolute path to a private, owner-readable regular file. Keychain accepts up to 16 KiB per key and KeePass up to 16 MiB. On Mac use mode `0600` with no extended ACL. Chain recognizes binary or armored OpenPGP key exports and OpenSSH private key blocks. Verify the fingerprint and passphrase protection with the original tool before importing. Chain keeps the original file and stores a copy with its source path in the encrypted record. The import returns the new item ID. A duplicate title in the same category stops the import.
 
 ```sh
 chain key import "$SOURCE" --label "Work signing backup" --vault "$VAULT_ID"

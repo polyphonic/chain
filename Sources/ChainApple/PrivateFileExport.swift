@@ -4,7 +4,8 @@ import ChainCore
 
 public enum PrivateFileExport {
     public static func write(_ data: Data, to destination: URL) throws {
-        guard data.count <= 1_048_576 else { throw ChainError.invalidInput }
+        // A reviewed KeePass export may predate Chain's per-import limit.
+        guard data.count <= CredentialAttachment.keePassDatabaseBytes else { throw ChainError.invalidInput }
         guard destination.isFileURL, !destination.path(percentEncoded: false).contains("\0"),
               !destination.lastPathComponent.isEmpty else { throw ChainError.invalidInput }
         let directory = open(destination.deletingLastPathComponent().path, O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW)

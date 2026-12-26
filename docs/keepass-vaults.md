@@ -94,7 +94,9 @@ chain --vault "$file" show "$id"
 chain db attachment export "$file" "$id" example.bin --output /absolute/path/copy.bin --expected-revision "$new_revision" --reveal
 ```
 
-The export creates a private, unencrypted file and refuses to overwrite an existing path. To store a small file as its own item instead, use `chain --vault "$file" attachment import PATH --label TITLE` (8 KiB maximum). `chain --vault "$file" attachment read "$id" --field attachment --reveal` prints its name and base64 data.
+The export creates a private, unencrypted file and refuses to overwrite an existing path. To store a file as its own item, use `chain --vault "$file" attachment import PATH --label TITLE`. Chain imports up to 16 MiB per file or key. Both the encrypted database and its expanded contents must fit within 128 MiB, including history.
+
+Use `attachment export` for named binaries, including larger files added in KeePassXC. For a file item up to 16 MiB, `chain --vault "$file" attachment read "$id" --field attachment --reveal` prints the filename and base64 data. Keychain accepts up to 16 KiB per file or key.
 
 To unlink a named binary, use `chain db attachment rm "$file" "$id" example.bin --expected-revision "$new_revision" --yes`. Earlier versions and backups can still contain the file. For a typed attachment field, edit the record instead.
 

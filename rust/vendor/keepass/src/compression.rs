@@ -39,12 +39,12 @@ impl Compression for GZipCompression {
     }
     fn decompress(&self, in_buffer: &[u8]) -> Result<Vec<u8>, std::io::Error> {
         let mut res = Vec::new();
-        let mut decoder = GzDecoder::new(in_buffer).take(32 * 1024 * 1024 + 1);
+        let mut decoder = GzDecoder::new(in_buffer).take(128 * 1024 * 1024 + 1);
         decoder.read_to_end(&mut res)?;
-        if res.len() > 32 * 1024 * 1024 {
+        if res.len() > 128 * 1024 * 1024 {
             return Err(std::io::Error::new(
                 std::io::ErrorKind::InvalidData,
-                "Expanded vault exceeds 32 MiB",
+                "Expanded vault exceeds 128 MiB",
             ));
         }
         Ok(res)

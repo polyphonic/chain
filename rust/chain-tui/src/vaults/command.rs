@@ -457,12 +457,12 @@ fn execute(request: Request) -> io::Result<Value> {
         }
         ImportFile(source, label) => {
             let record = kdbx::file_record(Path::new(&source), &label)?;
-            let id = store.create_record(vault, session, &record, false)?;
+            let id = store.create_file(vault, session, record)?;
             Ok(json!({"id":id.to_string()}))
         }
         ImportKey(source, label) => {
             let record = kdbx::key_record(&source, &label)?;
-            let id = store.create_record(vault, session, &record, false)?;
+            let id = store.create_file(vault, session, record)?;
             Ok(json!({"id":id.to_string()}))
         }
         ListKeys => store.access(vault, &session)?.owner_metadata(&session, None, || {
@@ -542,14 +542,7 @@ fn execute(request: Request) -> io::Result<Value> {
         Attachment(id, field) => {
             let id = uuid(&id)?;
             let revision = session.password_revision(id)?;
-            let item = store.access(vault, &session)?.editable_record(&session, id, &revision)?;
-            if item.field_type(&field) != chain_engine::policy::FieldType::Attachment {
-                return Err(invalid());
-            }
-            let raw = item.field(&field).ok_or_else(invalid)?;
-            let (name, _) = record::validate::attachment(raw).map_err(|_| invalid())?;
-            let mut attachment: Value = serde_json::from_str(raw).map_err(|_| invalid())?;
-            Ok(json!({"name":name, "data":attachment["data"].take()}))
+            store.access(vault, &session)?.read_attachment(&session, id, &revision, &field)
         }
         Get(id, field) => {
             let id = uuid(&id)?;

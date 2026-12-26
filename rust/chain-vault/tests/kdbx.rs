@@ -63,7 +63,7 @@ fn key_backup_keeps_native_provenance_and_original_bytes_across_reopen() {
     let location = input.to_str().unwrap();
     let draft = chain_vault::kdbx::key_record(location, "Fixture").unwrap();
     let mut db = Session::create(&path, "Synthetic", key(PASSWORD, None).unwrap()).unwrap();
-    let id = db.add_record(&draft).unwrap();
+    let id = draft.insert(&mut db, uuid::Uuid::new_v4()).unwrap();
     db.save_in(dir.path(), None).unwrap();
     drop(db);
     let db = Session::open(&path, key(PASSWORD, None).unwrap(), None).unwrap();
