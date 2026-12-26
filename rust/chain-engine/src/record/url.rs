@@ -71,8 +71,8 @@ fn host(raw: &str) -> Option<String> {
     if !international {
         return Some(decoded);
     }
-    // idna 0.5 accepts Punycode that decodes to plain ASCII (RUSTSEC-2024-0421),
-    // which would let a lookalike label compare equal to an ordinary host.
+    // Keep the per-label guard against ASCII-only Punycode (RUSTSEC-2024-0421)
+    // even when the IDNA library rejects it during whole-host conversion.
     if decoded.split('.').any(|label| {
         label
             .get(..4)
