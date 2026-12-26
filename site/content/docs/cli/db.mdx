@@ -9,7 +9,7 @@ Use the private prompts or pipe one JSON object with `masterPassword` and an opt
 
 ## chain db create
 
-Create a new encrypted .kdbx file.
+Create an encrypted .kdbx file (128 MiB per vault, 16 MiB per import).
 
 ```text
 chain db create FILE [--stdin-json]
@@ -219,7 +219,7 @@ chain db get FILE ID --field FIELD --reveal [--stdin-json]
 
 ## chain db attachment import
 
-Store a file up to 8 KiB as a new item.
+Store a file up to 16 MiB as a new item.
 
 ```text
 chain db attachment import FILE SOURCE --label NAME [--stdin-json]
@@ -227,7 +227,7 @@ chain db attachment import FILE SOURCE --label NAME [--stdin-json]
 
 ## chain db attachment read
 
-Read a small attachment as JSON with a name and base64 data.
+Read a file item up to 16 MiB as JSON. Use attachment export for named binaries.
 
 ```text
 chain db attachment read FILE ID --field FIELD --reveal [--stdin-json]
