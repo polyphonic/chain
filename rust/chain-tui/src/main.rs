@@ -56,6 +56,10 @@ fn run() -> io::Result<()> {
         return Ok(());
     }
     #[cfg(windows)]
+    if args.first().is_some_and(|word| word == "agent") {
+        return vaults::agent::command(&args[1..]);
+    }
+    #[cfg(windows)]
     if args.first().is_some_and(|word| word == "windows") {
         return vaults::windows::command(&args[1..]);
     }

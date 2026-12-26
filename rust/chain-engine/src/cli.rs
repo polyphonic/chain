@@ -286,6 +286,100 @@ pub fn swift_double(value: &str) -> Option<f64> {
     body.parse::<f64>().ok().map(|v| sign * v)
 }
 
+#[cfg(windows)]
+pub struct WindowsAgent {
+    pub selector: String,
+    pub windows: bool,
+    verb: String,
+    args: Args,
+}
+
+#[cfg(windows)]
+impl WindowsAgent {
+    pub fn parse(values: Vec<String>) -> Result<Self> {
+        let mut args = Args { values };
+        let verb = args.positional()?;
+        let (selector, windows) = match (args.option("--db")?, args.option("--windows")?) {
+            (Some(db), None) => (db, false),
+            (None, Some(id)) => (uuid(&id)?, true),
+            _ => return Err(Code::InvalidInput),
+        };
+        Ok(Self {
+            selector,
+            windows,
+            verb,
+            args,
+        })
+    }
+
+    /// Aliases are resolved by the host. Bind the URI to the registered UUID.
+    pub fn preview(mut self, id: &str) -> Result<AgentPreview> {
+        let backend = if self.windows { "windows" } else { "db" };
+        let prefix = format!("chain://{backend}/{}/", uuid(id)?.to_ascii_lowercase());
+        let preview = agent_preview(&mut self.args, &self.verb, &prefix)?;
+        self.args.finish()?;
+        if let AgentPreview::Reference { field, .. } = &preview {
+            check(!self.windows || matches!(field.as_str(), "username" | "password"))?;
+        }
+        Ok(preview)
+    }
+}
+
+pub enum AgentPreview {
+    Config {
+        name: String,
+        client: String,
+        no_prompt: bool,
+    },
+    Reference {
+        uri: String,
+        item: String,
+        field: String,
+    },
+}
+
+fn agent_preview(args: &mut Args, verb: &str, scope: &str) -> Result<AgentPreview> {
+    let (item, field) = match verb {
+        "config" => {
+            let name = args.require("--agent")?;
+            check(valid_agent(name.as_bytes()))?;
+            let client = args.require("--client")?;
+            check(matches!(
+                client.as_str(),
+                "opencode" | "hermes" | "claude" | "cursor" | "vscode"
+            ))?;
+            return Ok(AgentPreview::Config {
+                name,
+                client,
+                no_prompt: args.flag("--no-prompt"),
+            });
+        }
+        "reference" => (item_id(&args.positional()?)?, args.require("--field")?),
+        "resolve" => {
+            let uri = args.positional()?;
+            let (id, field) = uri
+                .strip_prefix(scope)
+                .and_then(|s| s.split_once('/'))
+                .ok_or(Code::InvalidInput)?;
+            (item_id(id)?, field.to_owned())
+        }
+        _ => return Err(Code::InvalidInput),
+    };
+    check(
+        (1..=64).contains(&field.len())
+            && !matches!(field.as_str(), "." | "..")
+            && field
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b)),
+    )?;
+    let item = item.to_ascii_lowercase();
+    Ok(AgentPreview::Reference {
+        uri: format!("{scope}{item}/{field}"),
+        item,
+        field,
+    })
+}
+
 fn agent(args: &mut Args, vault: Option<&str>) -> Result<Stage> {
     let verb = args.positional()?;
     let db = args.option("--db")?.map(|s| uuid(&s)).transpose()?;
@@ -311,42 +405,14 @@ fn agent(args: &mut Args, vault: Option<&str>) -> Result<Stage> {
         }
         _ => return Err(Code::InvalidInput),
     };
-    let field_ok = |s: &str| {
-        (1..=64).contains(&s.len())
-            && !matches!(s, "." | "..")
-            && s.bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
-    };
-    match verb.as_str() {
-        "config" => {
-            check(valid_agent(args.require("--agent")?.as_bytes()))?;
-            check(matches!(
-                args.require("--client")?.as_str(),
-                "opencode" | "hermes" | "claude" | "cursor" | "vscode"
-            ))?;
-            args.flag("--no-prompt");
+    if verb == "monitor" {
+        check(vault.is_some() && valid_agent(args.require("--agent")?.as_bytes()))?;
+        args.flag("--details");
+        if let Some(limit) = args.option("--limit")? {
+            check(limit.parse::<u32>().is_ok_and(|n| (1..=100).contains(&n)))?;
         }
-        "reference" => {
-            item_id(&args.positional()?)?;
-            check(field_ok(&args.require("--field")?))?;
-        }
-        "resolve" => {
-            let uri = args.positional()?;
-            let (id, field) = uri
-                .strip_prefix(&scope)
-                .and_then(|s| s.split_once('/'))
-                .ok_or(Code::InvalidInput)?;
-            item_id(id)?;
-            check(field_ok(field))?;
-        }
-        "monitor" => {
-            check(vault.is_some() && valid_agent(args.require("--agent")?.as_bytes()))?;
-            args.flag("--details");
-            if let Some(limit) = args.option("--limit")? {
-                check(limit.parse::<u32>().is_ok_and(|n| (1..=100).contains(&n)))?;
-            }
-        }
-        _ => return Err(Code::InvalidInput),
+    } else {
+        agent_preview(args, &verb, &scope)?;
     }
     args.finish()?;
     Ok(Stage::Early)

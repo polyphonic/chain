@@ -435,6 +435,15 @@ const PORTABLE: &[Section] = &[KDBX,
             .note("Use 1 to 64 lowercase ASCII letters, digits and single hyphens. Old aliases stay reserved for that vault.")
             .example("chain vault alias --db my-company --name work"),
         #[cfg(windows)]
+        cmd("agent config", "(--windows UUID | --db UUID|ALIAS) --agent NAME --client CLIENT [--no-prompt]", "Print an MCP server configuration")
+            .note("Clients: opencode, hermes, claude, cursor, vscode. The preview uses the vault UUID. It grants no access and never edits client settings."),
+        #[cfg(windows)]
+        cmd("agent reference", "ID --field FIELD (--windows UUID | --db UUID|ALIAS)", "Make a field reference without reading the item")
+            .note("Use username or password for a Windows login. A reference grants no access."),
+        #[cfg(windows)]
+        cmd("agent resolve", "URI (--windows UUID | --db UUID|ALIAS)", "Check a field reference against one vault and print chain_read arguments")
+            .note("Checks the store, vault and reference syntax. The sharing window checks the item and field on each read."),
+        #[cfg(windows)]
         cmd("mcp", "--windows UUID --agent NAME [--no-prompt] | --db UUID|ALIAS --agent NAME [--no-prompt]", "Start a Windows or KeePass MCP server over stdio")
             .note("Open the matching sharing window first. Windows logins expose only chain_read. No approval or grant changes are available over MCP."),
         #[cfg(not(windows))]

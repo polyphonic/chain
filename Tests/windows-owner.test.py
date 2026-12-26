@@ -97,6 +97,53 @@ class WindowsOwner(unittest.TestCase):
                 for word in [PASSWORD, "fixture", "Café"]:
                     self.assertNotIn(word.encode(), file.read_bytes())
 
+    def test_agent_previews_use_fixed_vault_ids_without_reading_items(self):
+        file = self.root / "Synthetic library.kdbx"
+        self.cli("db", "create", file, "--stdin-json", payload=dict(masterPassword=MASTER))
+        db, = self.cli("vault", "list")
+        windows = self.cli("windows", "create")["vault"]
+        other = self.cli("windows", "create")["vault"]
+        # Previewing needs the registration only. No file or login is available.
+        file.rename(file.with_suffix(".offline"))
+        item = str(uuid.uuid4())
+        for backend, selector, vault in [("db", db["alias"], db["id"]), ("windows", windows, windows)]:
+            scope = ("--" + backend, selector)
+            for client, section in [("opencode", "mcp"), ("hermes", "mcp_servers"), ("claude", "mcpServers"),
+                                    ("cursor", "mcpServers"), ("vscode", "servers")]:
+                result = self.cli("agent", "config", "--client", client, *scope, "--agent", "fixture", "--no-prompt")
+                key = f"chain-{backend}-{vault}-fixture"
+                expected = ["mcp", scope[0], vault, "--agent", "fixture", "--no-prompt"]
+                if client == "opencode":
+                    server = result[section]["servers"][key]
+                    self.assertEqual(server["type"], "local")
+                    self.assertEqual(server["protocol"], "legacy")
+                    path, *args = server["command"]
+                else:
+                    server = result[section][key]
+                    path, args = server["command"], server["args"]
+                self.assertTrue(Path(path).is_absolute() and Path(path).samefile(BIN))
+                self.assertEqual(args, expected)
+            ref = self.cli("agent", "reference", item, "--field", "username", *scope)
+            uri = f"chain://{backend}/{vault}/{item}/username"
+            self.assertEqual(ref, {"reference": uri, "tool": "chain_read",
+                                   "arguments": {"id": item, "field": "username"}})
+            self.assertEqual(self.cli("agent", "resolve", uri, *scope), ref)
+            for invalid in [uri + "/extra", uri + "?x", uri.replace("username", ".."),
+                            uri.replace("username", "%2f"), uri.replace(vault, other),
+                            uri.replace(backend + "/", ("db" if backend == "windows" else "windows") + "/")]:
+                self.cli("agent", "resolve", invalid, *scope, reject=True)
+            self.cli("agent", "resolve", uri, "--windows", other, reject=True)
+        self.cli("agent", "reference", item, "--field", "value", "--windows", windows, reject=True)
+        self.cli("agent", "config", "--windows", windows, "--agent", "fixture", "--client", "unknown", reject=True)
+        for bad in [[], ["--windows", windows, "--db", db["alias"]], ["--windows", windows, "--agent", "two"],
+                    ["--db", str(uuid.uuid4())], ["--windows", str(uuid.uuid4())], ["--db", db["alias"], "--grant"]]:
+            self.cli("agent", "config", "--agent", "fixture", "--client", "opencode", *bad, reject=True)
+        self.cli("agent", "config", "--agent", "invalid name", "--client", "hermes", "--db", db["alias"], reject=True)
+        self.cli("vault", "alias", "--db", db["alias"], "--name", "renamed")
+        self.cli("agent", "config", "--db", db["alias"], "--agent", "fixture", "--client", "hermes", reject=True)
+        server, = self.cli("agent", "config", "--db", "renamed", "--agent", "fixture", "--client", "hermes")["mcp_servers"].values()
+        self.assertEqual(server["args"], ["mcp", "--db", db["id"], "--agent", "fixture"])
+
     def test_imported_key_signs(self):
         ring = self.root / "fixture"
         ring.mkdir()

@@ -57,6 +57,12 @@ For KeePass, open an item’s actions and choose **Grant one field to an agent**
 
 For `db clip` and `windows clip`, leave the CLI running until the copy expires. Chain asks Windows to exclude the copy from clipboard history. Before clearing the clipboard, Chain checks the owner and a marker unique to that copy. Copying something else replaces the marker. Crashes, forced termination or a busy clipboard can prevent cleanup.
 
+## Preview an MCP connection
+
+Run `chain-tui.exe agent config --windows UUID --agent build --client opencode --no-prompt` to print one OpenCode V2 server entry. For KeePass, replace `--windows UUID` with `--db UUID` or `--db ALIAS`. Other client names are `hermes`, `claude`, `cursor` and `vscode`. Review the JSON before adding it to your private settings. The command uses the absolute executable path and the registered vault UUID. It leaves client settings and permissions alone.
+
+Use `agent reference ID --field username --windows UUID` to make a reference for a login. `agent resolve URI --windows UUID` checks the reference against that store and vault and prints the `chain_read` arguments. Both commands also accept `--db` for KeePass. They check the reference without opening the item. The owner still has to share that field with the named agent.
+
 ## Imported OpenPGP keys
 
 `key sign` signs a file of up to 1 MiB with one reviewed KeePass backup. Use the full signing fingerprint and an unused output path. Chain imports the attachment into a private temporary GnuPG home, checks the signing fingerprint, stops the agent and removes the home. The protected key can exist on disk during the operation. A crash can leave temporary files. Use encrypted local storage. GnuPG must be installed under `C:\Program Files\GnuPG\bin`. Interactive use can open pinentry. `--stdin-json` disables pinentry.

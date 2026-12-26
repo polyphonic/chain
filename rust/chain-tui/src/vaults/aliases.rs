@@ -91,6 +91,17 @@ pub(crate) fn resolve(selector: &str) -> io::Result<Uuid> {
     Ok(find(&store, &local(&store, None)?, selector)?.id)
 }
 
+#[cfg(windows)]
+pub(super) fn registered_id(selector: &str) -> io::Result<Uuid> {
+    let store = Store::open(&default_directory()?)?;
+    let names = if Uuid::parse_str(selector).is_ok() {
+        Names::new()
+    } else {
+        local(&store, None)?
+    };
+    Ok(find(&store, &names, selector)?.id)
+}
+
 #[cfg(target_os = "macos")]
 pub(crate) fn keychain(helper: &std::path::Path, selector: &str) -> io::Result<String> {
     let unknown = || io::Error::other("Check the Keychain UUID or alias with chain vault list.");

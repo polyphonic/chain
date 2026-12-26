@@ -4,6 +4,8 @@ macro_rules! notice {
         crate::workspace::dialog::message("Vault", &format!($($arg)*), false)?
     };
 }
+#[cfg(windows)]
+pub(crate) mod agent;
 pub(crate) mod aliases;
 mod breach;
 pub(crate) mod command;

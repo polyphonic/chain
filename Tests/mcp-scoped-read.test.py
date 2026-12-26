@@ -15,8 +15,10 @@ PORTABLE = "--portable" in sys.argv
 
 
 class ScopedRead(unittest.TestCase):
-    def check_protocol(self, version, selector="--db", *, scoped=True):
-        if PORTABLE:
+    def check_protocol(self, version, selector="--db", *, scoped=True, launch=None, catalog=None):
+        if launch:
+            command = launch
+        elif PORTABLE:
             binary = os.environ.get("CHAIN_KDBX_BINARY", ROOT / "rust/target/release/chain-tui")
             command = [binary, "mcp", selector, str(uuid.uuid4()), "--agent", "fixture", "--no-prompt"]
         else:
@@ -26,7 +28,7 @@ class ScopedRead(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as home, tempfile.TemporaryFile() as errors, \
                 subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=errors,
-                                 env=dict(os.environ, CHAIN_HOME=home)) as process:
+                                  env=dict(os.environ, CHAIN_HOME=catalog or home)) as process:
             # Keep stdin open until each reply arrives. EOF cancels outstanding reads.
             def send(method, params, sequence=None):
                 frame = {"jsonrpc": "2.0", "method": method, "params": params}
@@ -105,6 +107,26 @@ class ScopedRead(unittest.TestCase):
 
     def test_standard_tools_keep_imports_owner_only(self):
         self.check_protocol("2025-11-25", scoped=False)
+
+    @unittest.skipUnless(PORTABLE and os.name == "nt", "Windows MCP configuration previews")
+    def test_generated_launchers_deny_without_a_window(self):
+        binary = os.environ.get("CHAIN_KDBX_BINARY", ROOT / "rust/target/release/chain-tui.exe")
+        with tempfile.TemporaryDirectory() as root:
+            home = str(Path(root) / "device")
+            def cli(*args, payload=None):
+                result = subprocess.run([binary, *args], env=dict(os.environ, CHAIN_HOME=home),
+                                        input=json.dumps(payload or {}).encode(), capture_output=True, timeout=20)
+                self.assertEqual(result.returncode, 0, args[0])
+                return json.loads(result.stdout)
+            cli("db", "create", Path(root).resolve() / "Fixture.kdbx", "--stdin-json",
+                payload={"masterPassword": "synthetic-unlock-only"})
+            db, = cli("vault", "list")
+            for flag, value in [("--db", db["alias"]), ("--windows", cli("windows", "create")["vault"])]:
+                preview = cli("agent", "config", flag, value, "--agent", "fixture", "--client", "opencode", "--no-prompt")
+                server, = preview["mcp"]["servers"].values()
+                self.assertTrue(Path(server["command"][0]).samefile(binary))
+                for version in ("2025-06-18", "2025-11-25"):
+                    self.check_protocol(version, flag, scoped=False, launch=server["command"], catalog=home)
 
 
 if __name__ == "__main__":
