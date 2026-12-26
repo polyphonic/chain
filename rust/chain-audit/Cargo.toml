@@ -13,7 +13,7 @@ crate-type = ["rlib", "staticlib"]
 chain-engine = { path = "../chain-engine" }
 uuid = { version = "=1.18.1", features = ["v4", "serde"] }
 serde = { version = "=1.0.228", features = ["derive"] }
-serde_json = { version = "=1.0.145", features = ["float_roundtrip"] }
+serde_json = { version = "=1.0.157", features = ["float_roundtrip"] }
 sha2 = "=0.10.8"
 zeroize = "=1.9.2"
 tempfile = "=3.23.0"
