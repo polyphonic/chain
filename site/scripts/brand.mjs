@@ -36,7 +36,7 @@ const files = [
   "LICENSE",
 ];
 const asset =
-  /^assets\/(?:fonts\/|icons\/|licenses\/)?[\w-]+\.(?:svg|png|glb|woff2|txt|json)$/u;
+  /^assets\/(?:(?:fonts\/|icons\/|licenses\/)?[\w-]+\.(?:svg|png|glb|woff2|txt|json)|banners\/veil\/[\w-]+\.png)$/u;
 const bundle = /^(?:index-[\w-]+\.(?:js|css)|Geist(?:Mono)?-[\w-]+\.woff2)$/u;
 const source = resolve(import.meta.dirname, "../../brand");
 

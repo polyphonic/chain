@@ -54,6 +54,18 @@ with zipfile.ZipFile(ROOT/'downloads/chain-brand-kit.zip') as kit:
         source=ROOT.parent/'LICENSE' if name=='LICENSE' else ROOT/name
         assert kit.read(member)==source.read_bytes(),f'Rebuild the kit: {name} changed'
     names=kit.namelist();assert not any('/previews/' in p or '/sharp/' in p or '/uniform/' in p or '/traced/' in p for p in names)
+    banners = {
+        'X-Bluesky-Mastodon': (1500, 500), 'LinkedIn-Profile': (1584, 396),
+        'LinkedIn-Company': (1512, 256), 'Facebook-Page': (1640, 624),
+        'YouTube': (2560, 1440), 'Twitch': (1200, 480), 'Share-Card': (1200, 630),
+        'Instagram-Feed': (1080, 1350), 'Stories-Reels': (1080, 1920),
+        'Apple-Business-Preview': (2400, 1560),
+    }
+    prefix = 'chain-brand-kit/assets/banners/'
+    expected = {f'{prefix}veil/{name}-{w}x{h}.png': (w, h) for name, (w, h) in banners.items()}
+    assert sorted(p for p in names if p.startswith(prefix)) == sorted(expected), 'Unexpected banner selection'
+    for path, dimensions in expected.items():
+        assert struct.unpack('>II', kit.read(path)[16:24]) == dimensions, path
 def binary(path):
     d=path.read_bytes();n=struct.unpack_from('<I',d,12)[0];return d[20+n:]
 for metal in ['gold','silver']:

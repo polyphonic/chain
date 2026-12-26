@@ -19,15 +19,27 @@ test("the developer homepage and share previews use the product tagline", async 
   expect(await overview.text()).toContain(`${tagline}.`);
 });
 
-test("docs use the same separator and a complete share preview", async ({ page }) => {
+test("docs use the same separator and a complete share preview", async ({
+  page,
+}) => {
   await page.goto("/docs/cli");
   const title = "Command line · Chain Docs";
   await expect(page).toHaveTitle(title);
-  for (const field of ["og:title", "twitter:title"]) {
-    await expect(page.locator(`meta[property="${field}"],meta[name="${field}"]`)).toHaveAttribute("content", title);
-  }
-  await expect(page.locator('meta[property="og:url"]')).toHaveAttribute("content", "https://chainpass.dev/docs/cli");
-  await expect(page.locator('meta[property="og:image"]')).toHaveAttribute("content", "https://chainpass.dev/social.png");
+  await Promise.all(
+    ["og:title", "twitter:title"].map((field) =>
+      expect(
+        page.locator(`meta[property="${field}"],meta[name="${field}"]`)
+      ).toHaveAttribute("content", title)
+    )
+  );
+  await expect(page.locator('meta[property="og:url"]')).toHaveAttribute(
+    "content",
+    "https://chainpass.dev/docs/cli"
+  );
+  await expect(page.locator('meta[property="og:image"]')).toHaveAttribute(
+    "content",
+    "https://chainpass.dev/social.png"
+  );
 });
 
 for (const [scheme, mark] of [
@@ -68,7 +80,7 @@ test("the home logo copies the original SVG, downloads the kit and opens the gui
   const pending = page.waitForEvent("download");
   await menu.getByRole("menuitem", { name: "Download brand assets" }).click();
   const download = await pending;
-  expect(download.suggestedFilename()).toBe("chain-brand-kit-v1.0.0.zip");
+  expect(download.suggestedFilename()).toBe("chain-brand-kit-v1.1.0.zip");
   const kit = await readFile("../brand/downloads/chain-brand-kit.zip");
   expect(kit.equals(await readFile(await download.path()))).toBe(true);
   await expect(menu).toBeHidden();
@@ -168,11 +180,13 @@ test.describe("touch logo", () => {
   });
 });
 
-test("the first brand kit introduces Chain and the wordmark returns home", async ({
+test("the brand guide includes Veil and the original release, and the wordmark returns home", async ({
   page,
 }) => {
   await page.goto("/brand/");
   const notes = page.locator('[data-section="changelog"]');
+  await expect(notes).toContainText("v1.1.0");
+  await expect(notes).toContainText("Veil banners");
   await expect(notes).toContainText("v1.0.0");
   await expect(notes).toContainText("The Chain brand guide");
   await expect(notes).not.toContainText("Earlier drafts");

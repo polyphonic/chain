@@ -1,5 +1,12 @@
 # Chain design changelog
 
+## 1.1.0 · 2026-12-26
+
+Veil banners
+
+- The kit includes ten sizes of Veil for profile headers, posts and stories, with an Apple Business crop study.
+- The wordmark stays in view while fluted glass obscures nine gold dots, one for each letter in “passwords”.
+
 ## 1.0.0 · 2026-11-20
 
 The Chain brand guide
