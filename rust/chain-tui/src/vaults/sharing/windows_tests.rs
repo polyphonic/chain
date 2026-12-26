@@ -126,7 +126,24 @@ fn windows_sharing_over_stdio() {
             .join(vault.id.to_string())
             .join("history");
         let owner = Cleanup(Vault::open(home, vault.id).unwrap(), history.clone());
-        let row = vault.add("Fixture", "synthetic-user", SECRET).unwrap();
+        let exclusive = vault.lock_window(AGENT).unwrap();
+        assert!(owner.0.lock_window(AGENT).is_err());
+        drop(exclusive);
+        let _exclusive = vault.lock_window(AGENT).unwrap();
+        let row = vault.add("Fixture", "original-user", SECRET).unwrap();
+        let row = vault
+            .change(row.id, &row.revision, Change::Username("synthetic-user"))
+            .unwrap();
+        let row = vault
+            .change(row.id, &row.revision, Change::Label("Renamed"))
+            .unwrap();
+        assert!(
+            vault
+                .field(row.id, &row.revision, "username", None)
+                .unwrap()
+                .as_str()
+                == "synthetic-user"
+        );
         let channel = Channel::Windows(vault.id);
         let listener = listen(channel, AGENT).unwrap();
         let mut client = Client::start(home, vault.id, version);
@@ -173,6 +190,8 @@ fn windows_sharing_over_stdio() {
             let receipt: Value = serde_json::from_slice(&bytes).unwrap();
             receipt["agent"] == AGENT
                 && receipt["operation"] == "read"
+                && receipt["field"] == "password"
+                && receipt["item"] == row.id.to_string()
                 && receipt["status"] == "completed"
         }));
         // A private history directory is required even with a valid grant.

@@ -65,9 +65,25 @@ class WindowsOwner(unittest.TestCase):
         update("edit", row, "--stdin-json", payload=dict(password="new"), reject=True)
         edited = update("edit", favorite, "--stdin-json", payload=dict(password=PASSWORD+"-new"))
         self.assertNotEqual(edited["revision"], favorite["revision"])
+        def edit_field(row, field, **kw):
+            return update("edit", row, "--field", field, "--stdin-json", **kw)
+        for field, data in [("label", {"label": ""}), ("username", {"password": PASSWORD}),
+                            ("username", {"username": "new", "label": "wrong"}),
+                            ("notes", {"notes": "new"}), ("label", {"label": "字"*1000})]:
+            edit_field(edited, field, payload=data, reject=True)
+        renamed = edit_field(edited, "label", payload={"label": "Updated title"})
+        self.assertTrue(renamed["favorite"])
+        self.assertEqual(run("search", "updated"), [renamed])
+        edit_field(edited, "username", payload={"username": "stale"}, reject=True)
+        edited = edit_field(renamed, "username", payload={"username": "revised-fixture"})
+        self.assertNotIn("revised-fixture", json.dumps(edited))
+        self.assertEqual(run("search", "revised"), [edited])
+        self.assertEqual(edited["label"], renamed["label"])
+        self.assertNotEqual(edited["revision"], renamed["revision"])
         update("purge", edited, "--yes", reject=True)
         update("delete", edited, reject=True)
         trash = update("delete", edited, "--yes")
+        edit_field(trash, "label", payload={"label": "no edit"}, reject=True)
         self.assertEqual(run("trash"), [trash])
         self.assertEqual(run("recycle-bin"), [trash])
         self.assertEqual(run("list"), [duplicate])

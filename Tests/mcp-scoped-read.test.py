@@ -59,9 +59,10 @@ class ScopedRead(unittest.TestCase):
                     self.assertEqual(hello["capabilities"]["experimental"], experimental)
                 send("notifications/initialized", {})
                 tools = send("tools/list", {}, 2)["result"]["tools"]
-                expected = ["chain_read"] if scoped else ["chain_audit", "chain_list", "chain_read"]
+                read_only = scoped or selector == "--windows"
+                expected = ["chain_read"] if read_only else ["chain_audit", "chain_list", "chain_read"]
                 self.assertEqual(sorted(t["name"] for t in tools), expected)
-                denied = ("chain_list", "chain_audit", "chain_grant") if scoped else ("chain_grant",)
+                denied = ("chain_list", "chain_audit", "chain_grant") if read_only else ("chain_grant",)
                 for i, name in enumerate(denied, 3):
                     reply = send("tools/call", {"name": name, "arguments": {}}, i)
                     self.assertEqual(reply["error"]["code"], -32602)
@@ -98,8 +99,9 @@ class ScopedRead(unittest.TestCase):
     @unittest.skipUnless(PORTABLE and os.name == "nt", "Windows Credential Manager")
     def test_windows_no_sharing_window(self):
         for version in ("2025-06-18", "2025-11-25"):
-            with self.subTest(version=version):
-                self.check_protocol(version, "--windows")
+            for scoped in (True, False):
+                with self.subTest(version=version, scoped=scoped):
+                    self.check_protocol(version, "--windows", scoped=scoped)
 
     def test_standard_tools_keep_imports_owner_only(self):
         self.check_protocol("2025-11-25", scoped=False)

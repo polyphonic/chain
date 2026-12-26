@@ -67,6 +67,8 @@ pub struct Row {
     pub deleted: bool,
 }
 pub enum Change<'a> {
+    Label(&'a str),
+    Username(&'a str),
     Password(&'a str),
     Favorite(bool),
     Trash,
@@ -160,6 +162,7 @@ impl Vault {
         operation: &'static str,
         id: Option<Uuid>,
         agent: Option<&str>,
+        field: Option<&str>,
         run: impl FnOnce() -> io::Result<T>,
     ) -> io::Result<T> {
         let _lock = files::lock(&self.dir.join("vault.lock"))?;
@@ -173,7 +176,7 @@ impl Vault {
                 &path,
                 &serde_json::to_vec(&json!({
                     "request":request.to_string(), "operation":operation, "time":now()?,
-                    "item":id.map(|i|i.to_string()), "agent":agent, "status":status
+                    "item":id.map(|i|i.to_string()), "agent":agent, "field":field, "status":status
                 }))?,
             )
         };
@@ -202,7 +205,7 @@ impl Vault {
         if let Some(q) = search {
             record::search::validate(q).map_err(|_| bad())?;
         }
-        self.audited("list", None, None, || {
+        self.audited("list", None, None, None, || {
             let mut rows = Vec::new();
             for id in ids(&self.dir.join("items"))? {
                 let login = self.load(id, None)?;
@@ -255,22 +258,25 @@ impl Vault {
         }
         let login = Login(item.map_err(|_| bad())?);
         login.0.validate_mutation().map_err(|_| bad())?;
-        self.audited("create", Some(id), None, || self.save(login, true))
+        self.audited("create", Some(id), None, None, || self.save(login, true))
     }
     pub fn change(&self, id: Uuid, expected: &str, change: Change<'_>) -> io::Result<Row> {
-        self.audited("update", Some(id), None, || {
+        self.audited("update", Some(id), None, None, || {
             let old = self.load(id, Some(expected))?;
             let revision = Uuid::new_v4().to_string();
             let time = now()?;
             let apply = |action| lifecycle::prepare(&old.0, expected, &revision, time, action);
+            let edit = |mutation| edit::prepare(&old.0, Some(expected), mutation, &revision, time);
             let next = match change {
-                Change::Password(value) => edit::prepare(
-                    &old.0,
-                    Some(expected),
-                    edit::Mutation::Password(value),
-                    &revision,
-                    time,
-                ),
+                Change::Label(label) => edit(edit::Mutation::Fields {
+                    values: record::Map::default(),
+                    label: Some(label),
+                }),
+                Change::Username(value) => edit(edit::Mutation::Fields {
+                    values: record::Map(vec![("username".into(), value.into())]),
+                    label: None,
+                }),
+                Change::Password(value) => edit(edit::Mutation::Password(value)),
                 Change::Favorite(v) => apply(lifecycle::Action::Favorite(v)),
                 Change::Trash => apply(lifecycle::Action::Trash),
                 Change::Restore => apply(lifecycle::Action::Restore),
@@ -280,7 +286,7 @@ impl Vault {
         })
     }
     pub fn purge(&self, id: Uuid, expected: &str) -> io::Result<()> {
-        self.audited("purge", Some(id), None, || {
+        self.audited("purge", Some(id), None, None, || {
             if !self.load(id, Some(expected))?.row()?.deleted {
                 return Err(bad());
             }
@@ -293,6 +299,17 @@ impl Vault {
             }
             fs::remove_file(self.marker(id)).map_err(|_| uncertain())
         })
+    }
+    /// Only one owner window may serve a given vault and launcher at a time.
+    pub fn lock_window(&self, agent: &str) -> io::Result<fs::File> {
+        if !chain_engine::policy::valid_agent(agent.as_bytes()) {
+            return Err(bad());
+        }
+        files::lock(
+            &self
+                .dir
+                .join(format!("{}.window.lock", files::digest(agent.as_bytes()))),
+        )
     }
     pub fn current(&self, id: Uuid, expected: &str) -> io::Result<Row> {
         let row = self.load(id, Some(expected))?.row()?;
@@ -313,7 +330,7 @@ impl Vault {
         {
             return Err(bad());
         }
-        self.audited("read", Some(id), agent, || {
+        self.audited("read", Some(id), agent, Some(field), || {
             let login = self.load(id, Some(expected))?;
             if login.row()?.deleted {
                 return Err(bad());

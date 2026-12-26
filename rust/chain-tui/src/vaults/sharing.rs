@@ -415,20 +415,18 @@ pub(super) fn windows_window(
         return Err(denied());
     }
     let row = vault.current(item, revision)?;
-    let title = format!("Allow {agent} (unverified) to read {field} for five minutes?");
-    let actions = [
-        ("Cancel".into(), String::new()),
-        (
-            "Share with this launcher".into(),
-            format!("{} • {item}", display(&row.label)),
-        ),
-    ];
-    if crate::workspace::menu(&title, &actions, 0)? != Some(1) {
+    let review = format!(
+        "Launcher (unverified): {agent}\nField: {field}\nLogin: {}\nItem: {item}\nVault: {}\n\nThe launcher can read this field repeatedly for up to five minutes and keep a copy. Close the sharing window to end access.",
+        display(&row.label), vault.id
+    );
+    crate::workspace::dialog::message("Review agent access", &review, false)?;
+    if super::prompt("Type SHARE to allow access")? != "SHARE" {
         return Err(denied());
     }
     chain_vault::credential_manager::verify_terminal(
         "Share one Chain login field for up to five minutes",
     )?;
+    let _exclusive = vault.lock_window(agent)?;
     let channel = Channel::Windows(vault.id);
     let grant = LoginGrant {
         vault,
@@ -498,7 +496,12 @@ fn serve_window(
         #[cfg(windows)]
         Channel::Windows(vault) => format!("--windows {vault}"),
     };
-    let command = format!("Sharing with {} for up to five minutes. Any key or focus loss locks the window.\nMCP command: chain mcp {selector} --agent {}",display(agent),display(agent));
+    let binary = if cfg!(windows) {
+        "chain-tui.exe"
+    } else {
+        "chain"
+    };
+    let command = format!("Sharing with {} for up to five minutes. Any key or focus loss locks the window.\nMCP command: {binary} mcp {selector} --agent {}",display(agent),display(agent));
     let stop = super::TerminalInterrupt::new()?;
     let screen = crate::terminal::Session::new(crate::theme::Theme::load().depth)?;
     crossterm::execute!(
