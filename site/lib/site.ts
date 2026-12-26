@@ -10,7 +10,7 @@ export const branch =
   process.env.VERCEL_GIT_COMMIT_REF === "preview" ? "preview" : "production";
 export const product = "Open-source password manager";
 export const audience = "for humans and agents";
-export const title = `Chain | ${product} ${audience}`;
+export const title = `Chain · ${product} ${audience}`;
 export const description = `${product} ${audience}. Open KeePass files or iCloud Keychain vaults from your Mac terminal. Choose which fields agents can read over MCP.`;
 
 export function metadata(
