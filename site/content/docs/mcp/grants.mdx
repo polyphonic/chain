@@ -1,0 +1,59 @@
+---
+title: Grants and revocation
+description: Let a named client read one field on a test item for 15 minutes.
+---
+
+A successful `chain_read` gives the host plaintext it can keep. If the agent only needs a [Chainpass check](/docs/mcp/chainpass) or [signed commit](/docs/mcp/git), skip the field grant.
+
+## Select a test record
+
+On the signed Mac CLI, use `chain vault list` to find `UUID`. Pick a synthetic API key in that vault. Replace `ID` with its item ID and check that it has a `value` field.
+
+```sh
+chain --vault UUID list --category api-key
+chain --vault UUID inspect ID
+chain --vault UUID grant list --agent build
+```
+
+Check for existing access, including shared grants. An overlapping automatic grant can already allow the same read without a prompt. Choose an isolated test vault if other clients have access. KeePass owners use [Agent permissions](/docs/tui/keepass#share-one-field) instead of these commands.
+
+## Check the vault setting
+
+```sh
+chain agent access status --vault UUID
+```
+
+If the owner wants to share this test vault and `vaultEnabled` is false, run `chain agent access enable --vault UUID` and authenticate on the Mac. Check `active` again. If the device is paused, stop and review the [device setting](/docs/mcp#check-access-on-mac) with the owner. Resuming it can affect other vaults.
+
+## Review and authorize
+
+```sh
+chain --vault UUID grant preview --agent build --items ID --fields value --ttl 900 --approve-on-use
+```
+
+Preview does not create permission. Verify the agent, item, field and lifetime. A comma-separated list grants **every named field on every listed item**. Use separate grants for different combinations. Only the owner should run the next command:
+
+```sh
+chain --vault UUID grant add --agent build --items ID --fields value --ttl 900 --approve-on-use
+```
+
+`--ttl` counts seconds. More than 86,400 seconds requires `--long-lived`, up to 31,536,000 seconds. `--until-revoked` creates standing access. `--any-agent` extends access across launcher names. Avoid both for a temporary job. Without `--approve-on-use`, an eligible read can complete automatically.
+
+## Test the boundary
+
+Connect the [server](/docs/mcp). With no other matching grants, a read outside `value` should fail. Do not retry a denial. A `value` read can proceed after fresh approval. Test only with a disposable value. Never paste the result into a chat to prove success.
+
+## Review and revoke
+
+```sh
+chain agent monitor --vault UUID --agent build --limit 10
+chain --vault UUID grant list --agent build
+chain --vault UUID grant revoke GRANT_ID
+chain --vault UUID audit verify
+```
+
+`monitor` shows a snapshot of this agent's Keychain activity. For KeePass use `chain db audit FILE`. Match the start and completion receipts by request ID. A successful read confirms delivery to the host. The receipt cannot tell you how the host used the value. Add `--details` to `chain agent monitor` and authenticate on the Mac to see field or tool names.
+
+Use the grant's ID, distinct from the item ID. To review bulk removal, run `chain --vault UUID grant revoke-agent --agent build`. After checking the plan, pass its revision with `--expected-revision TOKEN --yes`. Including shared grants with `--include-any-agent` affects other clients too. Review remaining access again. Rotate exposed secrets at their provider if necessary.
+
+If you enabled the vault just for this test, run `chain agent access disable --vault UUID` and confirm `active` is false. This stops future reads, including on existing connections. The host can still hold an earlier copy.

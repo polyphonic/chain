@@ -1,0 +1,76 @@
+---
+title: Getting started
+description: Find help, run the demo and check the signed Mac installation.
+---
+
+Use `chain menu` to look up a command. Run `chain` to open your default vault or `chain tui` to choose one. `chain demo` runs a sample access check. `chain tui --demo` opens an interactive library with sample data.
+
+## chain tui
+
+Open the vault manager.
+
+```text
+chain tui [--demo | --kdbx FILE]
+```
+
+Press d on a vault to set or clear the default for bare chain. Use --demo for sample data. To open a file directly, run chain /path/to/vault.kdbx.
+
+```sh
+chain tui --demo
+```
+
+## chain menu
+
+Find a command by typing a few words.
+
+```text
+chain menu [--all] [--json]
+```
+
+Use Up and Down to choose a result. Enter prints its help without running it. Esc closes the menu. Pipes and --all show the index. Use --json for the catalog.
+
+## chain setup
+
+Set up a Chain vault in Apple Keychain.
+
+```text
+chain setup [--name NAME] [--login LABEL [--url URL]]
+```
+
+Chain uses its own records in iCloud Keychain. It cannot see your Apple Passwords library. Use --login to enter your first username and password privately. Run chain doctor to check signing and Keychain access.
+
+```sh
+chain setup --name Work
+```
+
+## chain doctor
+
+Check the Mac installation and dependencies.
+
+```text
+chain doctor [--json]
+```
+
+## chain demo
+
+Test agent access with sample data.
+
+```text
+chain demo [--json]
+```
+
+This runs in memory. For an interactive sample vault, use chain tui --demo.
+
+## chain help
+
+Read usage and examples.
+
+```text
+chain help [COMMAND [ACTION] | --all] [--json]
+```
+
+Use --all for the full index or --json for the command catalog. Put --help after any command for details.
+
+```sh
+chain help --json
+```

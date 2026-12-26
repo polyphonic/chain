@@ -1,0 +1,34 @@
+---
+title: Signed Git commits
+description: Let an agent request a commit in one trusted worktree with a signer you choose.
+---
+
+[Link an OpenPGP signer](/docs/guide/keys#link-an-openpgp-signer) in a Chain Keychain vault on Mac. Check [device and vault access](/docs/mcp#check-access-on-mac). A field grant doesn't authorize a signature. Regular `chain mcp` connections cannot request commits.
+
+## Configure the launcher
+
+Use `chain key list --vault UUID` to find the link’s item **ID**. The owner sets a separate stdio launcher with that ID, the vault UUID and the absolute worktree root:
+
+```sh
+chain git mcp --agent build --vault UUID --key ID --repo /absolute/path/to/project
+```
+
+The connection fixes the repository and signer. Its only tool, `chain_git_commit`, takes one message. The agent cannot stage files through this tool, pass Git flags, read fields or sign arbitrary data. Use these `tools/call` parameters:
+
+```json
+{"name":"chain_git_commit","arguments":{"message":"Update the examples"}}
+```
+
+Use a single line of 1 to 120 UTF-8 bytes with no surrounding spaces or control characters.
+
+## Review the commit
+
+Stage the intended changes yourself and check `git diff --cached` in a trusted terminal. Approve the first prompt only if you trust the repository, Git configuration and hooks. They can run code on your Mac before you review the signature.
+
+At the second prompt, check the launcher name and [exact signing request](/docs/guide/keys#sign-staged-changes). GnuPG or a hardware token handles the private key. On success, parse `result.content[0].text` as JSON. The host receives only `commit`, the new Git object ID.
+
+## Stop or recover
+
+Each connection allows up to five signing requests per minute. The 60-second deadline includes both approvals and GnuPG. A timeout, cancellation or lost response can leave a commit in place. Check `git log -1` and `git status` before another request. Never retry automatically.
+
+Close the connection and remove its launcher to stop future requests. Pausing this Mac or disabling the vault also blocks requests. Neither undoes hooks or a commit. If you replace or restore a link, check the ID and restart the connection.

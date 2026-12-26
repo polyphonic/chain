@@ -1,0 +1,24 @@
+---
+title: Release notes
+description: Changes to the Chain CLI, terminal library and local MCP server.
+---
+
+Package: `chain@0.5.0-beta.1`. Check [installation and availability](/docs/guide) before choosing a package manager. [View the repository](https://github.com/polyphonic/chain).
+
+## 0.5.0-beta.1: A Mac terminal for your KeePass file
+
+The first native Chain beta runs on Apple silicon with macOS 15 or later. Homebrew and npm install the same signed, notarized CLI (build 14). Run chain tui --demo to search sample logins before opening your own vault.
+
+Open an existing KeePass file or use a Chain vault in iCloud Keychain. Press / to find a login, copy a verification code or check a saved password. Your KeePass file still works in other KeePass apps. Chain can’t read Apple Passwords.
+
+On Mac, you can approve one Chainpass check, such as asking which AWS account a profile belongs to. The agent gets the account number. If you grant a field read over MCP instead, the host receives the field value in plain text. New vaults start with agent access off.
+
+If you used the older npm package named chain, check your scripts before installing. Versions 0.4.2 and 1.0.0 belong to a different project.
+
+[GitHub release](https://github.com/polyphonic/chain/releases/tag/v0.5.0-beta.1) · [npm package](https://www.npmjs.com/package/chain/v/0.5.0-beta.1)
+
+## Related guides
+
+- [Find a command](/docs/cli)
+- [Terminal shortcuts](/docs/tui)
+- [Connect an agent](/docs/mcp)

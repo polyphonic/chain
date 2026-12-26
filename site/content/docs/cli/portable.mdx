@@ -1,0 +1,102 @@
+---
+title: Portable CLI
+description: Check the smaller command set for the standalone terminal build.
+---
+
+Use `chain /absolute/path/Personal.kdbx` for the library or [chain db](./db) for individual file operations. The portable build supports password generation and a local KeePass MCP server. Keychain access and clipboard copies require the signed Mac build. The [package installers](/docs/guide) target macOS.
+
+## chain generate
+
+Generate a password, PIN or passphrase.
+
+```text
+chain generate --reveal [--kind password|pin|passphrase] [--length N] [--no-symbols] [--no-digits] [--words N] [--separator TEXT]
+```
+
+Use --length for a password or PIN. Use --words and --separator for a passphrase. The result goes to stdout.
+
+```sh
+chain generate --kind passphrase --words 6 --reveal
+```
+
+## chain tui
+
+Open the vault manager.
+
+```text
+chain tui [--demo | --kdbx FILE]
+```
+
+Press d on a vault to set or clear the default for bare chain. Use --demo for sample data. To open a file directly, run chain /path/to/vault.kdbx.
+
+```sh
+chain tui --demo
+```
+
+## chain menu
+
+Find a command by typing a few words.
+
+```text
+chain menu [--all] [--json]
+```
+
+Use Up and Down to choose a result. Enter prints its help without running it. Esc closes the menu. Pipes and --all show the index. Use --json for the catalog.
+
+## chain vault list
+
+List registered KeePass vault names, local aliases and UUIDs.
+
+```text
+chain vault list [--json]
+```
+
+## chain vault alias
+
+Change a local alias without renaming the vault.
+
+```text
+chain vault alias --db UUID|ALIAS --name NEW
+```
+
+Use 1 to 64 lowercase ASCII letters, digits and single hyphens. Old aliases stay reserved for that vault.
+
+```sh
+chain vault alias --db my-company --name work
+```
+
+## chain mcp
+
+Start an MCP server for a file vault over stdio.
+
+```text
+chain mcp (--db UUID|ALIAS | --kdbx-vault UUID|ALIAS) --agent NAME [--no-prompt]
+```
+
+Open a sharing window first. Start one server per vault. The agent can find granted fields with chain_list, read one with chain_read and check receipts with chain_audit. --no-prompt denies reads that need approval.
+
+```sh
+chain mcp --db UUID --agent NAME --no-prompt
+```
+
+## chain engine self-test
+
+Test the engine with sample data.
+
+```text
+chain engine self-test [--require-rust]
+```
+
+## chain help
+
+Read usage and examples.
+
+```text
+chain help [COMMAND [ACTION] | --all] [--json]
+```
+
+Use --all for the full index or --json for the command catalog. Put --help after any command for details.
+
+```sh
+chain help --json
+```

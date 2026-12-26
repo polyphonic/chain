@@ -1,0 +1,21 @@
+<svg viewBox="82 0 546 546" xmlns="http://www.w3.org/2000/svg">
+  <title>Chain flat gold mark</title>
+  <g id="mark">
+    <path
+      d="M208 28L502 28L110 328L110 126Z"
+      fill="#806A35"
+      transform="rotate(90 355 273)"
+    />
+    <path
+      d="M208 28L502 28L110 328L110 126Z"
+      fill="#806A35"
+      transform="rotate(270 355 273)"
+    />
+    <path d="M208 28L502 28L110 328L110 126Z" fill="#E5C45B" transform="" />
+    <path
+      d="M208 28L502 28L110 328L110 126Z"
+      fill="#E5C45B"
+      transform="rotate(180 355 273)"
+    />
+  </g>
+</svg>

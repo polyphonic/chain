@@ -1,0 +1,77 @@
+---
+title: Developer keys on Mac
+description: Sign a Git commit with GnuPG, load an SSH key or use an AWS profile from a file item.
+---
+
+A signer link points to a key in your existing GnuPG home. A key file in Chain is a stored copy. Saving a file doesn’t make it a signer.
+
+## Link an OpenPGP signer
+
+In `chain tui`, choose **Settings → OpenPGP signing**, select a Chain Keychain vault, then choose **Find a signer** or **Choose a GnuPG home**. To do the same from the shell:
+
+```sh
+chain vault list
+chain key discover
+chain key link work --fingerprint FINGERPRINT --vault UUID
+chain key list --vault UUID
+```
+
+Replace `UUID` with the Keychain vault ID. Use the full fingerprint of the signing key or subkey marked `signer` or `token`. Check it before linking. A token may need to be connected when you sign.
+
+Discovery checks `GNUPGHOME`, then `~/.gnupg` if unset. For another private keyring, use `--home /absolute/path` on both `discover` and `link`. To choose an installation, add `--provider homebrew`, `--provider macgpg` or `--provider macports`.
+
+The local link stores public fingerprints and the locations of the provider and keyring. GnuPG or your hardware token keeps the private key. Keep the whole keyring and its backups.
+
+## Sign staged changes
+
+Stage the changes yourself. From the root of a trusted Git worktree, review the diff and use the link **name**:
+
+```sh
+git diff --cached
+chain git commit --key work -m "Update the examples" --vault UUID
+```
+
+1. Approve running Git only if you trust the worktree, configuration and hooks. Hooks can run code before you see the signature request.
+2. Check the signer, repository, branch, author, parent, tree and subject that Git submitted. Decline if any details are unexpected or cut off. GnuPG may also prompt for a passphrase.
+
+Use one line of up to 120 UTF-8 bytes. Chain supports initial and single-parent commits with matching author and committer. It leaves your Git signing settings alone.
+
+If the operation stops or `mayHaveCommitted` is true, check `git log -1` and `git status` before trying again. Git may already have created the commit. Agents need a [separate Git connection](/docs/mcp/git) and both approvals for every commit.
+
+To unlink, find the link’s item ID with `chain key list --vault UUID`. Run `chain rm ID --yes --vault UUID` to move just the link to Trash. After changing your keyring or upgrading GnuPG, you may need to check the fingerprint and link it again.
+
+## Save a key file
+
+Use **Import a small file** in the terminal or choose one destination:
+
+```sh
+chain --vault UUID attachment import /absolute/path/example.key --label Example
+chain --vault /absolute/path/Example.kdbx attachment import /absolute/path/example.key --label Example
+```
+
+Chain stores up to 8 KiB in the new item’s `attachment` field. It leaves the original file in place. Keychain attachments can sync through iCloud Keychain. KeePass attachments travel with the database.
+
+Open **Keys** or run `chain key list --files --vault UUID` for a Keychain vault. Chain recognizes common filenames and some key headers. This helps you find backups but doesn’t validate them. For an older Keychain Access label, see [chain key refresh-label](/docs/cli/keys#chain-key-refresh-label).
+
+## Use an SSH key
+
+Use the file item's `ID`. Both the SSH and AWS helpers require the owner and are unavailable through MCP. For KeePass, replace `--vault UUID` with `--file /absolute/path/Example.kdbx` and unlock the file at the terminal prompts.
+
+```sh
+chain key ssh-add ID --vault UUID
+```
+
+Check that `SSH_AUTH_SOCK` points to an agent you trust. Chain pipes the selected key to `/usr/bin/ssh-add`. The agent can use it for 15 minutes, even if you lock Chain.
+
+## Supply a static AWS profile
+
+To use an imported credentials file with a trusted AWS client, add a separate profile to `~/.aws/config`. Substitute the verified CLI path, file item ID, stored profile name and vault UUID:
+
+```ini
+[profile chain-example]
+credential_process = /absolute/path/to/chain key aws-process ID --profile work --vault UUID
+```
+
+The consumer receives usable credentials as JSON through a pipe. Existing static credentials can take precedence. Chain doesn’t refresh expired tokens or run another provider. Remove the new profile to undo the change.
+
+If an agent only needs the AWS account number, use a [Chainpass identity check](/docs/mcp/chainpass) instead.

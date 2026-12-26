@@ -4,11 +4,19 @@ Both installers use the same signed macOS CLI tarball. The [Homebrew tap](https:
 
 ## Version policy
 
-Use npm `0.5.0-beta.1`, Git `v0.5.0-beta.1` and CLI bundle build `14` for the first beta. Increment the final number for each published beta. Mark the GitHub releases as prereleases. The explicit `latest` tag makes the beta the default npm install after approval. The previous default is `0.4.2`, and the registry already contains `1.0.0`. The first stable release will be `1.0.1` on the same tag. Check compatibility for consumers of the legacy `^1.0.0` range before publishing stable.
+Use npm `0.5.0-beta.1`, Git `v0.5.0-beta.1` and CLI bundle build `14` for the first beta. Increment the final number for each published beta. Mark the GitHub releases as prereleases. The explicit `latest` tag makes the beta the default npm install after approval. The native beta replaced `0.4.2`. The registry also contains `1.0.0` from an unrelated project. The first stable release will be `1.0.1` on the same tag. Check compatibility for consumers of the legacy `^1.0.0` range before publishing stable.
+
+## Review the release notes
+
+[Draft CLI release notes](../.github/workflows/release-plan.yml) runs on changes to the CLI, release tooling and notes on protected `production`. The job proposes a stable version from Conventional Commits and the last stable tag. During the beta, increment the beta counter manually. Keep the package lock, plugin manifests, CLI version and Apple build in sync.
+
+Read the draft in the Actions summary. The `release-notes` environment supplies the existing AI Gateway credential for the drafting step only. It sends filtered CLI changes since the previous native tag and short excerpts of the relevant public guides. The job has no publishing permissions. If it finds no eligible changes or drafting fails, write the entry manually. Never paste a Git log into the changelog.
+
+Download `review-cli-notes`, check each claim against the candidate and edit the text. Explain what a user can do differently, any migration or recovery steps and who gets a credential. Commit `site/releases/<version>.json` with the exact `version`, the new Apple `build` as a number, a `title`, one to five plain `paragraphs` and `status` set to `reviewed`. Check the rendered Actions summary for that revision. Only `released` entries reach the public changelog and version badge. The repository and workflow summaries are public, so keep private material out of them.
 
 ## Prepare the release
 
-Before the first release, [verify both public keys](release-keys.md) on protected `production`. The workflow stops if either key or signature is missing.
+Before each release, [verify both public keys](release-keys.md) on protected `production`. The workflow stops if either key or signature is missing.
 
 Match the Claude Code and Cursor plugin versions to `package.json`. The install test uses `.build/debug/chain` by default. Rebuild it in the release checkout before testing:
 
@@ -50,42 +58,45 @@ npm pack --pack-destination "$assets"
 shasum -a 256 "$assets/chain-$version.tgz"
 ```
 
-Review the archive and record its digest independently. On the signing Mac, set `REVIEWED_SHA256` to that lowercase digest and `KEY_DIR` to the release directory in the unlocked encrypted vault.
-
-```sh
-export GPG_TTY="$(tty)"
-node scripts/release-signatures.mjs sign "$assets" "$REVIEWED_SHA256" \
-  "$KEY_DIR/chain-ml-dsa-87.key"
-node scripts/release-signatures.mjs verify "$assets"
-```
-
-The signer checks the digest before prompting and verifies both signatures before writing the files. Lock the encrypted vault when finished. Attach `chain-<version>.tgz`, `SHA256SUMS`, `SHA256SUMS.asc` and `SHA256SUMS.ml-dsa-87` to the GitHub release tagged `v<version>`. A rebuild needs a fresh review and signatures.
+Package the corresponding source before sign-off. Review both archives and record their SHA-256 values independently. Use a fresh output directory for each build, even if the npm version hasn't changed. Never replace a published asset.
 
 ## Configure publishing
 
-Require review on the GitHub `npm` environment. Restrict the `npm` and `homebrew` environments to protected `production` in `polyphonic/chain`. In `homebrew`, set `HOMEBREW_TAP_TOKEN` to a fine-grained GitHub token with **Contents: Read and write** only for `polyphonic/homebrew-chain`. The source repository's `GITHUB_TOKEN` cannot update another repository. Make the tap public at launch so Homebrew can clone it.
+Set the repository variables `RELEASE_OPERATOR` to the designated GitHub login and `RELEASE_GIT_FINGERPRINT` to the full, uppercase OpenPGP fingerprint for signing Git commits and tags. The key must be registered with that account. Do not use the installer signing key for Git. The workflow checks the dispatcher, reruns, release author and asset uploaders. Require review on the GitHub `npm` environment. Restrict the `npm` and `homebrew` environments to protected `production` in `polyphonic/chain`. In `homebrew`, set `HOMEBREW_TAP_TOKEN` to a fine-grained GitHub token with **Contents: Read and write** only for `polyphonic/homebrew-chain`. The source repository's `GITHUB_TOKEN` cannot update another repository. The public tap is separate from Homebrew core.
 
 On npm, enable account 2FA for each maintainer and register a security key. In **chain → Settings → Publishing access**, choose **Require two-factor authentication and disallow tokens**. Review existing trusted publishers separately: OIDC can still publish directly if granted that permission.
 
-When ready for the first release, add a [GitHub Actions trusted publisher](https://docs.npmjs.com/trusted-publishers/) for owner `polyphonic`, repository `chain`, workflow `publish.yml`, environment `npm`. Allow staging only. Leave `npm publish` and `npm dist-tag` unchecked. npm expires new connections without a successful first publish within two days.
+Maintain a [GitHub Actions trusted publisher](https://docs.npmjs.com/trusted-publishers/) for owner `polyphonic`, repository `chain`, workflow `publish.yml`, environment `npm`. Allow staging only. Leave `npm publish` and `npm dist-tag` unchecked. npm expires new connections without a successful first publish within two days.
 
 Provide recipients with the complete corresponding source for that binary, including build scripts, at no additional charge. Link it from the package listing and release alongside the binary. Check the Swift, Rust and native dependency notices in the packed archive before approval.
 
-From the clean release commit, use Python 3.12+ to package the [rebuild instructions](rebuilding.md) and source. Point `OPENTUI` at a Git checkout of `anomalyco/opentui` tag `v0.9.17`. The script verifies the native source tree, locked Cargo archives and Git revisions. Attach `chain-<version>-source.tar.gz` alongside the signed package. Check the source digest separately. The signed manifest covers only the installer tarball.
+From the clean release commit, use Python 3.12+ to package the [rebuild instructions](rebuilding.md) and source. Point `OPENTUI` at a Git checkout of `anomalyco/opentui` tag `v0.9.17`. The script verifies the native source tree, locked Cargo archives and Git revisions. Attach `chain-<version>-source.tar.gz` alongside the signed package. The detached signatures cover only the installer. The signed tag annotation must contain both digests.
 
 ```sh
 python3 scripts/package-source.py --opentui "$OPENTUI" --output "$assets"
 ```
 
+## Sign off
+
+Run `npm ci --prefix site --ignore-scripts` in the reviewed checkout. With both archives in the same directory, prepare the exact notes and tag message before signing:
+
+```sh
+(cd site && node scripts/review.mjs prepare "../$assets")
+```
+
+Read the notes and compare both digests with your independent record. Confirm the release commit and the build number. The signing operator must authorize both [detached signatures](release-keys.md). Verify them with `node scripts/release-signatures.mjs verify "$assets"`. Any change to an archive requires fresh review. Use the generated `tag.txt` as the annotation and `release.md` as the GitHub release body. Do not upload those two working files.
+
 ## Publish
 
-Create a signed annotated `v<version>` tag on the reviewed `production` commit. GitHub must verify the tag signature. Publish the GitHub release with the reviewed assets, marking beta versions as prereleases. Manually dispatch `publish.yml` from protected `production` with the SHA-256 recorded at review. The workflow requires the tag to point to that exact commit. Before unpacking, the macOS job checks the digest, filename and both signatures against the keys in `signing/`. It compares the package with the checkout and verifies arm64, Developer ID signing, Gatekeeper and the stapled ticket.
+Create a signed annotated `v<version>` tag on the reviewed `production` commit. GitHub must verify the tag signature. Create a draft named `Chain CLI <version>` and mark betas as prereleases. Attach exactly `chain-<version>.tgz`, `chain-<version>-source.tar.gz`, `SHA256SUMS`, `SHA256SUMS.asc` and `SHA256SUMS.ml-dsa-87`. Check the draft body, uploader and attachments before publishing. The workflow checks those fields against the reviewed notes and signed tag, then shows the notes again in the verification job summary before npm approval. Manually dispatch `publish.yml` from protected `production` with the SHA-256 recorded at review. The workflow requires the tag to point to that exact commit. Before unpacking, the macOS job checks the digest, filename and both signatures against the keys in `signing/`. It compares the package with the checkout and verifies arm64, Developer ID signing, Gatekeeper and the stapled ticket.
 
 The job installs the formula from the reviewed tarball, compares the installed bundle byte for byte and runs `brew test polyphonic/chain/tap`. The next job stages those same bytes for `latest` using OIDC. The runner needs npm 11.15.0 or newer. npm provenance requires a public source repository.
 
 In npm’s [Staged Packages](https://docs.npmjs.com/staged-publishing/) tab, check the version and `latest` tag. Download the staged tarball and compare its SHA-256 with the reviewed digest. **Approve** with 2FA publishes the package and changes the default install immediately.
 
 The `homebrew` job waits up to 30 minutes for `chain@latest` to point to the reviewed version. It downloads the public tarball and checks its SHA-256 before updating `Formula/tap.rb` on the tap's `main` branch. If approval takes longer or the tap update fails, use **Re-run failed jobs** after resolving the issue. This resumes Homebrew without staging npm again. If the digest differs, investigate the published package before retrying.
+
+After both channels pass installation checks, change only the matching entry’s status to `released`. Run `(cd site && node scripts/releases.mjs && npm test)` and commit the JSON and generated `site/content/docs/guide/releases.mdx` together. Deploy the approved production revision and check [the public notes](https://chainpass.dev/docs/guide/releases). The site build never calls the drafting model.
 
 ## Check installation
 
@@ -101,4 +112,4 @@ The `tap` formula installs the `chain` command. Use `brew upgrade polyphonic/cha
 
 Run `chain tui --demo` from each install. Check that the library opens, `/` searches sample records and Ctrl-L locks the screen. On the test Mac with the `make test-tui` environment, run `.build/tui-venv/bin/python Tests/installed-terminal.test.py "$(command -v chain)"` to exercise the installed launcher in a real terminal session.
 
-For a local rehearsal, run `node --test Tests/homebrew.test.mjs` and `python3 Tests/homebrew-lifecycle.test.py --output .build/brew-proof` with a fresh output directory. The lifecycle test uses synthetic packages in its own Homebrew prefix. Use a directory outside system temporary storage so Homebrew can protect its own files during installation.
+[Compare the public CLI, a reviewed tarball or a local build](try-cli.md) without changing PATH. For a local rehearsal, run `node --test Tests/homebrew.test.mjs` and `python3 Tests/homebrew-lifecycle.test.py --output .build/brew-proof` with a fresh output directory. The lifecycle test uses synthetic packages in its own Homebrew prefix. Use a directory outside system temporary storage so Homebrew can protect its own files during installation.

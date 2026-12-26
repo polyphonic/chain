@@ -1,0 +1,50 @@
+---
+title: KeePass tools
+description: Open a KDBX 4.0 or 4.1 file, manage entries and share a field from the local terminal.
+---
+
+## Register a file
+
+Run `chain tui` and choose **Add vault → Open a KeePass file**. Use a KDBX 4.0 or 4.1 database. For an older format, save a version 4 copy in a compatible editor and keep the original. Enter the master password and any required key file at the private prompts. At the default vault's password prompt, F3 adds a key file.
+
+For a new file on the signed Mac CLI, choose **Create in iCloud Drive**. Confirm the filename in the Chain folder or choose another location. Tab completes paths. The portable terminal offers **Create a KeePass vault**. A new master password must contain at least 12 UTF-8 bytes. On Mac, the first password unlock offers Touch ID for the rest of the session. Leaving the vault ends enrollment. Keep your password and any required key file.
+
+If the file moved, choose **Settings → Vaults → Locate a moved file**. Under **Settings → Import**, **Restore an encrypted copy** writes a new file and **Copy between vaults** lets you review both ends of a transfer. Check the destination before removing the original.
+
+## Browse entries
+
+`1` shows all, `2` or `f` selects favorites and `3` or `T` opens trash. Press `r` to show or hide the primary field or current code. For another field, press Enter twice from a result to choose an item action. In the action menu, `/` or Ctrl-F filters actions. Down or Enter returns to the list. On Wi-Fi items, **Show Wi-Fi QR** exposes the network credentials for up to 20 seconds.
+
+With the vault open, press F2 or Ctrl-P. Select the tool with arrows and Enter. The tools available depend on the file and device. After a reviewed change, unlock again to check the result. If another app changed the file, reopen it and review the new revision.
+
+## Vault tools
+
+| Menu choices | When to use them |
+| --- | --- |
+| Browse active records, Search metadata, Inspect field names | Locate the right entry without displaying its values. |
+| Add login, Add generated login, Add typed record | Create an entry using a supplied password, generated password or the selected record type. |
+| Import CSV, Import authenticator URI | Review imported data. Treat the source file or URI as sensitive. |
+| Reveal field, Edit field, Rename item | Inspect or change one part of an entry. |
+| Change entry password, Generate replacement | Update the stored credential. Update the service separately. |
+| Password health, Check known breaches | Check locally or opt into a network lookup for known breaches. |
+| Manage folders, Edit tags | Organize KeePass groups and labels. |
+| List favorites, Favorite, Remove favorite | Find, pin or unpin records. |
+| Import a small file | Save a file up to 8 KiB as its own item. |
+| Add attachment, Export attachment | Attach a file up to 16 MiB to an entry or save a separate readable copy. |
+| Move to trash, List trash, Restore trashed item | Review and reverse a deletion. |
+| Purge trashed item | Permanently remove the selected entry. Check your backup first. |
+| Consume recovery code, Link authenticator, Show code | Use a single-use code, associate an authenticator or view a current code. |
+| Save encrypted backup, Compare backup or conflict copy, Check cloud upload | Save or compare [encrypted copies](/docs/guide/recovery#keepass) and check upload status. Verify delivery on the second device. |
+| Check history capacity | See how much space remains for local receipts. |
+| Agent permissions, Open agent sharing window, Recent access activity | Review grants, open temporary access and inspect receipts. |
+| Enable device quick unlock, Forget quick unlock | Manage quick unlock. On Mac, session Touch ID still requires any key file. Keep your master password. |
+| Change master password or key file | Update the factors needed to reopen the database. Check a backup before changing them. |
+| Back | Leave tools and return to the library. |
+
+## Share one field
+
+On the signed Mac CLI, [check access](/docs/mcp#check-access-on-mac) with `chain agent access status --db UUID` before opening the sharing window. Use the terminal registration ID. Registering or unlocking a file grants no access. A successful read gives the host the field in plaintext.
+
+In **Agent permissions**, choose **Grant one field**. Select the launcher, record and field. Choose 1 to 1440 minutes, then **Ask on each read** or **Automatic**. Check the summary and type `GRANT` to confirm. This permission stays on the device.
+
+Choose **Open agent sharing window** with that launcher name. Use the displayed [MCP command](/docs/mcp). The window lasts up to five minutes. A keypress or loss of focus locks the idle window. During an approval prompt, `y` requests device approval and other keys deny. Closing the window ends the session. To remove the permission, use **Revoke a grant** or **Revoke by agent** and review the affected entries.

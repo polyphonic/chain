@@ -2,11 +2,22 @@ name: Draft CLI release notes
 on:
   push:
     branches: [production]
+    paths:
+      - 'Sources/**'
+      - 'rust/**'
+      - 'bin/**'
+      - 'package.json'
+      - '.github/workflows/release-plan.yml'
+      - 'site/scripts/draft.mjs'
+      - 'site/scripts/releases.mjs'
+      - 'site/releases/**'
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   notes:
+    if: github.repository == 'polyphonic/chain' && github.ref == 'refs/heads/production' && github.ref_protected
+    environment: release-notes
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -14,7 +25,11 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Draft notes for the version in package.json
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Calculate the proposed version
         run: |
           archive="$RUNNER_TEMP/git-cliff.tgz"
           curl --fail --location --silent --show-error \
@@ -22,5 +37,19 @@ jobs:
             --output "$archive"
           echo "fa21e2fc70046fcfd0e43e5e4613873ab799aff3d9dc8559c00d31b270e417d0  $archive" | sha256sum --check
           tar -xzf "$archive" -C "$RUNNER_TEMP" git-cliff-2.14.2/git-cliff
-          version=$(jq -er .version package.json)
-          "$RUNNER_TEMP/git-cliff-2.14.2/git-cliff" --config cliff.toml --unreleased --tag "v$version" >> "$GITHUB_STEP_SUMMARY"
+          cliff="$RUNNER_TEMP/git-cliff-2.14.2/git-cliff"
+          python3 Tests/release-plan.test.py "$cliff"
+          proposal=$("$cliff" --config cliff.toml --no-exec --unreleased --bumped-version)
+          echo "Stable proposal (not a beta bump): $proposal. Current package: $(node -p 'require("./package.json").version')." >> "$GITHUB_STEP_SUMMARY"
+      - run: npm ci --prefix site --ignore-scripts --no-audit --no-fund
+      - name: Show the candidate or draft new notes for review
+        env:
+          AI_GATEWAY_API_KEY: ${{ secrets.AI_GATEWAY_API_KEY }}
+        run: npm run --silent draft --prefix site >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: review-cli-notes
+          path: site/.drafts/*.json
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 14

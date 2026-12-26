@@ -1,0 +1,60 @@
+---
+title: Command line
+description: Choose a Keychain vault or KeePass file, inspect a record and copy one field.
+---
+
+## Find a command
+
+Run `chain` to open your default vault or `chain tui` to choose one in [Vault Manager](/docs/tui). Run `chain menu` to find a command. Type a few words, use the arrow keys and press Enter for help. It never executes the selection. Esc closes it.
+
+```sh
+chain --help
+chain help --all
+chain help --json
+```
+
+`chain help --all` lists the commands in your installed build. `chain help db attachment` narrows the list to one group. Both editions include [KeePass commands](/docs/cli/db). The [portable CLI](/docs/cli/portable) also has a password generator and a local MCP server for file vaults. The signed Mac CLI adds Apple Keychain access, clipboard support and owner tools. Use `chain capabilities --json` on Mac to check backend support.
+
+## Select a vault
+
+On Mac, `chain vault list` shows Chain vaults in Apple Keychain and registered KeePass files, including their local aliases and UUIDs. To create your first Keychain vault, check `chain doctor` and run `chain setup --name Work`. For an existing vault, skip setup.
+
+Use a Keychain `UUID` or an absolute `.kdbx` path after `--vault`. Replace `ID` with an item ID from the same vault:
+
+```sh
+chain vault list
+chain --vault UUID ls
+chain --vault UUID show ID
+chain --vault /absolute/path/Personal.kdbx ls
+chain --vault /absolute/path/Personal.kdbx show ID
+```
+
+For Keychain you can use an alias such as `chain --vault my-company ls`. A vault named **My Company** gets `my-company` or, if taken, `my-company-2`. Renaming the vault leaves the alias in place. Change it with [chain vault alias](/docs/cli/vaults#chain-vault-alias).
+
+Your startup choice affects `chain` alone. Keychain commands without `--vault` still use the original default Keychain vault. Each [KeePass operation](/docs/guide/keepass) unlocks the file separately.
+
+Use `chain vault list --json` for scripts. For `backend: "keepass"`, use the `path` to work with entries and the terminal registration's `id` for [agent controls](/docs/mcp#check-access-on-mac). See [Mac clients](/docs/guide/mac) if a file appears only in the graphical app.
+
+## Copy a field on Mac
+
+`show ID` lists field names without their values. Pick the matching name for the item. Use `--totp` for a current verification code.
+
+```sh
+chain --vault UUID clip ID --field password
+chain --vault UUID ls --codes
+chain --vault UUID clip ID --totp
+```
+
+The clipboard clears within 30 seconds or when the code expires, whichever comes first. A later copy stays intact. Other apps can read a value before it clears.
+
+`chain --vault UUID get ID --field password --reveal` prints JSON containing the secret on stdout. Avoid shared terminals, logs and CI. For agents use the [MCP server](/docs/mcp).
+
+## Developer tools
+
+Use the signed Mac CLI to [link an OpenPGP signer](/docs/guide/keys), load an SSH key or supply a static AWS profile to a trusted program. If an agent only needs to check the account, use [Chainpass](/docs/mcp/chainpass). For an agent to request a signed commit, set up a [Git-only connection](/docs/mcp/git).
+
+## Write scripts
+
+Brackets mark optional arguments, a vertical bar separates alternatives, and uppercase words represent values you supply. Leave those punctuation marks out of the command. `list`, `inspect`, `get` and `status` expand to `item list`, `item inspect`, `item get` and `vault status`.
+
+Commands marked `[--json]` print a summary in a terminal and JSON when piped. Pass `--json` where listed. Commands that always print JSON can reject an extra flag. On Mac, `--json-errors` requests structured stderr for native commands. Database commands and portable builds don’t accept it. Set `NO_COLOR=1` for plain help. A revision token identifies the state you reviewed. On conflict, fetch current metadata and review again before writing.

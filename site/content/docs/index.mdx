@@ -1,0 +1,42 @@
+---
+title: Chain documentation
+description: Manage passwords and API keys from your Mac terminal.
+---
+
+Open a KeePass `.kdbx` file you already use or create a Chain vault in iCloud Keychain. Chain cannot read Apple Passwords.
+
+## Try the CLI beta
+
+On an Apple silicon Mac with macOS 15 or later, install with Homebrew. For npm, see [Installation](/docs/guide).
+
+```sh
+brew install polyphonic/chain/tap
+chain --version
+chain tui --demo
+```
+
+Press `/`, type `login`, then press Down and Enter to open the sample login. Press Enter again for actions. Ctrl-L locks the demo. Quit with `q` while browsing. Run `chain tui` to open your own vault.
+
+## Work with a vault
+
+| Task | Guide |
+| --- | --- |
+| Find a login and copy one field | [Command line](/docs/cli) |
+| Browse, edit and organize items | [Terminal UI](/docs/tui) |
+| Open a KeePass database | [KeePass tools](/docs/tui/keepass) |
+| Edit one field or compare two database copies | [KeePass on the command line](/docs/guide/keepass) |
+| Sign a Git commit or use a stored SSH key | [Developer keys on Mac](/docs/guide/keys) |
+| Review access and edits | [Local history](/docs/guide/security#local-history) |
+| Move to another Mac or recover a vault | [Backup and restore](/docs/guide/recovery) |
+
+## Connect an agent
+
+Agent access starts off. [Choose an MCP connection](/docs/mcp) based on what the agent needs:
+
+- To check which AWS account a profile uses, [Chainpass](/docs/mcp/chainpass) returns the account number after Mac approval. The AWS CLI receives the credential.
+- For a [signed Git commit](/docs/mcp/git), you review the staged changes and approve signing. The host receives the commit ID.
+- If the host needs the value itself, [grant one field](/docs/mcp/grants). A successful `chain_read` gives the host plaintext it can keep.
+
+## Mac, iPhone and iPad
+
+[Join the app beta waitlist](https://chainpasswords.com/beta). TestFlight invitations cover iPhone and iPad. Mac invitations come by separate email. The [CLI and Mac app](/docs/guide/mac) can open the same KeePass file. You can install the CLI today without an invitation.

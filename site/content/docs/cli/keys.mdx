@@ -1,0 +1,140 @@
+---
+title: Developer keys
+description: Link a GnuPG signer, use a stored key or set up a Chainpass check on Mac.
+---
+
+For [Git signing](/docs/guide/keys), use a local link to an existing key. A key file saved as an attachment is a backup, not a signer. Only the owner can use the SSH and AWS helpers.
+
+For agents, set up a separate [Chainpass check](/docs/mcp/chainpass) or [Git connection](/docs/mcp/git). Neither connection offers field reads. The Mac asks for approval on every request.
+
+## chain key discover
+
+Show OpenPGP fingerprints and signing availability.
+
+```text
+chain key discover [--home DIR] [--provider homebrew|macgpg|macports] [--json]
+```
+
+Inspect one existing GnuPG home. Defaults to GNUPGHOME or ~/.gnupg. Use --home for a trusted alternate directory. No private key export.
+
+```sh
+chain key discover --provider macgpg
+```
+
+## chain key link
+
+Link an existing GnuPG signer on this Mac.
+
+```text
+chain key link NAME --fingerprint FINGERPRINT --vault UUID|ALIAS [--home DIR] [--provider homebrew|macgpg|macports]
+```
+
+Choose the full fingerprint of a signing key or subkey from key discover. The local link contains public identifiers and the provider location. Keep the entire original keyring.
+
+## chain key list
+
+List linked OpenPGP signers or stored key files.
+
+```text
+chain key list --vault UUID|ALIAS [--files] [--json]
+```
+
+By default, show this Mac's signer links. Use --files to see key file titles, item IDs and storage policies in a Keychain vault. To store a backup, use attachment import. A file alone cannot authorize signing.
+
+```sh
+chain key list --files --vault UUID
+```
+
+## chain key refresh-label
+
+Refresh one key file or signer label in Keychain Access.
+
+```text
+chain key refresh-label ID --expected-revision TOKEN --vault UUID|ALIAS
+```
+
+Use the ID and revision from key list --json or key list --files --json. Updates the Keychain label and description only. The title, record revision, stored data and sync choice stay the same.
+
+## chain git commit
+
+Sign the staged changes with a linked OpenPGP key.
+
+```text
+chain git commit --key NAME -m MESSAGE --vault UUID|ALIAS
+```
+
+Use a trusted repository. Review the staged changes first. Git runs its normal hooks. Chain asks for approval on each commit. GnuPG handles passphrases.
+
+```sh
+chain git commit --key work -m Update --vault UUID
+```
+
+## chain pass config
+
+Preview a Chainpass connection without saving settings or granting access.
+
+```text
+chain pass config --client opencode|hermes --agent NAME --vault UUID|ALIAS --item ID --operation OP --target NAME
+```
+
+Choose aws-identity with a profile, https-basic with a hostname, vercel-project or neon-project with a project ID, or gcp-project with a project number. Use a dedicated credential without read grants.
+
+```sh
+chain pass config --client opencode --agent build --vault UUID --item ID --operation aws-identity --target work
+```
+
+## chain pass adopt
+
+Save one project access token in iCloud Keychain with owner approval.
+
+```text
+chain pass adopt --vault UUID|ALIAS --operation OP --target ID --stdin
+```
+
+Pipe a dedicated Vercel or Neon token or a short-lived Google Cloud access token. Use vercel-project, neon-project or gcp-project. No automatic refresh.
+
+## chain pass mcp
+
+Request one fixed Chainpass operation with Mac approval on every use.
+
+```text
+chain pass mcp --agent NAME --vault UUID|ALIAS --item ID --operation OP --target NAME
+```
+
+Keychain only. Use pass config to preview the launcher. A paused device or disabled vault blocks every operation.
+
+```sh
+chain pass mcp --agent build --vault UUID --item ID --operation https-basic --target staging.example.org
+```
+
+## chain git mcp
+
+Start a Git-only MCP connection for one trusted repository.
+
+```text
+chain git mcp --agent NAME --vault UUID|ALIAS --key ID --repo DIR
+```
+
+Use a link ID from key list and the absolute worktree root. The only tool accepts a commit message. The owner must approve Git and local hooks, then the exact signing request. No read tools or unattended signing.
+
+```sh
+chain git mcp --agent build --vault UUID --key ID --repo /path/to/project
+```
+
+## chain key ssh-add
+
+Load a selected SSH key into your current SSH agent for 15 minutes.
+
+```text
+chain key ssh-add ID (--vault UUID|ALIAS | --file PATH)
+```
+
+## chain key aws-process
+
+Supply one static profile to an AWS credential_process pipe.
+
+```text
+chain key aws-process ID --profile NAME (--vault UUID|ALIAS | --file PATH)
+```
+
+AWS receives usable credentials. Requires owner authentication. Standard output must be a pipe.

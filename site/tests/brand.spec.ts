@@ -1,0 +1,170 @@
+import { readFile } from "node:fs/promises";
+import { expect, test } from "@playwright/test";
+
+test("the home logo copies the original SVG, downloads the kit and opens the guide", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const logo = page.locator("header a:has(.brand)");
+  await expect(logo).toHaveAttribute("aria-haspopup", "menu");
+  const menu = page.getByRole("menu", { name: "Chain brand" });
+  await logo.click({ button: "right" });
+  await expect(menu).toBeVisible();
+  await menu.getByRole("menuitem", { name: "Copy logo as SVG" }).click();
+  const svg = await readFile("../brand/assets/chain-mark-white.svg", "utf8");
+  await expect
+    .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+    .toBe(svg);
+  await expect(page.getByText("Logo copied.", { exact: true })).toBeVisible();
+  await expect(menu).toBeHidden();
+
+  await logo.click({ button: "right" });
+  const pending = page.waitForEvent("download");
+  await menu.getByRole("menuitem", { name: "Download brand assets" }).click();
+  const download = await pending;
+  const kit = await readFile("../brand/downloads/chain-brand-kit.zip");
+  expect(kit.equals(await readFile(await download.path()))).toBe(true);
+  await expect(menu).toBeHidden();
+  await logo.click({ button: "right" });
+  await menu.getByRole("menuitem", { name: "Brand guidelines" }).click();
+  await expect(page).toHaveURL("/brand/");
+  await expect(page).toHaveTitle("Chain Design");
+});
+
+test("docs logo shortcuts, menu navigation and home link work with the keyboard", async ({
+  page,
+}) => {
+  await page.addInitScript(() => localStorage.setItem("theme", "light"));
+  await page.goto("/docs");
+  const logo = page.locator("#nd-sidebar a:has(.brand)");
+  await expect(logo).toHaveAttribute("aria-haspopup", "menu");
+  const menu = page.getByRole("menu", { name: "Chain brand" });
+  await logo.press("Shift+F10");
+  await expect(menu.getByRole("menuitem").first()).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(
+    menu.getByRole("menuitem", { name: "Copy logo as SVG" })
+  ).toBeFocused();
+  await page.keyboard.press("End");
+  await expect(
+    menu.getByRole("menuitem", { name: "Brand guidelines" })
+  ).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeHidden();
+  await expect(logo).toBeFocused();
+  await logo.press("ContextMenu");
+  await expect(menu.getByRole("menuitem").first()).toBeFocused();
+  await page.keyboard.press("Enter");
+  const svg = await readFile("../brand/assets/chain-lockup-black.svg", "utf8");
+  await expect
+    .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+    .toBe(svg);
+  await expect(logo).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL("/");
+});
+
+test("the logo menu handles blocked clipboard access and outside clicks", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, "clipboard", { value: undefined });
+  });
+  const logo = page.locator("header a:has(.brand)");
+  const menu = page.getByRole("menu", { name: "Chain brand" });
+  await logo.click({ button: "right" });
+  await menu.getByRole("menuitem", { name: "Copy logo as SVG" }).click();
+  await expect(
+    page.getByText("Couldn’t copy. Download the brand assets instead.")
+  ).toBeVisible();
+  await logo.click({ button: "right" });
+  await expect(menu).toBeVisible();
+  await page.mouse.click(700, 350);
+  await expect(menu).toBeHidden();
+});
+
+test.describe("touch logo", () => {
+  test.use({
+    hasTouch: true,
+    isMobile: true,
+    viewport: { width: 320, height: 510 },
+  });
+  test("long press fits the screen, outside tap dismisses and a short tap goes home", async ({
+    page,
+  }) => {
+    await page.goto("/docs");
+    const logo = page.locator("#nd-subnav a:has(.brand)");
+    await expect(logo).toHaveAttribute("aria-haspopup", "menu");
+    const menu = page.getByRole("menu", { name: "Chain brand" });
+    const point = await logo.evaluate((el) => {
+      const box = el.getBoundingClientRect();
+      return { x: box.right - 4, y: box.bottom - 4 };
+    });
+    const client = await page.context().newCDPSession(page);
+    await client.send("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: [point],
+    });
+    await expect(menu).toBeVisible();
+    await client.send("Input.dispatchTouchEvent", {
+      type: "touchEnd",
+      touchPoints: [],
+    });
+    await expect(menu).toBeInViewport({ ratio: 1 });
+    await expect(page).toHaveURL("/docs");
+    await page.touchscreen.tap(280, 400);
+    await expect(menu).toBeHidden();
+    await expect(page).toHaveURL("/docs");
+    await logo.tap();
+    await expect(page).toHaveURL("/");
+  });
+});
+
+test("the interactive brand guide and its downloads resolve under /brand/", async ({
+  page,
+  request,
+}) => {
+  await page.goto("/brand/");
+  await expect(page).toHaveTitle("Chain Design");
+  await expect(page).toHaveURL("/brand/");
+  await expect(page.locator("main [data-section]")).toHaveCount(10);
+  await expect(page.locator("#palette button").first()).toBeVisible();
+  await page.getByRole("button", { name: "Silver", exact: true }).click();
+  await expect(page.locator(".hero-poster")).toHaveAttribute(
+    "src",
+    "assets/chain-silver.png"
+  );
+  await page.getByRole("link", { name: "Get the kit" }).click();
+  await expect(page).toHaveURL("/brand/#downloads");
+  const links = await page
+    .locator("a[download]")
+    .evaluateAll((items) =>
+      items.map((item) => (item as HTMLAnchorElement).pathname)
+    );
+  expect(links).toContain("/brand/downloads/chain-brand-kit.zip");
+  expect(links).toContain("/brand/assets/chain-avatar-silver-4096.png");
+  await Promise.all(
+    [...new Set(links)].map(async (path) => {
+      expect(path.startsWith("/brand/"), path).toBe(true);
+      expect((await request.head(path)).ok(), path).toBe(true);
+    })
+  );
+});
+
+test("brand directories keep their slash without exposing source or changing docs redirects", async ({
+  request,
+}) => {
+  const [brand, viewer, docs, source] = await Promise.all([
+    request.get("/brand"),
+    request.get("/brand/geometry"),
+    request.get("/docs/", { maxRedirects: 0 }),
+    request.get("/brand/site/package.json"),
+  ]);
+  expect(new URL(brand.url()).pathname).toBe("/brand/");
+  expect(new URL(viewer.url()).pathname).toBe("/brand/geometry/");
+  expect(await viewer.text()).toContain("Chain interactive link");
+  expect(docs.status()).toBe(308);
+  expect(new URL(docs.headers().location, docs.url()).pathname).toBe("/docs");
+  expect(source.status()).toBe(404);
+});

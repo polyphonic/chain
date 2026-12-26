@@ -1,0 +1,13 @@
+{
+  "title": "MCP server",
+  "root": true,
+  "pages": [
+    "index",
+    "chainpass",
+    "git",
+    "grants",
+    "tools",
+    "protocol",
+    "errors"
+  ]
+}

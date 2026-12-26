@@ -1,0 +1,32 @@
+---
+title: Errors and troubleshooting
+description: Tell a broken connection apart from a denied read, a missing grant or an audit failure.
+---
+
+## Check the connection
+
+If the host sees no tools, verify the executable and argument order, then inspect [initialization](/docs/mcp/protocol). A server waiting for input can appear silent in a terminal. If the client negotiated `chain/scoped-read`, seeing only `chain_read` is expected. A Chainpass or Git connection offers one operation and rejects scoped-read negotiation.
+
+On the signed Mac CLI, run `chain doctor` and [check both access settings](/docs/mcp#check-access-on-mac). A paused Mac reports `deviceEnabled: false` even for an enabled vault. For a field read with `active: true`, check the agent name, field and expiry. For KeePass, verify the registration UUID against the command in the open sharing window.
+
+JSON-RPC errors include `-32700` for malformed JSON, `-32600` for invalid frames or missing initialization, `-32601` for an unknown method and `-32602` for invalid parameters or an unavailable tool. Correct the client before sending another request.
+
+## Handle tool failures
+
+When `result.isError` is true, inspect `result.structuredContent.error`. It contains `code`, `message` and `retry`. Do not treat the text as a returned secret. Follow `retry` for the selected tool. For field reads:
+
+| Code | What to do |
+| --- | --- |
+| `denied`, `expired` | Stop. Let the owner review the existing scope. Never broaden the request automatically. |
+| `authenticationRequired` | Wait for an explicit owner action. Check whether the launcher uses `--no-prompt`. |
+| `rateLimited` | Wait at least `retryAfterSeconds` (60 seconds). A later call still requires permission. |
+| `conflict`, `notFound` | Refresh allowed metadata. Recheck the item and field. |
+| `invalidInput` | Inspect the schema, reduce page size and check argument types. |
+| `cancelled` | Wait for a new explicit request. |
+| `auditFailure` | Stop sensitive work. Have the owner check [local history](/docs/guide/security#local-history). Use `chain --vault UUID audit verify` for Keychain or `chain db status FILE` for KeePass. |
+
+## After a failed operation
+
+For [Chainpass](/docs/mcp/chainpass#review-a-request), stop and ask the owner to review the connection and receipts. A provider may have received the request even if the host got no result. Never ask for a field read as a fallback.
+
+For a [signed Git commit](/docs/mcp/git), check `git log -1` and `git status` after a timeout, cancellation or lost response. Git may already have committed. Never repeat a signing request automatically.

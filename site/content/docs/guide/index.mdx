@@ -1,0 +1,44 @@
+---
+title: Installation
+description: Install the Chain CLI beta on an Apple silicon Mac running macOS 15 or later.
+---
+
+Choose one installer. Both include the signed `chain` command and the terminal UI. You can use the CLI without the [Mac app](/docs/guide/mac) or a beta invitation.
+
+## Homebrew
+
+We recommend Homebrew. It runs the native CLI without Node.js.
+
+```sh
+brew install polyphonic/chain/tap
+```
+
+## npm
+
+Use arm64 Node.js 22 or later. Check `node -p process.arch` for `arm64` and `node --version` for the version.
+
+```sh
+npm install -g chain
+```
+
+`0.5.0-beta.1` is the first native CLI release. The npm versions `0.4.2` and `1.0.0` belong to an unrelated package. If you use a mirror, check `npm view chain@latest version bin repository.url` for the `chain` executable and the `polyphonic/chain` repository before installing.
+
+## Verify the installation
+
+Compare the installed version with the [release notes](/docs/guide/releases). To check a downloaded archive, follow the [checksum and signature instructions](https://github.com/polyphonic/chain/blob/production/docs/release-keys.md#verify-a-download).
+
+```sh
+chain --version
+chain help --all
+chain tui --demo
+```
+
+Press `/`, type `login`, then press Down and Enter to open the sample login. Ctrl-L locks the demo. Press Enter to resume or `q` to quit while browsing. Changes stay in memory.
+
+When you're ready, run `chain tui` to [choose a vault](/docs/tui). To check the Mac installation and Keychain access, run `chain doctor`. Chain can open its own Keychain vaults, not your Apple Passwords library.
+
+## Troubleshooting
+
+- If you see an unexpected version, run `type -a chain` to check which executable your shell finds first. The [portable build](/docs/cli/portable) supports KeePass files but lacks the signed Mac host.
+- If `chain` opens an unexpected vault, run `chain tui` and press `d` on a vault to change or clear the [startup choice](/docs/tui#start-a-session).
+- For [support](https://support.chainpasswords.com/), include your CLI and macOS versions. Use sample data. Never send a vault or a credential.

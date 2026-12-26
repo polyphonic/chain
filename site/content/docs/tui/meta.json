@@ -1,0 +1,5 @@
+{
+  "title": "TUI",
+  "root": true,
+  "pages": ["index", "keychain", "editing", "keepass"]
+}

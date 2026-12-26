@@ -1,0 +1,60 @@
+---
+title: KeePass on the command line
+description: Inspect a KeePass database, edit one field and review imports or conflicting copies.
+---
+
+## Choose the file
+
+Use the absolute path to a KDBX 4.0 or 4.1 file. To create a vault on the signed Mac CLI, run `chain vault drive-folder` and choose a new filename in **iCloud Drive → Chain**. Confirm the location before running `chain db create FILE`. You can also use [Add vault](/docs/tui/keepass). A new master password must be at least 12 UTF-8 bytes long. Keep any key file separate from the database. Hardware challenge-response requires the Mac app.
+
+In the following examples, `FILE` is a path and `ID` is an entry ID. Each command unlocks the file separately. Use the private prompts for the master password and any required key file. Keep credentials out of command arguments.
+
+```sh
+chain db info FILE
+chain --vault FILE ls
+chain --vault FILE show ID
+```
+
+`info` counts folders and records, including entries Chain can't interpret. `show` lists field names, attachment names and the current revision. Adding `--field password --reveal` sends the value to standard output. On the signed Mac CLI, use `chain --vault FILE clip ID --field password` to copy without printing it.
+
+## Edit one field
+
+Take `TOKEN` from the `revision` returned by `show`. A save anywhere in the file invalidates earlier revisions. If another editor saves first, check the entry again before retrying.
+
+```sh
+chain --vault FILE edit ID --field password --expected-revision TOKEN --stdin-json
+```
+
+Pipe one UTF-8 JSON object of at most 1 MiB from a trusted process. This example edits an existing disposable test vault:
+
+```json
+{"masterPassword":"synthetic-example-only","value":"synthetic-replacement"}
+```
+
+Include `keyFile` with its path if the file requires one. To replace an entire entry, omit `--field` and supply `record` in place of `value`. Use record version 2 for `fieldTypes` or version 3 for `metadata`. Review every field first. A complete replacement can drop fields you omit.
+
+## Work with folders and attachments
+
+Use `chain db folder list FILE` to find the parent folder's ID and revision. Folder names can repeat. To move an item, use the item's revision and the destination folder's ID. Chain refuses to remove the root or a nonempty folder.
+
+`chain db attachment import FILE SOURCE --label NAME` creates a separate item for a file up to 8 KiB. To attach up to 16 MiB to an existing entry, use `chain db attachment add FILE ID SOURCE --expected-revision TOKEN`. The name must be new on that entry. [Exporting an attachment](/docs/cli/db#chain-db-attachment-export) creates an unencrypted copy.
+
+## Check a save
+
+```sh
+chain db status FILE
+chain db audit FILE
+```
+
+`status` checks the provider's upload report and [history capacity](/docs/guide/security#local-history) without adding a receipt. `audit` shows recent access on this device. Verify that the other device has received the file before editing there. Other KeePass editors don't write Chain receipts.
+
+## Preview an import or merge
+
+```sh
+chain db import FILE SOURCE --format generic-csv
+chain db merge FILE OTHER --base ANCESTOR --output NEW_FILE
+```
+
+For a CSV import, check the row statuses and `canApply`. For a merge, keep both copies and their last common backup. `ANCESTOR` is that backup. Chain refuses conflicting edits and writes a successful merge to a new file.
+
+To accept a preview, repeat the command with the same inputs and add `--apply --expected-revision TOKEN`. Use the revision from that preview. For a merge over `--stdin-json`, include `baseFactors` and `otherFactors` alongside the current factors. Open the new file with `FILE`’s factors. Verify the result before removing any [backups](/docs/guide/recovery#keepass).

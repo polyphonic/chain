@@ -31,6 +31,18 @@ __pycache__/
 rust/target/
 Artifacts/
 .vercel/
+site/.next/
+site/.source/
+site/next-env.d.ts
+site/*.tsbuildinfo
+site/.drafts/
+site/test-results/
+site/playwright-report/
+site/public/brand/
+site/public/latest.json
+site/public/link.webp
+site/public/social.png
+site/public/.well-known/agent-skills/
 
 # Native app source is delivered separately from the CLI.
 integrations/chain-ios.patch

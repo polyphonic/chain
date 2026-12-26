@@ -1,8 +1,10 @@
 # Native CLI releases only. The legacy npm listing update has no native tag.
 [git]
+# Match the product paths in release-plan.yml. Site and app releases are separate.
+include_paths = ["Sources/**", "rust/**", "bin/**", "package.json"]
 conventional_commits = true
 filter_unconventional = true
-tag_pattern = '^v[0-9]+\.[0-9]+\.[0-9]+(-beta\.[1-9][0-9]*)?$'
+tag_pattern = '^v[0-9]+\.[0-9]+\.[0-9]+$'
 protect_breaking_commits = true
 commit_parsers = [
   { field = "breaking", pattern = "^true$", group = "Breaking changes" },
@@ -14,7 +16,8 @@ commit_parsers = [
 ]
 
 [bump]
-initial_tag = "v0.5.0-beta.1"
+# npm already has chain@1.0.0. Increment the beta counter separately. Both use latest.
+initial_tag = "v1.0.1"
 features_always_bump_minor = true
 breaking_always_bump_major = false
 
@@ -24,8 +27,16 @@ body = """
 ## {{ version | default(value="Unreleased") }}
 {% for group, commits in commits | group_by(attribute="group") %}
 ### {{ group }}
-{% for commit in commits %}
-- {{ commit.message }}{% if commit.breaking_description and commit.breaking_description != commit.message %}. {{ commit.breaking_description }}{% endif %}
+{% set_global seen = [] -%}
+{% for commit in commits -%}
+{% set line = commit.message -%}
+{% if commit.breaking_description and commit.breaking_description != commit.message -%}
+{% set line = line ~ ". " ~ commit.breaking_description -%}
+{% endif -%}
+{% if line not in seen %}
+- {{ line }}
+{%- set_global seen = seen | concat(with=line) -%}
+{% endif -%}
 {%- endfor %}
 {% endfor %}
 """

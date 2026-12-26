@@ -1,0 +1,37 @@
+---
+title: Mac clients
+description: Find the same vault in the terminal and the Mac app, and check which settings they share.
+---
+
+The [CLI beta](/docs/guide) is available now for Apple silicon and macOS 15 or later. It can copy a verification code and prompt for agent approval even when the Mac app is closed.
+
+[Join the app beta waitlist](https://chainpasswords.com/beta) for Mac, iPhone and iPad. TestFlight invitations cover iPhone and iPad. Mac invitations come in a separate email.
+
+## Find the same vault
+
+```sh
+chain vault list --json
+chain vault drive-folder
+```
+
+The first command lists Chain vaults in Apple Keychain and known KeePass files. The second locates **iCloud Drive → Chain** when iCloud Drive is available. Check the full path before editing. Two copies can have the same display name.
+
+| Task | Command |
+| --- | --- |
+| Inspect a Keychain item | `chain --vault UUID show ID` with the Keychain vault ID |
+| Inspect a KeePass entry | `chain --vault FILE show ID` with the absolute file path |
+| Check agent access for KeePass | `chain agent access status --db UUID` with the terminal registration ID |
+
+If `nativeOnly` is true, only the app has registered that file. [Open it in the terminal](/docs/tui/keepass#register-a-file) and check the list again. The app may also ask you to select the file once. Each client unlocks separately. Registrations keep their own grants and write approvals, even when the clients share [encrypted history](/docs/guide/security#local-history).
+
+## Choose a startup vault
+
+In `chain tui`, press `d` on a vault to set or clear the terminal default. With no terminal default, `chain` follows the Mac app's **Default vault** if it recognizes the vault or file path. Otherwise it opens Vault Manager. This setting doesn't change the vault used by [shell commands](/docs/cli#select-a-vault).
+
+## If you have the Mac app beta
+
+Open the same KeePass file in Chain for Mac and select Chain in AutoFill settings to use its logins in Safari. The terminal’s **Settings → AutoFill** shortcut opens System Settings. AutoFill itself requires the Mac app. You can also copy verification codes from the app’s menu bar.
+
+In **Settings → Agents**, you can pause agent access across this Mac even while the app is locked. Unlock the app before resuming. Quitting the app doesn’t pause the CLI. You can also [check access from the terminal](/docs/mcp#check-access-on-mac).
+
+See [Backup and restore](/docs/guide/recovery) for app snapshots, iCloud recovery and manual CLI backups.

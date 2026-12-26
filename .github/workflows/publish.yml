@@ -16,7 +16,7 @@ jobs:
   verify:
     if: github.repository == 'polyphonic/chain' && github.ref == 'refs/heads/production' && github.ref_protected
     runs-on: macos-15
-    timeout-minutes: 15
+    timeout-minutes: 20
     permissions:
       contents: read
     outputs:
@@ -27,30 +27,46 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
           package-manager-cache: false
+      - name: Require the designated release operator
+        env:
+          RELEASE_OPERATOR: ${{ vars.RELEASE_OPERATOR }}
+        run: |
+          [[ -n "$RELEASE_OPERATOR" && "$GITHUB_ACTOR" == "$RELEASE_OPERATOR" && "$GITHUB_TRIGGERING_ACTOR" == "$RELEASE_OPERATOR" ]] || exit 1
+      - run: npm ci --prefix site --ignore-scripts --no-audit --no-fund
       - name: Verify the reviewed SHA-256, OpenPGP and ML-DSA-87 signatures
         env:
+          RELEASE_OPERATOR: ${{ vars.RELEASE_OPERATOR }}
+          RELEASE_GIT_FINGERPRINT: ${{ vars.RELEASE_GIT_FINGERPRINT }}
           GH_TOKEN: ${{ github.token }}
           EXPECTED: ${{ inputs.sha256 }}
         run: |
-          [[ "$EXPECTED" =~ ^[0-9a-f]{64}$ ]]
+          [[ "$EXPECTED" =~ ^[0-9a-f]{64}$ ]] || exit 1
           version=$(node -p 'require("./package.json").version')
-          [[ "$version" =~ ^(0\.5\.0-beta\.[1-9][0-9]*|1\.0\.1)$ ]]
-          [[ "$(node -p 'require("./package.json").publishConfig.tag')" == latest ]]
+          [[ "$version" =~ ^(0\.5\.0-beta\.[1-9][0-9]*|1\.0\.1)$ ]] || exit 1
+          [[ "$(node -p 'require("./package.json").publishConfig.tag')" == latest ]] || exit 1
           tag=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v$version" --jq 'select(.object.type == "tag") | .object.sha')
-          [[ "$tag" =~ ^[0-9a-f]{40}$ ]]
-          gh api "repos/$GITHUB_REPOSITORY/git/tags/$tag" | jq -e --arg ref "v$version" --arg sha "$GITHUB_SHA" \
-            '.tag == $ref and .verification.verified == true and .object.type == "commit" and .object.sha == $sha'
+          [[ "$tag" =~ ^[0-9a-f]{40}$ ]] || exit 1
+          bash scripts/verify-release-git.sh "$tag" "$GITHUB_SHA"
+          gh api "repos/$GITHUB_REPOSITORY/git/tags/$tag" > "$RUNNER_TEMP/tag.json"
+          jq -e --arg ref "v$version" --arg sha "$GITHUB_SHA" \
+            '.tag == $ref and .verification.verified == true and .object.type == "commit" and .object.sha == $sha' "$RUNNER_TEMP/tag.json"
+          jq -er '.verification.payload | split("\n\n")[1:] | join("\n\n")' "$RUNNER_TEMP/tag.json" > "$RUNNER_TEMP/tag.txt"
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/v$version" > "$RUNNER_TEMP/release.json"
           assets="$RUNNER_TEMP/chain-release"
           mkdir "$assets"
           gh release download "v$version" --dir "$assets" --pattern "chain-$version.tgz" \
-            --pattern SHA256SUMS --pattern SHA256SUMS.asc --pattern SHA256SUMS.ml-dsa-87
+            --pattern "chain-$version-source.tar.gz" --pattern SHA256SUMS --pattern SHA256SUMS.asc --pattern SHA256SUMS.ml-dsa-87
           unset GH_TOKEN
           echo "$EXPECTED  $assets/chain-$version.tgz" | shasum -a 256 --check
           node scripts/release-signatures.mjs verify "$assets"
+          tar -xOzf "$assets/chain-$version-source.tar.gz" "chain-$version-source/SOURCE_COMMIT" | grep -Fx "$GITHUB_SHA"
+          (cd site && RELEASE_OPERATOR="$GITHUB_ACTOR" node scripts/review.mjs check "$assets" \
+            "$RUNNER_TEMP/release.json" "$RUNNER_TEMP/tag.txt") >> "$GITHUB_STEP_SUMMARY"
           mv "$assets/chain-$version.tgz" "$RUNNER_TEMP/reviewed.tgz"
       - name: Check the package contents and Apple signatures
         run: |
@@ -90,6 +106,7 @@ jobs:
 
   stage:
     needs: verify
+    if: github.actor == vars.RELEASE_OPERATOR && github.triggering_actor == vars.RELEASE_OPERATOR
     environment: npm
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -111,7 +128,7 @@ jobs:
           EXPECTED: ${{ inputs.sha256 }}
           REPOSITORY_PRIVATE: ${{ github.event.repository.private }}
         run: |
-          [[ "$EXPECTED" =~ ^[0-9a-f]{64}$ ]]
+          [[ "$EXPECTED" =~ ^[0-9a-f]{64}$ ]] || exit 1
           echo "$EXPECTED  reviewed.tgz" | sha256sum --check
           if ! npm stage publish --help > /dev/null; then
             echo "::error::Use a Node.js installation with npm 11.15.0 or later for staged publishing."
@@ -125,6 +142,7 @@ jobs:
 
   homebrew:
     needs: [verify, stage]
+    if: github.actor == vars.RELEASE_OPERATOR && github.triggering_actor == vars.RELEASE_OPERATOR
     environment: homebrew
     runs-on: ubuntu-24.04
     timeout-minutes: 35
@@ -137,7 +155,7 @@ jobs:
           EXPECTED: ${{ inputs.sha256 }}
         run: |
           set -euo pipefail
-          [[ "$EXPECTED" =~ ^[0-9a-f]{64}$ ]]
+          [[ "$EXPECTED" =~ ^[0-9a-f]{64}$ ]] || exit 1
           url="https://registry.npmjs.org/chain/-/chain-$VERSION.tgz"
           for attempt in {1..60}; do
             status=$(curl -sS --max-time 15 -o latest.json -w '%{http_code}' https://registry.npmjs.org/chain/latest)

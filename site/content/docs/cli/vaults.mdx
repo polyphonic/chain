@@ -1,0 +1,94 @@
+---
+title: Vaults
+description: Find a KeePass file or create and manage Chain vaults in Apple Keychain.
+---
+
+Run `chain vault list --json` for names, aliases and UUIDs. For `keychain`, use `--vault UUID` or a local alias. For `keepass`, use `--vault FILE` with an absolute path for item commands. [Agent connections](/docs/mcp#keepass) use `--db` with the terminal registration ID or alias.
+
+The create, rename and delete commands here apply to Keychain. For a new KeePass file, use `chain vault drive-folder` to locate **iCloud Drive → Chain**, then [chain db create](./db#chain-db-create) with an unused path.
+
+## chain vault list
+
+List vault names, local aliases and UUIDs.
+
+```text
+chain vault list [--json]
+```
+
+Use --vault with a Keychain UUID or alias. Use --db with a registered KeePass UUID or alias for agent commands. Database commands still take file paths. Renaming a vault leaves its alias unchanged.
+
+```sh
+chain --vault my-company list
+```
+
+## chain vault alias
+
+Change a local alias without renaming the vault.
+
+```text
+chain vault alias (--vault UUID|ALIAS | --db UUID|ALIAS) --name NEW
+```
+
+Use 1 to 64 lowercase ASCII letters, digits and single hyphens. My Company becomes my-company, then my-company-2. Previous aliases stay reserved for that vault. Generated configurations keep the UUID.
+
+```sh
+chain vault alias --vault my-company --name work
+```
+
+## chain vault status
+
+Show the vault, item count and grants.
+
+```text
+chain vault status [--json]
+```
+
+Shortcut: `chain status`.
+
+```sh
+chain --vault UUID status
+```
+
+## chain vault init
+
+Initialize the selected vault.
+
+```text
+chain vault init [--name NAME]
+```
+
+## chain vault create
+
+Create another vault.
+
+```text
+chain vault create --name NAME
+```
+
+```sh
+chain vault create --name Work
+```
+
+## chain vault rename
+
+Rename the selected vault.
+
+```text
+chain vault rename --name NAME
+```
+
+## chain vault delete
+
+Delete the selected vault if empty.
+
+```text
+chain vault delete --yes
+```
+
+## chain vault drive-folder
+
+Locate the Chain folder in iCloud Drive.
+
+```text
+chain vault drive-folder
+```
