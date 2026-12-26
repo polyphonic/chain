@@ -1,8 +1,18 @@
 # Windows development build
 
-Use a disposable Windows account and synthetic records. This build targets x64. The executable is `chain-tui.exe`. The public macOS package has a different command catalog.
+Use a disposable Windows account and synthetic records. The executable is `chain-tui.exe`. The public macOS package has a different command catalog.
 
 ## Build and check
+
+For an ARM64 cross-build from x64, install `rustup target add aarch64-pc-windows-gnullvm` and append LLVM-MinGW's `bin` directory to `PATH` after the x64 linker. Use the `opentui-native-v0.9.17-windows-arm64.zip` release archive (SHA-256 `b98d7119867b7ff1c757a09ff247064f19dd2530c9b1ef9beee1cb95d24980b8`). In a separate build shell, point `OPENTUI_LIB_DIR` at the extracted ARM64 library and run:
+
+```powershell
+$env:CARGO_TARGET_AARCH64_PC_WINDOWS_GNULLVM_LINKER = 'aarch64-w64-mingw32-clang'
+$env:CARGO_TARGET_AARCH64_PC_WINDOWS_GNULLVM_RUSTFLAGS = '-C target-feature=+crt-static'
+cargo build --release --locked --manifest-path rust/Cargo.toml -p chain-tui --target aarch64-pc-windows-gnullvm
+```
+
+Keep the matching ARM64 `opentui.dll` beside the executable on the test machine. Run the checks below on each architecture before distribution.
 
 Install Rust 1.89.0 and an x64 linker for your toolchain. For the GNU build, put the matching `opentui.lib` and `opentui.dll` from the [OpenTUI 0.9.17 Windows x64 release](https://github.com/anomalyco/opentui/releases/tag/v0.9.17) in a trusted directory. Check the archive's SHA-256 against `b8a641e9bcaba07156b724cb4ab78e4e5554a3bb1b020ec9fa0fd382b42c1426`. Set `OPENTUI_LIB_DIR` to that directory before running these commands from the repository root.
 
