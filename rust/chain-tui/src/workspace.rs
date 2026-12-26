@@ -572,6 +572,8 @@ impl Library {
 
     fn filter(&mut self, query: &str) {
         self.close_actions();
+        // Row indices are stable within this unlocked, immutable snapshot.
+        let previous = self.visible.get(self.list.selected()).copied();
         let query = display_safe(query).to_lowercase();
         self.visible = self
             .rows
@@ -609,6 +611,9 @@ impl Library {
             })
             .map(|(i, _)| i)
             .collect();
+        let selected = previous
+            .and_then(|row| self.visible.iter().position(|&i| i == row))
+            .unwrap_or(0);
         self.list
             .options(self.visible.iter().map(|i| {
                 let row = &self.rows[*i];
@@ -617,7 +622,7 @@ impl Library {
                     row.kind.clone(),
                 )
             }))
-            .select(0);
+            .select(selected);
         self.items.title(format!(
             " {} · {} ",
             self.kind_filter
@@ -625,7 +630,7 @@ impl Library {
                 .unwrap_or(&self.sections[self.section]),
             self.visible.len()
         ));
-        self.inspect(0);
+        self.inspect(selected);
     }
 
     fn inspect(&mut self, index: usize) {

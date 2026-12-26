@@ -73,7 +73,11 @@ fn snapshot(session: &kdbx::Session) -> (Vec<Row>, Vec<Option<Reviewed>>) {
     let mut rows = vec![];
     let mut reviewed = vec![];
     for (id, title) in session.entries() {
-        let Ok(item) = session.record(id) else {
+        let record = session.library_record(id);
+        if matches!(record, Ok(None)) {
+            continue;
+        }
+        let Ok(Some(item)) = record else {
             rows.push(Row {
                 recovery_file: false,
                 inline_code: false,
