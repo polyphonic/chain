@@ -23,6 +23,7 @@ minicbor = { version = "=0.25.1", default-features = false, features = ["alloc"]
 base64 = "=0.22.1"
 
 [features]
+# The optional time parser requires Rust 1.88.
 wire = ["dep:serde", "dep:serde_json", "dep:time"]
 
 [dependencies.serde]
@@ -35,7 +36,7 @@ version = "=1.0.145"
 optional = true
 
 [dependencies.time]
-version = "=0.3.36"
+version = "=0.3.47"
 features = ["parsing"]
 optional = true
 
