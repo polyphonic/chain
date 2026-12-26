@@ -35,7 +35,7 @@ version = "=1.0.145"
 optional = true
 
 [dependencies.time]
-version = "=0.3.36"
+version = "=0.3.47"
 features = ["parsing"]
 optional = true
 
