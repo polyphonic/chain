@@ -138,7 +138,6 @@ fn run() -> io::Result<()> {
     if args.is_empty() {
         args.push(if startup { "--startup" } else { "--vaults" }.into());
     }
-    let mut manager = args[0] == "--vaults" || args[0] == "--startup";
     if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
         return Err(io::Error::new(
             io::ErrorKind::Unsupported,
@@ -161,8 +160,9 @@ fn run() -> io::Result<()> {
     let suspend = Arc::new(AtomicBool::new(false));
     #[cfg(unix)]
     signal_hook::flag::register(signal_hook::consts::SIGTSTP, Arc::clone(&suspend))?;
-    'launch: loop {
-        let mut selected = if manager {
+    loop {
+        let manager = args[0] == "--vaults" || args[0] == "--startup";
+        let selected = if manager {
             let Some(selected) = file_workspace(|| {
                 let selected = vaults::run(&args);
                 args[0] = "--vaults".into();
@@ -178,10 +178,10 @@ fn run() -> io::Result<()> {
         #[cfg(unix)]
         let mut auto_unlock = manager && selected.first().is_some_and(|v| v == "--auto-unlock");
         #[cfg(unix)]
-        if auto_unlock {
-            selected.remove(0);
-        }
-        let config = configuration(&selected)?;
+        let selected = &selected[usize::from(auto_unlock)..];
+        #[cfg(not(unix))]
+        let selected = selected.as_slice();
+        let config = configuration(selected)?;
         // Install cleanup before initialization, including partially successful setup.
         let depth = theme::Depth::detect(|key| std::env::var(key).ok());
         let start_terminal = || -> io::Result<terminal::Session> {
@@ -213,14 +213,14 @@ fn run() -> io::Result<()> {
                 Some(std::rc::Rc::new(std::cell::RefCell::new(app)))
             }
         };
-        loop {
+        let reopen_manager = loop {
             // The upstream dev-tty reader returns on terminal errors instead of
             // spinning inside its Mio read loop. Check hangup before any new draw.
             if stop.load(Ordering::Relaxed)
                 || !io::stdin().is_terminal()
                 || !io::stdout().is_terminal()
             {
-                break;
+                break false;
             }
             #[cfg(unix)]
             if suspend.swap(false, Ordering::Relaxed) {
@@ -234,7 +234,6 @@ fn run() -> io::Result<()> {
                 terminal::suspend()?;
                 session.invalidate();
             }
-            let now = Instant::now();
             if let Some(app) = &demo {
                 if app.borrow().unlocked() {
                     drop(session);
@@ -250,6 +249,7 @@ fn run() -> io::Result<()> {
             }
             #[cfg(unix)]
             if let Some(app) = &mut owner {
+                let now = Instant::now();
                 let mut live = app.borrow_mut();
                 live.tick(now);
                 live.poll(now);
@@ -257,14 +257,14 @@ fn run() -> io::Result<()> {
                     if let Some(error) = live.startup_error() {
                         drop(live);
                         drop(session);
-                        drop(owner);
+                        drop(owner.take());
                         use chain_owner_client::Failure;
                         if error != Failure::Cancelled.message()
                             && error != Failure::Locked.message()
                         {
                             file_workspace(|| workspace::dialog::message("Unlock", error, false))?;
                         }
-                        continue 'launch;
+                        break true;
                     }
                 }
                 if live.take_library_request() {
@@ -276,11 +276,7 @@ fn run() -> io::Result<()> {
                         workspace::lifecycle::after_lock(error)
                     })?;
                     if app.borrow().manager_requested {
-                        if !manager {
-                            args = vec!["--vaults".into()];
-                            manager = true;
-                        }
-                        continue 'launch;
+                        break true;
                     }
                     if quit {
                         return Ok(());
@@ -302,7 +298,7 @@ fn run() -> io::Result<()> {
                 }
             })?;
             if stop.load(Ordering::Relaxed) {
-                break;
+                break false;
             }
             // One bounded event loop. Countdown/reveal expiry never reads storage.
             if event::poll(Duration::from_millis(50))? {
@@ -329,15 +325,17 @@ fn run() -> io::Result<()> {
                         .as_ref()
                         .is_some_and(|app| app.borrow().manager_requested)
                     {
-                        if !manager {
-                            args = vec!["--vaults".into()];
-                            manager = true;
-                        }
-                        continue 'launch;
+                        break true;
                     }
-                    break;
+                    break false;
                 }
             }
+        };
+        if reopen_manager {
+            if !manager {
+                args = vec!["--vaults".into()];
+            }
+            continue;
         }
         #[cfg(unix)]
         if let Some(app) = &mut owner {

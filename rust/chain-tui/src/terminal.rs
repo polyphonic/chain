@@ -167,6 +167,7 @@ impl Session {
         execute!(io::stdout(), EnterAlternateScreen, crossterm::cursor::Hide)?;
         Ok(session)
     }
+    #[cfg(unix)]
     pub fn invalidate(&mut self) {
         self.force = true;
     }
