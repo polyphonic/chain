@@ -31,7 +31,15 @@ python Tests/windows-terminal.test.py -v
 cargo test --locked --release --manifest-path rust/Cargo.toml -p chain-tui windows_sharing_over_stdio -- --ignored
 ```
 
-The KeePass tests use `CHAIN_KEEPASSXC_CLI` for external editor checks. Set it and `KEEPASSXC_CLI` to the verified absolute path of `keepassxc-cli.exe`. Symlink tests require Developer Mode or permission to create symbolic links. The ConPTY demo test uses pywinpty 3.1.2. The signing test needs Git and Gpg4win. The Windows owner and sharing tests create and remove real generic credentials with fresh UUIDs. An interrupted test can leave a fixture behind.
+The KeePass tests use `CHAIN_KEEPASSXC_CLI` for external editor checks. Set it and `KEEPASSXC_CLI` to the verified absolute path of `keepassxc-cli.exe`. Symlink tests require Developer Mode or permission to create symbolic links. The ConPTY terminal tests use pywinpty 3.1.2. The signing test needs Git and Gpg4win. The Windows owner and sharing tests create and remove real generic credentials with fresh UUIDs. An interrupted test can leave a fixture behind.
+
+## Find and organize KeePass items
+
+Open `chain-tui.exe FILE.kdbx` and unlock the file. Press F3 to filter the library by folder or tag. Folders show their direct entries. Check the folder ID if two paths look alike. Press `/` to search within the results. Esc clears the search; press Esc again from the item list to clear the folder or tag.
+
+Press Enter on an item, then Enter again for actions. Choose **Edit tags** to replace the tags or **Move to folder** to review the destination and confirm with `MOVE`. **Files** includes logins with attachments and KeePassXC documents without passwords. Item details show filenames and sizes. Search skips file contents.
+
+From the CLI, `db list FILE --tag Team` matches the exact tag, including case. You can combine `--tag` with `--folder ID` and use both with `db search`. Run `db inspect FILE ID --tags` to review the current tags and revision. To replace them, run `db edit FILE ID --tags --expected-revision TOKEN --stdin-json`. Pipe the unlock factors and a `tags` array in one JSON object. An empty array clears all tags.
 
 ## Storage and disclosure
 

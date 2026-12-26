@@ -157,7 +157,7 @@ const KDBX: Section = ("Database files", &[
     cmd("db status", "FILE [--stdin-json]", "Check cloud upload and local history capacity").note(FACTORS),
     cmd("db audit", "FILE [--stdin-json]", "Show recent access receipts on this device").note(FACTORS),
     #[cfg(windows)]
-    cmd("db list", "FILE [--recycle-bin | [--folder ID | --group ID] [--category CATEGORY | --codes] [--search TEXT]] [--stdin-json] [--json]", "List entries without values").shortcut("db ls").note(FACTORS),
+    cmd("db list", "FILE [--recycle-bin | [--folder ID | --group ID] [--category CATEGORY | --codes] [--tag TAG] [--search TEXT]] [--stdin-json] [--json]", "List entries without values").shortcut("db ls").note(FACTORS),
     #[cfg(not(windows))]
     cmd("db list", "FILE [--trash | [--folder ID | --group ID] [--category CATEGORY | --codes] [--search TEXT]] [--stdin-json] [--json]", "List entries without values").shortcut("db ls").note(FACTORS),
     cmd("db favorite list", "FILE [--stdin-json]", "List favorites").note("Or use chain --vault PATH favorite list."),
@@ -169,7 +169,13 @@ const KDBX: Section = ("Database files", &[
     cmd("db folder rename", "FILE FOLDER_ID --name NAME --expected-revision TOKEN [--stdin-json]", "Rename a reviewed folder"),
     cmd("db folder assign", "FILE ID [--folder] FOLDER_ID --expected-revision TOKEN --yes [--stdin-json]", "Move an item to a folder").note("Use the item's revision from show and the destination ID from db folder list."),
     cmd("db folder rm", "FILE FOLDER_ID --expected-revision TOKEN --yes [--stdin-json]", "Remove an empty folder other than the root").shortcut("db folder delete"),
+    #[cfg(windows)]
+    cmd("db search", "FILE TEXT [--category CATEGORY] [--folder ID | --group ID] [--tag TAG] [--stdin-json] [--json]", "Search titles, tags, usernames and domains").note(FACTORS),
+    #[cfg(not(windows))]
     cmd("db search", "FILE TEXT [--category CATEGORY] [--folder ID | --group ID] [--stdin-json] [--json]", "Search titles, tags, usernames and domains").note(FACTORS),
+    #[cfg(windows)]
+    cmd("db inspect", "FILE ID [--tags] [--stdin-json]", "Show fields, native attachment names and the current revision. Add --tags to include active item tags").note(FACTORS),
+    #[cfg(not(windows))]
     cmd("db inspect", "FILE ID [--stdin-json]", "Show fields, native attachment names and the current revision").note(FACTORS),
     cmd("db show", "FILE ID [(--field FIELD | --totp) --reveal] [--stdin-json]", "Inspect an entry or reveal one value").note(SHOW),
     cmd("db get", "FILE ID --field FIELD --reveal [--stdin-json]", "Write one field to stdout as JSON").note(FACTORS),
@@ -179,6 +185,10 @@ const KDBX: Section = ("Database files", &[
     cmd("db attachment rm","FILE ID NAME --expected-revision TOKEN --yes [--stdin-json]","Remove a native attachment from the current entry").shortcut("db attachment delete").note("Keeps entry history. Typed file fields must be updated through the record editor."),
     cmd("db attachment export", "FILE ID NAME --output PATH --expected-revision TOKEN --reveal [--stdin-json]", "Save a native attachment to a new private file").note("Use inspect to find the attachment name and revision. The output is unencrypted."),
     cmd("db add", "FILE --stdin-json [--allow-duplicate]", "Save an item from JSON").note(KDBX_RECORD),
+    #[cfg(windows)]
+    cmd("db edit", "FILE ID [--field FIELD | --tags] --expected-revision TOKEN --stdin-json", "Change a field, replace tags or replace a reviewed item")
+        .note("Use the revision from show. Pipe masterPassword and any keyFile with a string value for --field, a tags array for --tags, or a complete record for replacement. An empty tags array clears the tags."),
+    #[cfg(not(windows))]
     cmd("db edit", "FILE ID [--field FIELD] --expected-revision TOKEN --stdin-json", "Change one field or replace a reviewed item")
         .note("Use the revision from show. Pipe masterPassword and any keyFile with either a string value for --field or a complete record for replacement. Choose an existing field name."),
     #[cfg(windows)]

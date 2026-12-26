@@ -111,6 +111,7 @@ pub enum Operation {
         trash: bool,
         codes: bool,
         search: Option<String>,
+        tag: Option<String>,
         group: Option<String>,
         category: Option<crate::policy::Category>,
     },
@@ -121,7 +122,10 @@ pub enum Operation {
     RenameGroup(String, String, String),
     RemoveGroup(String, String),
     Move(String, String, String),
-    Inspect(String),
+    Inspect {
+        id: String,
+        tags: bool,
+    },
     Add {
         allow_duplicate: bool,
     },
@@ -131,6 +135,7 @@ pub enum Operation {
     ExportAttachment(String, String, String, String),
     Edit(String, String),
     EditField(String, String, String),
+    EditTags(String, String),
     Delete(String, String),
     Restore(String, String),
     Purge(String, String),
@@ -226,6 +231,14 @@ impl Request {
                 let folder = args.option("--folder")?;
                 check(group.is_none() || folder.is_none())?;
                 let group = group.or(folder).as_deref().map(uuid).transpose()?;
+                let tag = if cfg!(windows) {
+                    args.option("--tag")?
+                } else {
+                    None
+                };
+                if let Some(tag) = &tag {
+                    crate::record::edit::validate_tags(std::slice::from_ref(tag))?;
+                }
                 let category = args
                     .option("--category")?
                     .as_deref()
@@ -245,11 +258,18 @@ impl Request {
                     || (cfg!(windows) && args.flag("--recycle-bin"));
                 let codes = verb != "search" && args.flag("--codes");
                 check(!codes || (!trash && category.is_none()))?;
-                check(!trash || (group.is_none() && search.is_none() && category.is_none()))?;
+                check(
+                    !trash
+                        || (group.is_none()
+                            && search.is_none()
+                            && category.is_none()
+                            && tag.is_none()),
+                )?;
                 Operation::List {
                     trash,
                     codes,
                     search,
+                    tag,
                     group,
                     category,
                 }
@@ -278,9 +298,12 @@ impl Request {
                     }
                 }
             }
-            "inspect" => Operation::Inspect(item_id(&args.positional()?)?),
+            "inspect" => Operation::Inspect {
+                id: item_id(&args.positional()?)?,
+                tags: cfg!(windows) && args.flag("--tags"),
+            },
             "show" => match show(&mut args)? {
-                Show::Inspect(id) => Operation::Inspect(id),
+                Show::Inspect(id) => Operation::Inspect { id, tags: false },
                 Show::Read(id, field) => Operation::Get(id, field),
             },
             "add" if stdin => Operation::Add {
@@ -301,6 +324,9 @@ impl Request {
                 let id = item_id(&args.positional()?)?;
                 let token = review(&mut args, None)?;
                 match verb.as_str() {
+                    "edit" if cfg!(windows) && stdin && args.flag("--tags") => {
+                        Operation::EditTags(id, token)
+                    }
                     "edit" if stdin => match args.option("--field")? {
                         Some(field) => {
                             check(field_name(&field))?;

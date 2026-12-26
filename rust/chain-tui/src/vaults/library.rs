@@ -70,6 +70,11 @@ fn unlock(
 fn snapshot(session: &kdbx::Session) -> (Vec<Row>, Vec<Option<Reviewed>>) {
     use chain_engine::record::presentation::{note_kind, NoteKind};
     use chain_engine::wire::Collection;
+    let folders: std::collections::HashMap<_, _> = session
+        .groups()
+        .into_iter()
+        .map(|folder| (folder.id, std::rc::Rc::new(folder)))
+        .collect();
     let mut linked = std::collections::HashSet::new();
     let mut rows = vec![];
     let mut reviewed = vec![];
@@ -78,8 +83,15 @@ fn snapshot(session: &kdbx::Session) -> (Vec<Row>, Vec<Option<Reviewed>>) {
         if matches!(record, Ok(None)) {
             continue;
         }
+        let folder = session
+            .entry_group(id)
+            .and_then(|id| folders.get(&id))
+            .cloned();
         let Ok(Some(item)) = record else {
             rows.push(Row {
+                folder,
+                tags: Vec::new(),
+                attachments: false,
                 recovery_file: false,
                 inline_code: false,
                 filter_label: "Other",
@@ -87,7 +99,7 @@ fn snapshot(session: &kdbx::Session) -> (Vec<Row>, Vec<Option<Reviewed>>) {
                 title,
                 kind: "KeePass entry".into(),
                 key: false,
-                collection: "KeePass entry".into(),
+                collection: None,
                 favorite: false,
                 deleted: false,
                 details: "This entry cannot be edited in Chain.".into(),
@@ -147,11 +159,33 @@ fn snapshot(session: &kdbx::Session) -> (Vec<Row>, Vec<Option<Reviewed>>) {
             .map(|name| format!("{}   ••••", crate::ui::display_safe(name)))
             .collect::<Vec<_>>()
             .join("\n");
-        if !item.tags.is_empty() && category != Category::Deleted {
-            details.push_str("\nTags  ");
-            details.push_str(&crate::ui::display_safe(&item.tags.join(" · ")));
+        let mut attachments = Vec::new();
+        if category != Category::Deleted {
+            if let Some(group) = &folder {
+                details.push_str("\nFolder  ");
+                details.push_str(&crate::ui::display_safe(&group.path));
+            }
+            if !item.tags.is_empty() {
+                details.push_str("\nTags  ");
+                details.push_str(&crate::ui::display_safe(&item.tags.join(" · ")));
+            }
+            attachments = session.attachments(id).unwrap_or_default();
+            for (name, size) in &attachments {
+                details.push_str(&format!(
+                    "\nFile  {} ({size} bytes)",
+                    crate::ui::display_safe(name)
+                ));
+            }
         }
+        details.push_str(&format!("\nID  {id}"));
         rows.push(Row {
+            folder,
+            tags: if category == Category::Deleted {
+                vec![]
+            } else {
+                item.tags.clone()
+            },
+            attachments: !attachments.is_empty(),
             key: matches!(hint, Some(Collection::KeyFile | Collection::SigningLink)),
             recovery_file: category == Category::RecoveryCode && item.field("sourceFile").is_some(),
             inline_code: category == Category::Password && kdbx::code_field(&item).is_some(),
@@ -159,7 +193,7 @@ fn snapshot(session: &kdbx::Session) -> (Vec<Row>, Vec<Option<Reviewed>>) {
             title,
             search: zeroize::Zeroizing::new(record::search::candidates(&item)),
             kind: crate::browser::item_title(category, hint).into(),
-            collection: collection.title().into(),
+            collection: Some(collection),
             favorite,
             deleted: category == Category::Deleted,
             details,
@@ -171,7 +205,7 @@ fn snapshot(session: &kdbx::Session) -> (Vec<Row>, Vec<Option<Reviewed>>) {
             favorite,
             grantable: super::permissions::grantable(&item),
             fields,
-            attachments: session.attachments(id).unwrap_or_default(),
+            attachments,
         }));
     }
     for (row, entry) in rows.iter_mut().zip(&reviewed) {
@@ -194,6 +228,8 @@ enum Edit {
     Replace(record::Interchange),
     WifiQr,
     Grant,
+    Tags,
+    Move,
     Attach,
     Export(String),
     Change(records::Change),
@@ -248,6 +284,16 @@ fn item_actions(row: &Reviewed) -> Vec<(String, String, Edit)> {
                 );
             }
         }
+        add(
+            "Edit tags".into(),
+            "Replace the tags on this item",
+            Edit::Tags,
+        );
+        add(
+            "Move to folder".into(),
+            "Choose a destination in this vault",
+            Edit::Move,
+        );
         if row.grantable {
             add(
                 "Grant one field to an agent".into(),
@@ -520,6 +566,14 @@ fn browse(
         return Err(io::Error::other("Vault changed since review"));
     }
     match edit {
+        Edit::Move => {
+            let row = row.unwrap();
+            super::groups::move_item(store, vault, session, row.id, row.revision.clone())?;
+        }
+        Edit::Tags => {
+            let row = row.unwrap();
+            records::Change::prompt_tags()?.save(store, vault, session, row.id, &row.revision)?;
+        }
         Edit::Grant => {
             let row = row.unwrap();
             super::permissions::grant(
@@ -628,4 +682,54 @@ fn browse(
         }
     }
     Ok(Command::Lock)
+}
+
+#[cfg(all(test, windows))]
+#[test]
+fn files_and_grants_follow_active_records_only() {
+    use crate::browser::Section;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("library.kdbx");
+    let key = kdbx::key("synthetic-master-only", None).unwrap();
+    let mut db = kdbx::Session::create(&path, "Fixture", key).unwrap();
+    let login = db
+        .add_login("Login", "fixture", "synthetic-password")
+        .unwrap();
+    let source = dir.path().join("fixture.txt");
+    std::fs::write(&source, b"synthetic-payload").unwrap();
+    db.attach(login, &db.password_revision(login).unwrap(), &source)
+        .unwrap();
+    let otp = record::Interchange::decode(
+        br#"{"version":1,"label":"OTP","category":"totp","fields":{"value":"JBSWY3DPEHPK3PXP","account":"example:owner"}}"#,
+    ).unwrap();
+    db.add_record(&otp).unwrap();
+    let (rows, reviewed) = snapshot(&db);
+    assert_eq!(rows.len(), 2);
+    assert!(rows[0].belongs_to(Section::Files) && rows[0].belongs_to(Section::Logins));
+    assert!(rows[0].details.contains("fixture.txt (17 bytes)"));
+    assert!(!rows[1].belongs_to(Section::Files));
+    for (row, secret) in rows.iter().zip(["synthetic-password", "JBSWY3DPEHPK3PXP"]) {
+        for value in [secret, "synthetic-payload"] {
+            assert!(!row.details.contains(value));
+            assert!(!record::search::matches_candidates(&row.search, value).unwrap());
+        }
+    }
+    let offers_grant = |entry: &Option<Reviewed>| {
+        item_actions(entry.as_ref().unwrap())
+            .iter()
+            .any(|(_, _, action)| matches!(action, Edit::Grant))
+    };
+    assert!(offers_grant(&reviewed[0]));
+    assert!(!offers_grant(&reviewed[1]));
+    db.transition(login, &db.password_revision(login).unwrap(), Action::Trash)
+        .unwrap();
+    let (rows, reviewed) = snapshot(&db);
+    let i = reviewed
+        .iter()
+        .position(|r| r.as_ref().is_some_and(|r| r.id == login))
+        .unwrap();
+    assert!(rows[i].belongs_to(Section::Deleted));
+    assert!(!rows[i].belongs_to(Section::Files));
+    assert!(!rows[i].details.contains("fixture.txt"));
+    assert!(!offers_grant(&reviewed[i]));
 }

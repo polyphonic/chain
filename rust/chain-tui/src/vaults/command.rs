@@ -24,12 +24,13 @@ fn invalid() -> io::Error {
 
 struct Input {
     key: kdbx::DatabaseKey,
-    extra: Factors,
+    extra: Extra,
     record: Option<Interchange>,
     field_value: Option<Zeroizing<String>>,
 }
-enum Factors {
-    Current,
+enum Extra {
+    None,
+    Tags(Vec<String>),
     Change(kdbx::DatabaseKey),
     Merge(kdbx::DatabaseKey, kdbx::DatabaseKey),
 }
@@ -82,14 +83,14 @@ fn input(request: &Request) -> io::Result<Input> {
         return Ok(Input {
             key: factors(create)?,
             extra: match request.operation {
-                Operation::ChangeFactors(_) => Factors::Change(factors(true)?),
+                Operation::ChangeFactors(_) => Extra::Change(factors(true)?),
                 Operation::Merge { .. } => {
                     notice!("Unlock the common backup.");
                     let base = factors(false)?;
                     notice!("Unlock the other copy.");
-                    Factors::Merge(base, factors(false)?)
+                    Extra::Merge(base, factors(false)?)
                 }
-                _ => Factors::Current,
+                _ => Extra::None,
             },
             record: None,
             field_value: None,
@@ -112,22 +113,38 @@ fn input(request: &Request) -> io::Result<Input> {
             value
                 .only_keys(&["masterPassword", "keyFile", "newFactors"])
                 .map_err(|_| invalid())?;
-            Factors::Change(nested_key(&mut value, "newFactors", true)?)
+            Extra::Change(nested_key(&mut value, "newFactors", true)?)
         }
         Operation::Merge { .. } => {
             value
                 .only_keys(&["masterPassword", "keyFile", "baseFactors", "otherFactors"])
                 .map_err(|_| invalid())?;
-            Factors::Merge(
+            Extra::Merge(
                 nested_key(&mut value, "baseFactors", false)?,
                 nested_key(&mut value, "otherFactors", false)?,
             )
+        }
+        Operation::EditTags(..) => {
+            value
+                .only_keys(&["masterPassword", "keyFile", "tags"])
+                .map_err(|_| invalid())?;
+            let tags = value
+                .get("tags")
+                .ok_or_else(invalid)?
+                .array()
+                .map_err(|_| invalid())?
+                .iter()
+                .map(|tag| tag.str().map(str::to_owned))
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(|_| invalid())?;
+            record::edit::validate_tags(&tags).map_err(|_| invalid())?;
+            Extra::Tags(tags)
         }
         _ => {
             value
                 .only_keys(&["masterPassword", "keyFile", "record", "value"])
                 .map_err(|_| invalid())?;
-            Factors::Current
+            Extra::None
         }
     };
     let record = value
@@ -236,17 +253,21 @@ fn open(
     Ok((id, session))
 }
 
-fn summary(session: &kdbx::Session, id: Uuid) -> io::Result<Value> {
+fn summary(session: &kdbx::Session, id: Uuid, tags: bool) -> io::Result<Value> {
     let item = session.record(id)?;
     let attachments = session
         .attachments(id)?
         .into_iter()
         .map(|(name, size)| json!({"name": name, "bytes": size}))
         .collect::<Vec<_>>();
-    Ok(json!({"id":id.to_string(), "label":item.summary.label,
+    let mut summary = json!({"id":id.to_string(), "label":item.summary.label,
         "category":record::category_name(item.summary.category), "revision":format!("{}@{}", item.summary.revision_token(), session.fingerprint()),
         "groupID":session.entry_group(id), "attachments": attachments,
-        "fields":item.fields.0.iter().map(|(key,_)| key).collect::<Vec<_>>() }))
+        "fields":item.fields.0.iter().map(|(key,_)| key).collect::<Vec<_>>() });
+    if tags && item.summary.category != Category::Deleted {
+        summary["tags"] = json!(item.tags);
+    }
+    Ok(summary)
 }
 
 fn info(session: &kdbx::Session) -> Value {
@@ -334,7 +355,7 @@ fn execute(request: Request) -> io::Result<Value> {
     match request.operation {
         Create | Recover(_) => unreachable!(),
         ChangeFactors(expected) => {
-            let Factors::Change(new_key) = extra else { return Err(invalid()) };
+            let Extra::Change(new_key) = extra else { return Err(invalid()) };
             if expected != session.fingerprint() {
                 return Err(io::Error::other("Vault changed. Review db info again."));
             }
@@ -355,7 +376,7 @@ fn execute(request: Request) -> io::Result<Value> {
             Ok(json!({"revision":plan.revision,"rows":rows,"canApply":plan.can_apply}))
         }
         Merge { base, other, output, review } => {
-            let Factors::Merge(base_key, other_key) = extra else { return Err(invalid()) };
+            let Extra::Merge(base_key, other_key) = extra else { return Err(invalid()) };
             let (base, other, output) = (path(&base)?, path(&other)?, path(&output)?);
             if base == other || base == file || file == other {
                 return Err(io::Error::other("Choose three distinct versions."));
@@ -523,7 +544,7 @@ fn execute(request: Request) -> io::Result<Value> {
                 Ok(Value::Array(favorites))
             })
         }
-        List { trash, search, group, category, codes } => store.access(vault, &session)?.owner_metadata(&session, None, || {
+        List { trash, search, tag, group, category, codes } => store.access(vault, &session)?.owner_metadata(&session, None, || {
             let mut rows = Vec::new();
             let image = session.fingerprint();
             let group = group.as_deref().map(uuid).transpose()?;
@@ -538,6 +559,7 @@ fn execute(request: Request) -> io::Result<Value> {
                 match session.library_record(id) {
                     Ok(Some(item)) if (item.summary.category == Category::Deleted) == trash => {
                         if category.is_some_and(|c| c != item.summary.category) { continue; }
+                        if tag.as_ref().is_some_and(|t| !item.tags.contains(t)) { continue; }
                         if codes && kdbx::code_field(&item).is_none() { continue; }
                         if search.as_ref().is_some_and(|q| !record::search::matches(&item, q).unwrap_or(false)) {
                             continue;
@@ -545,15 +567,15 @@ fn execute(request: Request) -> io::Result<Value> {
                         rows.push(json!({"id":id.to_string(), "label":label, "category":record::category_name(item.summary.category),
                                           "groupID":parent, "revision":format!("{}@{image}",item.summary.revision_token())}));
                     }
-                    Err(_) if !trash && !codes && search.is_none() && category.is_none() => rows.push(json!({"id":id.to_string(),"label":label,"unsupported":true})),
+                    Err(_) if !trash && !codes && search.is_none() && category.is_none() && tag.is_none() => rows.push(json!({"id":id.to_string(),"label":label,"unsupported":true})),
                     _ => {}
                 }
             }
             Ok(Value::Array(rows))
         }),
-        Inspect(id) => {
+        Inspect { id, tags } => {
             let id = uuid(&id)?;
-            store.access(vault, &session)?.owner_metadata(&session, Some(id), || summary(&session, id))
+            store.access(vault, &session)?.owner_metadata(&session, Some(id), || summary(&session, id, tags))
         }
         Attachment(id, field) => {
             let id = uuid(&id)?;
@@ -606,6 +628,14 @@ fn execute(request: Request) -> io::Result<Value> {
             let record = record.ok_or_else(invalid)?;
             let revision = store.update_record(vault, session, id, "record.edit", |db|
                 db.edit(id, &revision, Mutation::Replace(&record)))?;
+            saved(&store, vault, &revision)
+        }
+        EditTags(id, token) => {
+            let Extra::Tags(tags) = extra else { return Err(invalid()) };
+            let id = uuid(&id)?;
+            let revision = reviewed(&token, &session)?;
+            let revision = store.update_record(vault, session, id, "record.tags", |db|
+                db.edit(id, &revision, Mutation::Tags(&tags)))?;
             saved(&store, vault, &revision)
         }
         EditField(id, token, field) => {

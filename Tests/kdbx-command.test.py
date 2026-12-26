@@ -735,6 +735,39 @@ class KeePassCommands(unittest.TestCase):
         self.assertEqual(self.command("search", LOGIN), [])
         self.assertEqual(self.command("search", "424242"), [])
 
+    @unittest.skipUnless(os.name == "nt", "Windows command catalog")
+    def test_reviewed_tag_edit_and_exact_filters(self):
+        self.command("create")
+        item = self.command("add", record={"version": 2, "label": "Synthetic", "category": "password",
+                                           "fields": {"password": LOGIN}, "tags": ["Example"]})["id"]
+        self.assertNotIn("tags", self.command("inspect", item))
+        old = self.command("inspect", item, "--tags")
+        self.assertEqual(old["tags"], ["Example"])
+        edit = (item, "--tags", "--expected-revision", old["revision"])
+        tags = ["Café", "Team"]
+        payload = json.dumps(dict(masterPassword=MASTER, tags=tags))
+        before = self.file.read_bytes()
+        for bad in [None, "Team", [123], [""], ["a"] * 33, ["bad\nline"]]:
+            self.command("edit", *edit, reject=True, raw=json.dumps(dict(masterPassword=MASTER, tags=bad)))
+        self.command("edit", *edit, "--field", "password", raw=payload, reject=True)
+        self.command("edit", *edit, raw=json.dumps(dict(masterPassword=MASTER, tags=tags, value="x")), reject=True)
+        self.command("edit", item, "--expected-revision", old["revision"], raw=payload, reject=True)
+        self.assertTrue(self.file.read_bytes() == before)
+        saved = self.command("edit", *edit, raw=payload)
+        self.command("edit", *edit, raw=payload, reject=True)
+        self.assertEqual(self.command("inspect", item, "--tags")["tags"], tags)
+        self.assertEqual(self.command("list", "--tag", "Teamwork"), [])
+        self.assertEqual(self.command("list", "--tag", "Tea"), [])
+        self.assertEqual(self.command("list", "--tag", "team"), [])
+        self.command("list", "--tag", "Team", "--recycle-bin", reject=True)
+        row, = self.command("search", "cafe", "--tag", "Team", "--folder", old["groupID"])
+        self.assertEqual(row["id"], item)
+        self.assertEqual(row["revision"], saved["revision"])
+        self.command("edit", item, "--tags", "--expected-revision", row["revision"],
+                     raw=json.dumps(dict(masterPassword=MASTER, tags=[])))
+        self.assertEqual(self.command("inspect", item, "--tags")["tags"], [])
+        self.assertTrue(self.command("get", item, "--field", "password", "--reveal")["value"] == LOGIN)
+
     def test_field_edit_preserves_unselected_values_and_rejects_stale_or_mixed_input(self):
         self.command("create")
         seed = "JBSWY3DPEHPK3PXP"

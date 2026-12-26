@@ -190,6 +190,21 @@ pub(super) enum Change {
 }
 
 impl Change {
+    pub(super) fn prompt_tags() -> io::Result<Self> {
+        let line = prompt("Tags separated by commas, or Enter to clear: ")?;
+        let tags = if line.is_empty() {
+            if prompt("Clear all tags from this item? [y/N] ")? != "y" {
+                return Err(crate::workspace::lifecycle::relock());
+            }
+            vec![]
+        } else {
+            line.split(',').map(|t| t.trim().to_owned()).collect()
+        };
+        record::edit::validate_tags(&tags)
+            .map_err(|_| invalid("Use up to 32 non-empty tags of up to 128 bytes"))?;
+        Ok(Self::Tags(tags))
+    }
+
     pub(super) fn prompt(
         action: &str,
         access: &Access,
@@ -201,17 +216,7 @@ impl Change {
             "P" => Self::Password(generate()?),
             "e" => Self::Field(field(item)?, hidden_password("New field value (hidden): ")?),
             "B" => Self::Attachment(prompt("File to attach (up to 16 MiB): ")?.into()),
-            "#" => {
-                let line = prompt("Tags separated by commas, or Enter to clear: ")?;
-                let tags = if line.is_empty() {
-                    vec![]
-                } else {
-                    line.split(',').map(|t| t.trim().to_owned()).collect()
-                };
-                record::edit::validate_tags(&tags)
-                    .map_err(|_| invalid("Use up to 32 non-empty tags of up to 128 bytes"))?;
-                Self::Tags(tags)
-            }
+            "#" => Self::prompt_tags()?,
             "n" => Self::Title(prompt("New title: ")?),
             "*" => Self::Lifecycle(Action::Favorite(true), "favorite.set"),
             "-" => Self::Lifecycle(Action::Favorite(false), "favorite.set"),

@@ -320,9 +320,18 @@ fn keepass_windows_sharing_over_stdio() {
     let item = store
         .create_record(vault, open(&store), &login, false)
         .unwrap();
+    let source = home.join("fixture.bin");
+    std::fs::write(&source, b"synthetic-file-payload").unwrap();
+    let file = chain_vault::kdbx::file_record(&source, "Document").unwrap();
+    let document = store.create_file(vault, open(&store), file).unwrap();
     let session = open(&store);
     let owner = store.access(vault, &session).unwrap();
     let record = session.record(item).unwrap();
+    let file = session.record(document).unwrap();
+    assert!(owner
+        .issue(&session, &file, AGENT, "attachment", 5, Approval::Automatic)
+        .is_err());
+    assert!(owner.list(&session).unwrap().is_empty());
     for version in ["2025-06-18", "2025-11-25"] {
         let grant = owner
             .issue(&session, &record, AGENT, "password", 5, Approval::OnUse)
@@ -352,6 +361,9 @@ fn keepass_windows_sharing_over_stdio() {
             request(&mut stream, &mut source, &mut state, started, &mut window).unwrap();
             assert_eq!(window.reviewed, expected_review);
         };
+        client.read(8, document, "attachment");
+        respond(false, &|| false);
+        assert_eq!(client.reply(8)["isError"], true);
         unattended.read(2, item, "password");
         respond(false, &|| false);
         assert_eq!(unattended.reply(2)["isError"], true);

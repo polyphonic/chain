@@ -2,6 +2,7 @@
 import json
 import os
 from pathlib import Path
+import re
 import select
 import subprocess
 import tempfile
@@ -30,13 +31,12 @@ class WindowsTerminal(unittest.TestCase):
         for verb in ("list", "restore", "purge"):
             self.assertEqual(help_text("db", "trash", verb), help_text("db", "recycle-bin", verb))
 
-    def test_demo_search_resize_lock_and_restore(self):
+    def terminal(self, home, *args):
         try:
             from winpty import Backend, PtyProcess
         except ImportError:
             self.skipTest("Requires pywinpty")
-        home = self.enterContext(tempfile.TemporaryDirectory())
-        terminal = PtyProcess.spawn([str(BIN), "tui", "--demo"], backend=Backend.ConPTY,
+        terminal = PtyProcess.spawn([str(BIN), *args], backend=Backend.ConPTY,
                                     dimensions=(35, 120), env=dict(os.environ, CHAIN_HOME=home))
         self.addCleanup(terminal.close, True)
         transcript = ""
@@ -49,11 +49,12 @@ class WindowsTerminal(unittest.TestCase):
             end = time.monotonic() + 6
             while True:
                 remaining = end - time.monotonic()
-                matched = marker in received
+                visible = re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]", "", received)
+                matched = marker in received or marker in visible
                 if remaining <= 0 or not select.select([terminal.fileobj], [], [], min(remaining, .2) if matched else remaining)[0]:
                     if matched:
                         return received
-                    self.fail(f"Missing demo marker: {marker!r} in {received[-180:]!r}")
+                    self.fail(f"Missing terminal marker: {marker!r}")
                 try:
                     chunk = terminal.read(8192)
                 except EOFError:
@@ -62,6 +63,11 @@ class WindowsTerminal(unittest.TestCase):
                     self.fail("Terminal exited before the expected frame")
                 received += chunk
                 transcript += chunk
+        return terminal, expect, lambda: transcript
+
+    def test_demo_search_resize_lock_and_restore(self):
+        home = self.enterContext(tempfile.TemporaryDirectory())
+        terminal, expect, capture = self.terminal(home, "tui", "--demo")
 
         expect("Example login")
         expect("Results", "/")
@@ -74,10 +80,121 @@ class WindowsTerminal(unittest.TestCase):
         locked = expect("\x1b[?1049l", "\x0c")
         closed = expect("\x1b[?1049l", "q")
         self.assertIn("LOCKED", locked + closed)
+        transcript = capture()
         self.assertNotRegex(transcript, r"(?i)\b(Touch ID|Keychain|this Mac|Trash)\b")
         self.assertIn("\x1b[?25h", transcript)
         for secret in ("synthetic-test-only", "demo-wifi-only", "not-a-real-private-key"):
-            self.assertNotIn(secret, transcript)
+            self.assertFalse(secret in transcript)
+
+    def fixture(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        home = str(root / "device")
+        file = str(root / "Fixture.kdbx")
+        master, secret = "synthetic-master-only", "synthetic-protected-field"
+
+        def db(verb, *args, **extra):
+            result = subprocess.run([BIN, "db", verb, file, *args, "--stdin-json"],
+                                    input=json.dumps(dict(masterPassword=master, **extra)).encode(),
+                                    env=dict(os.environ, CHAIN_HOME=home), capture_output=True, timeout=20)
+            self.assertEqual(result.returncode, 0, verb)
+            return json.loads(result.stdout)
+
+        db("create")
+        return root, home, file, master, secret, db
+
+    def open_library(self, home, file, master, marker):
+        terminal, expect, capture = self.terminal(home, file)
+        expect("Enter Unlock")
+        expect("Master password", "\r")
+        expect("Key file path", master + "\r")
+        expect(marker, "\r")
+        return terminal, expect, capture
+
+    def test_keepass_filter_and_edit_selected_tags(self):
+        _, home, file, master, secret, db = self.fixture()
+
+        def add(tag):
+            return db("add", "--allow-duplicate", record={
+                "version": 2, "category": "password", "label": "Same title",
+                "fields": {"password": secret}, "tags": [tag]})["id"]
+        other, target = add("Alpha"), add("Zulu")
+        terminal, expect, capture = self.open_library(home, file, master, "Same title")
+        expect("Tag: Zulu", "\x1bOR")
+        terminal.write("\x1b[B" * 3)
+        self.assertTrue("Zulu" in expect("All items", "\r"))
+        self.assertTrue("No" in expect("missing", "/missing"))
+        expect("Zulu", "\x1b")
+        expect("Enter Actions", "\r")
+        expect("Choose", "\r")
+        expect("tags", "/tags")
+        terminal.write("\r\x1b[B")
+        expect("Tags separated", "\r")
+        expect("Enter Unlock", "Revised\r")
+        expect("\x1b[?1049l", "q")
+        self.assertFalse(any(value in capture() for value in (master, secret)))
+        self.assertEqual(db("inspect", target, "--tags")["tags"], ["Revised"])
+        self.assertEqual(db("inspect", other, "--tags")["tags"], ["Alpha"])
+
+    def test_keepass_move_between_identically_named_folders(self):
+        _, home, file, master, secret, db = self.fixture()
+        for _ in range(2):
+            root = db("groups")[0]
+            db("mkdir", root["id"], "--name", "Team", "--expected-revision", root["revision"])
+        root, first, second = db("folders")
+        self.assertEqual(first["path"], second["path"])
+
+        def add(group):
+            item = db("add", "--allow-duplicate", record={
+                "version": 2, "category": "password", "label": "Same title",
+                "fields": {"password": secret}})["id"]
+            db("mv", item, group["id"], "--yes", "--expected-revision", db("show", item)["revision"])
+            return item
+
+        other, target = add(first), add(second)
+        terminal, expect, capture = self.open_library(home, file, master, "Same title")
+        expect("Team", "\x1bOR")
+        terminal.write("\x1b[B" * 2)
+        expect("All items", "\r")
+        expect("Enter Actions", "\r")
+        expect("Choose", "\r")
+        expect("folder", "/folder")
+        terminal.write("\r\x1b[B")
+        expect("Destination folder", "\r")
+        # Root is the first destination. The review must name the filtered item.
+        expect(target, "\r")
+        expect("Type MOVE", "\r")
+        expect("Saved locally", "MOVE\r")
+        expect("Enter Unlock", "\r")
+        expect("\x1b[?1049l", "q")
+        self.assertFalse(any(value in capture() for value in (master, secret)))
+        self.assertEqual(db("show", target)["groupID"], root["id"])
+        self.assertEqual(db("show", other)["groupID"], first["id"])
+        self.assertEqual(db("list", "--folder", second["id"]), [])
+
+    @unittest.skipUnless(os.environ.get("CHAIN_KEEPASSXC_CLI"), "Requires KeePassXC CLI")
+    def test_keepass_files_includes_passwordless_document(self):
+        root, home, file, master, secret, db = self.fixture()
+        db("add", record={"version": 1, "category": "password", "label": "A login",
+                          "fields": {"password": secret}})
+        source = root / "fixture.bin"
+        source.write_bytes(b"synthetic-file-payload")
+        # The type filter is available when Files contains at least two kinds.
+        db("import-file", source, "--label", "Standalone")
+        for verb, args in [("add", []), ("attachment-import", [source.name, source])]:
+            result = subprocess.run([os.environ["CHAIN_KEEPASSXC_CLI"], verb, "-q", file, "Document", *args],
+                                    input=master + "\n", text=True, capture_output=True, timeout=20)
+            self.assertEqual(result.returncode, 0, verb)
+        self.assertEqual(db("search", "synthetic-file-payload"), [])
+        terminal, expect, capture = self.open_library(home, file, master, "A login")
+        terminal.write("\x1b[D")
+        expect("fixture.bin", "\x1b[B" * 5)
+        expect("Attachments", "]")
+        expect("Enter Actions", "\x1b[C\r")
+        expect("Choose", "\r")
+        expect("Export", "/Export")
+        expect("Enter Unlock", "\x0c")
+        expect("\x1b[?1049l", "q")
+        self.assertFalse(any(value in capture() for value in (master, secret, "synthetic-file-payload")))
 
 
 if __name__ == "__main__":
