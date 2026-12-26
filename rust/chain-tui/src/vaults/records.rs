@@ -136,6 +136,7 @@ pub(super) fn pick(
                     && item.summary.category != Category::Password)
                 || (filter == "x" && item.summary.category != Category::RecoveryCode)
                 || (filter == "favorites" && !record::is_favorite(&item).unwrap_or(false))
+                || (filter == "grant" && !super::permissions::grantable(&item))
                 || query.is_some_and(|q| !record::search::matches(&item, q).unwrap_or(false))
             {
                 continue;

@@ -45,6 +45,8 @@ The 2,560-byte Windows limit includes the encoded record and metadata. Use KeePa
 
 Choose **Share one field with an agent** on a login, or run `windows share` with the item ID, current revision, field (`username` or `password`) and agent name. Review the login, field and unverified launcher name, type `SHARE` and confirm with Windows Hello. The launcher runs `chain-tui.exe mcp --windows UUID --agent NAME --no-prompt` and can call only `chain_read`. Keep the sharing window open for up to five minutes. Closing it or changing the login ends access. A recipient can keep any value it has already received. Never put unlock factors in an MCP configuration.
 
+For KeePass, open an item’s actions and choose **Grant one field to an agent**. The grant lasts 1 to 1,440 minutes. Each sharing window lasts at most five minutes. For **Ask on each read**, enable Windows Hello quick unlock in the same terminal session first. Press F2, choose **Open agent sharing window** and enter the same launcher name. Use `chain-tui.exe mcp --db UUID --agent NAME` in the launcher. Adding `--no-prompt` denies reads that need approval. Review or revoke grants under **Agent access**.
+
 For `db clip` and `windows clip`, leave the CLI running until the copy expires. Chain asks Windows to exclude the copy from clipboard history. Before clearing the clipboard, Chain checks the owner and a marker unique to that copy. Copying something else replaces the marker. Crashes, forced termination or a busy clipboard can prevent cleanup.
 
 ## Imported OpenPGP keys

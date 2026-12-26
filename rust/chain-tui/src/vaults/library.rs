@@ -12,6 +12,7 @@ struct Reviewed {
     revision: String,
     category: Category,
     favorite: bool,
+    grantable: bool,
     fields: Vec<String>,
     attachments: Vec<(String, usize)>,
 }
@@ -168,6 +169,7 @@ fn snapshot(session: &kdbx::Session) -> (Vec<Row>, Vec<Option<Reviewed>>) {
             revision: item.summary.revision_token(),
             category,
             favorite,
+            grantable: super::permissions::grantable(&item),
             fields,
             attachments: session.attachments(id).unwrap_or_default(),
         }));
@@ -191,6 +193,7 @@ enum Edit {
     New,
     Replace(record::Interchange),
     WifiQr,
+    Grant,
     Attach,
     Export(String),
     Change(records::Change),
@@ -244,6 +247,13 @@ fn item_actions(row: &Reviewed) -> Vec<(String, String, Edit)> {
                     Edit::Copy(Some(field.clone())),
                 );
             }
+        }
+        if row.grantable {
+            add(
+                "Grant one field to an agent".into(),
+                "Review the launcher, duration and approval",
+                Edit::Grant,
+            );
         }
         add(
             "Add attachment".into(),
@@ -510,6 +520,15 @@ fn browse(
         return Err(io::Error::other("Vault changed since review"));
     }
     match edit {
+        Edit::Grant => {
+            let row = row.unwrap();
+            super::permissions::grant(
+                &store.access(vault, &session)?,
+                &session,
+                row.id,
+                &row.revision,
+            )?;
+        }
         Edit::Attach => {
             let row = row.unwrap();
             records::Change::Attachment(prompt("File to attach (up to 16 MiB): ")?.into()).save(

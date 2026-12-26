@@ -1412,15 +1412,14 @@ impl Share {
         self.policy
             .require(self.access.vault)
             .map_err(|_| record::Code::Denied)?;
-        let time = self.time()?;
         let policy = self.access.read().map_err(|_| record::Code::Denied)?;
-        Ok(authz::permitted(&policy, &self.agent, time)?
+        Ok(authz::permitted(&policy, &self.agent, self.time()?)?
             .into_iter()
             .filter(|g| self.grants.contains(g))
             .cloned()
             .collect())
     }
-    fn check(&self, original: &[Grant]) -> record::Result<()> {
+    fn check_grants(&self, original: &[Grant]) -> record::Result<()> {
         self.access
             .catalog_binding()
             .map_err(|_| record::Code::Denied)?;
@@ -1428,18 +1427,18 @@ impl Share {
         if !original.iter().all(|g| current.contains(g)) {
             return Err(record::Code::Denied);
         }
+        Ok(())
+    }
+    fn check(&self, original: &[Grant]) -> record::Result<()> {
+        self.check_grants(original)?;
         let bytes = files::read(&self.access.vault_path, crate::kdbx::MAX_FILE)
             .map_err(|_| record::Code::Denied)?;
         if files::digest(&bytes) != self.fingerprint {
             return Err(record::Code::Conflict);
         }
-        // The file read can wait on a provider. Check the device policy again
-        // after it returns, immediately before handing the result to the host.
-        #[cfg(target_os = "macos")]
-        self.policy
-            .require(self.access.vault)
-            .map_err(|_| record::Code::Denied)?;
-        Ok(())
+        // A provider read may block while the owner removes the registration,
+        // revokes a grant or the window expires. Check again before delivery.
+        self.check_grants(original)
     }
     pub fn validate(&self, pending: &Disclosure) -> record::Result<()> {
         self.check(&pending.original)
@@ -1545,7 +1544,7 @@ impl Share {
                         &grant,
                         &self.current()?,
                         &self.agent,
-                        time,
+                        self.time()?,
                         row.summary.category,
                         *kind,
                         false,
