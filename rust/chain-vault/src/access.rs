@@ -801,6 +801,93 @@ impl Access {
         })
     }
 
+    pub fn export_key(
+        &self,
+        session: &Session,
+        id: Uuid,
+        revision: &str,
+        destination: &std::path::Path,
+    ) -> io::Result<()> {
+        use record::presentation::{note_kind, NoteKind};
+        let bytes = self.owner_read_with_context(
+            session,
+            "read",
+            Some(id),
+            ReceiptContext::Attachment { sharing: true },
+            || {
+                let item = session.record(id)?;
+                record::require_user_record(&item).map_err(|_| denied())?;
+                if item.summary.revision_token() != revision || note_kind(&item) != NoteKind::KeyFile
+                {
+                    return Err(invalid("Review the current key backup again"));
+                }
+                let (name, bytes) = if let Some(name) = record::presentation::native_file(&item) {
+                    (name.to_owned(), session.attachment_bytes(id, revision, name)?)
+                } else {
+                    let raw = item.field("attachment").ok_or_else(denied)?;
+                    let (name, bytes) = record::validate::attachment(raw).map_err(|_| denied())?;
+                    (name, zeroize::Zeroizing::new(bytes))
+                };
+                // A native editor can add a binary outside Chain's field bindings.
+                let attachments = session.attachments(id)?;
+                if bytes.is_empty()
+                    || name.eq_ignore_ascii_case("chain-profile-1.part")
+                    || !matches!(attachments.as_slice(), [(file, size)] if file == &name && *size == bytes.len())
+                    || item
+                        .metadata
+                        .get("chain")
+                        .and_then(|m| m.as_object())
+                        .and_then(|m| m.get("keyFilesV1"))
+                        .is_some()
+                    || item.field_types.0.iter().any(|(field, kind)| {
+                        field != "attachment" && *kind == chain_engine::policy::FieldType::Attachment
+                    })
+                    || ["chainPublicKey", "chainPart2", "chainPart3", "chainPart4"]
+                        .iter()
+                        .any(|field| item.field(field).is_some())
+                {
+                    return Err(invalid("Use the original app to export a multipart backup"));
+                }
+                Ok(bytes)
+            },
+        )?;
+        session.write_attachment(destination, &bytes)
+    }
+
+    /// Owner terminal JSON disclosure. Files added by another editor above
+    /// the import bound still use direct, reviewed export to a private file.
+    pub fn read_attachment(
+        &self,
+        session: &Session,
+        id: Uuid,
+        revision: &str,
+        field: &str,
+    ) -> io::Result<serde_json::Value> {
+        use base64::{engine::general_purpose::STANDARD, Engine};
+        self.owner_read_with_context(
+            session, "read", Some(id), ReceiptContext::Attachment { sharing: true }, || {
+                let item = session.record(id)?;
+                record::require_user_record(&item).map_err(|_| denied())?;
+                if item.summary.revision_token() != revision {
+                    return Err(invalid("Review the current file again"));
+                }
+                if let ("attachment", Some(name)) = (field, record::presentation::native_file(&item)) {
+                    let bytes = session.attachment_bytes(id, revision, name)?;
+                    if bytes.len() as u64 > crate::kdbx::MAX_ATTACHMENT {
+                        return Err(invalid("Use attachment export for files above 16 MiB"));
+                    }
+                    return Ok(serde_json::json!({"name": name, "data": STANDARD.encode(bytes.as_slice())}));
+                }
+                if item.field_type(field) != chain_engine::policy::FieldType::Attachment {
+                    return Err(invalid("Choose an attachment field"));
+                }
+                let raw = item.field(field).ok_or_else(denied)?;
+                let (name, data) = record::validate::attachment(raw).map_err(|_| denied())?;
+                Ok(serde_json::json!({"name":name, "data": STANDARD.encode(data)}))
+            },
+        )
+    }
+
     pub fn export_attachment(
         &self,
         session: &Session,
@@ -1050,6 +1137,41 @@ impl DocumentBinding {
         Ok(access)
     }
 
+    pub(crate) fn check_replacement(
+        &self,
+        session: &Session,
+        source: &std::path::Path,
+    ) -> io::Result<()> {
+        if source.canonicalize()? != self.source || session.path() == self.source {
+            return Err(denied());
+        }
+        self.access(session)?.check(session)
+    }
+
+    /// Polling hint only. Reading grants still requires the authenticated image.
+    #[cfg(target_vendor = "apple")]
+    pub(crate) fn grant_stamp(&self) -> io::Result<String> {
+        use std::os::unix::fs::MetadataExt;
+        let file = self
+            .catalog
+            .with_file_name("permissions")
+            .join(self.vault.to_string())
+            .join("grants.json");
+        match std::fs::symlink_metadata(file) {
+            Ok(meta) if meta.is_file() => Ok(format!(
+                "{}:{}:{}:{}:{}",
+                meta.dev(),
+                meta.ino(),
+                meta.len(),
+                meta.ctime(),
+                meta.ctime_nsec()
+            )),
+            Ok(_) => Err(denied()),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok("absent".into()),
+            Err(error) => Err(error),
+        }
+    }
+
     pub(crate) fn begin_edit(&self, session: &Session) -> io::Result<DocumentEdit> {
         let store = crate::catalog::Store::open(self.catalog.parent().ok_or_else(denied)?)?;
         let catalog_lock = store.lock_current()?;
@@ -1296,7 +1418,7 @@ impl Share {
         if !original.iter().all(|g| current.contains(g)) {
             return Err(record::Code::Denied);
         }
-        let bytes = files::read(&self.access.vault_path, 32 * 1024 * 1024)
+        let bytes = files::read(&self.access.vault_path, crate::kdbx::MAX_FILE)
             .map_err(|_| record::Code::Denied)?;
         if files::digest(&bytes) != self.fingerprint {
             return Err(record::Code::Conflict);

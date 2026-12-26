@@ -6,6 +6,84 @@ use std::fs;
 const PASSWORD: &str = "synthetic-master-password-only";
 
 #[test]
+fn chainlock_guards_create_and_save_and_respects_existing_legacy_locks() {
+    use fs2::FileExt;
+    use std::io::ErrorKind;
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("Sample.v1.kdbx");
+    let current = dir.path().join("Sample.v1.kdbx.chainlock");
+    let old = dir.path().join("Sample.v1.kdbx.chain-lock");
+    let hold = |name: &std::path::Path| {
+        let mut options = fs::OpenOptions::new();
+        options.read(true).write(true).create(true).truncate(false);
+        #[cfg(unix)]
+        std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+        let file = options.open(name).unwrap();
+        file.try_lock_exclusive().unwrap();
+        file
+    };
+    let master = uuid::Uuid::new_v4().to_string();
+    let create = || Session::create(&path, "Fixture", key(&master, None).unwrap());
+    let guard = hold(&current);
+    assert!(matches!(create(), Err(e) if e.kind() == ErrorKind::WouldBlock));
+    assert!(!path.exists());
+    drop(guard);
+    fs::remove_file(&current).unwrap();
+    let mut session = create().unwrap();
+    assert_eq!(fs::metadata(&current).unwrap().len(), 0);
+    assert!(!old.exists());
+    let before = fs::read(&path).unwrap();
+    let value = uuid::Uuid::new_v4().to_string();
+    session.add_login("Fixture", "user", &value).unwrap();
+    for name in [&current, &old] {
+        let guard = hold(name);
+        assert_eq!(
+            session.save_in(dir.path(), None).unwrap_err().kind(),
+            ErrorKind::WouldBlock
+        );
+        assert_eq!(fs::read(&path).unwrap(), before);
+        drop(guard);
+    }
+    session.save_in(dir.path(), None).unwrap();
+    for name in [&current, &old] {
+        assert_eq!(fs::metadata(name).unwrap().len(), 0);
+        drop(hold(name));
+    }
+}
+
+#[test]
+fn key_backup_keeps_native_provenance_and_original_bytes_across_reopen() {
+    use chain_engine::record::{presentation, validate};
+    use std::io::Write;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("synthetic.kdbx");
+    let mut source = tempfile::NamedTempFile::new_in(dir.path()).unwrap();
+    let bytes = b"\xc5\x06\x04\0\0\0\0\x01";
+    source.write_all(bytes).unwrap();
+    let input = source.into_temp_path();
+    let location = input.to_str().unwrap();
+    let draft = chain_vault::kdbx::key_record(location, "Fixture").unwrap();
+    let master = uuid::Uuid::new_v4().to_string();
+    let mut db = Session::create(&path, "Synthetic", key(&master, None).unwrap()).unwrap();
+    let id = draft.insert(&mut db, uuid::Uuid::new_v4()).unwrap();
+    db.save_in(dir.path(), None).unwrap();
+    drop(db);
+    let db = Session::open(&path, key(&master, None).unwrap(), None).unwrap();
+    let item = db.record(id).unwrap();
+    let reviewed = format!("{}@{}", item.summary.revision_token(), db.fingerprint());
+    assert_eq!(db.key_backups().unwrap(), vec![(id, "Fixture".into(), reviewed)]);
+    assert_eq!(presentation::note_kind(&item), presentation::NoteKind::KeyFile);
+    let row: serde_json::Value = serde_json::from_str(&item.encode()).unwrap();
+    assert_eq!(
+        row["metadata"]["chain"]["keySourceV1"],
+        serde_json::json!({"kind":"openPGP","provider":"OpenPGP","path":location})
+    );
+    let (_, data) = validate::attachment(item.field("attachment").unwrap()).unwrap();
+    assert_eq!(data.as_slice(), bytes);
+}
+
+#[test]
 fn create_edit_reopen_and_change_factors_with_encrypted_backup() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("synthetic.kdbx");

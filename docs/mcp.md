@@ -2,6 +2,8 @@
 
 Each server process uses one vault and one agent name. Configure a separate named connection in the host for each vault. The agent cannot list vaults or switch between them through a tool call.
 
+Only the owner can import files or keys, using the app or terminal. Keychain accepts up to 16 KiB (16,384 bytes) per file. KeePass accepts up to 16 MiB per import. Never send file contents or key material in an MCP request.
+
 Run `chain vault list` in the same environment as the launcher. Use `chain --vault my-company mcp --agent build` for a Keychain vault. For a registered KeePass vault, open its sharing window and use `chain mcp --db my-company-2 --agent build`. `--vault`, `--db` and the legacy `--kdbx-vault` accept a UUID or local alias wherever they select a vault by ID. File paths and item IDs keep their existing syntax.
 
 Aliases are local to the device and catalog. A vault rename leaves the alias unchanged. Change the alias separately with `chain vault alias --db my-company-2 --name work-file`. For saved launchers, prefer `chain agent config` on Mac. It writes the resolved UUID into the preview, so later alias edits cannot change the connection.

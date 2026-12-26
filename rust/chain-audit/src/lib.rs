@@ -3,6 +3,8 @@
 #[cfg(target_vendor = "apple")]
 mod apple;
 #[cfg(target_vendor = "apple")]
+pub use apple::check_file_acl;
+#[cfg(target_vendor = "apple")]
 mod enrollment;
 mod ffi;
 #[cfg(target_vendor = "apple")]

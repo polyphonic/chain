@@ -17,7 +17,7 @@ pub trait OwnerSource {
     fn check_session(&mut self) -> Result<(), Code>;
     fn read(&mut self, id: Uuid) -> Result<Item, Code>;
     fn revision(&mut self, id: Uuid) -> Result<String, Code>;
-    /// Inline Chain records use the existing 8 KiB decoder. An adapter with
+    /// Inline Chain records use the 16 KiB decoder. An adapter with
     /// native binary storage can resolve a file at this exact item revision.
     fn attachment(&mut self, item: &Item, field: &str) -> Result<(String, Vec<u8>), Code> {
         record::validate::attachment(item.field(field).ok_or(Code::NotFound)?)

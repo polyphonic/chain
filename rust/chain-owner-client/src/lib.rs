@@ -711,7 +711,7 @@ impl Client {
         }
     }
     pub fn finished(&self) -> bool {
-        self.worker.as_ref().map_or(true, JoinHandle::is_finished)
+        self.worker.as_ref().is_none_or(JoinHandle::is_finished)
     }
 }
 impl Drop for Client {
@@ -2014,7 +2014,7 @@ fn serve(
                                 || saved
                                     .revision
                                     .as_ref()
-                                    .map_or(true, |r| r.eq_ignore_ascii_case(&expected))
+                                    .is_none_or(|r| r.eq_ignore_ascii_case(&expected))
                             {
                                 return Err(Failure::Protocol);
                             }

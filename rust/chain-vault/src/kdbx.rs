@@ -26,7 +26,8 @@ use uuid::Uuid;
 pub use versions::{versions, Comparison, RecoverySource};
 
 const REVISION_KEY: &str = "chain.v1.revision";
-pub(crate) const MAX_FILE: u64 = 32 * 1024 * 1024;
+pub(crate) const MAX_FILE: u64 = 128 * 1024 * 1024;
+pub(crate) const MAX_ATTACHMENT: u64 = 16 * 1024 * 1024;
 // Deliberately no Debug implementation: neither keys nor decrypted records log.
 pub struct Session {
     path: PathBuf,
@@ -51,8 +52,12 @@ pub fn code_field(item: &Item) -> Option<&'static str> {
 
 /// Read a user-selected inline attachment under the same bound as the shared record type.
 pub fn read_attachment(path: &Path) -> io::Result<String> {
+    encode_attachment(path, files::read(path, record::validate::INLINE_BYTES as u64)?)
+}
+
+fn encode_attachment(path: &Path, bytes: Vec<u8>) -> io::Result<String> {
     use base64::{engine::general_purpose::STANDARD, Engine};
-    let bytes = zeroize::Zeroizing::new(files::read(path, 8192)?);
+    let bytes = zeroize::Zeroizing::new(bytes);
     let name = path
         .file_name()
         .and_then(|n| n.to_str())
@@ -64,34 +69,65 @@ pub fn read_attachment(path: &Path) -> io::Result<String> {
     Ok(value)
 }
 
-/// Match the native file record, including the nonsecret filename placeholder.
-pub fn file_record(path: &Path, label: &str) -> io::Result<Interchange> {
+pub struct FileImport {
+    pub draft: Interchange,
+    binary: Option<zeroize::Zeroizing<Vec<u8>>>,
+}
+
+impl FileImport {
+    pub fn insert(self, session: &mut Session, id: Uuid) -> io::Result<Uuid> {
+        session.insert_with_file(id, &self.draft, self.binary.as_deref().map(Vec::as_slice))
+    }
+}
+
+pub fn key_record(source: &str, label: &str) -> io::Result<FileImport> {
+    file_import(Path::new(source), label, true)
+}
+
+pub fn file_record(path: &Path, label: &str) -> io::Result<FileImport> {
+    file_import(path, label, false)
+}
+
+fn file_import(path: &Path, label: &str, key: bool) -> io::Result<FileImport> {
     use record::Value;
-    let attachment = read_attachment(path)?;
+    let mut bytes = zeroize::Zeroizing::new(if key {
+        files::read_private(path, MAX_ATTACHMENT)?
+    } else {
+        files::read(path, MAX_ATTACHMENT)?
+    });
     let name = path
         .file_name()
         .and_then(|s| s.to_str())
+        .filter(|s| portable_name(s))
         .ok_or_else(|| invalid("Missing filename"))?;
-    let app = Value::Object(Map(vec![
+    let mut app = Map(vec![
         ("kind".into(), Value::String("file".into())),
         ("fileType".into(), Value::String("public.data".into())),
-    ]));
-    Interchange::new(
-        label,
-        Category::SecureNote,
-        Map(vec![
-            ("value".into(), name.into()),
-            ("attachment".into(), attachment),
-        ]),
-        vec![],
-        Map(vec![(
-            "attachment".into(),
-            chain_engine::policy::FieldType::Attachment,
-        )]),
-        Map(vec![("chain".into(), app)]),
-        StoragePolicy::ICloud,
-    )
-    .map_err(edit_error)
+    ]);
+    if key {
+        let source = path.to_str().ok_or_else(|| invalid("Choose a Unicode path"))?;
+        app.insert("keySourceV1", record::key_backup::source(label, source, name, &bytes)
+            .map_err(|_| invalid("Choose an OpenPGP key export or an OpenSSH private key"))?);
+    }
+    let mut fields = Map(vec![("value".into(), name.into())]);
+    let mut types = Map::default();
+    // Both paths write a KeePass Binary. Keep old descriptors where possible.
+    let binary = if bytes.len() <= record::validate::INLINE_BYTES && name.len() <= 128 {
+        fields.insert("attachment", encode_attachment(path, std::mem::take(&mut *bytes))?);
+        types.insert("attachment", chain_engine::policy::FieldType::Attachment);
+        None
+    } else {
+        app.insert("nativeFileV1", Value::String(name.into()));
+        Some(bytes)
+    };
+    let draft = Interchange::new(label, Category::SecureNote, fields, vec![], types,
+        Map(vec![("chain".into(), Value::Object(app))]), StoragePolicy::ICloud).map_err(edit_error)?;
+    Ok(FileImport { draft, binary })
+}
+
+fn portable_name(s: &str) -> bool {
+    !s.is_empty() && s.len() <= 255 && !record::text::has_control(s)
+        && !s.contains(['/', '\\']) && !matches!(s, "." | "..")
 }
 
 pub fn key(password: &str, key_file: Option<&Path>) -> io::Result<DatabaseKey> {
@@ -115,7 +151,7 @@ fn encode_new(db: &Database, key: &DatabaseKey) -> io::Result<(Vec<u8>, document
     db.save(&mut bytes, key.clone())
         .map_err(|_| invalid("KDBX encryption failed; original retained"))?;
     if bytes.len() as u64 > MAX_FILE {
-        return Err(invalid("Vault exceeds the initial 32 MiB limit"));
+        return Err(invalid("Vault exceeds 128 MiB"));
     }
     let document = document::Portable::open(&bytes, key)?;
     let restored = document.model()?;
@@ -200,7 +236,7 @@ impl Session {
             return Err(invalid("Enter a vault name of at most 256 bytes"));
         }
         let path = absolute_new_path(path)?;
-        let _guard = files::lock(&path.with_extension("kdbx.chain-lock"))?;
+        let _guard = files::lock_kdbx(&path)?;
         if path.try_exists()? {
             return Err(io::Error::new(
                 io::ErrorKind::AlreadyExists,
@@ -301,6 +337,29 @@ impl Session {
         rows.sort_by(|a, b| a.1.cmp(&b.1).then(a.0.cmp(&b.0)));
         rows
     }
+    /// Only managed records carry Chain key attachments. Unrelated native
+    /// entries can lack a password, but a damaged descriptor must fail the list.
+    pub fn key_backups(&self) -> io::Result<Vec<(Uuid, String, String)>> {
+        use record::presentation::{note_kind, NoteKind};
+        let mut rows = Vec::new();
+        let image = self.fingerprint();
+        for entry in self.database.iter_all_entries() {
+            if !records::is_managed(&entry) {
+                continue;
+            }
+            let id = entry.id().uuid();
+            let Some(item) = self.library_record(id)? else {
+                continue;
+            };
+            if record::require_user_record(&item).is_ok() && note_kind(&item) == NoteKind::KeyFile {
+                let token = format!("{}@{image}", item.summary.revision_token());
+                rows.push((id, item.summary.label, token));
+            }
+        }
+        rows.sort_by(|a, b| a.1.cmp(&b.1).then(a.0.cmp(&b.0)));
+        Ok(rows)
+    }
+
     pub fn add_login(&mut self, title: &str, username: &str, password: &str) -> io::Result<Uuid> {
         self.add_record(&Self::login_record(title, username, password)?)
     }
@@ -339,6 +398,10 @@ impl Session {
         self.insert_record(Uuid::new_v4(), record)
     }
     pub fn insert_record(&mut self, id: Uuid, record: &Interchange) -> io::Result<Uuid> {
+        self.insert_with_file(id, record, None)
+    }
+
+    fn insert_with_file(&mut self, id: Uuid, record: &Interchange, bytes: Option<&[u8]>) -> io::Result<Uuid> {
         if self.database.entry(EntryId::from_uuid(id)).is_some()
             || self
                 .database
@@ -376,6 +439,9 @@ impl Session {
             })?;
         let mut candidate = self.portable.clone();
         candidate.insert_many(std::slice::from_ref(&item))?;
+        if let Some(bytes) = bytes {
+            candidate.put_file(id, &item, bytes)?;
+        }
         self.install_document(candidate, std::iter::once(&item))?;
         self.invalidate_grants.insert(id);
         Ok(id)
@@ -416,16 +482,27 @@ impl Session {
         if records::is_managed(&entry) {
             return records::read(&entry).map(Some);
         }
+        Self::external_record(&entry).map(Some)
+    }
+
+    fn external_record(entry: &keepass::db::EntryRef<'_>) -> io::Result<Item> {
+        let id = entry.id().uuid();
         let title = entry
             .get_title()
             .filter(|s| !s.trim().is_empty())
             .unwrap_or("Untitled");
-        let password = entry
-            .get_password()
-            .ok_or_else(|| invalid("Choose a KeePass login with a Password field"))?;
-        let mut values = Map(vec![("password".into(), password.to_owned())]);
+        // KeePassXC also supports entries containing only a document.
+        let password = entry.get_password();
+        let document = password.is_none_or(str::is_empty)
+            && (entry.attachments_named().next().is_some() || revision_of(entry).is_ok());
+        let mut values = if document {
+            Map(vec![("value".into(), entry.get("Notes").filter(|v| !v.is_empty()).unwrap_or(title).to_owned())])
+        } else {
+            Map(vec![("password".into(), password.ok_or_else(|| invalid("Choose a KeePass login with a Password field"))?.to_owned())])
+        };
         let mut types = Map::default();
         for (name, native) in [("username", "UserName"), ("url", "URL"), ("notes", "Notes")] {
+            if document { continue; }
             if let Some(value) = entry.get(native).filter(|v| !v.is_empty()) {
                 values.insert(name, value.to_owned());
                 if entry
@@ -439,7 +516,7 @@ impl Session {
         }
         // Unrecognized OTP schemes stay in the original document. A supported
         // external field follows the same display and agent rules as an enrolled OTP.
-        if let Some(otp) = entry.get("otp").filter(|value| {
+        if let Some(otp) = entry.get("otp").filter(|value| !document && {
             if value.starts_with("otpauth://") {
                 record::totp_from_uri(value).is_ok()
             } else {
@@ -451,7 +528,7 @@ impl Session {
         }
         let login = Interchange::new(
             title,
-            Category::Password,
+            if document { Category::SecureNote } else { Category::Password },
             values,
             entry.tags.clone(),
             types,
@@ -459,18 +536,17 @@ impl Session {
             StoragePolicy::ICloud,
         )
         .map_err(edit_error)?;
-        let initial = entry.id().uuid().to_string();
-        let revision = revision_of(&entry).unwrap_or(&initial);
+        let initial = id.to_string();
+        let revision = revision_of(entry).unwrap_or(&initial);
         login
             .item(
-                &id.to_string(),
+                &initial,
                 revision,
                 entry
                     .times
                     .last_modification
                     .map_or(0., |t| t.and_utc().timestamp() as f64),
             )
-            .map(Some)
             .map_err(edit_error)
     }
 
@@ -492,21 +568,16 @@ impl Session {
         let name = source
             .file_name()
             .and_then(|n| n.to_str())
-            .filter(|s| {
-                !s.is_empty()
-                    && s.len() <= 255
-                    && !record::text::has_control(s)
-                    && !s.contains(['/', '\\'])
-            })
+            .filter(|s| portable_name(s))
             .ok_or_else(|| invalid("Choose a file with a portable name"))?;
-        self.edit_attachment(id, expected, name, Some(source))
+        self.edit_attachment(id, expected, name, Some(files::read(source, MAX_ATTACHMENT)?))
     }
     fn edit_attachment(
         &mut self,
         id: Uuid,
         expected: &str,
         name: &str,
-        source: Option<&Path>,
+        source: Option<Vec<u8>>,
     ) -> io::Result<()> {
         let previous = self.record(id)?;
         record::require_user_record(&previous).map_err(edit_error)?;
@@ -519,14 +590,17 @@ impl Session {
         )
         .map_err(edit_error)?;
         let mut candidate = self.portable.clone();
-        candidate.change(id, &previous, &next)?;
-        let hash = if let Some(source) = source {
-            let bytes = files::read(source, 16 * 1024 * 1024)?;
+        candidate.touch(id, &next)?;
+        let hash = if let Some(bytes) = source {
+            if !portable_name(name) || bytes.len() as u64 > MAX_ATTACHMENT {
+                return Err(invalid("Choose a portable filename and a file up to 16 MiB"));
+            }
             let hash = files::digest(&bytes);
             candidate.attach(id, name, bytes)?;
             Some(hash)
         } else {
-            if records::Image::new(&previous)?.binaries.contains_key(name) {
+            if record::presentation::native_file(&previous) == Some(name)
+                || records::Image::new(&previous)?.binaries.contains_key(name) {
                 return Err(invalid(
                     "This file belongs to an attachment field. Edit the record instead.",
                 ));
@@ -543,10 +617,20 @@ impl Session {
             (None, None) => true,
             _ => false,
         };
-        if !verified {
+        let saved = if records::is_managed(&entry) {
+            records::read(&entry)?
+        } else {
+            Self::external_record(&entry)?
+        };
+        if !verified
+            || saved.summary.revision_token() != next.summary.revision_token()
+            || records::Image::new(&saved)? != records::Image::new(&next)?
+        {
             return Err(invalid("Attachment verification failed"));
         }
-        self.install_document(candidate, std::iter::once(&next))
+        self.portable = candidate;
+        self.database = model;
+        Ok(())
     }
 
     pub fn export_attachment(
@@ -574,9 +658,11 @@ impl Session {
             .database
             .entry(EntryId::from_uuid(id))
             .ok_or_else(|| invalid("Entry missing"))?;
-        let attachment = entry
-            .attachment_by_name(field)
-            .ok_or_else(|| invalid("Choose a listed attachment filename"))?;
+        let mut matches = entry.attachments_named().filter(|(name, _)| *name == field);
+        let (_, attachment) = matches.next().ok_or_else(|| invalid("Choose a listed attachment filename"))?;
+        if matches.next().is_some() {
+            return Err(invalid("Choose a distinct attachment filename"));
+        }
         Ok(zeroize::Zeroizing::new(attachment.data.get().to_vec()))
     }
 
@@ -587,11 +673,11 @@ impl Session {
                 .parent()
                 .ok_or_else(|| invalid("Choose a destination folder"))?,
         )?;
-        #[cfg(windows)]
-        files::windows::private(temp.path())?;
+        files::require_private(temp.as_file())?;
         temp.write_all(data)?;
         temp.as_file().sync_all()?;
         self.unchanged()?;
+        files::require_private(temp.as_file())?;
         temp.persist_noclobber(destination).map_err(|e| e.error)?;
         files::sync_parent(destination)
     }
@@ -630,6 +716,43 @@ impl Session {
             return Err(invalid("Choose the original record type"));
         }
         self.replace(id, &previous, &next)
+    }
+
+    /// Replace only the selected file. Capture history and retain any other
+    /// native attachments, even when the file crosses the inline threshold.
+    fn write_wallet_file(&mut self, id: Uuid, expected: Option<&str>, draft: &Interchange, bytes: Option<&[u8]>) -> io::Result<()> {
+        let Some(expected) = expected else {
+            return self.insert_with_file(id, draft, bytes).map(drop);
+        };
+        let previous = self.record(id)?;
+        record::require_user_record(&previous).map_err(edit_error)?;
+        if previous.summary.category != Category::SecureNote || draft.category != Category::SecureNote
+            || previous.storage_policy() == StoragePolicy::LocalOnly {
+            return Err(invalid("Choose the original file"));
+        }
+        let previous_name = record::presentation::native_file(&previous);
+        let next = record::edit::prepare(&previous, Some(expected), Mutation::Replace(draft),
+            &Uuid::new_v4().to_string(), Times::now().and_utc().timestamp() as f64).map_err(edit_error)?;
+        let next_name = record::presentation::native_file(&next);
+        if next_name.is_some() != bytes.is_some() {
+            return Err(invalid("Missing file data"));
+        }
+        let changed = match (previous_name, next_name, bytes) {
+            (Some(old), Some(new), Some(bytes)) if old == new =>
+                self.attachment_bytes(id, expected, old)?.as_slice() != bytes,
+            _ => true,
+        };
+        // Changing only a native binary still requires a new revision.
+        if changed && next.summary.revision_token() == expected {
+            return Err(invalid("Review the current file again"));
+        }
+        let mut candidate = self.portable.clone();
+        candidate.change(id, &previous, &next)?;
+        if changed {
+            if let Some(name) = previous_name { candidate.detach(id, name)?; }
+            if let Some(bytes) = bytes { candidate.put_file(id, &next, bytes)?; }
+        }
+        self.install_document(candidate, std::iter::once(&next))
     }
 
     pub fn transition(&mut self, id: Uuid, expected: &str, action: Action) -> io::Result<String> {
@@ -765,7 +888,7 @@ impl Session {
         key: Option<DatabaseKey>,
         preserve: impl FnOnce(&[u8]) -> io::Result<()>,
     ) -> io::Result<String> {
-        let _guard = files::lock(&self.path.with_extension("kdbx.chain-lock"))?;
+        let _guard = files::lock_kdbx(&self.path)?;
         self.unchanged()?;
         let key = key.unwrap_or_else(|| self.key.clone());
         let bytes = self.portable.encode(&key)?;

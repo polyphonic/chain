@@ -168,6 +168,16 @@ pub(super) fn read(entry: &EntryRef<'_>) -> io::Result<Item> {
                 let data = entry
                     .attachment_by_name(&filename)
                     .ok_or_else(invalid_descriptor)?;
+                // Another editor may have replaced a small managed file with
+                // a larger one. Project it as a native file, never truncate it.
+                if name == "attachment" && data.data.get().len() > record::validate::INLINE_BYTES
+                    && body["metadata"]["chain"]["kind"] == "file"
+                    && body["metadata"]["chain"]["keyFilesV1"].is_null()
+                {
+                    body["metadata"]["chain"]["nativeFileV1"] = filename.into();
+                    body["fieldTypes"].as_object_mut().ok_or_else(invalid_descriptor)?.remove(&name);
+                    continue;
+                }
                 serde_json::to_string(
                     &serde_json::json!({"name":filename,"data":STANDARD.encode(data.data.get())}),
                 )?
@@ -199,6 +209,12 @@ pub(super) fn read(entry: &EntryRef<'_>) -> io::Result<Item> {
     body["fields"] = Json::Object(fields);
     body["tags"] = serde_json::to_value(&entry.tags)?;
     let item = Item::decode(&serde_json::to_vec(&body)?).map_err(edit_error)?;
+    if item.metadata.get("chain").and_then(|m| m.as_object()).is_some_and(|m| m.contains("nativeFileV1")) {
+        let name = record::presentation::native_file(&item).ok_or_else(invalid_descriptor)?;
+        if entry.attachments_named().filter(|(n, _)| *n == name).count() != 1 {
+            return Err(invalid_descriptor());
+        }
+    }
     if item.storage_policy() == StoragePolicy::LocalOnly {
         return Err(invalid("Device-only record in a portable database"));
     }
@@ -278,8 +294,8 @@ pub(super) fn transfer_fields(
         if names.contains(name) {
             continue;
         }
-        if data.data.get().len() > 8192 {
-            return Err(invalid("This attachment exceeds the 8 KiB transfer limit"));
+        if data.data.get().len() > record::validate::INLINE_BYTES {
+            return Err(invalid("Keychain accepts files up to 16 KiB. Keep this attachment in KeePass."));
         }
         let key = format!("attachment{}", i + 1);
         if out.fields.contains(&key) {

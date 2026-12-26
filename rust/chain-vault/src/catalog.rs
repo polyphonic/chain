@@ -312,7 +312,7 @@ impl Catalog {
                 "Apple Keychain is selected by vault UUID and signed account",
             ));
         };
-        let bytes = files::read(&path, 32 * 1024 * 1024)?;
+        let bytes = files::read(&path, crate::kdbx::MAX_FILE)?;
         if writable_digest.as_ref() != Some(&files::digest(&bytes)) {
             return Err(invalid("That file differs from the last saved vault. Original location retained; inspect the conflict in a compatible app"));
         }
@@ -428,6 +428,21 @@ impl Store {
         self.catalog = candidate;
         self.persist().map_err(|_| io::Error::other("The restored file was verified. Catalog registration failed. Use Open at the selected destination."))?;
         Ok(id)
+    }
+
+    pub fn create_file(
+        &mut self,
+        vault: Uuid,
+        session: crate::kdbx::Session,
+        file: crate::kdbx::FileImport,
+    ) -> io::Result<Uuid> {
+        let id = Uuid::new_v4();
+        self.update_record(vault, session, id, "record.create", |db| {
+            if db.has_duplicate(&file.draft)? {
+                return Err(invalid("An item of this type already has that title. Choose another title."));
+            }
+            file.insert(db, id)
+        })
     }
 
     pub fn create_record(

@@ -83,6 +83,7 @@ impl Edition {
             return Err(Code::InvalidInput);
         }
         let topic = match words.as_slice() {
+            ["kdbx" | "db", "key", action] => format!("key {action}"),
             ["kdbx" | "db", "db-info"] => "db info".into(),
             ["kdbx" | "db", "db-edit"] => "db change-key".into(),
             ["kdbx" | "db", "groups"] => "db folder list".into(),

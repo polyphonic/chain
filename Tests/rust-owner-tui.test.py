@@ -978,6 +978,18 @@ class RustOwnerTerminalTests(harness.TerminalHarness):
         self.assertNotIn('Tags for Synthetic Login', self.text()); self.helper_stopped()
         self.finish()
 
+    def test_oversize_keychain_file_stops_before_review(self):
+        source = Path(self.directory.name) / 'oversize.bin'
+        source.write_bytes(bytes(16385))
+        self.unlock()
+        self.send(b'I'); self.until('16 KiB max')
+        self.send(b'jjjjjj\r'); self.until('Keychain up to 16 KiB')
+        self.send(str(source).encode() + b'\r')
+        self.until('Keychain files can be up to 16 KiB')
+        self.assertNotIn('Title for this file', self.text())
+        self.assertEqual(source.read_bytes(), bytes(16385))
+        self.finish()
+
     @fixture_flags('--access-fixture')
     def test_attachment_export_writes_a_new_private_file_and_never_overwrites(self):
         self.unlock(); self.send(b'j'); self.drain(0.6)
