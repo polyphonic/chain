@@ -1,6 +1,41 @@
 import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 
+test("the developer homepage and share previews use the product tagline", async ({
+  page,
+  request,
+}) => {
+  const tagline = "Open-source password manager for humans and agents";
+  await page.goto("/");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    `${tagline}.`
+  );
+  await expect(page).toHaveTitle(`Chain | ${tagline}`);
+  await expect(page.locator('meta[property="og:title"]')).toHaveAttribute(
+    "content",
+    `Chain | ${tagline}`
+  );
+  const overview = await request.get("/markdown");
+  expect(await overview.text()).toContain(`${tagline}.`);
+});
+
+for (const [scheme, mark] of [
+  ["light", "mono"],
+  ["dark", "white"],
+]) {
+  test(`${scheme} tabs use the approved mark`, async ({ page, request }) => {
+    await page.goto("/");
+    const icon = page.locator(
+      `link[rel="icon"][media="(prefers-color-scheme: ${scheme})"]`
+    );
+    const url = await icon.evaluate((link: HTMLLinkElement) => link.href);
+    const image = await request.get(url);
+    expect(await image.body()).toEqual(
+      await readFile(`../brand/assets/chain-mark-${mark}.svg`)
+    );
+  });
+}
+
 test("the home logo copies the original SVG, downloads the kit and opens the guide", async ({
   page,
 }) => {

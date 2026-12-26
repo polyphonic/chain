@@ -3,6 +3,8 @@ import localFont from "next/font/local";
 import { Analytics } from "@/components/analytics";
 import { address } from "@/lib/markdown";
 import { source } from "@/lib/source";
+import blackMark from "../../brand/assets/chain-mark-mono.svg";
+import whiteMark from "../../brand/assets/chain-mark-white.svg";
 import "./global.css";
 
 const sans = localFont({
@@ -17,6 +19,12 @@ const mono = localFont({
 });
 export const metadata = {
   metadataBase: new URL(address),
+  icons: {
+    icon: [
+      { url: blackMark.src, media: "(prefers-color-scheme: light)" },
+      { url: whiteMark.src, media: "(prefers-color-scheme: dark)" },
+    ],
+  },
   verification: { google: process.env.GOOGLE_SITE_VERIFICATION },
   other: {
     "agent:instructions":

@@ -216,7 +216,13 @@ footer a {
   line-height: 1.06;
   letter-spacing: -0.061em;
 }
+@supports (text-wrap: balance) {
+  .hero h1 {
+    text-wrap: balance;
+  }
+}
 .hero h1 span {
+  display: block;
   color: color-mix(
     in srgb,
     var(--color-fd-foreground) 36%,

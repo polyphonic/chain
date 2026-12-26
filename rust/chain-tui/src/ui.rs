@@ -164,9 +164,11 @@ impl App {
         self.mode = Mode::Browse;
         self.draft.clear();
         self.query.clear();
+        self.visible.clear();
         self.filter();
     }
     fn filter(&mut self) {
+        let previous = self.current();
         let query = self.query.to_lowercase();
         self.visible = self
             .entries
@@ -186,7 +188,9 @@ impl App {
             })
             .map(|(index, _)| index)
             .collect();
-        self.selected = 0;
+        self.selected = previous
+            .and_then(|index| self.visible.iter().position(|i| *i == index))
+            .unwrap_or(0);
     }
 
     pub fn unlocked(&self) -> bool {
@@ -971,6 +975,23 @@ mod tests {
                 render(&mut app, width, height, 59);
             }
         }
+    }
+    #[test]
+    fn clearing_demo_search_keeps_the_match_until_lock() {
+        let mut app = App::demo();
+        let now = Instant::now();
+        render(&mut app, 100, 30, 59);
+        key(&mut app, '/', now);
+        app.event(Event::Paste("旅行".into()), now);
+        assert_eq!(app.current(), Some(2));
+        app.event(
+            Event::Key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE)),
+            now,
+        );
+        assert!(app.query.is_empty());
+        assert_eq!(app.current(), Some(2));
+        app.lock();
+        assert_eq!(app.current(), Some(0));
     }
     #[test]
     fn search_and_title_edit_do_not_persist_or_run_commands() {

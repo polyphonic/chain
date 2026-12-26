@@ -416,8 +416,8 @@ impl Guide {
                 self.text,
                 "  ⣠⣾⣿⣿⠟⣡⣶⣄
   ⣿⡿⠟⠁⠈⠻⡿⢋   {bold}Chain{off} {version}
-  ⣡⣾⣦⡀⢀⣴⣾⣿   Passwords and secrets
-  ⠙⠿⢋⣴⣿⣿⡿⠋"
+  ⣡⣾⣦⡀⢀⣴⣾⣿   Open-source password manager
+  ⠙⠿⢋⣴⣿⣿⡿⠋   for humans and agents"
             );
         } else {
             self.line(2, &format!("Chain {version}"));

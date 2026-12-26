@@ -250,9 +250,10 @@ fn info(session: &kdbx::Session) -> Value {
     let mut trash = 0;
     let mut unsupported = 0;
     for (id, _) in session.entries() {
-        match session.record(id) {
-            Ok(item) if item.summary.category == Category::Deleted => trash += 1,
-            Ok(item) => {
+        match session.library_record(id) {
+            Ok(None) => continue,
+            Ok(Some(item)) if item.summary.category == Category::Deleted => trash += 1,
+            Ok(Some(item)) => {
                 let name = record::category_name(item.summary.category);
                 *categories.entry(name).or_insert(0) += 1;
             }
@@ -463,14 +464,22 @@ fn execute(request: Request) -> io::Result<Value> {
             let target = target.as_deref().map(uuid).transpose()?;
             store.access(vault, &session)?.owner_metadata(&session, target, || {
                 let mut favorites = Vec::new();
+                let image = session.fingerprint();
                 for (id, label) in session.entries() {
                     if target.is_some_and(|t| t != id) { continue; }
-                    let item = session.record(id)?;
+                    let item = match session.library_record(id) {
+                        Ok(Some(item)) => item,
+                        Ok(None) => continue,
+                        // `list` and `info` still flag unsupported entries. An
+                        // explicit `favorite get` must return the actual error.
+                        Err(e) if target.is_none() && e.kind() == io::ErrorKind::InvalidData => continue,
+                        Err(e) => return Err(e),
+                    };
                     if item.summary.category == Category::Deleted { continue; }
                     let favorite = record::is_favorite(&item).map_err(|_| invalid())?;
                     if favorite || target.is_some() {
                         let receipt = json!({"item":{"id":id, "label":label, "category":record::category_name(item.summary.category)},
-                            "revision":format!("{}@{}",item.summary.revision_token(),session.fingerprint()),"favorite":favorite});
+                            "revision":format!("{}@{image}",item.summary.revision_token()),"favorite":favorite});
                         if target.is_some() { return Ok(receipt); }
                         favorites.push(receipt);
                     }
@@ -491,8 +500,8 @@ fn execute(request: Request) -> io::Result<Value> {
                 if group.is_some() && group != parent {
                     continue;
                 }
-                match session.record(id) {
-                    Ok(item) if (item.summary.category == Category::Deleted) == trash => {
+                match session.library_record(id) {
+                    Ok(Some(item)) if (item.summary.category == Category::Deleted) == trash => {
                         if category.is_some_and(|c| c != item.summary.category) { continue; }
                         if codes && kdbx::code_field(&item).is_none() { continue; }
                         if search.as_ref().is_some_and(|q| !record::search::matches(&item, q).unwrap_or(false)) {

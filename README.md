@@ -5,15 +5,12 @@
 </p>
 
 <p align="center">
-  <strong
-    >We're not asking you to trust us. We're asking you to trust
-    yourself.</strong
-  >
+  <strong>Open-source password manager for humans and agents.</strong>
 </p>
 
-Chain is a password manager for the Mac terminal. Search logins, copy verification codes and manage SSH keys. Open a KeePass `.kdbx` file or create a Chain vault in iCloud Keychain. Your KeePass file still opens in other KeePass apps.
+Search logins, copy verification codes and manage SSH keys from your Mac terminal. Open a KeePass `.kdbx` file or create a Chain vault in iCloud Keychain. Your KeePass file still opens in other KeePass apps.
 
-[Join the app beta](https://chainpasswords.com/beta) for TestFlight invitations on iPhone and iPad or a separate Mac invitation by email. You can use the CLI today without an invitation.
+The [Mac, iPhone and iPad apps](https://chainpasswords.com/#apps) are in private beta. You can use the CLI today without an invitation.
 
 ## Try Chain
 

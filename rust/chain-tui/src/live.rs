@@ -373,9 +373,10 @@ impl App {
         }
     }
     fn set_rows(&mut self, mut rows: Vec<Summary>) {
+        let previous = self.selected().map(|row| row.id.clone());
         rows.sort_by_cached_key(|row| (row.label.to_lowercase(), row.id.to_ascii_lowercase()));
         self.rows = rows;
-        self.filter();
+        self.filter_selecting(previous.as_deref());
     }
     fn linked_logins(&self) -> std::collections::HashSet<String> {
         self.rows
@@ -401,6 +402,10 @@ impl App {
         )
     }
     fn filter(&mut self) {
+        let selected = self.selected().map(|row| row.id.clone());
+        self.filter_selecting(selected.as_deref());
+    }
+    fn filter_selecting(&mut self, id: Option<&str>) {
         let linked = self.linked_logins();
         let mut scored: Vec<_> = self
             .rows
@@ -430,11 +435,13 @@ impl App {
             )
         });
         self.visible = scored.into_iter().map(|(i, _)| i).collect();
-        self.selection.select(if self.visible.is_empty() {
-            None
-        } else {
-            Some(0)
+        let selected = id.and_then(|id| {
+            self.visible
+                .iter()
+                .position(|&i| self.rows[i].id.eq_ignore_ascii_case(id))
         });
+        self.selection
+            .select(selected.or_else(|| (!self.visible.is_empty()).then_some(0)));
     }
     /// A metadata match counts only for the exact query and unchanged revision.
     fn metadata_match(&self, row: &Summary) -> bool {
@@ -1172,7 +1179,6 @@ impl App {
                     self.pending = None;
                 }
                 if self.unlocked && token == self.serial && query == self.query {
-                    let selected = self.selected().map(|r| r.id.clone());
                     self.matches = Some((
                         query,
                         rows.into_iter()
@@ -1180,13 +1186,6 @@ impl App {
                             .collect(),
                     ));
                     self.filter();
-                    if let Some(index) = selected.and_then(|id| {
-                        self.visible
-                            .iter()
-                            .position(|i| self.rows[*i].id.eq_ignore_ascii_case(&id))
-                    }) {
-                        self.selection.select(Some(index));
-                    }
                     self.status = "Search complete · titles, usernames, domains and tags.";
                 }
             }
@@ -1232,14 +1231,7 @@ impl App {
                     } else {
                         self.rows.push(summary.clone());
                     }
-                    self.filter();
-                    if let Some(i) = self
-                        .visible
-                        .iter()
-                        .position(|i| self.rows[*i].id.eq_ignore_ascii_case(&summary.id))
-                    {
-                        self.selection.select(Some(i));
-                    }
+                    self.filter_selecting(Some(&summary.id));
                     self.hide();
                     self.status =
                         "Saved and verified. Your entry keeps its identity, links and metadata.";
@@ -2827,6 +2819,33 @@ mod tests {
             tall.contains("Esc closes") && !tall.contains("▼ more"),
             "fits without scrolling"
         );
+    }
+    #[test]
+    fn clearing_search_and_refresh_keep_identity_even_with_duplicate_titles() {
+        let mut app = app();
+        opened(&mut app, Instant::now());
+        render(&mut app, 100, 30);
+        let mut other = row();
+        other.id = "00000000-0000-0000-0000-000000000101".into();
+        app.set_rows(vec![row(), other.clone()]);
+        app.select(1);
+        app.searching = true;
+        app.search_text("login");
+        assert_eq!(app.selected().unwrap().id, other.id);
+        press(&mut app, KeyCode::Backspace);
+        assert_eq!(app.selected().unwrap().id, other.id);
+        press(&mut app, KeyCode::Esc);
+        assert!(app.query.is_empty());
+        assert_eq!(app.selected().unwrap().id, other.id);
+        other.label = "A different title".into();
+        app.set_rows(vec![row(), other.clone()]);
+        assert_eq!(app.selected().unwrap().id, other.id);
+        assert_eq!(app.selection.selected(), Some(0));
+        app.search_text("login");
+        assert_eq!(app.selected().unwrap().id, row().id);
+        app.set_rows(vec![]);
+        assert!(app.selected().is_none());
+        assert!(app.lines.is_empty() && app.reveal_until.is_none());
     }
     #[test]
     fn item_list_pages_and_jumps_without_revealing() {

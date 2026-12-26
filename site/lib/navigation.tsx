@@ -7,8 +7,8 @@ export { Logo } from "@/components/brand-logo";
 // The Fumadocs external renderer forces noreferrer. Use normal navigation so
 // the site's strict-origin-when-cross-origin policy sends only the origin.
 export const appsLink = {
-  text: "Join the app beta",
-  url: `${apps}/beta`,
+  text: "Mac & iOS apps",
+  url: `${apps}/#apps`,
   external: false,
 };
 

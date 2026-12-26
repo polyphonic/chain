@@ -9,12 +9,13 @@ import {
 import Link from "next/link";
 import { Install } from "@/components/install";
 import { LinkArt } from "@/components/link-art";
-import { Logo, navigation } from "@/lib/navigation";
+import { appsLink, Logo, navigation } from "@/lib/navigation";
 import {
-  apps,
+  audience,
   description,
   metadata as makeMetadata,
   origin,
+  product,
   repo,
   title,
 } from "@/lib/site";
@@ -68,9 +69,7 @@ export default function Home() {
             CLI {version} <ChevronRight size={14} />
           </Link>
           <h1>
-            Passwords and secrets
-            <br />
-            <span>for humans and agents.</span>
+            {product} <span>{audience}.</span>
           </h1>
           <p className="lead">
             Open KeePass files and Chain vaults in iCloud Keychain from your Mac
@@ -132,7 +131,7 @@ export default function Home() {
           <Logo />
           <Link href="/docs/guide/privacy">Website privacy</Link>
           <Link href="/docs/guide/contributing">Contributing</Link>
-          <a href={`${apps}/beta`}>App beta waitlist</a>
+          <a href={appsLink.url}>{appsLink.text}</a>
           <a href="https://support.chainpasswords.com/">Support</a>
           <a href="/llms.txt">llms.txt</a>
           <a href={`${repo}/blob/production/LICENSE`}>GPL-3.0-only</a>

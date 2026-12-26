@@ -229,6 +229,43 @@ class KeePassCommands(unittest.TestCase):
         self.assertNotEqual(self.command("inspect", item)["revision"], row["revision"])
 
     @unittest.skipUnless(os.environ.get("CHAIN_KEEPASSXC_CLI"), "Set CHAIN_KEEPASSXC_CLI for external editor proof")
+    def test_keepassxc_recycle_bin_does_not_break_the_active_library(self):
+        self.command("create")
+        def add(label):
+            return self.command("add", record={"version": 1, "category": "password",
+                                                "label": label, "fields": {"password": LOGIN}})["id"]
+        active = add("Current")
+        removed = add("Previous")
+        self.command("favorite-add", active, "--expected-revision", self.command("inspect", active)["revision"])
+        subprocess.run([os.environ["CHAIN_KEEPASSXC_CLI"], "rm", "-q", self.file, "Previous"],
+                       input=MASTER + "\n", text=True, capture_output=True, check=True, timeout=30)
+        original = self.file.read_bytes()
+        self.assertEqual([f["item"]["id"] for f in self.command("favorites")], [active])
+        self.assertEqual([r["id"] for r in self.command("list")], [active])
+        self.assertEqual(self.command("info")["unsupported"], 0)
+        self.assertEqual(self.command("list", "--trash"), [])
+        self.command("favorite-get", removed, reject=True)
+        self.command("get", removed, "--field", "password", "--reveal", reject=True)
+        self.assertEqual(self.file.read_bytes(), original)
+        self.assertNotEqual(add("Previous"), removed)
+
+    @unittest.skipUnless(os.environ.get("CHAIN_KEEPASSXC_CLI"), "Set CHAIN_KEEPASSXC_CLI for external editor proof")
+    def test_unsupported_keepassxc_entry_does_not_block_reviewed_favorites(self):
+        self.command("create")
+        active = self.command("add", record={"version": 1, "category": "password",
+                                             "label": "Current", "fields": {"password": LOGIN}})["id"]
+        self.command("favorite-add", active, "--expected-revision", self.command("inspect", active)["revision"])
+        subprocess.run([os.environ["CHAIN_KEEPASSXC_CLI"], "add", "-q", self.file, "Empty"],
+                       input=MASTER + "\n", text=True, capture_output=True, check=True, timeout=30)
+        original = self.file.read_bytes()
+        unsupported, = [row for row in self.command("list") if row.get("unsupported")]
+        self.assertEqual(self.command("info")["unsupported"], 1)
+        self.command("favorite-get", unsupported["id"], reject=True)
+        favorite, = self.command("favorites")
+        self.assertEqual(favorite, self.command("favorite-get", active))
+        self.assertEqual(self.file.read_bytes(), original)
+
+    @unittest.skipUnless(os.environ.get("CHAIN_KEEPASSXC_CLI"), "Set CHAIN_KEEPASSXC_CLI for external editor proof")
     def test_keepassxc_roundtrip_and_conflict(self):
         def xc(verb, *args, password=None):
             result = subprocess.run([os.environ["CHAIN_KEEPASSXC_CLI"], verb, "-q", *args, self.file, "Example"],
@@ -482,6 +519,8 @@ class KeePassCommands(unittest.TestCase):
                 self.assertEqual(self.command("get", item, "--field", key, "--reveal")["value"], fields[key])
                 self.assertEqual(self.command("inspect", item)["category"], category)
         self.assertEqual(len(self.command("search", "fixture")), 4)
+        self.assertEqual(len(self.command("search", "resume")), 4)
+        self.assertEqual(self.command("search", "\u0301"), [])
         self.assertEqual(self.command("search", LOGIN), [])
         self.assertEqual(self.command("search", "424242"), [])
 

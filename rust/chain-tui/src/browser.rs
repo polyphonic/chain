@@ -226,9 +226,13 @@ fn folded(value: &str) -> String {
         .collect()
 }
 pub fn score(query: &str, title: &str) -> Option<i64> {
-    let query = folded(query.trim());
+    let query = query.trim();
     if query.is_empty() {
         return Some(0);
+    }
+    let query = folded(query);
+    if query.trim().is_empty() {
+        return None;
     }
     let title = folded(title);
     let len = title.chars().count() as i64;
@@ -384,6 +388,8 @@ mod tests {
         assert!(score("github", "GitHub").unwrap() > score("github", "GitHub work").unwrap());
         assert!(score("gh", "GitHub").is_some());
         assert_eq!(score("cafe", "Café"), Some(10_000));
+        assert_eq!(score("\u{301}", "Café"), None);
+        assert_eq!(score("", "Café"), Some(0));
         assert!(score("absent", "GitHub").is_none());
     }
 }
