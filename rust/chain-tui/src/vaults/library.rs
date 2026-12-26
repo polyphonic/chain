@@ -47,7 +47,7 @@ fn unlock(
     };
     let session = kdbx::Session::open(path, key, writable_digest.as_deref())?;
     if std::mem::take(offer_quick) && quick.is_none() {
-        match prompt("Use Touch ID for later unlocks in this session? [Y/n] ")?
+        match prompt("Use quick unlock for the rest of this session? [Y/n] ")?
             .trim()
             .to_ascii_lowercase()
             .as_str()
@@ -263,8 +263,8 @@ fn item_actions(row: &Reviewed) -> Vec<(String, String, Edit)> {
             );
         }
         add(
-            "Move to trash".into(),
-            "Recover this item from Trash",
+            crate::browser::MOVE_TO_BIN.into(),
+            "You can restore this item later",
             Edit::Change(records::Change::Lifecycle(Action::Trash, "trash.move")),
         );
     }

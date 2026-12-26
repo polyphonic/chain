@@ -1,5 +1,6 @@
 //! Local, owner-facing WinCred commands. MCP only connects to an existing sharing window.
 use super::{catalog, hidden_password, parse_id, prompt, records, sharing};
+use crate::browser::{BIN, MOVE_TO_BIN};
 use crate::workspace;
 use chain_vault::credential_manager::{verify_terminal, Change, Row, Vault};
 use serde_json::{json, Value};
@@ -92,11 +93,14 @@ pub fn command(args: &[OsString]) -> io::Result<()> {
             let v = Vault::open(&home, parse_id(vault)?)?;
             match (*verb, tail) {
                 ("open", []) => return library(&v),
-                ("list" | "trash", []) | ("search", [_]) => Value::Array(
-                    v.list(*verb == "trash", tail.first().copied())?
-                        .into_iter()
-                        .map(row)
-                        .collect(),
+                ("list" | "recycle-bin" | "trash", []) | ("search", [_]) => Value::Array(
+                    v.list(
+                        matches!(*verb, "recycle-bin" | "trash"),
+                        tail.first().copied(),
+                    )?
+                    .into_iter()
+                    .map(row)
+                    .collect(),
                 ),
                 ("add", [] | ["--stdin-json"]) => row(add(&v, !tail.is_empty())?),
                 (op, [id, "--expected-revision", expected, rest @ ..]) => {
@@ -175,7 +179,7 @@ fn library(v: &Vault) -> io::Result<()> {
             ("Search".into(), "Search titles and usernames".into()),
             ("Add login".into(), "Save to Credential Manager".into()),
             (
-                if trash { "All logins" } else { "Trash" }.into(),
+                if trash { "All logins" } else { BIN }.into(),
                 "Switch view".into(),
             ),
         ];
@@ -187,7 +191,7 @@ fn library(v: &Vault) -> io::Result<()> {
             ));
         }
         let title = if trash {
-            "Windows • Trash"
+            "Windows • Recycle Bin"
         } else {
             "Windows • Logins"
         };
@@ -220,7 +224,7 @@ fn library(v: &Vault) -> io::Result<()> {
                         } else {
                             "Add favorite"
                         },
-                        "Move to Trash",
+                        MOVE_TO_BIN,
                     ]
                 };
                 let choices = actions
@@ -246,7 +250,7 @@ fn library(v: &Vault) -> io::Result<()> {
                             v.purge(r.id, &r.revision)?;
                         }
                     }
-                    "Move to Trash" => update(Change::Trash)?,
+                    MOVE_TO_BIN => update(Change::Trash)?,
                     "Add favorite" | "Remove favorite" => update(Change::Favorite(!r.favorite))?,
                     "Change password" => {
                         edit(v, r.id, &r.revision, false)?;

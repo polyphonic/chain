@@ -320,6 +320,11 @@ class KeePassCommands(unittest.TestCase):
         trash = composite("trash", "list")
         self.assertEqual([row["id"] for row in trash], [entry])
         self.assertEqual(composite("trash", "list", scoped=True), trash)
+        if os.name == "nt":
+            self.assertEqual(composite("recycle-bin", "list"), trash)
+            self.assertEqual(composite("recycle-bin", "list", scoped=True), trash)
+            self.assertEqual(self.command("list", "--recycle-bin"), trash)
+            self.command("list", "--trash", "--recycle-bin", reject=True)
         composite("trash", "restore", entry, "--expected-revision", trash[0]["revision"])
         self.assertEqual(composite("trash", "list"), [])
 

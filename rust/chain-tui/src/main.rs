@@ -360,7 +360,11 @@ fn configuration(args: &[std::ffi::OsString]) -> io::Result<Mode> {
     let invalid = || {
         io::Error::new(
             io::ErrorKind::InvalidInput,
-            "Usage: chain-tui --demo OR --live --helper /absolute/path/to/signed/chain [--vault UUID|ALIAS]",
+            if cfg!(windows) {
+                "Usage: chain-tui.exe tui [--demo | --kdbx FILE]. See chain-tui.exe help --all."
+            } else {
+                "Usage: chain-tui --demo OR --live --helper /absolute/path/to/signed/chain [--vault UUID|ALIAS]"
+            },
         )
     };
     if args.len() == 1 && args[0] == "--demo" {

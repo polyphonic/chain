@@ -69,6 +69,7 @@ class WindowsOwner(unittest.TestCase):
         update("delete", edited, reject=True)
         trash = update("delete", edited, "--yes")
         self.assertEqual(run("trash"), [trash])
+        self.assertEqual(run("recycle-bin"), [trash])
         self.assertEqual(run("list"), [duplicate])
         restored = update("restore", trash)
         self.assertEqual(restored["id"], row["id"])

@@ -42,7 +42,11 @@ pub fn entrance(status: &str) -> io::Result<Entrance> {
                     &mut frame,
                     "KeePass vault",
                     &status,
-                    "Enter Unlock   F2 Vault tools   Esc Back   Q Quit",
+                    if cfg!(windows) {
+                        "Enter Unlock   F2 Vault tools   Esc Back   Q Exit"
+                    } else {
+                        "Enter Unlock   F2 Vault tools   Esc Back   Q Quit"
+                    },
                     crate::theme::Theme::load(),
                 );
                 frame.finish()

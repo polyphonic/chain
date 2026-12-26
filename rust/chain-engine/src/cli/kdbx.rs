@@ -4,6 +4,8 @@ use super::{check, field_name, item_id, revision, show, uuid, Args, Code, Folder
 // One mapping for both `db NOUN ACTION FILE` and `--vault FILE NOUN ACTION`.
 // Keep the old one-word operations as the private parser's vocabulary.
 pub(super) fn operation(noun: &str, action: &str) -> Option<&'static str> {
+    #[cfg(windows)]
+    let noun = if noun == "recycle-bin" { "trash" } else { noun };
     Some(match (noun, action) {
         ("favorite", "list") => "favorites",
         ("favorite", "get") => "favorite-get",
@@ -238,7 +240,9 @@ impl Request {
                 if let Some(query) = &search {
                     crate::record::search::validate(query).map_err(|_| Code::InvalidInput)?;
                 }
-                let trash = verb == "trash-list" || args.flag("--trash");
+                let trash = verb == "trash-list"
+                    || args.flag("--trash")
+                    || (cfg!(windows) && args.flag("--recycle-bin"));
                 let codes = verb != "search" && args.flag("--codes");
                 check(!codes || (!trash && category.is_none()))?;
                 check(!trash || (group.is_none() && search.is_none() && category.is_none()))?;

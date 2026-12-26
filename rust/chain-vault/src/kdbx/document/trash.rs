@@ -13,14 +13,16 @@ impl Portable {
             .ok_or_else(structure)?;
         let destination = if deleting {
             if database.meta.recyclebin_enabled == Some(false) {
-                return Err(invalid("Enable the recycle bin in the database settings before moving a record to trash."));
+                return Err(invalid(
+                    "Enable the Recycle Bin in the database settings before deleting an item.",
+                ));
             }
             if let Some(bin) = database.recycle_bin() {
                 bin.id().uuid()
             } else {
                 if database.meta.recyclebin_uuid.is_some_and(|u| !u.is_nil()) {
                     return Err(invalid(
-                        "The configured recycle bin is missing. Repair it in the original editor.",
+                        "The configured Recycle Bin is missing. Repair it in the original editor.",
                     ));
                 }
                 let bin = Uuid::new_v4();

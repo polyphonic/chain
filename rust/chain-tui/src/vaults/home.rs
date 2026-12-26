@@ -298,7 +298,14 @@ pub(super) fn choose(
         .child(&main)
         .child(&hint)
         .child(&Text::new(&app, "↑↓ Select   Enter Open   Tab Switch   Esc Back").height(1));
-    let small = Text::new(&app, "Resize to 50 × 12   ·   Q Quit");
+    let small = Text::new(
+        &app,
+        if cfg!(windows) {
+            "Resize to 50 × 12   ·   Q Exit"
+        } else {
+            "Resize to 50 × 12   ·   Q Quit"
+        },
+    );
     app.root().add(&page).add(&small);
     let resize_list = list.clone();
     let layout = move |w, h| {

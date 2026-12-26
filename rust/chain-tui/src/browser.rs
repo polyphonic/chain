@@ -2,6 +2,18 @@
 use chain_engine::{policy::Category, wire::Summary};
 use std::collections::HashSet;
 use unicode_normalization::{char::is_combining_mark, UnicodeNormalization};
+
+pub const BIN: &str = if cfg!(windows) {
+    "Recycle Bin"
+} else {
+    "Trash"
+};
+pub const MOVE_TO_BIN: &str = if cfg!(windows) {
+    "Move to Recycle Bin"
+} else {
+    "Move to trash"
+};
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Section {
     Search,
@@ -133,7 +145,7 @@ impl Section {
             Self::Api => "API Keys",
             Self::Wifi => "Wi-Fi",
             Self::Codes => "Recovery codes",
-            Self::Deleted => "Trash",
+            Self::Deleted => BIN,
         }
     }
     pub fn index(self) -> usize {
@@ -300,7 +312,7 @@ pub fn category_title(category: Category) -> &'static str {
         Category::VaultPassword => "File vaults",
         Category::Wifi => "Wi-Fi",
         Category::RecoveryCode => "Recovery codes",
-        Category::Deleted => "Trash",
+        Category::Deleted => BIN,
         Category::Passkey => "Passkeys",
         Category::DebitCard => "Debit cards",
         Category::LoyaltyCard => "Loyalty cards",

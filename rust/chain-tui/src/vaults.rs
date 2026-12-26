@@ -39,7 +39,7 @@ pub fn run(args: &[OsString]) -> io::Result<Option<Vec<OsString>>> {
             "chain: terminalRequired; vault selection requires an interactive terminal",
         ));
     }
-    let helper = if args.len() == 3 && args[1] == "--helper" {
+    let helper = if !cfg!(windows) && args.len() == 3 && args[1] == "--helper" {
         match PathBuf::from(&args[2]).canonicalize() {
             Ok(path) if path.is_file() => Some(path),
             _ => {
@@ -67,7 +67,7 @@ pub fn run(args: &[OsString]) -> io::Result<Option<Vec<OsString>>> {
     } else {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
-            "Usage: chain tui or chain /path/file.kdbx",
+            "Usage: chain tui or chain FILE.kdbx",
         ));
     };
     let directory = catalog::default_directory()?;
@@ -662,7 +662,13 @@ fn activity(access: &chain_vault::access::Access, session: &kdbx::Session) -> io
                 "{}  {}  {}  {}  {}",
                 chain_engine::record::date::encode(row.time),
                 chain_vault::display(&row.actor),
-                row.operation,
+                match row.operation.as_str() {
+                    "trash.move" | "record.delete" if cfg!(windows) => "Move to Recycle Bin",
+                    "trash.restore" if cfg!(windows) => "Restore from Recycle Bin",
+                    "trash.purge" if cfg!(windows) => "Delete permanently",
+                    "trash.expire" if cfg!(windows) => "Remove expired items from Recycle Bin",
+                    other => other,
+                },
                 row.outcome,
                 row.item_id.as_deref().unwrap_or("")
             )
@@ -714,10 +720,17 @@ fn tools(store: &mut Store, id: Uuid, quick: &mut Quick) -> io::Result<()> {
             ("A", "Export attachment"),
             ("*", "Favorite"),
             ("-", "Remove favorite"),
-            ("d", "Move to trash"),
-            ("t", "List trash"),
-            ("u", "Restore trashed item"),
-            ("D", "Purge trashed item"),
+            ("d", crate::browser::MOVE_TO_BIN),
+            (
+                "t",
+                if cfg!(windows) {
+                    "Open Recycle Bin"
+                } else {
+                    "List trash"
+                },
+            ),
+            ("u", "Restore deleted item"),
+            ("D", "Delete permanently"),
             ("x", "Consume recovery code"),
             ("k", "Link authenticator"),
             ("g", "Show code"),
@@ -728,7 +741,14 @@ fn tools(store: &mut Store, id: Uuid, quick: &mut Quick) -> io::Result<()> {
             ("j", "Open agent sharing window"),
             ("audit", "Recent access activity"),
             ("space", "Check history capacity"),
-            ("b", "Enable device quick unlock"),
+            (
+                "b",
+                if cfg!(windows) {
+                    "Enable quick unlock with Windows Hello"
+                } else {
+                    "Enable device quick unlock"
+                },
+            ),
             ("z", "Forget quick unlock"),
             ("f", "Change master password or key file"),
             ("q", "Back"),
@@ -833,7 +853,7 @@ fn tools(store: &mut Store, id: Uuid, quick: &mut Quick) -> io::Result<()> {
                     "Access: {access} receipt slots left in this vault\nEdits: {edits} receipt slots left in this catalog\nA read needs two receipts. Chain keeps existing history when full."
                 );
             } else if let Some(used) = space.capacity_percent {
-                notice!("Encrypted history on this Mac: {used}% used.\nAccess and edits share this limit.");
+                notice!("Encrypted history on this device: {used}% used.\nAccess and edits share this limit.");
             }
             continue;
         }

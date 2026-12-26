@@ -22,6 +22,21 @@ impl Edition {
     /// Only match complete command paths. Never interpolate arbitrary arguments
     /// into help, or mistake "help" in a search query for a request for help.
     pub fn help(self, args: &[String], interactive: bool) -> Result<Option<Page>> {
+        // Accept earlier Windows spellings in help without advertising them.
+        #[cfg(windows)]
+        if self == Self::Portable {
+            let start = usize::from(matches!(
+                args.first().map(String::as_str),
+                Some("help" | "-h" | "--help")
+            ));
+            if let [prefix, noun, ..] = &args[start..] {
+                if matches!(prefix.as_str(), "db" | "kdbx" | "windows") && noun == "trash" {
+                    let mut canonical = args.to_vec();
+                    canonical[start + 1] = "recycle-bin".into();
+                    return self.help(&canonical, interactive);
+                }
+            }
+        }
         if args.first().is_some_and(|arg| arg == "--vault")
             && args.iter().any(|v| matches!(v.as_str(), "-h" | "--help"))
         {

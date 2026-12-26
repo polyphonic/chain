@@ -171,7 +171,14 @@ fn rail_preserves_selection_and_trash_on_every_library_height() {
     for height in 4..64 {
         for current in 0..sections.len() {
             let rows = rail_rows(&sections, height, current);
-            assert_eq!(rows.last().unwrap(), "Trash");
+            assert_eq!(
+                rows.last().unwrap(),
+                if cfg!(windows) {
+                    "Recycle Bin"
+                } else {
+                    "Trash"
+                }
+            );
             let selected = rail_index(current, rows.len(), sections.len());
             assert_eq!(rows[selected].trim(), sections[current]);
             assert_eq!(
@@ -466,7 +473,8 @@ pub(crate) fn overview(rows: impl Iterator<Item = (bool, bool, bool)>) -> String
             keys += usize::from(key);
         }
     }
-    format!("Vault overview\n\nAll items   {total}\nFavorites   {favorites}\nKeys        {keys}\nTrash       {trash}")
+    let bin = crate::browser::BIN;
+    format!("Vault overview\n\nAll items   {total}\nFavorites   {favorites}\nKeys        {keys}\n{bin:<12}{trash}")
 }
 
 pub struct Row {
@@ -650,7 +658,7 @@ impl Library {
                         return overview(self.rows.iter().map(|r| (r.deleted, r.favorite, r.key)))
                     }
                     Section::Activity => {
-                        return "Press Enter to review recent access on this Mac.".into()
+                        return "Press Enter to review recent access on this device.".into()
                     }
                     Section::Agents => return "Press Enter to review agent permissions.".into(),
                     _ => {}

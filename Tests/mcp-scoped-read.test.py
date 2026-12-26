@@ -53,7 +53,8 @@ class ScopedRead(unittest.TestCase):
                                           "clientInfo": {"name": "fixture", "version": "1"},
                                           "capabilities": {"experimental": experimental} if scoped else {}}, 1)["result"]
                 self.assertEqual(hello["protocolVersion"], version)
-                self.assertRegex(hello["instructions"], "16 KiB.*16 MiB")
+                limits = "KeePass.*16 MiB.*Windows Credential Manager" if os.name == "nt" else "16 KiB.*16 MiB"
+                self.assertRegex(hello["instructions"], limits)
                 if scoped:
                     self.assertEqual(hello["capabilities"]["experimental"], experimental)
                 send("notifications/initialized", {})
@@ -69,7 +70,7 @@ class ScopedRead(unittest.TestCase):
                     args = {"name": name, "arguments": {"path": "synthetic-never-log"}}
                     error = send("tools/call", args, i)["error"]
                     self.assertEqual(error["code"], -32602)
-                    self.assertRegex(error["message"], "Owner-only.*16 KiB.*16 MiB")
+                    self.assertRegex(error["message"], "Owner-only.*" + limits)
                 for i, field in enumerate(("username", "value"), 6):
                     args = {"id": ITEM, "field": field}
                     result = send("tools/call", {"name": "chain_read", "arguments": args}, i)["result"]

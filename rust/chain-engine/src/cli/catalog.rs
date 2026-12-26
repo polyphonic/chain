@@ -64,8 +64,12 @@ impl Command {
     }
 }
 
-const TUI: Command = cmd("tui", "[--demo | --kdbx FILE]", "Open the vault manager")
-    .note("Press d on a vault to set or clear the default for bare chain. Use --demo for sample data. To open a file directly, run chain /path/to/vault.kdbx.")
+const TUI: Command = cmd("tui", "[--demo | --kdbx FILE]", "Open Vault Manager")
+    .note(if cfg!(windows) {
+        r"Press d on a vault to set or clear the default. Use --demo for sample data. To open a file directly, run chain C:\Vaults\Work.kdbx."
+    } else {
+        "Press d on a vault to set or clear the default for bare chain. Use --demo for sample data. To open a file directly, run chain /path/to/vault.kdbx."
+    })
     .example("chain tui --demo");
 const MENU: Command = cmd("menu", "[--all] [--json]", "Find a command by typing a few words")
     .note("Use Up and Down to choose a result. Enter prints its help without running it. Esc closes the menu. Pipes and --all show the index. Use --json for the catalog.");
@@ -141,7 +145,7 @@ const KDBX_RECORD: &str = "Pipe one JSON object with masterPassword, an optional
 #[rustfmt::skip]
 const KDBX: Section = ("Database files", &[
     cmd("db create", "FILE [--stdin-json]", "Create an encrypted .kdbx file (128 MiB per vault, 16 MiB per import)").shortcut("db db-create").note(FACTORS),
-    cmd("db info", "FILE [--stdin-json]", "Count folders, items by category, trash and unsupported entries").note(FACTORS),
+    cmd("db info", "FILE [--stdin-json]", "Count folders, items by category, deleted items and unsupported entries").note(FACTORS),
     cmd("db change-key","FILE --expected-revision TOKEN --yes [--stdin-json]","Replace the master password and optional key file").note("Use the revision from db info. Supply current factors and a newFactors object with masterPassword and optional keyFile. Omitting the new key file removes it. Backups keep the old factors."),
     cmd("db import","FILE SOURCE --format FORMAT [--apply --expected-revision TOKEN] [--stdin-json]","Preview a CSV or import the reviewed rows").note("Use apple-csv, chrome-csv, firefox-csv or generic-csv. Preview first, then use its revision to apply the same input."),
     cmd("db merge","FILE OTHER --base ANCESTOR --output NEW_FILE [--apply --expected-revision TOKEN] [--stdin-json]","Preview or save independent edits from two copies").note("Supply current factors plus baseFactors and otherFactors objects. Apply with the preview revision. The new file uses FILE’s factors."),
@@ -152,6 +156,9 @@ const KDBX: Section = ("Database files", &[
     cmd("db analyze", "FILE [--stdin-json]", "Check for weak and reused passwords locally").note("Returns login IDs and findings. No passwords or hashes leave the device."),
     cmd("db status", "FILE [--stdin-json]", "Check cloud upload and local history capacity").note(FACTORS),
     cmd("db audit", "FILE [--stdin-json]", "Show recent access receipts on this device").note(FACTORS),
+    #[cfg(windows)]
+    cmd("db list", "FILE [--recycle-bin | [--folder ID | --group ID] [--category CATEGORY | --codes] [--search TEXT]] [--stdin-json] [--json]", "List entries without values").shortcut("db ls").note(FACTORS),
+    #[cfg(not(windows))]
     cmd("db list", "FILE [--trash | [--folder ID | --group ID] [--category CATEGORY | --codes] [--search TEXT]] [--stdin-json] [--json]", "List entries without values").shortcut("db ls").note(FACTORS),
     cmd("db favorite list", "FILE [--stdin-json]", "List favorites").note("Or use chain --vault PATH favorite list."),
     cmd("db favorite get", "FILE ID [--stdin-json]", "Check if an entry is a favorite"),
@@ -174,9 +181,21 @@ const KDBX: Section = ("Database files", &[
     cmd("db add", "FILE --stdin-json [--allow-duplicate]", "Save an item from JSON").note(KDBX_RECORD),
     cmd("db edit", "FILE ID [--field FIELD] --expected-revision TOKEN --stdin-json", "Change one field or replace a reviewed item")
         .note("Use the revision from show. Pipe masterPassword and any keyFile with either a string value for --field or a complete record for replacement. Choose an existing field name."),
+    #[cfg(windows)]
+    cmd("db rm", "FILE ID --expected-revision TOKEN --yes [--stdin-json]", "Move an entry to the vault's Recycle Bin").shortcut("db delete").note(FACTORS),
+    #[cfg(windows)]
+    cmd("db recycle-bin list", "FILE [--stdin-json] [--json]", "List items and revisions in the Recycle Bin").note(FACTORS),
+    #[cfg(windows)]
+    cmd("db recycle-bin restore", "FILE ID --expected-revision TOKEN [--stdin-json]", "Restore an item from the Recycle Bin").note(FACTORS),
+    #[cfg(windows)]
+    cmd("db recycle-bin purge", "FILE ID --expected-revision TOKEN --yes [--stdin-json]", "Permanently delete an item from the Recycle Bin").note(FACTORS),
+    #[cfg(not(windows))]
     cmd("db rm", "FILE ID --expected-revision TOKEN --yes [--stdin-json]", "Move an entry to the trash").shortcut("db delete").note(FACTORS),
+    #[cfg(not(windows))]
     cmd("db trash list", "FILE [--stdin-json] [--json]", "List trashed items and revisions").note(FACTORS),
+    #[cfg(not(windows))]
     cmd("db trash restore", "FILE ID --expected-revision TOKEN [--stdin-json]", "Restore a trashed item").note(FACTORS),
+    #[cfg(not(windows))]
     cmd("db trash purge", "FILE ID --expected-revision TOKEN --yes [--stdin-json]", "Permanently delete a trashed item").note(FACTORS),
     cmd("db backup", "FILE [--output] NEW_FILE [--stdin-json]", "Verify and copy an encrypted vault").note(FACTORS),
     cmd("db recover", "BACKUP NEW_FILE [--stdin-json]", "Restore and register a new vault").note(FACTORS),
@@ -381,10 +400,10 @@ const PORTABLE: &[Section] = &[KDBX,
     cmd("windows edit", "VAULT ID --expected-revision TOKEN [--stdin-json]", "Change a password").note("Pipe a JSON object containing only password, or use the hidden prompt."),
     cmd("windows favorite", "VAULT ID --expected-revision TOKEN", "Mark a favorite"),
     cmd("windows unfavorite", "VAULT ID --expected-revision TOKEN", "Remove a favorite"),
-    cmd("windows delete", "VAULT ID --expected-revision TOKEN --yes", "Move a login to Trash"),
-    cmd("windows trash", "VAULT", "List deleted logins"),
-    cmd("windows restore", "VAULT ID --expected-revision TOKEN", "Restore a deleted login"),
-    cmd("windows purge", "VAULT ID --expected-revision TOKEN --yes", "Permanently remove a deleted login"),
+    cmd("windows delete", "VAULT ID --expected-revision TOKEN --yes", "Move a login to the vault's Recycle Bin"),
+    cmd("windows recycle-bin", "VAULT", "List logins in the Recycle Bin"),
+    cmd("windows restore", "VAULT ID --expected-revision TOKEN", "Restore a login from the Recycle Bin"),
+    cmd("windows purge", "VAULT ID --expected-revision TOKEN --yes", "Permanently delete a login from the Recycle Bin"),
     cmd("windows get", "VAULT ID --expected-revision TOKEN --field FIELD --reveal", "Reveal username or password with Windows Hello"),
     cmd("windows clip", "VAULT ID --expected-revision TOKEN --field FIELD", "Copy username or password with Windows Hello").note("Keep the command running until Chain clears its copy after 30 seconds."),
     cmd("windows share", "VAULT ID --expected-revision TOKEN --field FIELD --agent NAME", "Share one field for up to five minutes with Windows Hello").note("An agent name is an unverified launcher label. The host can save the field. Close the sharing window to revoke access. Use chain mcp --windows VAULT --agent NAME --no-prompt."),
