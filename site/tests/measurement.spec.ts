@@ -9,6 +9,12 @@ const analyticsHosts = /googletagmanager|posthog\.com/u;
 const omitted =
   /_gl|private|secret|brew install|install -g|clipboard|#fragment/u;
 
+test.afterEach(async ({ page }) => {
+  // Stop the page issuing requests, then drain mocks before context disposal.
+  await page.goto("about:blank");
+  await page.unrouteAll({ behavior: "wait" });
+});
+
 async function intercept(page: Page, baseURL: string | undefined) {
   const events: { event: string; properties: Record<string, unknown> }[] = [];
   const scripts: string[] = [];
