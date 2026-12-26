@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Local, redacted publication inventory. Never builds, publishes or changes Git."""
 import argparse
+import gzip
 import hashlib
 import io
 import json
@@ -11,11 +12,19 @@ import subprocess
 import tarfile
 import tempfile
 import zipfile
+import zlib
 
 SCANNER_VERSION = '8.30.1'
 # Verified against the upstream v8.30.1 darwin_arm64 release archive.
 SCANNER_SHA256 = 'ba52fb1bfabbcde42f032afad3d6e0b19dff8ed105229a16e7caa338bbc0e84f'
 MAX_FILE = 64 * 1024 * 1024
+# Only the outer, compressed source tarball gets a separate allowance. Git
+# objects, individual members and binary projections keep the smaller limit.
+MAX_SOURCE = 128 * 1024 * 1024
+# One explicit source distribution includes the full locked dependency trees.
+# Count its compressed bytes, all nested archives and printable projections.
+SOURCE_TOTAL = 1024 * 1024 * 1024
+SOURCE_ENTRIES = 32000
 MAX_TOTAL = 512 * 1024 * 1024
 MAX_ENTRIES = 10000
 MAX_DEPTH = 3
@@ -33,14 +42,15 @@ def command(args, *, cwd=None, data=None, timeout=180):
     return result.stdout
 
 
-def read_regular(path):
+def read_regular(path, *, source=False):
+    limit = MAX_SOURCE if source else MAX_FILE
     with os.fdopen(os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW), 'rb') as stream:
         before = os.fstat(stream.fileno())
-        if not stat.S_ISREG(before.st_mode) or before.st_size > MAX_FILE:
+        if not stat.S_ISREG(before.st_mode) or before.st_size > limit:
             raise ValueError('Unsupported or oversized input')
-        data = stream.read(MAX_FILE + 1)
+        data = stream.read(limit + 1)
         after = os.fstat(stream.fileno())
-        if len(data) > MAX_FILE or (before.st_size, before.st_mtime_ns, before.st_ctime_ns) != (after.st_size, after.st_mtime_ns, after.st_ctime_ns):
+        if len(data) > limit or (before.st_size, before.st_mtime_ns, before.st_ctime_ns) != (after.st_size, after.st_mtime_ns, after.st_ctime_ns):
             raise ValueError('Input changed or exceeded its limit')
         return data
 
@@ -57,14 +67,21 @@ class Snapshot:
         self.entries = []
         self.total = 0
         self.members = 0
+        self.source_used = False
+        self.max_total = MAX_TOTAL
+        self.max_entries = MAX_ENTRIES
+        self.max_members = MAX_ENTRIES
 
     def member(self):
         self.members += 1
-        if self.members > MAX_ENTRIES:
+        if self.members > self.max_members:
             raise ValueError('Archive member count exceeds review budget')
 
-    def add(self, label, data, depth=0, project_strings=True):
-        if len(data) > MAX_FILE or self.total + len(data) > MAX_TOTAL or len(self.entries) >= MAX_ENTRIES:
+    def add(self, label, data, depth=0, project_strings=True, *, source=False):
+        if source and (depth or not data.startswith(b'\x1f\x8b')):
+            raise ValueError('Expected a top-level gzip source archive')
+        limit = MAX_SOURCE if source else MAX_FILE
+        if len(data) > limit or self.total + len(data) > self.max_total or len(self.entries) >= self.max_entries:
             raise ValueError('Snapshot exceeds its size or entry budget')
         self.total += len(data)
         number = len(self.entries)
@@ -72,7 +89,7 @@ class Snapshot:
         path = self.directory / (f'{number:06d}.txt' if text_input else f'{number:06d}.bin')
         path.write_bytes(data)
         self.entries.append({'input': label, 'snapshot': path.name, 'bytes': len(data), 'sha256': digest(data)})
-        if zipfile.is_zipfile(io.BytesIO(data)):
+        if not source and zipfile.is_zipfile(io.BytesIO(data)):
             if depth >= MAX_DEPTH:
                 raise ValueError('Archive nesting exceeds review limit')
             with zipfile.ZipFile(io.BytesIO(data)) as archive:
@@ -91,8 +108,10 @@ class Snapshot:
                     self.add(label + '!/' + member.filename, payload, depth + 1)
         else:
             try:
-                archive = tarfile.open(fileobj=io.BytesIO(data), mode='r:*')
+                archive = tarfile.open(fileobj=io.BytesIO(data), mode='r:gz' if source else 'r:*')
             except tarfile.ReadError:
+                if source:
+                    raise
                 archive = None
             if archive is not None:
                 with archive:
@@ -108,7 +127,15 @@ class Snapshot:
                         with archive.extractfile(member) as stream:
                             payload = stream.read(MAX_FILE + 1)
                         self.add(label + '!/' + member.name, payload, depth + 1)
-            elif data.startswith((b'PK\x03\x04', b'PK\x05\x06', b'\x1f\x8b', b'BZh', b'\xfd7zXZ', b'7z\xbc\xaf\x27\x1c', b'Rar!')):
+            elif data.startswith(b'\x1f\x8b'):
+                # Some vendored gzip examples are compressed streams, not tar.
+                if depth >= MAX_DEPTH:
+                    raise ValueError('Archive nesting exceeds review limit')
+                self.member()
+                with gzip.GzipFile(fileobj=io.BytesIO(data)) as stream:
+                    payload = stream.read(MAX_FILE + 1)
+                self.add(label + '!/gzip-payload', payload, depth + 1)
+            elif data.startswith((b'PK\x03\x04', b'PK\x05\x06', b'BZh', b'\xfd7zXZ', b'7z\xbc\xaf\x27\x1c', b'Rar!')):
                 raise ValueError('Unparsed or unsupported archive')
         # Some scanners skip binary formats. Scan their printable strings too;
         # this is a projection, not a guarantee about all encoded binary data.
@@ -127,6 +154,25 @@ def is_utf8(data):
 
 def git(root, *args, data=None):
     return command(['git', *args], cwd=root, data=data)
+
+
+def is_source(name):
+    filename = Path(name).name
+    return filename.startswith('chain-') and filename.endswith('-source.tar.gz')
+
+
+def add_artifact(snapshot, path, name):
+    source = is_source(name)
+    data = read_regular(path, source=source)
+    if source:
+        if snapshot.source_used:
+            raise ValueError('Only one source distribution per scan')
+        snapshot.source_used = True
+        snapshot.max_total = snapshot.total + SOURCE_TOTAL
+        snapshot.max_entries = len(snapshot.entries) + SOURCE_ENTRIES
+        snapshot.max_members = snapshot.members + SOURCE_ENTRIES
+    snapshot.add('artifact:' + name, data, source=source)
+    return {'path': name, 'bytes': len(data), 'sha256': digest(data)}
 
 
 def collect(root, snapshot, artifacts):
@@ -162,11 +208,10 @@ def collect(root, snapshot, artifacts):
         snapshot.add('working-tree:' + name, data)
         current.append({'path': name, 'sha256': digest(data)})
     artifact_inventory = []
-    for path in artifacts:
+    # The separate source allowance is last: no other input can spend it.
+    for path in sorted(artifacts, key=lambda path: is_source(path.name)):
         name = str(path.relative_to(root))
-        data = read_regular(path)
-        snapshot.add('artifact:' + name, data)
-        artifact_inventory.append({'path': name, 'bytes': len(data), 'sha256': digest(data)})
+        artifact_inventory.append(add_artifact(snapshot, path, name))
     # A concurrent ref change invalidates the scope; no silently partial success.
     if refs != git(root, 'for-each-ref', '--format=%(refname) %(objectname)').decode().splitlines():
         raise ValueError('Git refs changed during inventory')
@@ -176,14 +221,18 @@ def collect(root, snapshot, artifacts):
 
 
 def scan(scanner, mode, target, output, config, ignore, root):
+    # The snapshot already flattens every archive member into a numbered file.
+    # Re-unpacking it by extension can misclassify *.br.c.inc as Brotli.
     args = [str(scanner), mode, str(target), '--config', str(config), '--gitleaks-ignore-path', str(ignore),
             '--ignore-gitleaks-allow', '--redact=100', '--no-banner', '--no-color', '--timeout', '180',
-            '--max-decode-depth', '5', '--max-archive-depth', '3', '--report-path', str(output / (mode + '.json'))]
+            '--max-decode-depth', '5', '--max-archive-depth', '3' if mode == 'git' else '0', '--report-path', str(output / (mode + '.json'))]
     if mode == 'git':
         args += ['--log-opts=--all HEAD --full-history --no-ext-diff --no-textconv']
     result = subprocess.run(args, cwd=root, capture_output=True, timeout=190)
     (output / (mode + '.log')).write_bytes(result.stdout + result.stderr)
-    if result.returncode not in [0, 1]:
+    diagnostics = (result.stdout + result.stderr).lower()
+    if (result.returncode not in [0, 1] or b'could not read file' in diagnostics
+            or any(b'err' in line.split() for line in diagnostics.splitlines())):
         raise ValueError('Scanner failed; report is incomplete')
     report = output / (mode + '.json')
     rows = json.loads(report.read_text())
@@ -201,11 +250,15 @@ def verify_inventory(root, inventory):
             or tracked != [row['path'] for row in inventory['workingTree']]
             or git(root, 'ls-files', '--others', '--exclude-standard', '-z')):
         raise ValueError('Git inventory changed during scanning')
-    for row in inventory['workingTree'] + inventory['artifacts']:
+    for row in inventory['workingTree']:
         path = root / row['path']
         data = os.fsencode(os.readlink(path)) if path.is_symlink() else read_regular(path)
         if digest(data) != row['sha256']:
             raise ValueError('Input changed during scanning')
+    for row in inventory['artifacts']:
+        path = root / row['path']
+        if path.resolve() != path or digest(read_regular(path, source=is_source(path.name))) != row['sha256']:
+            raise ValueError('Artifact changed during scanning')
 
 
 def main():
@@ -247,7 +300,7 @@ def main():
 if __name__ == '__main__':
     try:
         raise SystemExit(main())
-    except (ValueError, OSError, EOFError, RuntimeError, subprocess.SubprocessError, zipfile.BadZipFile, tarfile.TarError):
+    except (ValueError, OSError, EOFError, RuntimeError, subprocess.SubprocessError, zipfile.BadZipFile, tarfile.TarError, zlib.error):
         # Details live only in redacted scanner reports; never echo input bytes.
         import sys
         print('Publication scan incomplete; inspect inputs and private reports. Nothing published.', file=sys.stderr)
