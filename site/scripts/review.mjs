@@ -43,6 +43,11 @@ export function checkRelease(
   assert.ok(publisher);
   assert.equal(remote.author.login, publisher);
   assert.equal(remote.draft, false);
+  assert.equal(
+    remote.immutable,
+    true,
+    "Release assets must be immutable before staging"
+  );
   assert.equal(remote.prerelease, item.version.includes("-beta."));
   assert.equal(remote.tag_name, `v${item.version}`);
   assert.equal(remote.name, title);

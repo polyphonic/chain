@@ -56,6 +56,7 @@ test("the signed tag binds both archives to the reviewed copy, title, publisher 
     tag_name: `v${entry.version}`,
     prerelease: true,
     draft: false,
+    immutable: true,
     author,
     assets: names.map((name) => ({
       name,
@@ -78,6 +79,8 @@ test("the signed tag binds both archives to the reviewed copy, title, publisher 
     { author: { login: "other" } },
     { prerelease: false },
     { draft: true },
+    { immutable: false },
+    { immutable: undefined },
     { body: "Wrong notes" },
     { assets: remote.assets.slice(1) },
     {

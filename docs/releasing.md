@@ -6,6 +6,14 @@ Both installers use the same signed macOS CLI tarball. The [Homebrew tap](https:
 
 Use npm `0.5.0-beta.1`, Git `v0.5.0-beta.1` and CLI bundle build `14` for the first beta. Increment the final number for each published beta. Mark the GitHub releases as prereleases. The explicit `latest` tag makes the beta the default npm install after approval. The native beta replaced `0.4.2`. The registry also contains `1.0.0` from an unrelated project. The first stable release will be `1.0.1` on the same tag. Check compatibility for consumers of the legacy `^1.0.0` range before publishing stable.
 
+## Protect the release branch
+
+`production` is the default branch. Use an up-to-date, signed topic branch in this repository and open a pull request. The required **Chain preflight** check runs on the branch commit using GitHub-hosted Actions, without deployment credentials. Resolve open review threads. A release candidate must retain the operator’s OpenPGP signature on its final commit. Verify the exact commit on `production` before building. A squash or rebase can replace the original signature.
+
+Protect `v*` tags against updates and deletion. GitHub release immutability must be on before publishing. Upload every file while the release is a draft. After publication the staging job refuses mutable releases. Never move a released tag to correct a mistake. The [first beta’s verification record](release-evidence/v0.5.0-beta.1.md) records its source hash separately because that release predates this policy.
+
+Keep the OIDC stage on a [GitHub-hosted runner supported by npm](https://docs.npmjs.com/trusted-publishers/). A self-hosted Mac can independently test trusted, signed builds, but it must not receive package credentials or run untrusted public pull requests. The `npm` and `homebrew` environments allow the `production` branch only, not other protected branches or tags.
+
 ## Review the release notes
 
 [Draft CLI release notes](../.github/workflows/release-plan.yml) runs on changes to the CLI, release tooling and notes on protected `production`. The job proposes a stable version from Conventional Commits and the last stable tag. During the beta, increment the beta counter manually. Keep the package lock, plugin manifests, CLI version and Apple build in sync.
