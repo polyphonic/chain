@@ -36,6 +36,7 @@ for p in [ROOT/'index.html',ROOT/'geometry/index.html',ROOT/'site/src/content.ht
     parser=Links();parser.feed(p.read_text())
     for link in parser.links:
         parsed=urlsplit(link)
+        if p == ROOT/'site/src/header.html' and link == '/':continue  # developer site home
         if parsed.scheme or parsed.netloc:continue
         if not parsed.path:
             if parsed.fragment and p.name=='index.html' and p.parent.name=='geometry':assert parsed.fragment in parser.ids,(p,link)
@@ -47,6 +48,11 @@ for p in [ROOT/'guide.css',ROOT/'tokens.css']:
     for url in re.findall(r'url\(([^)]+)\)',p.read_text()):assert (p.parent/url.strip('"\'')).exists(),url
 with zipfile.ZipFile(ROOT/'downloads/chain-brand-kit.zip') as kit:
     assert not kit.testzip()
+    for member in kit.namelist():
+        name=member.removeprefix('chain-brand-kit/')
+        assert name != member and not name.startswith('/') and '..' not in Path(name).parts
+        source=ROOT.parent/'LICENSE' if name=='LICENSE' else ROOT/name
+        assert kit.read(member)==source.read_bytes(),f'Rebuild the kit: {name} changed'
     names=kit.namelist();assert not any('/previews/' in p or '/sharp/' in p or '/uniform/' in p or '/traced/' in p for p in names)
 def binary(path):
     d=path.read_bytes();n=struct.unpack_from('<I',d,12)[0];return d[20+n:]

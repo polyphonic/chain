@@ -22,6 +22,7 @@ test("the home logo copies the original SVG, downloads the kit and opens the gui
   const pending = page.waitForEvent("download");
   await menu.getByRole("menuitem", { name: "Download brand assets" }).click();
   const download = await pending;
+  expect(download.suggestedFilename()).toBe("chain-brand-kit-v1.0.0.zip");
   const kit = await readFile("../brand/downloads/chain-brand-kit.zip");
   expect(kit.equals(await readFile(await download.path()))).toBe(true);
   await expect(menu).toBeHidden();
@@ -119,6 +120,18 @@ test.describe("touch logo", () => {
     await logo.tap();
     await expect(page).toHaveURL("/");
   });
+});
+
+test("the first brand kit introduces Chain and the wordmark returns home", async ({
+  page,
+}) => {
+  await page.goto("/brand/");
+  const notes = page.locator('[data-section="changelog"]');
+  await expect(notes).toContainText("v1.0.0");
+  await expect(notes).toContainText("The Chain brand guide");
+  await expect(notes).not.toContainText("Earlier drafts");
+  await page.locator("a.wordmark").click();
+  await expect(page).toHaveURL("/");
 });
 
 test("the interactive brand guide and its downloads resolve under /brand/", async ({

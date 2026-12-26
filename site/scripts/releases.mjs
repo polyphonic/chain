@@ -51,7 +51,11 @@ export function page(all = entries()) {
   }
   const sections = published.map(({ title, version, paragraphs }) => {
     const links = `[GitHub release](https://github.com/polyphonic/chain/releases/tag/v${version}) · [npm package](https://www.npmjs.com/package/chain/v/${version})`;
-    return `## ${version}: ${title}\n\n${paragraphs.join("\n\n")}\n\n${links}`;
+    const evidence =
+      version === "0.5.0-beta.1"
+        ? " · [Verify both downloads](https://github.com/polyphonic/chain/blob/b9348372636cd8cf3905ef25924edcfc0fe850b8/docs/release-evidence/v0.5.0-beta.1.md)"
+        : "";
+    return `## ${version}: ${title}\n\n${paragraphs.join("\n\n")}\n\n${links}${evidence}`;
   });
   return `---
 title: Release notes

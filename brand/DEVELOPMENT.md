@@ -43,19 +43,9 @@ The guide is integrated with the core repository's Make and npm commands. `make 
 
 The package script produces `.build/chain-design-site/`, containing only current public deliverables. The deployment preparation places those files under `public/` alongside `brand/vercel.json`. No credential, repository history, build tools or rejected study is uploaded. Normal web builds use the exported artwork; they do not need the optional CAD tools.
 
-## One-off Vercel deployment
+## Publishing the guide
 
-Sign in with `vercel login` (or supply `VERCEL_TOKEN` through your existing secure environment). Then run from the core repository:
-
-```sh
-make brand-install
-make brand-prepare-deploy
-brand/scripts/deploy-vercel.sh --project chain-design --scope polyphonic
-```
-
-The final command explicitly uploads a **preview** using the Vercel CLI. It copies the prepared files into a temporary folder outside the Git checkout, links the named project, and uploads the static output. It never invokes GitHub, pushes commits, or publishes the CLI package. Add `--prod` only when intentionally publishing production. Use `vercel inspect <returned-url> --scope polyphonic` to confirm deployment readiness.
-
-`brand/vercel.json` disables framework detection and remote build/install steps because the guide is built and checked locally. Only hashed bundles receive long-lived immutable caching; the model is revalidated so revisions appear on refresh. The exact upload inventory and hashes are recorded locally in `.build/chain-design-deploy-manifest.json`.
+The developer site serves the guide at `https://chainpass.dev/brand/`. Commit the updated source, checked-in browser bundle and ZIP together. The site build stages the public files. Do not deploy the standalone guide over the homepage. Check the wordmark returns to the developer site and the ZIP matches the reviewed kit.
 
 For artwork changes only, the optional Python geometry environment needs the pinned packages in `geometry/requirements.txt`. Run `brand/geometry/current/build_link.py` and `brand/scripts/build-kit.py` from that environment, then rebuild the guide and package. `build-wordmark.py` additionally needs fonttools and the official Geist archive. Normal site builds consume the exported files and never regenerate artwork.
 
@@ -69,4 +59,4 @@ Native UI adoption remains separate. The Chain and Silver terminal presets are i
 
 `releases.json` is the version and release-history source. Keep earlier entries, prepend the next release and update its top-level version. Use a patch bump for copy and fixes, a minor bump for new assets or additions, and a major bump for incompatible token or asset changes. Keep the site package version, lockfile version, token version and written guide header in sync; `check-kit.py` verifies them. The site reads release history directly, and packaging generates `CHANGELOG.md` and versioned provenance. The downloadable ZIP uses the release version in its download filename.
 
-The guide is intended for `chainpass.dev`.
+The brand kit has its own version. It does not track CLI or app betas.

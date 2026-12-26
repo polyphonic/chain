@@ -1,12 +1,13 @@
 name: Check developer site
 on:
   push:
-    branches: [production, preview]
-    paths: ['site/**', 'brand/**', 'rust/chain-engine/src/cli/catalog.rs', '.github/workflows/site.yml']
+    # Every maintainer branch needs a check on the exact signed commit.
+    branches: ['**']
 permissions:
   contents: read
 jobs:
   site:
+    name: Chain preflight
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -17,6 +18,12 @@ jobs:
         with:
           node-version: '24'
           package-manager-cache: false
+      - name: Check the distribution scripts and the brand kit
+        run: |
+          bash -n scripts/verify-release-git.sh
+          node --check scripts/release-signatures.mjs
+          node --test Tests/homebrew.test.mjs
+          python3 brand/scripts/check-kit.py
       - run: npm ci --prefix site --no-audit --no-fund
       - run: npm run catalog --prefix site
       - run: npm test --prefix site

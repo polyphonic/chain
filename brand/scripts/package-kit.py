@@ -22,8 +22,7 @@ def main():
     for release in releases['releases']:
         changelog+=f"## {release['version']} · {release['date']}\n\n{release['title']}\n\n"
         changelog+=''.join(f'- {change}\n' for change in release['changes'])+'\n'
-    changelog+='Versioned releases begin with 1.2.0. Earlier drafts were labeled by edition.\n'
-    (ROOT/'CHANGELOG.md').write_text(changelog)
+    (ROOT/'CHANGELOG.md').write_text(changelog.rstrip()+'\n')
     # Public PNG copies retain pixels and color data only. Provider originals remain intact.
     allowed={b'IHDR',b'PLTE',b'IDAT',b'IEND',b'sRGB',b'gAMA',b'cHRM',b'pHYs',b'tRNS',b'bKGD'}
     for p in (ROOT/'assets').rglob('*.png'):

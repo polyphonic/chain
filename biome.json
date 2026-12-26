@@ -1,6 +1,11 @@
 {
   "extends": ["ultracite/biome/core"],
   "files": {
-    "includes": ["**", "!**/package-lock.json"]
+    "includes": [
+      "!**/package-lock.json",
+      "!brand/guide-app",
+      "!brand/provenance.json",
+      "!brand/contrast.json"
+    ]
   }
 }

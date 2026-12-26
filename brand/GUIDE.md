@@ -1,6 +1,6 @@
 # Chain design guide
 
-Version 1.2.0 · 20 November 2026
+Version 1.0.0 · 20 November 2026
 
 Chain’s identity is a single Cuban link in gold or silver. Most of the interface is neutral, with familiar controls and enough contrast to read passwords and account details clearly.
 
@@ -10,11 +10,11 @@ Two matching raised faces sit over recessed connections. Each raised face has a 
 
 The flat brand mark fits beside text and in navigation. The polished product icon gives app icons and social profiles the depth of real jewelry.
 
-| Version | Use | Minimum size |
-| --- | --- | --- |
-| Polished gold or silver | App icons, social profiles, brand artwork | 96 px |
-| Flat gold or silver | Navigation and illustrations | 24 px |
-| Monochrome | Small icons and one-color output | 16 px |
+| Version                 | Use                                       | Minimum size |
+| ----------------------- | ----------------------------------------- | ------------ |
+| Polished gold or silver | App icons, social profiles, brand artwork | 96 px        |
+| Flat gold or silver     | Navigation and illustrations              | 24 px        |
+| Monochrome              | Small icons and one-color output          | 16 px        |
 
 Clear space is at least one quarter of the mark’s width on every side. Social avatars fill 55 to 60% of a square canvas, leaving roughly 20 to 22% margin per side. The centered artwork fits circular crops. Both metal avatars come as 1280 px originals and enlarged 4096 px exports. SVG avatars scale to any resolution.
 
@@ -32,18 +32,18 @@ The polished PNG is artwork. The interactive model is a separate 3D interpretati
 
 Gold and Silver are complete themes, each with light and dark appearances. Silver replaces the gold logo and accent colors. Status colors remain unchanged. Gold is the default for new installations; saved preferences stay intact.
 
-| Role | Dark | Light |
-| --- | --- | --- |
-| Canvas | #08090B | #FAFAFA |
-| Surface | #151619 | #FFFFFF |
-| Text | #E7E9ED | #17181B |
-| Secondary text | #9DA3AD | #60656E |
-| Gold accent | #E5C45B | #735819 |
-| Silver accent | #C3C8D0 | #505864 |
-| Success | #83CEAA | #236746 |
+| Role                | Dark    | Light   |
+| ------------------- | ------- | ------- |
+| Canvas              | #08090B | #FAFAFA |
+| Surface             | #151619 | #FFFFFF |
+| Text                | #E7E9ED | #17181B |
+| Secondary text      | #9DA3AD | #60656E |
+| Gold accent         | #E5C45B | #735819 |
+| Silver accent       | #C3C8D0 | #505864 |
+| Success             | #83CEAA | #236746 |
 | Error / destructive | #FF8F8F | #B32636 |
-| Warning | #F2BC79 | #865018 |
-| Information | #93B8FF | #2358A9 |
+| Warning             | #F2BC79 | #865018 |
+| Information         | #93B8FF | #2358A9 |
 
 Red indicates an error or destructive action. Green confirms success, amber calls for attention and blue accompanies information. Status messages include an icon and a label. Gold and silver identify the theme and do not indicate credential safety.
 
@@ -55,13 +55,13 @@ The [contrast report](contrast.json) contains calculated color pairs for both th
 
 The web typefaces are Geist Sans and Geist Mono. Mono is for passwords, code and identifiers, with ligatures disabled. Native apps use the system font; terminals use the chosen terminal font.
 
-| Role | Web size / line height | Weight |
-| --- | --- | --- |
-| Display | 64 px / 1.05, reducing to 40 px on small screens | 500 |
-| Section | 32 px / 1.2 | 500 |
-| Body | 16 px / 1.6 | 400 |
-| Label | 14 px / 1.4 | 500 |
-| Caption | 12 px / 1.6 | 400 |
+| Role    | Web size / line height                           | Weight |
+| ------- | ------------------------------------------------ | ------ |
+| Display | 64 px / 1.05, reducing to 40 px on small screens | 500    |
+| Section | 32 px / 1.2                                      | 500    |
+| Body    | 16 px / 1.6                                      | 400    |
+| Label   | 14 px / 1.4                                      | 500    |
+| Caption | 12 px / 1.6                                      | 400    |
 
 Revealed passwords remain readable in full, without added spaces or lookalike characters. Dynamic Type and system text scaling take precedence over fixed sizes.
 
@@ -83,13 +83,13 @@ Native navigation, sharing and destructive actions use platform symbols. Chain i
 
 ## Native apps and terminal
 
-| Platform | Layout and controls | Chain identity |
-| --- | --- | --- |
-| iOS | Native navigation, sheets, authentication and Dynamic Type; Chain touch targets are at least 44 × 44 pt | Flat accent tint and original-color brand art; template symbols for increased contrast |
-| macOS | Native sidebars, toolbars, menus, shortcuts and window controls | Accent selection and monochrome item symbols |
-| Windows | WinUI navigation and dialogs, Segoe UI Variable and standard keyboard behavior | Theme accent in normal mode; system colors in contrast themes |
-| Linux | Host GTK or Qt conventions, desktop fonts, scaling and dialogs | Scalable symbolic assets and the desktop’s color preferences |
-| Terminal | Terminal font, keyboard controls and available colors | Gold or Silver focus; bold text and reverse-video selection in monochrome |
+| Platform | Layout and controls                                                                                     | Chain identity                                                                         |
+| -------- | ------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| iOS      | Native navigation, sheets, authentication and Dynamic Type; Chain touch targets are at least 44 × 44 pt | Flat accent tint and original-color brand art; template symbols for increased contrast |
+| macOS    | Native sidebars, toolbars, menus, shortcuts and window controls                                         | Accent selection and monochrome item symbols                                           |
+| Windows  | WinUI navigation and dialogs, Segoe UI Variable and standard keyboard behavior                          | Theme accent in normal mode; system colors in contrast themes                          |
+| Linux    | Host GTK or Qt conventions, desktop fonts, scaling and dialogs                                          | Scalable symbolic assets and the desktop’s color preferences                           |
+| Terminal | Terminal font, keyboard controls and available colors                                                   | Gold or Silver focus; bold text and reverse-video selection in monochrome              |
 
 Apple’s [Human Interface Guidelines](https://developer.apple.com/design/human-interface-guidelines/accessibility) covers system text sizing and accessibility preferences. [Microsoft Fluent](https://fluent2.microsoft.design/accessibility) covers focus and keyboard navigation. [GNOME HIG](https://developer.gnome.org/hig/guidelines/accessibility.html) covers accessible names and desktop controls.
 
@@ -101,12 +101,12 @@ These are design specifications. Feature availability varies by application.
 
 Messages name the result and give a recovery step when something fails. Examples:
 
-| Message | Detail |
-| --- | --- |
-| “Password copied.” | A clipboard countdown appears only when automatic clearing is active. |
-| “Couldn’t unlock. Try again.” | Recovery guidance does not expose sensitive information. |
-| “Delete ‘Example account’?” | The confirmation names the item and consequence, with a cancel action. |
-| “Import complete. 12 items added.” | Counts reflect the result; skipped items are reported separately. |
+| Message                            | Detail                                                                 |
+| ---------------------------------- | ---------------------------------------------------------------------- |
+| “Password copied.”                 | A clipboard countdown appears only when automatic clearing is active.  |
+| “Couldn’t unlock. Try again.”      | Recovery guidance does not expose sensitive information.               |
+| “Delete ‘Example account’?”        | The confirmation names the item and consequence, with a cancel action. |
+| “Import complete. 12 items added.” | Counts reflect the result; skipped items are reported separately.      |
 
 Security claims describe what Chain can verify. Absolute promises such as “unhackable” and “military-grade” have no place in the product. Examples in this guide use fictional data.
 
