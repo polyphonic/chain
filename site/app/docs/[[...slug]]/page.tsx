@@ -43,7 +43,7 @@ export async function generateMetadata(props: Props) {
   const page = await resolvePage(props);
   return metadata(
     page.url,
-    `${page.data.title} | Chain Docs`,
+    `${page.data.title} · Chain Docs`,
     page.data.description ?? ""
   );
 }
