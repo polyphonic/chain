@@ -1,6 +1,6 @@
 # Chain design guide
 
-Version 1.0.0 · 20 November 2026
+Version 1.1.0 · 26 December 2026
 
 Chain’s identity is a single Cuban link in gold or silver. Most of the interface is neutral, with familiar controls and enough contrast to read passwords and account details clearly.
 
@@ -19,6 +19,12 @@ The flat brand mark fits beside text and in navigation. The polished product ico
 Clear space is at least one quarter of the mark’s width on every side. Social avatars fill 55 to 60% of a square canvas, leaving roughly 20 to 22% margin per side. The centered artwork fits circular crops. Both metal avatars come as 1280 px originals and enlarged 4096 px exports. SVG avatars scale to any resolution.
 
 The wordmark is Chain, in title case and medium weight. Supplied lockups preserve its spacing. The link stays upright and keeps its proportions, open center and internal lanes.
+
+## Veil banners
+
+Use the gold avatar alongside Veil. The banner keeps the link out of the artwork. Nine gold dots sit behind fluted glass, one for each letter in “passwords”. The five letters of the Geist Medium wordmark stay visible.
+
+Choose the matching PNG in `assets/banners/veil/`. Keep the row centered when cropping. The YouTube banner fits the central mobile crop. The Apple Business file illustrates the Maps and Wallet crops only. [Apple’s photo standards](https://support.apple.com/guide/business/photo-and-text-standards-and-guidelines-abcbbe8862ec/web) exclude added text and graphics.
 
 ## Metal and light
 

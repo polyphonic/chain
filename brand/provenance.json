@@ -1,7 +1,77 @@
 {
-  "version": "1.0.0",
-  "date": "2026-11-20",
+  "version": "1.1.0",
+  "date": "2026-12-26",
   "assets": [
+    {
+      "file": "assets/banners/veil/Apple-Business-Preview-2400x1560.png",
+      "sha256": "726e56ea4836abb06625b5f12fb53b0f7aa5e626c84e8995055eb7ade4cb3d04",
+      "origin": "Veil banner: rendered gold spheres behind fluted glass and the outlined Geist Medium wordmark",
+      "credentials": "none",
+      "is_product_screenshot": false
+    },
+    {
+      "file": "assets/banners/veil/Facebook-Page-1640x624.png",
+      "sha256": "49fddfab197271694a62e1e9d2b5515293dc5d514b697bf2b8f59f3f06a367d0",
+      "origin": "Veil banner: rendered gold spheres behind fluted glass and the outlined Geist Medium wordmark",
+      "credentials": "none",
+      "is_product_screenshot": false
+    },
+    {
+      "file": "assets/banners/veil/Instagram-Feed-1080x1350.png",
+      "sha256": "4e91d83607bcbdbf1b9ab04695bbe75100385facf9f211c41f7b44e50052f4a7",
+      "origin": "Veil banner: rendered gold spheres behind fluted glass and the outlined Geist Medium wordmark",
+      "credentials": "none",
+      "is_product_screenshot": false
+    },
+    {
+      "file": "assets/banners/veil/LinkedIn-Company-1512x256.png",
+      "sha256": "1011955fd44afc07ecfd747bb13066b84dbd0a14963c3fb8a030dc4e1d8deab0",
+      "origin": "Veil banner: rendered gold spheres behind fluted glass and the outlined Geist Medium wordmark",
+      "credentials": "none",
+      "is_product_screenshot": false
+    },
+    {
+      "file": "assets/banners/veil/LinkedIn-Profile-1584x396.png",
+      "sha256": "04753394fe8e92dd90f246897432657d5fa623f3a803a0cf4b2a341c4b7bea2c",
+      "origin": "Veil banner: rendered gold spheres behind fluted glass and the outlined Geist Medium wordmark",
+      "credentials": "none",
+      "is_product_screenshot": false
+    },
+    {
+      "file": "assets/banners/veil/Share-Card-1200x630.png",
+      "sha256": "5f78b3863895a1ad944bf4a523c8cc56bb2f759b18dd884c3e1895d1202c97ea",
+      "origin": "Veil banner: rendered gold spheres behind fluted glass and the outlined Geist Medium wordmark",
+      "credentials": "none",
+      "is_product_screenshot": false
+    },
+    {
+      "file": "assets/banners/veil/Stories-Reels-1080x1920.png",
+      "sha256": "7f20d3399886439f25f35dcbf2acadbeb9b77fcd5fe913d541461cac7e138f2b",
+      "origin": "Veil banner: rendered gold spheres behind fluted glass and the outlined Geist Medium wordmark",
+      "credentials": "none",
+      "is_product_screenshot": false
+    },
+    {
+      "file": "assets/banners/veil/Twitch-1200x480.png",
+      "sha256": "4009b8af9b7cab33e167541f26590d4b01a55108c18f3323a56ab56a229c66a7",
+      "origin": "Veil banner: rendered gold spheres behind fluted glass and the outlined Geist Medium wordmark",
+      "credentials": "none",
+      "is_product_screenshot": false
+    },
+    {
+      "file": "assets/banners/veil/X-Bluesky-Mastodon-1500x500.png",
+      "sha256": "669cf050c8511faced760a810b045ab1f32cbc939bc40afb1af310cac63a2423",
+      "origin": "Veil banner: rendered gold spheres behind fluted glass and the outlined Geist Medium wordmark",
+      "credentials": "none",
+      "is_product_screenshot": false
+    },
+    {
+      "file": "assets/banners/veil/YouTube-2560x1440.png",
+      "sha256": "f00870b1d393d95f340aaf0ea1718bc2d8332a1cc32f836c9e123802bf45c9e8",
+      "origin": "Veil banner: rendered gold spheres behind fluted glass and the outlined Geist Medium wordmark",
+      "credentials": "none",
+      "is_product_screenshot": false
+    },
     {
       "file": "assets/chain-avatar-black.svg",
       "sha256": "a9042262b1defa42b4f456794dcdba5729a8fbca4e6821565b281f3896119633",

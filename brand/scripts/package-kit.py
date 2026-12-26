@@ -65,6 +65,7 @@ def main():
         if '/licenses/' in rel:origin='Unmodified upstream MIT license; see THIRD-PARTY.md'
         elif '/fonts/' in rel:origin='Official Geist 1.9.2 npm package; SIL OFL; see THIRD-PARTY.md'
         elif p.suffix=='.glb':origin='Material-only copy of current plate construction with rounded contact joins; shared geometry BIN unchanged'
+        elif rel.startswith('assets/banners/veil/'):origin='Veil banner: rendered gold spheres behind fluted glass and the outlined Geist Medium wordmark'
         elif p.suffix=='.png':origin='Generated gold or silver product-icon artwork'
         elif '/icons/' in rel:origin='Original authored UI vector symbols'
         else:origin='Current Chain vector export from the traced master contour, or typed design tokens'
