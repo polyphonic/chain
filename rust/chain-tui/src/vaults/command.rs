@@ -13,6 +13,10 @@ use std::{
     path::{Path, PathBuf},
 };
 use zeroize::{Zeroize, Zeroizing};
+#[cfg(windows)]
+mod signing;
+#[cfg(windows)]
+pub(crate) use signing::sign;
 
 fn invalid() -> io::Error {
     io::Error::other("Invalid database request. See chain help db.")
@@ -385,7 +389,19 @@ fn execute(request: Request) -> io::Result<Value> {
                 .map_err(|e| io::Error::other(e.message()))?;
             Ok(json!({"copied":true}))
         }
-        #[cfg(not(target_os = "macos"))]
+        #[cfg(windows)]
+        Clip(id, field) => {
+            let id = uuid(&id)?;
+            let revision = session.password_revision(id)?;
+            let value = store.access(vault, &session)?.owner_field(&session, id, &revision, field.as_deref())?;
+            drop(session);
+            let (_, lifetime) = super::clipboard_expiry(value.expires_at)?;
+            let lease = chain_vault::clipboard::Lease::terminal(&value.value)?;
+            drop(value);
+            lease.wait(lifetime);
+            Ok(json!({"copied":true}))
+        }
+        #[cfg(not(any(target_os = "macos", windows)))]
         Clip(..) => Err(io::Error::other("Clipboard leases require the signed Mac CLI.")),
         RemoveAttachment(id, token, name) => {
             let revision = reviewed(&token, &session)?;

@@ -2,7 +2,11 @@
 //! owner protocol. The stdio client receives neither the database nor its key.
 mod output;
 mod stdio;
+#[cfg(all(test, windows))]
+mod windows_tests;
 pub(crate) use stdio::serve_stdio;
+#[cfg(windows)]
+pub(crate) use stdio::serve_windows;
 
 use chain_engine::{
     mcp::{self, Step},
@@ -52,11 +56,22 @@ fn denied() -> io::Error {
     )
 }
 
-fn endpoint(vault: Uuid, agent: &str) -> io::Result<Name<'static>> {
+#[derive(Clone, Copy)]
+enum Channel {
+    File(Uuid),
+    #[cfg(windows)]
+    Windows(Uuid),
+}
+fn endpoint(channel: Channel, agent: &str) -> io::Result<Name<'static>> {
     if !chain_engine::policy::valid_agent(agent.as_bytes()) {
         return Err(denied());
     }
-    let digest = chain_vault::digest(format!("{vault}/{agent}").as_bytes());
+    let key = match channel {
+        Channel::File(vault) => format!("{vault}/{agent}"),
+        #[cfg(windows)]
+        Channel::Windows(vault) => format!("windows/{vault}/{agent}"),
+    };
+    let digest = chain_vault::digest(key.as_bytes());
     #[cfg(unix)]
     {
         use std::os::unix::fs::{DirBuilderExt, MetadataExt};
@@ -115,13 +130,46 @@ fn wait_io<T>(
         }
     }
 }
+
+fn read_available(stream: &mut LocalSocketStream, buffer: &mut [u8]) -> io::Result<usize> {
+    #[cfg(windows)]
+    {
+        use std::os::windows::io::{AsHandle, AsRawHandle};
+        use std::ptr::null_mut;
+        use windows_sys::Win32::System::Pipes::PeekNamedPipe;
+        // PIPE_NOWAIT reports ERROR_NO_DATA on an empty connected pipe.
+        // Rust can map that to BrokenPipe and the stream wrapper to EOF.
+        // Check availability first; this connection has only one reader.
+        let LocalSocketStream::NamedPipe(pipe) = &*stream;
+        let mut available = 0;
+        // SAFETY: the stream owns the handle. Only the count is requested.
+        if unsafe {
+            PeekNamedPipe(
+                pipe.inner().as_handle().as_raw_handle(),
+                null_mut(),
+                0,
+                null_mut(),
+                &mut available,
+                null_mut(),
+            )
+        } == 0
+        {
+            return Err(io::Error::last_os_error());
+        }
+        if available == 0 {
+            return Err(io::ErrorKind::WouldBlock.into());
+        }
+    }
+    stream.read(buffer)
+}
+
 fn receive(
     stream: &mut LocalSocketStream,
     mut bytes: &mut [u8],
     alive: &mut impl FnMut() -> io::Result<()>,
 ) -> io::Result<()> {
     while !bytes.is_empty() {
-        let n = wait_io(|| stream.read(bytes), alive)?;
+        let n = wait_io(|| read_available(stream, bytes), alive)?;
         if n == 0 {
             return Err(io::ErrorKind::UnexpectedEof.into());
         }
@@ -211,6 +259,14 @@ impl Window<'_> {
         self.paint(" Agent sharing ", &self.command.clone())
             .map(drop)
     }
+}
+
+trait Consent {
+    fn active(&mut self) -> io::Result<()>;
+    fn approve(&mut self, request: ReadApproval<'_>, stream: &mut LocalSocketStream) -> bool;
+}
+
+impl Consent for Window<'_> {
     fn active(&mut self) -> io::Result<()> {
         if self.closed || self.stop.interrupted() || Instant::now() >= self.end {
             self.closed = true;
@@ -237,7 +293,8 @@ impl Window<'_> {
         while Instant::now() < until && !self.stop.interrupted() {
             // During approval the client sends no bytes. A disconnect or extra
             // frame cancels the prompt and cannot authorize a subsequent read.
-            if !matches!(stream.read(&mut [0]), Err(e) if e.kind()==io::ErrorKind::WouldBlock) {
+            if !matches!(read_available(stream, &mut [0]), Err(e) if e.kind()==io::ErrorKind::WouldBlock)
+            {
                 return false;
             }
             match event::poll(TICK) {
@@ -265,18 +322,135 @@ impl Window<'_> {
 pub(super) fn window(
     vault: Uuid,
     agent: &str,
-    mut share: Share,
+    share: Share,
     confirm: impl Fn() -> bool,
 ) -> io::Result<()> {
     let _exclusive = share.lock_window()?;
+    serve_window(
+        Channel::File(vault),
+        agent,
+        Source::File(Box::new(share)),
+        confirm,
+    )
+}
+
+enum Source {
+    File(Box<Share>),
+    #[cfg(windows)]
+    Login(LoginGrant),
+}
+enum Pending {
+    File(chain_vault::access::Disclosure),
+    #[cfg(windows)]
+    Login(Zeroizing<String>),
+}
+impl Source {
+    fn validate(&self, pending: &Pending) -> chain_engine::record::Result<()> {
+        match (self, pending) {
+            (Self::File(share), Pending::File(p)) => share.validate(p),
+            #[cfg(windows)]
+            (Self::Login(grant), Pending::Login(_)) => grant.validate(),
+            #[cfg(windows)]
+            _ => Err(Code::Denied),
+        }
+    }
+}
+
+#[cfg(windows)]
+struct LoginGrant {
+    vault: chain_vault::credential_manager::Vault,
+    item: Uuid,
+    revision: String,
+    agent: String,
+    field: String,
+    opened: std::time::SystemTime,
+}
+#[cfg(windows)]
+impl LoginGrant {
+    fn validate(&self) -> chain_engine::record::Result<()> {
+        if !self
+            .opened
+            .elapsed()
+            .is_ok_and(|elapsed| elapsed < Duration::from_secs(300))
+        {
+            return Err(Code::Expired);
+        }
+        self.vault
+            .current(self.item, &self.revision)
+            .map(drop)
+            .map_err(|_| Code::Denied)
+    }
+    fn answer(
+        &self,
+        id: &mcp::RequestId,
+        call: &mcp::Call,
+    ) -> chain_engine::record::Result<Pending> {
+        if !matches!(call, mcp::Call::Read {item, field} if item.eq_ignore_ascii_case(&self.item.to_string()) && *field == self.field)
+        {
+            return Err(Code::Denied);
+        }
+        self.validate()?;
+        let value = self
+            .vault
+            .field(self.item, &self.revision, &self.field, Some(&self.agent))
+            .map_err(|_| Code::Denied)?;
+        self.validate()?;
+        Ok(Pending::Login(Zeroizing::new(mcp::finish_read(
+            id, call, &value, true,
+        )?)))
+    }
+}
+
+#[cfg(windows)]
+pub(super) fn windows_window(
+    vault: chain_vault::credential_manager::Vault,
+    item: Uuid,
+    revision: &str,
+    field: &str,
+    agent: &str,
+) -> io::Result<()> {
+    if !matches!(field, "username" | "password")
+        || !chain_engine::policy::valid_agent(agent.as_bytes())
+    {
+        return Err(denied());
+    }
+    let row = vault.current(item, revision)?;
+    let title = format!("Allow {agent} (unverified) to read {field} for five minutes?");
+    let actions = [
+        ("Cancel".into(), String::new()),
+        (
+            "Share with this launcher".into(),
+            format!("{} • {item}", display(&row.label)),
+        ),
+    ];
+    if crate::workspace::menu(&title, &actions, 0)? != Some(1) {
+        return Err(denied());
+    }
+    chain_vault::credential_manager::verify_terminal(
+        "Share one Chain login field for up to five minutes",
+    )?;
+    let channel = Channel::Windows(vault.id);
+    let grant = LoginGrant {
+        vault,
+        item,
+        revision: revision.to_owned(),
+        field: field.into(),
+        agent: agent.into(),
+        opened: std::time::SystemTime::now(),
+    };
+    grant.validate().map_err(|_| denied())?;
+    serve_window(channel, agent, Source::Login(grant), || false)
+}
+
+fn listen(channel: Channel, agent: &str) -> io::Result<LocalSocketListener> {
     let options = ListenerOptions::new()
-        .name(endpoint(vault, agent)?)
+        .name(endpoint(channel, agent)?)
         .nonblocking(ListenerNonblockingMode::Both);
     #[cfg(unix)]
     let options = {
         // An unclean process exit can leave the socket pathname behind.
         // Never displace a live listener. The per-window lock serializes starts.
-        match LocalSocketStream::connect(endpoint(vault, agent)?) {
+        match LocalSocketStream::connect(endpoint(channel, agent)?) {
             Ok(_) => {
                 return Err(io::Error::new(
                     io::ErrorKind::AddrInUse,
@@ -297,8 +471,34 @@ pub(super) fn window(
             "D:P(D;;GA;;;NU)(A;;GA;;;OW)"
         ))?)
     };
-    let listener = options.create_sync()?;
-    let command = format!("Sharing with {} for up to five minutes. Any key or focus loss locks the window.\nMCP command: chain mcp --db {vault} --agent {}",display(agent),display(agent));
+    options.create_sync()
+}
+
+fn broker_state(channel: Channel, agent: &str) -> io::Result<mcp::State> {
+    let mut state = match channel {
+        Channel::File(_) => mcp::State::new(agent, 0.),
+        #[cfg(windows)]
+        Channel::Windows(_) => mcp::State::read_only(agent, 0.),
+    }
+    .map_err(|_| denied())?;
+    state.initialized = true;
+    state.ready = true;
+    Ok(state)
+}
+
+fn serve_window(
+    channel: Channel,
+    agent: &str,
+    mut share: Source,
+    confirm: impl Fn() -> bool,
+) -> io::Result<()> {
+    let listener = listen(channel, agent)?;
+    let selector = match channel {
+        Channel::File(vault) => format!("--db {vault}"),
+        #[cfg(windows)]
+        Channel::Windows(vault) => format!("--windows {vault}"),
+    };
+    let command = format!("Sharing with {} for up to five minutes. Any key or focus loss locks the window.\nMCP command: chain mcp {selector} --agent {}",display(agent),display(agent));
     let stop = super::TerminalInterrupt::new()?;
     let screen = crate::terminal::Session::new(crate::theme::Theme::load().depth)?;
     crossterm::execute!(
@@ -315,9 +515,7 @@ pub(super) fn window(
         command,
     };
     window.show_command()?;
-    let mut state = mcp::State::new(agent, 0.).map_err(|_| denied())?;
-    state.initialized = true;
-    state.ready = true;
+    let mut state = broker_state(channel, agent)?;
     let started = Instant::now();
     while window.active().is_ok() {
         match listener.accept() {
@@ -338,13 +536,13 @@ pub(super) fn window(
 
 fn request(
     stream: &mut LocalSocketStream,
-    share: &mut Share,
+    share: &mut Source,
     state: &mut mcp::State,
     started: Instant,
-    window: &mut Window,
+    window: &mut dyn Consent,
 ) -> io::Result<()> {
     let deadline = Instant::now() + Duration::from_secs(45);
-    let bounded = |w: &mut Window| {
+    let bounded = |w: &mut dyn Consent| {
         if Instant::now() < deadline {
             w.active()
         } else {
@@ -362,10 +560,14 @@ fn request(
         return Err(denied());
     };
     let result = mcp::start_tool(state, &name, &arguments, started.elapsed().as_secs_f64())
-        .and_then(|call| {
-            share.answer(&id, &call, |r| {
-                unattended.is_none() && window.approve(r, stream)
-            })
+        .and_then(|call| match share {
+            Source::File(share) => share
+                .answer(&id, &call, |r| {
+                    unattended.is_none() && window.approve(r, stream)
+                })
+                .map(Pending::File),
+            #[cfg(windows)]
+            Source::Login(grant) => grant.answer(&id, &call),
         });
     let pending = match result {
         Ok(value) => value,
@@ -382,7 +584,12 @@ fn request(
             share.validate(&pending).map_err(|_| denied())
         };
         send(stream, b"P", &mut alive)?;
-        send_packet(stream, pending.response.as_bytes(), &mut alive)?;
+        let response = match &pending {
+            Pending::File(p) => &p.response,
+            #[cfg(windows)]
+            Pending::Login(response) => response,
+        };
+        send_packet(stream, response.as_bytes(), &mut alive)?;
         loop {
             let mut control = [0];
             receive(stream, &mut control, &mut || bounded(window))?;
@@ -400,13 +607,17 @@ fn request(
         }
     })();
     if finish.is_err() {
-        share.reject(&pending)?;
+        match (share, &pending) {
+            (Source::File(share), Pending::File(p)) => share.reject(p)?,
+            #[cfg(windows)]
+            _ => (),
+        }
     }
     finish
 }
 
-fn connect(vault: Uuid, agent: &str) -> io::Result<LocalSocketStream> {
-    let stream = LocalSocketStream::connect(endpoint(vault, agent)?)?;
+fn connect(channel: Channel, agent: &str) -> io::Result<LocalSocketStream> {
+    let stream = LocalSocketStream::connect(endpoint(channel, agent)?)?;
     peer(&stream)?;
     stream.set_nonblocking(true)?;
     Ok(stream)

@@ -17,6 +17,8 @@ mod permissions;
 mod picker;
 mod records;
 pub(crate) mod sharing;
+#[cfg(windows)]
+pub(crate) mod windows;
 mod transfer;
 
 use chain_vault::{
@@ -150,6 +152,8 @@ pub fn run(args: &[OsString]) -> io::Result<Option<Vec<OsString>>> {
                 }
                 "q" => return Ok(Some(vec![])),
                 "appearance" => home::appearance()?,
+                #[cfg(windows)]
+                "windows" => windows::choose()?,
                 #[cfg(target_os = "macos")]
                 "openpgp" if helper.is_some() => openpgp::run(&store, helper.as_ref().unwrap())?,
                 "default" => {
@@ -599,7 +603,7 @@ fn cloud_filename(name: &str) -> io::Result<String> {
 
 type Quick = Option<chain_vault::quick_unlock::QuickUnlock>;
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", windows))]
 fn clipboard_expiry(expires_at: Option<f64>) -> io::Result<(f64, std::time::Duration)> {
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)

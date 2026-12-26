@@ -1880,6 +1880,13 @@ mod tests {
 
     #[test]
     fn file_scope_cannot_fall_through_to_keychain() {
+        let absolute = |line: &str| {
+            if cfg!(windows) {
+                line.replace("/tmp/", "C:/tmp/")
+            } else {
+                line.to_owned()
+            }
+        };
         for line in [
             "--vault /tmp/Test.kdbx ls --stdin-json",
             "--vault /tmp/Test.kdbx folder list",
@@ -1888,7 +1895,7 @@ mod tests {
             "kdbx db-info /tmp/Test.kdbx",
         ] {
             assert!(
-                matches!(p(line), Plan::Command { path, vault: None, .. } if path == "db"),
+                matches!(p(&absolute(line)), Plan::Command { path, vault: None, .. } if path == "db"),
                 "{line}"
             );
         }
@@ -1899,7 +1906,7 @@ mod tests {
             "--vault relative.kdbx ls",
             "db info /tmp/Test.kdbx --vault 00000000-0000-0000-0000-000000000002",
         ] {
-            assert!(rejected(&p(line)).is_some(), "{line}");
+            assert!(rejected(&p(&absolute(line))).is_some(), "{line}");
         }
         for (line, route) in [
             ("add --stdin-json", "item create"),

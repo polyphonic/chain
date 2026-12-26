@@ -27,3 +27,7 @@ pub fn display(value: &str) -> String {
 #[cfg(target_vendor = "apple")]
 mod document_audit;
 pub mod quick_unlock;
+#[cfg(windows)]
+pub mod credential_manager;
+#[cfg(windows)]
+pub mod clipboard;

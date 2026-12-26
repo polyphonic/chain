@@ -61,6 +61,8 @@ fn tiles(store: &Store, apple: bool, mac_default: Option<uuid::Uuid>) -> Vec<Til
             id: None,
         })
     };
+    #[cfg(windows)]
+    add(0, "windows", "Windows Credential Manager", "Local Chain logins", "Open a Windows vault or create one for this account. Windows Hello protects reveal and sharing in Chain.");
     if apple {
         add(1,"i","Create in iCloud Drive","KeePass  ·  Recommended","Save an encrypted .kdbx file in the Chain folder. You can choose another folder before saving.");
         add(1,"a","Add Apple Keychain vault","Use Touch ID or Mac password","Sync eligible Chain items through iCloud Keychain. Your Apple Passwords library stays separate.");
@@ -239,7 +241,7 @@ pub(super) fn choose(
         });
     }
     let rows = Rc::new(rows);
-    let start = usize::from(store.catalog.entries.is_empty() && files.is_empty());
+    let start = usize::from(!cfg!(windows) && store.catalog.entries.is_empty() && files.is_empty());
     let selected = store.catalog.selected;
     let default = store.catalog.startup;
     let tabs = TabSelect::new(&app)

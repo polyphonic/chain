@@ -87,7 +87,19 @@ impl InputState {
 }
 
 pub(crate) fn serve_stdio(vault: Uuid, agent: &str, no_prompt: bool) -> io::Result<()> {
-    let mut state = mcp::State::new(agent, 0.).map_err(|_| denied())?;
+    serve(Channel::File(vault), agent, no_prompt)
+}
+#[cfg(windows)]
+pub(crate) fn serve_windows(vault: Uuid, agent: &str, no_prompt: bool) -> io::Result<()> {
+    serve(Channel::Windows(vault), agent, no_prompt)
+}
+fn serve(vault: Channel, agent: &str, no_prompt: bool) -> io::Result<()> {
+    let mut state = match vault {
+        Channel::File(_) => mcp::State::new(agent, 0.),
+        #[cfg(windows)]
+        Channel::Windows(_) => mcp::State::read_only(agent, 0.),
+    }
+    .map_err(|_| denied())?;
     let mut output = output::Output::open()?;
     let start = Instant::now();
     let input = Arc::new(InputState::default());
@@ -182,7 +194,7 @@ fn line(
     Ok(())
 }
 fn forward(
-    vault: Uuid,
+    vault: Channel,
     agent: &str,
     frame: &[u8],
     output: &mut output::Output,

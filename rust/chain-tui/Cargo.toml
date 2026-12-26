@@ -33,5 +33,7 @@ libc = "=0.2.191"
 signal-hook = "=0.3.18"
 
 [target.'cfg(windows)'.dependencies]
+chain-windows = { path = "../chain-windows" }
+tempfile = "=3.23.0"
 widestring = "=1.2.1"
 windows-sys = { version = "=0.61.2", features = ["Win32_UI_Controls_Dialogs", "Win32_System_IO", "Win32_System_SystemInformation", "Win32_System_Pipes", "Win32_System_Threading", "Win32_Security", "Win32_Storage_FileSystem"] }

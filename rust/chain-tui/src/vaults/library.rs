@@ -195,7 +195,7 @@ enum Edit {
     Export(String),
     Change(records::Change),
     Reveal(Option<String>),
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", windows))]
     Copy(Option<String>),
 }
 
@@ -224,7 +224,7 @@ fn item_actions(row: &Reviewed) -> Vec<(String, String, Edit)> {
                 "Hide after 20 seconds",
                 Edit::Reveal(None),
             );
-            #[cfg(target_os = "macos")]
+            #[cfg(any(target_os = "macos", windows))]
             add(
                 "Copy code".into(),
                 "Clears on expiry or lock",
@@ -237,10 +237,10 @@ fn item_actions(row: &Reviewed) -> Vec<(String, String, Edit)> {
                     "Hide after 20 seconds",
                     Edit::Reveal(Some(field.clone())),
                 );
-                #[cfg(target_os = "macos")]
+                #[cfg(any(target_os = "macos", windows))]
                 add(
                     format!("Copy {}", crate::ui::display_safe(field)),
-                    "Use the signed Mac clipboard helper",
+                    "Clear on expiry or lock",
                     Edit::Copy(Some(field.clone())),
                 );
             }
@@ -570,10 +570,12 @@ fn browse(
             drop(session);
             records::show_field(value)?;
         }
-        #[cfg(target_os = "macos")]
+        #[cfg(any(target_os = "macos", windows))]
         Edit::Copy(field) => {
+            #[cfg(target_os = "macos")]
             let helper = chain_vault::catalog::bundled_apple_helper(&std::env::current_exe()?)?
                 .ok_or_else(|| io::Error::other("Open the signed Mac terminal to copy a field"))?;
+            #[cfg(target_os = "macos")]
             let config = chain_owner_client::Config {
                 helper,
                 vault: vault.to_string(),
@@ -587,11 +589,14 @@ fn browse(
                 field.as_deref(),
             )?;
             drop(session);
-            let (expiry, lifetime) = super::clipboard_expiry(field.expires_at)?;
+            let (_expiry, lifetime) = super::clipboard_expiry(field.expires_at)?;
+            #[cfg(windows)]
+            let _lease = chain_vault::clipboard::Lease::terminal(&field.value)?;
+            #[cfg(target_os = "macos")]
             let _lease = chain_owner_client::Lease::start(
                 &config,
                 field.value.to_string(),
-                expiry,
+                _expiry,
                 &false.into(),
             )
             .map_err(|e| io::Error::other(e.message()))?;

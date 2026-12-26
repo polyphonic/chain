@@ -77,6 +77,7 @@ const ENGINE: Command = cmd(
 const HELP: Command = cmd("help", "[COMMAND [ACTION] | --all] [--json]", "Read usage and examples")
     .note("Use --all for the full index or --json for the command catalog. Put --help after any command for details.")
     .example("chain help --json");
+#[cfg(not(windows))]
 const KDBX_MCP: &str = "chain mcp --db UUID --agent NAME --no-prompt";
 const GRANT: &str = "(--agent NAME | --any-agent) --items IDS --fields FIELDS (--ttl SECONDS [--long-lived] | --until-revoked) [--approve-on-use]";
 const ADD: &str = "--stdin-json [--id UUID] [--allow-duplicate]";
@@ -144,7 +145,10 @@ const KDBX: Section = ("Database files", &[
     cmd("db change-key","FILE --expected-revision TOKEN --yes [--stdin-json]","Replace the master password and optional key file").note("Use the revision from db info. Supply current factors and a newFactors object with masterPassword and optional keyFile. Omitting the new key file removes it. Backups keep the old factors."),
     cmd("db import","FILE SOURCE --format FORMAT [--apply --expected-revision TOKEN] [--stdin-json]","Preview a CSV or import the reviewed rows").note("Use apple-csv, chrome-csv, firefox-csv or generic-csv. Preview first, then use its revision to apply the same input."),
     cmd("db merge","FILE OTHER --base ANCESTOR --output NEW_FILE [--apply --expected-revision TOKEN] [--stdin-json]","Preview or save independent edits from two copies").note("Supply current factors plus baseFactors and otherFactors objects. Apply with the preview revision. The new file uses FILE’s factors."),
+    #[cfg(not(windows))]
     cmd("db clip","FILE ID (--field FIELD | --totp) [--stdin-json]","Copy one field or code on Mac").note(CLIP),
+    #[cfg(windows)]
+    cmd("db clip","FILE ID (--field FIELD | --totp) [--stdin-json]","Copy a field or code on Windows").note("Keep the command running. Chain clears its copy after 30 seconds or when the code expires."),
     cmd("db analyze", "FILE [--stdin-json]", "Check for weak and reused passwords locally").note("Returns login IDs and findings. No passwords or hashes leave the device."),
     cmd("db status", "FILE [--stdin-json]", "Check cloud upload and local history capacity").note(FACTORS),
     cmd("db audit", "FILE [--stdin-json]", "Show recent access receipts on this device").note(FACTORS),
@@ -365,7 +369,27 @@ const MAC: &[Section] = &[
     ]),
 ];
 
-const PORTABLE: &[Section] = &[KDBX, (
+const PORTABLE: &[Section] = &[KDBX,
+#[cfg(windows)]
+("Windows Credential Manager", &[
+    cmd("windows create", "", "Create a local Chain login vault").note("Other apps running as this Windows account can read generic credentials. The encoded login must fit in 2560 bytes."),
+    cmd("windows vaults", "", "List local Chain vault IDs"),
+    cmd("windows open", "VAULT", "Open a Windows login vault in the terminal"),
+    cmd("windows list", "VAULT", "List login titles, IDs and revisions"),
+    cmd("windows search", "VAULT QUERY", "Search login titles and usernames"),
+    cmd("windows add", "VAULT [--stdin-json]", "Save a login").note("Pipe a JSON object with label, username and password or use the interactive prompts. Never put passwords on the command line."),
+    cmd("windows edit", "VAULT ID --expected-revision TOKEN [--stdin-json]", "Change a password").note("Pipe a JSON object containing only password, or use the hidden prompt."),
+    cmd("windows favorite", "VAULT ID --expected-revision TOKEN", "Mark a favorite"),
+    cmd("windows unfavorite", "VAULT ID --expected-revision TOKEN", "Remove a favorite"),
+    cmd("windows delete", "VAULT ID --expected-revision TOKEN --yes", "Move a login to Trash"),
+    cmd("windows trash", "VAULT", "List deleted logins"),
+    cmd("windows restore", "VAULT ID --expected-revision TOKEN", "Restore a deleted login"),
+    cmd("windows purge", "VAULT ID --expected-revision TOKEN --yes", "Permanently remove a deleted login"),
+    cmd("windows get", "VAULT ID --expected-revision TOKEN --field FIELD --reveal", "Reveal username or password with Windows Hello"),
+    cmd("windows clip", "VAULT ID --expected-revision TOKEN --field FIELD", "Copy username or password with Windows Hello").note("Keep the command running until Chain clears its copy after 30 seconds."),
+    cmd("windows share", "VAULT ID --expected-revision TOKEN --field FIELD --agent NAME", "Share one field for up to five minutes with Windows Hello").note("An agent name is an unverified launcher label. The host can save the field. Close the sharing window to revoke access. Use chain mcp --windows VAULT --agent NAME --no-prompt."),
+]),
+(
     "Commands",
     &[
         GENERATE,
@@ -375,10 +399,16 @@ const PORTABLE: &[Section] = &[KDBX, (
         cmd("key list", "--file PATH [--files] [--stdin-json]", "List stored key files").readable()
             .note("Use the absolute KeePass path. Each row contains only the item ID, label and revision."),
         cmd("key export", "ID --output PATH --expected-revision TOKEN --reveal --file PATH [--stdin-json]", KEY_EXPORT).note(KEY_OUTPUT),
+        #[cfg(windows)]
+        cmd("key sign", "ID --file PATH --expected-revision TOKEN --fingerprint HEX --input PATH --output PATH [--stdin-json]", "Sign a file with a reviewed KeePass OpenPGP backup").note("Use a full signing fingerprint and absolute paths. GnuPG imports the backup into a temporary private home. The detached signature requires a new output file."),
         cmd("vault list", "", "List registered KeePass vault names, local aliases and UUIDs").readable(),
         cmd("vault alias", "--db UUID|ALIAS --name NEW", "Change a local alias without renaming the vault")
             .note("Use 1 to 64 lowercase ASCII letters, digits and single hyphens. Old aliases stay reserved for that vault.")
             .example("chain vault alias --db my-company --name work"),
+        #[cfg(windows)]
+        cmd("mcp", "--windows UUID --agent NAME [--no-prompt] | --db UUID|ALIAS --agent NAME [--no-prompt]", "Start a Windows or KeePass MCP server over stdio")
+            .note("Open the matching sharing window first. Windows logins expose only chain_read. No approval or grant changes are available over MCP."),
+        #[cfg(not(windows))]
         cmd(
             "mcp",
             "(--db UUID|ALIAS | --kdbx-vault UUID|ALIAS) --agent NAME [--no-prompt]",

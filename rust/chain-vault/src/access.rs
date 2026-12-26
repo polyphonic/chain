@@ -808,8 +808,19 @@ impl Access {
         revision: &str,
         destination: &std::path::Path,
     ) -> io::Result<()> {
+        let bytes = self.reviewed_key(session, id, revision)?;
+        session.write_attachment(destination, &bytes)
+    }
+
+    /// A single reviewed attachment for an owner export or local GnuPG import.
+    pub fn reviewed_key(
+        &self,
+        session: &Session,
+        id: Uuid,
+        revision: &str,
+    ) -> io::Result<zeroize::Zeroizing<Vec<u8>>> {
         use record::presentation::{note_kind, NoteKind};
-        let bytes = self.owner_read_with_context(
+        self.owner_read_with_context(
             session,
             "read",
             Some(id),
@@ -845,8 +856,7 @@ impl Access {
                 }
                 Ok(zeroize::Zeroizing::new(bytes))
             },
-        )?;
-        session.write_attachment(destination, &bytes)
+        )
     }
 
     pub fn export_attachment(

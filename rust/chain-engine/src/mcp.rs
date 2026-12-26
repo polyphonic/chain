@@ -249,6 +249,12 @@ pub struct State {
     pub last_tool_time: f64,
 }
 impl State {
+    /// A launcher may restrict the connection even if the host omitted the profile.
+    pub fn read_only(agent: &str, uptime: f64) -> Result<State> {
+        let mut state = Self::new(agent, uptime)?;
+        state.scoped_read = true;
+        Ok(state)
+    }
     pub fn new(agent: &str, uptime: f64) -> Result<State> {
         if !valid_agent(agent.as_bytes()) {
             return Err(Code::InvalidInput);

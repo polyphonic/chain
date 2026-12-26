@@ -1,0 +1,40 @@
+# Windows development build
+
+Use a disposable Windows account and synthetic records. This build targets x64. The executable is `chain-tui.exe`. The public macOS package has a different command catalog.
+
+## Build and check
+
+Install Rust 1.89.0 and an x64 linker for your toolchain. For the GNU build, put the matching `opentui.lib` and `opentui.dll` from the [OpenTUI 0.9.17 Windows x64 release](https://github.com/anomalyco/opentui/releases/tag/v0.9.17) in a trusted directory. Check the archive's SHA-256 against `b8a641e9bcaba07156b724cb4ab78e4e5554a3bb1b020ec9fa0fd382b42c1426`. Set `OPENTUI_LIB_DIR` to that directory before running these commands from the repository root.
+
+```powershell
+$env:PATH = "$env:OPENTUI_LIB_DIR;$env:PATH"
+$env:CHAIN_HOME = Join-Path $env:LOCALAPPDATA ("Chain-Test-" + [guid]::NewGuid())
+$env:PYTHONUTF8 = '1'
+cargo build --release --locked --manifest-path rust/Cargo.toml -p chain-tui
+$env:CHAIN_KDBX_BINARY = (Resolve-Path rust/target/release/chain-tui.exe).Path
+& $env:CHAIN_KDBX_BINARY engine self-test --require-rust
+& $env:CHAIN_KDBX_BINARY help windows
+python Tests/mcp-scoped-read.test.py --portable
+python Tests/kdbx-command.test.py
+python Tests/windows-owner.test.py -v
+python Tests/windows-terminal.test.py -v
+cargo test --locked --release --manifest-path rust/Cargo.toml -p chain-tui windows_sharing_over_stdio -- --ignored
+```
+
+The KeePass tests use `CHAIN_KEEPASSXC_CLI` for external editor checks. Set it and `KEEPASSXC_CLI` to the verified absolute path of `keepassxc-cli.exe`. Symlink tests require Developer Mode or permission to create symbolic links. The ConPTY demo test uses pywinpty 3.1.2. The signing test needs Git and Gpg4win. The Windows owner and sharing tests create and remove real generic credentials with fresh UUIDs. An interrupted test can leave a fixture behind.
+
+## Storage and disclosure
+
+`windows create` creates a local login vault. Use its UUID with `windows open` or `windows list`. `windows vaults` reads Chain's local catalog. Keep that catalog with the account: it maps item IDs to Credential Manager targets. Deleting the catalog does not remove the credentials. The default catalog lives under `%LOCALAPPDATA%\Chain`.
+
+The 2,560-byte Windows limit includes the encoded record and metadata. Use KeePass for larger records or to move a vault between devices. Windows logins stay on the PC. Other processes running under the same Windows account can read generic credentials. Chain asks for Windows Hello to open the interactive library, reveal or copy a field, and approve sharing. Listing titles, searching and reviewed command-line edits rely on the Windows account. The local history contains operation receipts in JSON.
+
+`windows share` requires an item ID, its current revision, a field (`username` or `password`) and an agent name. The owner reviews the request in the terminal. The launcher runs `chain-tui.exe mcp --windows UUID --agent NAME --no-prompt` and can call only `chain_read`. The name is an unverified label. Keep the sharing window open for up to five minutes. Closing it or changing the login ends access. A recipient can keep any value it has already received. Never put unlock factors in an MCP configuration.
+
+For `db clip` and `windows clip`, leave the CLI running until the lease ends. Chain requests exclusion from clipboard monitoring and checks the clipboard sequence before clearing its copy. Crashes, forced termination or a busy clipboard can prevent cleanup.
+
+## Imported OpenPGP keys
+
+`key sign` signs a file of up to 1 MiB with one reviewed KeePass backup. Use the full signing fingerprint and an unused output path. Chain imports the attachment into a private temporary GnuPG home, checks the signing fingerprint, stops the agent and removes the home. The protected key can exist on disk during the operation. A crash can leave temporary files. Use encrypted local storage. GnuPG must be installed under `C:\Program Files\GnuPG\bin`. Interactive use can open pinentry. `--stdin-json` disables pinentry.
+
+The result is a detached ASCII-armored signature. This command cannot be used as Git's `gpg.program`. The test assembles an unreferenced Git object in a temporary repository and verifies it with `git verify-commit`. It leaves the developer's Git configuration and keyring alone.

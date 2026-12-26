@@ -1,0 +1,155 @@
+"""Windows integration tests. Only newly created UUIDs and temporary GnuPG homes."""
+import json
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+import uuid
+
+BIN = Path(os.environ.get("CHAIN_KDBX_BINARY", Path(__file__).resolve().parents[1] / "rust/target/release/chain-tui.exe"))
+GPG = Path(r"C:\Program Files\GnuPG\bin")
+PASSWORD = "disposable-only-credential"
+MASTER = "test-database-password"
+
+
+@unittest.skipUnless(os.name == "nt", "Windows only")
+class WindowsOwner(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        self.home = self.root / "Chain local"
+        self.env = dict(os.environ, CHAIN_HOME=str(self.home))
+
+    def cli(self, *args, payload=None, reject=False):
+        result = subprocess.run([BIN, *args], capture_output=True, timeout=30, env=self.env,
+                                input=json.dumps(payload or {}).encode())
+        if any(s.encode() in result.stderr + result.stdout for s in (MASTER, PASSWORD, "PRIVATE KEY BLOCK")):
+            self.fail("Sensitive output")
+        if reject:
+            self.assertNotEqual(result.returncode, 0)
+            self.assertFalse(result.stdout)
+            return
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return json.loads(result.stdout)
+
+    def test_windows_logins(self):
+        vault = self.cli("windows", "create")["vault"]
+        other = self.cli("windows", "create")["vault"]
+        def run(action, *args, **kw):
+            return self.cli("windows", action, vault, *args, **kw)
+        def update(action, row, *args, **kw):
+            return run(action, row["id"], "--expected-revision", row["revision"], *args, **kw)
+        def cleanup():
+            for row in run("list"):
+                update("delete", row, "--yes")
+            for row in run("trash"):
+                update("purge", row, "--yes")
+        self.addCleanup(cleanup)
+        self.assertEqual(set(self.cli("windows", "vaults")), {vault, other})
+        payload = dict(label="Café 🗝", username="fixture", password=PASSWORD)
+        run("add", "--stdin-json", payload=dict(payload, password="字"*1000), reject=True)
+        run("add", "--stdin-json", payload=dict(payload, unknown="x"), reject=True)
+        self.assertEqual(run("list"), [])
+        row = run("add", "--stdin-json", payload=payload)
+        self.assertEqual(run("search", "cafe"), [row])
+        self.assertEqual(run("search", "FIXTURE"), [row])
+        self.assertEqual(run("search", "disposable"), [])
+        self.assertNotIn("username", row)
+        self.assertNotIn("password", row)
+        duplicate = run("add", "--stdin-json", payload=payload)
+        self.assertNotEqual(row["id"], duplicate["id"])
+        self.assertEqual(self.cli("windows", "list", other), [])
+        self.cli("windows", "delete", other, row["id"], "--expected-revision", row["revision"], "--yes", reject=True)
+        favorite = update("favorite", row)
+        self.assertTrue(favorite["favorite"])
+        update("edit", row, "--stdin-json", payload=dict(password="new"), reject=True)
+        edited = update("edit", favorite, "--stdin-json", payload=dict(password=PASSWORD+"-new"))
+        self.assertNotEqual(edited["revision"], favorite["revision"])
+        update("purge", edited, "--yes", reject=True)
+        update("delete", edited, reject=True)
+        trash = update("delete", edited, "--yes")
+        self.assertEqual(run("trash"), [trash])
+        self.assertEqual(run("list"), [duplicate])
+        restored = update("restore", trash)
+        self.assertEqual(restored["id"], row["id"])
+        self.assertTrue(restored["favorite"])
+        update("purge", update("delete", restored, "--yes"), "--yes")
+        self.assertEqual(run("list"), [duplicate])
+        for file in self.home.rglob("*"):
+            if file.is_file():
+                for word in [PASSWORD, "fixture", "Café"]:
+                    self.assertNotIn(word.encode(), file.read_bytes())
+
+    def test_imported_key_signs(self):
+        ring = self.root / "fixture"
+        ring.mkdir()
+        opts = ["--homedir", ring, "--no-options", "--batch", "--no-tty"]
+        def gpg(*args, data=b""):
+            p = subprocess.run([GPG / "gpg.exe", *opts, *args], input=data, capture_output=True, timeout=20)
+            if p.returncode:
+                self.fail("Disposable GnuPG operation failed")
+            return p.stdout
+        self.addCleanup(subprocess.run, [GPG / "gpgconf.exe", "--homedir", ring, "--kill", "all"],
+                        capture_output=True, timeout=10, check=True)
+        gpg("--pinentry-mode", "loopback", "--passphrase", "", "--quick-generate-key",
+            "Chain fixture <fixture@example.invalid>", "ed25519", "sign", "1d")
+        fpr = next(line.split(":")[9] for line in gpg("--with-colons", "--list-keys").decode().splitlines()
+                   if line.startswith("fpr:"))
+        key = self.root / "key backup é.asc"
+        key.write_bytes(gpg("--armor", "--export-secret-keys", fpr))
+        gpg("--yes", "--delete-secret-keys", fpr)
+        self.assertNotIn(b"sec:", gpg("--with-colons", "--list-secret-keys"))
+        db = self.root / "Sign ü.kdbx"
+        fields = dict(masterPassword=MASTER)
+        self.cli("db", "create", db, "--stdin-json", payload=fields)
+        self.cli("key", "import", key, "--label", "Disposable", "--file", db, "--stdin-json", payload=fields)
+        key.unlink()
+        row, = self.cli("key", "list", "--file", db, "--stdin-json", payload=fields)
+        message = self.root / "payload.txt"
+        message.write_bytes(b"Chain synthetic detached signature\n")
+        out = self.root / "signature.asc"
+        isolated = self.root / "temporary homes"
+        isolated.mkdir()
+        self.env.update(TMP=str(isolated), TEMP=str(isolated))
+        def sign(fingerprint=fpr, revision=row["revision"], reject=False):
+            result = self.cli("key", "sign", row["id"], "--file", db, "--expected-revision", revision,
+                              "--fingerprint", fingerprint, "--input", message, "--output", out,
+                              "--stdin-json", payload=fields, reject=reject)
+            self.assertEqual(list(isolated.glob("chain-gpg-*")), [])
+            return result
+        sign(revision=str(uuid.uuid4())+"@"+row["revision"].split("@")[1], reject=True)
+        sign(fingerprint="A"*40, reject=True)
+        self.assertFalse(out.exists())
+        self.assertEqual(sign()["fingerprint"], fpr)
+        status = gpg("--status-fd=1", "--verify", out, message)
+        self.assertIn(b"VALIDSIG "+fpr.encode(), status)
+        before = out.read_bytes()
+        sign(reject=True)
+        self.assertEqual(out.read_bytes(), before)
+
+        # Git verifies the exact signed bytes in an unreferenced test object.
+        # No branch, worktree, signing configuration or personal keyring is used.
+        repo = self.root / "git-fixture"
+        env = dict(self.env, GNUPGHOME=str(ring), GIT_CONFIG_NOSYSTEM="1",
+                   GIT_CONFIG_GLOBAL=os.devnull, GIT_TERMINAL_PROMPT="0")
+        def git(*args, data=b""):
+            return subprocess.run(["git", "-c", f"gpg.openpgp.program={GPG / 'gpg.exe'}", *args],
+                                  cwd=repo, env=env, input=data, capture_output=True, timeout=15, check=True)
+        repo.mkdir()
+        git("init", "--bare")
+        tree = git("mktree").stdout.strip()
+        identity = b"Chain fixture <fixture@example.invalid> 1700000000 +0000"
+        headers = b"tree " + tree + b"\nauthor " + identity + b"\ncommitter " + identity + b"\n"
+        body = b"\ntest(windows): verify disposable imported key\n"
+        message.write_bytes(headers + body)
+        out.unlink()
+        sign()
+        signature = b"gpgsig " + b"\n ".join(out.read_bytes().splitlines()) + b"\n"
+        obj = git("hash-object", "-w", "-t", "commit", "--stdin", data=headers + signature + body).stdout.strip()
+        verified = git("verify-commit", "--raw", obj.decode())
+        self.assertIn(b"[GNUPG:] VALIDSIG " + fpr.encode() + b" ", verified.stderr)
+        self.assertFalse(git("for-each-ref").stdout)
+
+
+if __name__ == "__main__":
+    unittest.main()

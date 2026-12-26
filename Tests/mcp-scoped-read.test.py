@@ -15,10 +15,10 @@ PORTABLE = "--portable" in sys.argv
 
 
 class ScopedRead(unittest.TestCase):
-    def check_protocol(self, version):
+    def check_protocol(self, version, selector="--db"):
         if PORTABLE:
             binary = os.environ.get("CHAIN_KDBX_BINARY", ROOT / "rust/target/release/chain-tui")
-            command = [binary, "mcp", "--db", str(uuid.uuid4()), "--agent", "fixture", "--no-prompt"]
+            command = [binary, "mcp", selector, str(uuid.uuid4()), "--agent", "fixture", "--no-prompt"]
         else:
             binary = os.environ.get("CHAIN_MCP_FIXTURE_BINARY", ROOT / ".build/debug/ChainMCPFixture")
             self.assertEqual(Path(binary).name, "ChainMCPFixture")
@@ -82,6 +82,12 @@ class ScopedRead(unittest.TestCase):
 
     def test_november(self):
         self.check_protocol("2025-11-25")
+
+    @unittest.skipUnless(PORTABLE and os.name == "nt", "Windows Credential Manager")
+    def test_windows_no_sharing_window(self):
+        for version in ("2025-06-18", "2025-11-25"):
+            with self.subTest(version=version):
+                self.check_protocol(version, "--windows")
 
 
 if __name__ == "__main__":
