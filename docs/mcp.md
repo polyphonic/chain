@@ -46,7 +46,7 @@ Use `--client hermes` for Hermes. The preview contains an absolute launcher path
 | Operation        | `--target`                                 | What to save in Chain                                                                                                                                       |
 | ---------------- | ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `https-basic`    | Lowercase hostname, without a path or port | Login with a username, password and `https://HOST/` as its website. The trailing slash is optional.                                                         |
-| `aws-identity`   | Exact profile name, such as `work`         | [A file attachment](../README.md#store-a-small-file) containing static AWS credentials. Requires the Amazon package at `/usr/local/aws-cli/aws`.            |
+| `aws-identity`   | Exact profile name, such as `work`         | [A file attachment](terminal-guide.md#store-a-small-file) containing static AWS credentials. Requires the Amazon package at `/usr/local/aws-cli/aws`.       |
 | `vercel-project` | Project ID                                 | API key with a bearer token in `value` and `https://api.vercel.com/v9/projects/ID` in `url`.                                                                |
 | `neon-project`   | Project ID                                 | API key with a bearer token in `value` and `https://console.neon.tech/api/v2/projects/ID` in `url`.                                                         |
 | `gcp-project`    | Numeric project number                     | API key with an OAuth access token in `value` and `https://cloudresourcemanager.googleapis.com/v3/projects/NUMBER` in `url`. Expired tokens need replacing. |
@@ -87,7 +87,7 @@ The server supports stdio protocol versions `2025-06-18` and `2025-11-25`. See t
 
 ## Request a signed Git commit on Mac
 
-Use a separate stdio connection for a trusted worktree. First [link an existing signer](../README.md#sign-a-git-commit-with-an-existing-openpgp-key-on-mac). Run `chain key list --vault UUID` and use the link’s item ID for `ID`. Set the launcher’s arguments yourself:
+Use a separate stdio connection for a trusted worktree. First [link an existing signer](terminal-guide.md#sign-a-git-commit-with-an-existing-openpgp-key-on-mac). Run `chain key list --vault UUID` and use the link’s item ID for `ID`. Set the launcher’s arguments yourself:
 
 ```sh
 chain git mcp --agent build --vault UUID --key ID --repo /absolute/path/to/project

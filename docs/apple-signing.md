@@ -86,4 +86,4 @@ python3 scripts/verify-bundle.py --storage-probe .build/OpenPGPProof.app
 .build/OpenPGPProof.app/Contents/MacOS/chain
 ```
 
-Before release, use the signed CLI with a disposable Keychain vault and a passphrase-protected test key. Repeat the [link and commit workflow](../README.md#sign-a-git-commit-with-an-existing-openpgp-key-on-mac). Check that you can read the full request in each Mac prompt. Deny each in turn and cancel the installed pinentry. Confirm the staged changes remain and `HEAD` stays put. Then approve a commit and compare `git log -1 --format=%GF` with the selected signing fingerprint using the test keyring.
+Before release, use the signed CLI with a disposable Keychain vault and a passphrase-protected test key. Repeat the [link and commit workflow](terminal-guide.md#sign-a-git-commit-with-an-existing-openpgp-key-on-mac). Check that you can read the full request in each Mac prompt. Deny each in turn and cancel the installed pinentry. Confirm the staged changes remain and `HEAD` stays put. Then approve a commit and compare `git log -1 --format=%GF` with the selected signing fingerprint using the test keyring.

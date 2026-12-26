@@ -1,6 +1,8 @@
 # Contributing
 
-Chain is open source. We are not taking outside contributions for this beta. That may change. Until then, only maintainers change vault access, signing and the release build, and each of those changes is reviewed before it lands. Join the Discord for how that review works.
+Chain is open source, but we don’t accept outside code contributions. For security reasons, maintainers review and implement changes to the code that handles vaults, signing and distribution. You can inspect, modify and redistribute the core under the [GPL-3.0-only license](LICENSE).
+
+[Report a bug](https://github.com/polyphonic/chain/issues) with a reproducible example, or ask about the project on Discord. For build instructions and terminal examples, see the [terminal guide](docs/terminal-guide.md). [Test a candidate beside Homebrew](docs/try-cli.md) without replacing your installed CLI.
 
 Report security issues privately as described in [SECURITY.md](SECURITY.md). Use synthetic vaults and credentials. Never attach a real vault, password or recovery code.
 
