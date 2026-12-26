@@ -49,7 +49,7 @@ chain --vault UUID attachment import /absolute/path/example.key --label Example
 chain --vault /absolute/path/Example.kdbx attachment import /absolute/path/example.key --label Example
 ```
 
-Build 15 accepts up to 16 KiB per Keychain file and 16 MiB per KeePass file. The Mac beta (build 14) accepts up to 8 KiB for these commands. Chain leaves the original file in place. Keychain attachments can sync through iCloud Keychain. KeePass attachments travel with the database.
+Build 15 and later accept up to 16 KiB per Keychain file and 16 MiB per KeePass file. Build 14 accepts up to 8 KiB for these commands. Chain leaves the original file in place. Keychain attachments can sync through iCloud Keychain. KeePass attachments travel with the database.
 
 For an OpenPGP export or OpenSSH private key, check `chain help key import`. Builds with [key backup commands](/docs/cli/keys#chain-key-import) can save the source path with the encrypted copy. Verify the key’s identity and passphrase protection with the original tool before importing.
 

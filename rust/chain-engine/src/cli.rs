@@ -20,7 +20,7 @@ pub mod catalog;
 pub mod help;
 pub mod kdbx;
 use catalog::Edition;
-pub const VERSION: &str = "0.5.0-beta.1\n";
+pub const VERSION: &str = "0.5.0-beta.2\n";
 
 /// Where the Swift dispatcher raises a grammar rejection.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
