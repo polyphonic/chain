@@ -325,7 +325,9 @@ impl Session {
         let title = record::csv::title_key(&draft.label);
         for (id, name) in self.entries() {
             if record::csv::title_key(&name) == title
-                && self.record(id)?.summary.category == draft.category
+                && self
+                    .library_record(id)?
+                    .is_some_and(|item| item.summary.category == draft.category)
             {
                 return Ok(true);
             }
@@ -380,6 +382,14 @@ impl Session {
     }
 
     pub fn record(&self, id: Uuid) -> io::Result<Item> {
+        self.library_record(id)?.ok_or_else(|| {
+            invalid("This entry is in the recycle bin. Restore it in the original editor.")
+        })
+    }
+
+    /// An external editor's recycle bin is outside both the active library and
+    /// Chain's restorable Trash. Keep errors for unreadable entries distinct.
+    pub fn library_record(&self, id: Uuid) -> io::Result<Option<Item>> {
         let entry = self
             .database
             .entry(EntryId::from_uuid(id))
@@ -392,12 +402,10 @@ impl Session {
                         let archived = records::read(&entry)?;
                         if archived.summary.category == Category::Deleted {
                             record::trash_marker(&archived).map_err(edit_error)?;
-                            return Ok(archived);
+                            return Ok(Some(archived));
                         }
                     }
-                    return Err(invalid(
-                        "This entry is in the recycle bin. Restore it in the original editor.",
-                    ));
+                    return Ok(None);
                 }
                 group = self
                     .database
@@ -406,7 +414,7 @@ impl Session {
             }
         }
         if records::is_managed(&entry) {
-            return records::read(&entry);
+            return records::read(&entry).map(Some);
         }
         let title = entry
             .get_title()
@@ -462,6 +470,7 @@ impl Session {
                     .last_modification
                     .map_or(0., |t| t.and_utc().timestamp() as f64),
             )
+            .map(Some)
             .map_err(edit_error)
     }
 

@@ -527,6 +527,20 @@ class KeePassWorkspaceTests(Harness):
         self.finish()
 
     @terminal_test
+    def test_clearing_search_keeps_the_selected_login_and_masks_its_fields(self):
+        self.unlock()
+        self.send(b"/Test login\r")
+        self.until("All items · 1")
+        self.until("Tags  Sample")
+        self.send(b"\x1b")
+        self.until("All items · 2")
+        self.assertIn("Tags  Sample", self.text())
+        self.assertNotIn(b"synthetic-only-password", self.output)
+        self.assertNotIn(b"JBSWY", self.output)
+        self.finish()
+    test_clearing_search_keeps_the_selected_login_and_masks_its_fields.inline_login = True
+
+    @terminal_test
     def test_secrets_contains_wifi_and_codes_only_reveals_inline_code(self):
         self.unlock()
         self.send(b"\x1b[D" + b"\x1b[B" * 4)

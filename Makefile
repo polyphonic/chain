@@ -80,6 +80,7 @@ endif
 	.build/tui-venv/bin/python Tests/rust-tui.test.py
 	.build/tui-venv/bin/python Tests/rust-vault-selection.test.py
 	python3 Tests/kdbx-command.test.py
+	python3 Tests/mcp-scoped-read.test.py --portable
 	.build/tui-venv/bin/python Tests/workspace.test.py
 test-tui-performance:
 	$(RUST_CARGO) build --release --locked --manifest-path rust/Cargo.toml -p chain-tui
@@ -94,6 +95,7 @@ test-mcp: engine
 	swift build --force-resolved-versions --product chain
 	swift build --force-resolved-versions --product ChainMCPFixture
 	node --test Tests/mcp-transport.test.mjs Tests/mcp-git.test.mjs
+	python3 Tests/mcp-scoped-read.test.py
 	python3 Tests/chainpass.test.py
 	npm ci --prefix Tests/host --ignore-scripts --no-audit --no-fund
 	node Tests/host/memory-proof.mjs

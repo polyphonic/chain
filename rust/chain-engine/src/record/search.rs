@@ -76,5 +76,6 @@ pub fn matches(item: &Item, query: &str) -> Result<bool> {
 pub fn matches_candidates(values: &[String], query: &str) -> Result<bool> {
     validate(query)?;
     let needle = fold(query);
-    Ok(values.iter().any(|c| fold(c).contains(&needle)))
+    // A query consisting only of combining marks folds to the empty string.
+    Ok(!text::blank(&needle) && values.iter().any(|c| fold(c).contains(&needle)))
 }
