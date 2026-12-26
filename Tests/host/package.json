@@ -2,5 +2,7 @@
   "name": "chain-independent-host-proof",
   "private": true,
   "type": "module",
-  "dependencies": { "@modelcontextprotocol/sdk": "1.32.3" }
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.3"
+  }
 }
