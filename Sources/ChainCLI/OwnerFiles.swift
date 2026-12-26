@@ -42,7 +42,7 @@ struct OwnerFiles: Sendable {
 
         let data = try access.perform(.human, .importPreview) {
             if archive { return try RecoveryArchive.decrypt(file, password: password()) }
-            if attachment { return try RegularInputFile.read(file, limit: CredentialAttachment.maximumBytes) }
+            if attachment { return try RegularInputFile.keychainAttachment(file) }
             return try ChainCLI.privateInputFile(file, limit: 16 * 1024 * 1024)
         }
         var context = HMAC<SHA256>(key: key)

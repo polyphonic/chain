@@ -255,7 +255,11 @@ impl Envelope {
             if key.is_empty()
                 || key.len() > 64
                 || key.chars().any(char::is_control)
-                || value.len() > 16_384
+                || if record.field_type(key) == FieldType::Attachment {
+                    crate::record::validate::attachment(value).is_err()
+                } else {
+                    value.len() > 16_384
+                }
             {
                 return Err(Invalid::Malformed);
             }

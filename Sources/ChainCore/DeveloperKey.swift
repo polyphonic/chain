@@ -10,7 +10,7 @@ public enum DeveloperKey {
     }
 
     public static func isSSH(_ data: Data) -> Bool {
-        guard data.count <= CredentialAttachment.maximumBytes,
+        guard data.count <= CredentialAttachment.keePassImportBytes,
               let text = String(data: data, encoding: .utf8), !text.contains("\0") else { return false }
         let lines = text.split(whereSeparator: \.isNewline)
         return lines.count > 2 && ["OPENSSH", "RSA", "EC", "ENCRYPTED", ""].contains { kind in
@@ -35,7 +35,7 @@ public enum DeveloperKey {
     }
 
     private static func profiles(_ data: Data) throws -> [String: [String: String]] {
-        guard data.count <= CredentialAttachment.maximumBytes,
+        guard data.count <= CredentialAttachment.keePassImportBytes,
               let text = String(data: data, encoding: .utf8) else { throw ChainError.invalidInput }
         var result: [String: [String: String]] = [:]
         var current: String?

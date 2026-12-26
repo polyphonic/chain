@@ -31,13 +31,13 @@ struct KeyUse {
     }
 
     @MainActor func run() async throws {
-        let attachment: CredentialAttachment
+        let data: Data
         if let vault {
             let owner = try ChainCLI.vault(id: vault)
             try await HumanAuthentication.authorize(owner.access) {
                 try await AppleDeviceAuthenticator.vaultUnlock(vaultID: vault).authenticate()
             }
-            attachment = try AttachmentExport.read(id, field: "attachment", access: owner.access)
+            data = try AttachmentExport.read(id, field: "attachment", access: owner.access).data
         } else if let file {
             // The terminal's interactive mode requires a TTY on stdout. Use its
             // private input channel so only the parent receives the attachment.
@@ -54,15 +54,19 @@ struct KeyUse {
             try reader.run()
             let bytes = try pipe.fileHandleForReading.readToEnd() ?? Data()
             reader.waitUntilExit()
-            guard reader.terminationStatus == 0, bytes.count <= 16_384,
-                  let text = String(data: bytes, encoding: .utf8) else { throw ChainError.processFailed }
-            attachment = try CredentialAttachment(value: text)
+            struct KeePassFile: Decodable { let name: String; let data: Data }
+            guard reader.terminationStatus == 0, bytes.count <= 23 * 1024 * 1024,
+                  let file = try? JSONDecoder().decode(KeePassFile.self, from: bytes),
+                  !file.name.isEmpty, file.data.count <= CredentialAttachment.keePassImportBytes else {
+                throw ChainError.processFailed
+            }
+            data = file.data
         } else { throw ChainError.invalidInput }
         if let profile {
-            let json = try DeveloperKey.awsResponse(attachment.data, profile: profile)
+            let json = try DeveloperKey.awsResponse(data, profile: profile)
             try FileHandle.standardOutput.write(contentsOf: json + Data([10]))
         } else {
-            guard DeveloperKey.isSSH(attachment.data) else { throw ChainError.invalidInput }
+            guard DeveloperKey.isSSH(data) else { throw ChainError.invalidInput }
             let add = Process(), pipe = Pipe()
             add.executableURL = URL(fileURLWithPath: "/usr/bin/ssh-add")
             add.arguments = ["-t", "900", "-"]
@@ -72,9 +76,11 @@ struct KeyUse {
                 throw ChainError.dependencyMissing
             }
             add.environment = ["SSH_AUTH_SOCK": socket, "SSH_ASKPASS_REQUIRE": "never"]
-            try pipe.fileHandleForWriting.write(contentsOf: attachment.data)
-            try pipe.fileHandleForWriting.close()
             try add.run()
+            do {
+                defer { try? pipe.fileHandleForWriting.close() }
+                try pipe.fileHandleForWriting.write(contentsOf: data)
+            }
             add.waitUntilExit()
             guard add.terminationStatus == 0 else { throw ChainError.processFailed }
         }

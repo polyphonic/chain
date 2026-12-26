@@ -576,8 +576,16 @@ pub(super) fn recovery_code(item: &Item) -> Result<()> {
     Ok(())
 }
 
+pub const INLINE_BYTES: usize = 16 * 1024;
+// Base64, a JSON wrapper and the escaped filename. Ordinary fields keep
+// their original bound; the decoded byte count is checked independently.
+pub const ATTACHMENT_FIELD_BYTES: usize = 23 * 1024;
+
 /// `CredentialAttachment(value:)`.
 pub fn attachment(value: &str) -> Result<(String, Vec<u8>)> {
+    if value.len() > ATTACHMENT_FIELD_BYTES {
+        return Err(Code::InvalidInput);
+    }
     let json = json::parse(value.as_bytes())?;
     json.object()?;
     let name = json
@@ -592,7 +600,7 @@ pub fn attachment(value: &str) -> Result<(String, Vec<u8>)> {
         || name.contains('/')
         || name.contains('\\')
         || text::has_control(&name)
-        || data.len() > 8192
+        || data.len() > INLINE_BYTES
     {
         return Err(Code::InvalidInput);
     }

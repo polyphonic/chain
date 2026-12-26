@@ -85,7 +85,7 @@ const REPLACE: &str = "ID --stdin-json [--expected-revision TOKEN] [--allow-cate
 const LIST: &str = "[--search TEXT] [--category CATEGORY | --codes]";
 const INPUT: &str = "Send one JSON object on stdin with version 1, label, category and a fields object. Run chain capabilities --json for categories. Keep secret values out of arguments.";
 const KEY_IMPORT: &str = "Store an OpenPGP or OpenSSH backup in Keys";
-const KEY_INPUT: &str = "Use absolute paths and a private file up to 8 KiB. Chain recognizes OpenPGP key blocks and OpenSSH private keys. Check protection and identity separately. The original stays in place. No signing permission is granted.";
+const KEY_INPUT: &str = "Use absolute paths and a private file up to 16 MiB. Chain recognizes OpenPGP key blocks and OpenSSH private keys. Check protection and identity separately. The original stays in place. No signing permission is granted.";
 const KEY_EXPORT: &str = "Save one reviewed key backup to a new private file";
 const KEY_OUTPUT: &str = "Use the ID and revision from key list --files --json. Choose a new absolute output path. Only the original attachment is written, without vault encryption.";
 const ACCESS: &str = "Separate item IDs and field names with commas. A grant covers every listed field on every listed item. Use --long-lived for more than a day and --approve-on-use for approval on each read. The MCP host receives any values it reads.";
@@ -140,7 +140,7 @@ const FACTORS: &str = "Use the hidden terminal prompts or pipe one JSON object w
 const KDBX_RECORD: &str = "Pipe one JSON object with masterPassword, an optional keyFile path and record (version 1, label, category, fields).";
 #[rustfmt::skip]
 const KDBX: Section = ("Database files", &[
-    cmd("db create", "FILE [--stdin-json]", "Create a new encrypted .kdbx file").shortcut("db db-create").note(FACTORS),
+    cmd("db create", "FILE [--stdin-json]", "Create an encrypted .kdbx file (128 MiB per vault, 16 MiB per import)").shortcut("db db-create").note(FACTORS),
     cmd("db info", "FILE [--stdin-json]", "Count folders, items by category, trash and unsupported entries").note(FACTORS),
     cmd("db change-key","FILE --expected-revision TOKEN --yes [--stdin-json]","Replace the master password and optional key file").note("Use the revision from db info. Supply current factors and a newFactors object with masterPassword and optional keyFile. Omitting the new key file removes it. Backups keep the old factors."),
     cmd("db import","FILE SOURCE --format FORMAT [--apply --expected-revision TOKEN] [--stdin-json]","Preview a CSV or import the reviewed rows").note("Use apple-csv, chrome-csv, firefox-csv or generic-csv. Preview first, then use its revision to apply the same input."),
@@ -166,8 +166,8 @@ const KDBX: Section = ("Database files", &[
     cmd("db inspect", "FILE ID [--stdin-json]", "Show fields, native attachment names and the current revision").note(FACTORS),
     cmd("db show", "FILE ID [(--field FIELD | --totp) --reveal] [--stdin-json]", "Inspect an entry or reveal one value").note(SHOW),
     cmd("db get", "FILE ID --field FIELD --reveal [--stdin-json]", "Write one field to stdout as JSON").note(FACTORS),
-    cmd("db attachment import", "FILE SOURCE --label NAME [--stdin-json]", "Store a file up to 8 KiB as a new item").note(FACTORS),
-    cmd("db attachment read", "FILE ID --field FIELD --reveal [--stdin-json]", "Read a small attachment as JSON with a name and base64 data").note(FACTORS),
+    cmd("db attachment import", "FILE SOURCE --label NAME [--stdin-json]", "Store a file up to 16 MiB as a new item").note(FACTORS),
+    cmd("db attachment read", "FILE ID --field FIELD --reveal [--stdin-json]", "Read a file item up to 16 MiB as JSON. Use attachment export for named binaries").note(FACTORS),
     cmd("db attachment add", "FILE ID SOURCE --expected-revision TOKEN [--stdin-json]", "Attach a file up to 16 MiB to an existing entry").note("Use the absolute source path. The filename must be new on this entry."),
     cmd("db attachment rm","FILE ID NAME --expected-revision TOKEN --yes [--stdin-json]","Remove a native attachment from the current entry").shortcut("db attachment delete").note("Keeps entry history. Typed file fields must be updated through the record editor."),
     cmd("db attachment export", "FILE ID NAME --output PATH --expected-revision TOKEN --reveal [--stdin-json]", "Save a native attachment to a new private file").note("Use inspect to find the attachment name and revision. The output is unencrypted."),
@@ -231,7 +231,7 @@ const MAC: &[Section] = &[
         cmd("vault status", "", "Show the vault, item count and grants").shortcut("status").readable()
             .example("chain --vault UUID status"),
         cmd("vault init", "[--name NAME]", "Initialize the selected vault"),
-        cmd("vault create", "--name NAME", "Create another vault").example("chain vault create --name Work"),
+        cmd("vault create", "--name NAME", "Create a Keychain vault (files and keys up to 16 KiB each)").example("chain vault create --name Work"),
         cmd("vault rename", "--name NAME", "Rename the selected vault"),
         cmd("vault delete", "--yes", "Delete the selected vault if empty"),
         cmd("vault drive-folder", "", "Locate the Chain folder in iCloud Drive"),
@@ -300,7 +300,7 @@ const MAC: &[Section] = &[
         cmd("key link", "NAME --fingerprint FINGERPRINT --vault UUID|ALIAS [--home DIR] [--provider homebrew|macgpg|macports]", "Link an existing GnuPG signer on this Mac")
             .note("Choose the full fingerprint of a signing key or subkey from key discover. The local link contains public identifiers and the provider location. Keep the entire original keyring."),
         cmd("key import", "SOURCE --label NAME (--vault UUID|ALIAS | --file PATH [--stdin-json])", KEY_IMPORT)
-            .note("Use absolute paths and a private file up to 8 KiB. Check protection and identity separately. Keychain backups are marked for iCloud sync. The original stays in place. No signing permission is granted."),
+            .note("Use absolute paths and a private file up to 16 KiB in Keychain or 16 MiB in KeePass. Check protection and identity separately. Keychain backups are marked for iCloud sync. The original stays in place. No signing permission is granted."),
         cmd("key list", "(--vault UUID|ALIAS | --file PATH [--stdin-json]) [--files]", "List linked OpenPGP signers or stored key files").readable()
             .note("Keychain lists signer links by default. Use --files for backups. KeePass lists backups only. Use --json to see revisions for export.")
             .example("chain key list --files --vault UUID"),
@@ -337,7 +337,7 @@ const MAC: &[Section] = &[
         cmd("export", "--json --reveal --output PATH [--format snapshot-json|chain-json]", "Export plaintext records to a new file")
             .note("The file contains secrets. Choose chain-json to import the records again."),
         cmd("attachment export", "ID --field FIELD --output PATH --reveal", "Save an attachment to a new file"),
-        cmd("attachment import", "SOURCE --label NAME", "Store a file up to 8 KiB in iCloud Keychain"),
+        cmd("attachment import", "SOURCE --label NAME", "Store a file up to 16 KiB in iCloud Keychain"),
         cmd("attachment read", "ID --field FIELD --reveal", "Read a small attachment as JSON with a name and base64 data"),
     ]),
     ("Fields and records", &[

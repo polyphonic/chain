@@ -314,7 +314,7 @@ for t in ["mfa", "attachment", "plaintext", "number"]:
 add_item("legacy-value-mfa-seed", item("password", {"value": SEED, "password": "p"}, types={"value": "mfa"}))
 attachment = json.dumps({"name": "note.txt", "data": base64.b64encode(b"synthetic").decode()})
 for name, value in [("valid", attachment), ("slash", json.dumps({"name": "a/b", "data": ""})),
-                    ("large", json.dumps({"name": "a", "data": base64.b64encode(bytes(8193)).decode()})),
+                    ("large", json.dumps({"name": "a", "data": base64.b64encode(bytes(16385)).decode()})),
                     ("max", json.dumps({"name": "a", "data": base64.b64encode(bytes(8192)).decode()})),
                     ("bad-data", json.dumps({"name": "a", "data": "!!"})), ("extra-key", json.dumps({"name": "a", "data": "", "x": 1})),
                     ("not-json", "file")]:

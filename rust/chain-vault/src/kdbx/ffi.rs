@@ -205,9 +205,19 @@ unsafe extern "C" fn chain_document_list(
                     r.summary.category == Category::Deleted || record::require_user_record(r).is_ok()
                 }).map(|r| r.summary.revision_token());
                 let attachments = item.as_ref().filter(|r| revision.is_some()
-                    && r.summary.category == Category::Password && r.storage_policy() != StoragePolicy::LocalOnly)
-                    .and_then(|_| session.attachments(id).ok())
-                    .map(|files| files.into_iter().map(|(name, _)| name).collect::<Vec<_>>());
+                    && wallet_category(r.summary.category) && r.storage_policy() != StoragePolicy::LocalOnly)
+                    .and_then(|r| {
+                        let primary = record::presentation::native_file(r);
+                        // File previews and multipart key exports have a separate,
+                        // reviewed path. Only list additional binaries here.
+                        let bound: Vec<_> = r.fields.0.iter()
+                            .filter(|(key, _)| r.summary.category != Category::Password && r.field_type(key) == FieldType::Attachment)
+                            .filter_map(|(_, value)| record::validate::attachment(value).ok().map(|a| a.0))
+                            .collect();
+                        Some(session.attachments(id).ok()?.into_iter()
+                            .filter(|(name, _)| primary != Some(name.as_str()) && !bound.contains(name))
+                            .map(|(name, _)| name).collect::<Vec<_>>())
+                    });
                 // Only public matching hints. The full record stays unavailable until consumption.
                 let recovery = item.as_ref().filter(|r| revision.is_some()
                     && r.summary.category == Category::RecoveryCode && r.storage_policy() != StoragePolicy::LocalOnly);
@@ -280,10 +290,10 @@ unsafe extern "C" fn chain_document_login_attachment(
     call(|| {
         let id = unsafe { identifier(id)? };
         let item = session.record(id)?;
-        if item.summary.category != Category::Password
+        if !wallet_category(item.summary.category)
             || item.storage_policy() == StoragePolicy::LocalOnly
         {
-            return Err(invalid("Choose an active login"));
+            return Err(invalid("Choose an active entry"));
         }
         let name = unsafe { text(name)? };
         if session
@@ -341,6 +351,47 @@ extern "C" fn chain_document_identity(
 
 unsafe fn identifier(value: *const c_char) -> io::Result<Uuid> {
     Uuid::parse_str(unsafe { text(value)? }).map_err(|_| invalid("Invalid identifier"))
+}
+
+#[no_mangle]
+unsafe extern "C" fn chain_document_change_attachment(
+    session: &mut Session, id: *const c_char, revision: *const c_char, name: *const c_char,
+    data: *const u8, length: usize, remove: bool,
+) -> bool {
+    call(|| {
+        let id = unsafe { identifier(id)? };
+        if !wallet_category(session.record(id)?.summary.category) || length as u64 > super::MAX_ATTACHMENT {
+            return Err(invalid("Invalid attachment"));
+        }
+        let bytes = if remove && length == 0 && data.is_null() {
+            None
+        } else if !remove && length == 0 {
+            Some(Vec::new())
+        } else if !remove && !data.is_null() {
+            Some(unsafe { std::slice::from_raw_parts(data, length) }.to_vec())
+        } else { return Err(invalid("Missing attachment")); };
+        session.edit_attachment(id, unsafe { text(revision)? }, unsafe { text(name)? }, bytes)
+    }).is_some()
+}
+
+#[no_mangle]
+unsafe extern "C" fn chain_document_write_file(
+    session: &mut Session, id: *const c_char, revision: *const c_char,
+    bytes: *const u8, length: usize, binary: *const u8, size: usize,
+) -> bool {
+    call(|| {
+        if bytes.is_null() || length == 0 || length > 1_048_576 || size as u64 > super::MAX_ATTACHMENT
+            || (size != 0 && binary.is_null()) {
+            return Err(invalid("Invalid file record"));
+        }
+        let draft = Interchange::decode(unsafe { std::slice::from_raw_parts(bytes, length) }).map_err(edit_error)?;
+        if draft.category != Category::SecureNote || draft.storage_policy == StoragePolicy::LocalOnly {
+            return Err(invalid("Unavailable file record"));
+        }
+        let expected = if revision.is_null() { None } else { Some(unsafe { text(revision)? }) };
+        let file = if size == 0 { &[][..] } else { unsafe { std::slice::from_raw_parts(binary, size) } };
+        session.write_wallet_file(unsafe { identifier(id)? }, expected, &draft, Some(file))
+    }).is_some()
 }
 
 #[no_mangle]

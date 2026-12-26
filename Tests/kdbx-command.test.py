@@ -180,17 +180,82 @@ class KeePassCommands(unittest.TestCase):
         self.command("delete", ident, "--expected-revision", row["revision"], "--yes")
         self.assertEqual(key("list"), [])
 
-    def test_key_backup_accepts_exactly_eight_kib(self):
+    def test_file_and_key_size_boundaries(self):
         self.command("create")
-        source = self.root / "boundary.gpg"
-        # A format fixture only. No signing or private material.
-        source.write_bytes(b"\xc6\xff\x00\x00\x1f\xfa\x04\0\0\0\0\x01" + bytes(8192 - 12))
-        source.chmod(0o600)
-        ident = self.command("key-import", source, "--label", "Boundary")["id"]
-        row, = self.command("key-list")
-        destination = self.root / "export.gpg"
-        self.command("key-export", ident, "--output", destination, "--expected-revision", row["revision"], "--reveal")
-        self.assertEqual(destination.read_bytes(), source.read_bytes())
+        maximum = 16 * 1024 * 1024
+        for size in [0, 8192, 8193, 16384, 16385, maximum, maximum + 1]:
+            for kind in ["file", "key"]:
+                with self.subTest(size=size, kind=kind):
+                    source = self.root / ("sample.pdf" if kind == "file" else "boundary.gpg")
+                    # Synthetic signatures for format recognition only.
+                    header = b"%PDF-1.7\n" if kind == "file" else b"\xc5\x06\x04\0\0\0\0\x01"
+                    source.write_bytes(header + bytes(size - len(header)) if size else b"")
+                    source.chmod(0o600)
+                    label = f"{kind}-{size}"
+                    verb = "import-file" if kind == "file" else "key-import"
+                    if size > maximum or (kind == "key" and not size):
+                        before = self.file.read_bytes()
+                        self.command(verb, source, "--label", label, reject=True)
+                        self.assertEqual(self.file.read_bytes(), before)
+                        self.assertEqual(source.stat().st_size, size)
+                        continue
+                    ident = self.command(verb, source, "--label", label)["id"]
+                    row = self.command("inspect", ident)
+                    self.assertEqual(row["attachments"], [{"name": source.name, "bytes": size}])
+                    dest = self.root / label
+                    args = ("key-export", ident) if kind == "key" else ("attachment-export", ident, source.name)
+                    self.command(*args, "--output", dest, "--expected-revision", row["revision"], "--reveal")
+                    self.assertTrue(dest.read_bytes() == source.read_bytes())
+                    if size <= 16385:
+                        raw = self.command("attachment", ident, "--field", "attachment", "--reveal")
+                        self.assertTrue(base64.b64decode(raw["data"]) == source.read_bytes())
+
+    @unittest.skipUnless(os.environ.get("CHAIN_KEEPASSXC_CLI"), "Set CHAIN_KEEPASSXC_CLI for external editor proof")
+    def test_keepassxc_document_only_entry_and_large_binaries(self):
+        self.command("create")
+        def xc(verb, *args):
+            result = subprocess.run([os.environ["CHAIN_KEEPASSXC_CLI"], verb, "-q", self.file, *args],
+                                    input=MASTER + "\n", capture_output=True, text=True, timeout=60)
+            self.assertEqual(result.returncode, 0, "KeePassXC rejected " + verb)
+            return result.stdout
+        xc("add", "External")
+        external = self.root / "large.bin"
+        external.write_bytes(bytes(range(256)) * 65537)
+        xc("attachment-import", "External", external.name, external)
+        row, = self.command("list")
+        self.assertEqual(row["category"], "secure-note")
+        self.command("attachment-export", row["id"], external.name, "--output", self.root / "from-xc",
+                     "--expected-revision", row["revision"], "--reveal")
+        self.assertTrue((self.root / "from-xc").read_bytes() == external.read_bytes())
+        extra = self.root / "extra.txt"
+        extra.write_bytes(b"sample\r\n" * 3000)
+        self.command("attachment-import", row["id"], extra, "--expected-revision", row["revision"])
+        self.assertEqual(xc("show", "-a", "Notes", "External").strip(), "")
+        xc("attachment-export", "External", extra.name, self.root / "to-xc")
+        self.assertEqual((self.root / "to-xc").read_bytes(), extra.read_bytes())
+        xc("attachment-export", "External", external.name, self.root / "retained")
+        self.assertTrue((self.root / "retained").read_bytes() == external.read_bytes())
+        self.command("import-file", extra, "--label", "Standalone")
+        xc("attachment-export", "Standalone", extra.name, self.root / "standalone")
+        self.assertEqual((self.root / "standalone").read_bytes(), extra.read_bytes())
+
+        # An editor can replace an older inline-sized binary without updating
+        # Chain's descriptor. The old review must not release the replacement.
+        small = self.root / "small.bin"
+        small.write_bytes(b"original")
+        item = self.command("import-file", small, "--label", "Replaced")["id"]
+        old = self.command("inspect", item)["revision"]
+        subprocess.run([os.environ["CHAIN_KEEPASSXC_CLI"], "attachment-import", "-q", "-f",
+                        self.file, "Replaced", small.name, external], input=MASTER + "\n", text=True,
+                       capture_output=True, check=True, timeout=60)
+        new = self.command("inspect", item)["revision"]
+        self.assertNotEqual(new, old)
+        output = self.root / "updated"
+        export = ("attachment-export", item, small.name, "--output", output, "--expected-revision")
+        self.command(*export, old, "--reveal", reject=True)
+        self.assertFalse(output.exists())
+        self.command(*export, new, "--reveal")
+        self.assertTrue(output.read_bytes() == external.read_bytes())
 
     def test_shared_file_scope_and_reviewed_favorites(self):
         self.command("create")
@@ -706,7 +771,7 @@ class KeePassCommands(unittest.TestCase):
         source = self.root / file["name"]
         source.write_bytes(base64.b64decode(file["data"]))
         item = self.command("import-file", source, "--label", "Synthetic environment")["id"]
-        source.write_bytes(b"x" * 8193)
+        source.write_bytes(b"x" * (16 * 1024 * 1024 + 1))
         self.command("import-file", source, "--label", "Too large", reject=True)
         source.unlink()
         read = (item, "--field", "attachment")

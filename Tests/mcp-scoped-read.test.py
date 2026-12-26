@@ -15,7 +15,7 @@ PORTABLE = "--portable" in sys.argv
 
 
 class ScopedRead(unittest.TestCase):
-    def check_protocol(self, version, selector="--db"):
+    def check_protocol(self, version, selector="--db", *, scoped=True):
         if PORTABLE:
             binary = os.environ.get("CHAIN_KDBX_BINARY", ROOT / "rust/target/release/chain-tui")
             command = [binary, "mcp", selector, str(uuid.uuid4()), "--agent", "fixture", "--no-prompt"]
@@ -38,6 +38,7 @@ class ScopedRead(unittest.TestCase):
                     return
                 line = process.stdout.readline()
                 self.assertNotIn(b"synthetic-user", line)
+                self.assertNotIn(b"synthetic-never-log", line)
                 if sequence != 7 or PORTABLE:
                     self.assertNotIn(b"synthetic-mcp-secret", line)
                 response = json.loads(line)
@@ -50,15 +51,25 @@ class ScopedRead(unittest.TestCase):
                 experimental = {"chain/scoped-read": {"version": "1"}}
                 hello = send("initialize", {"protocolVersion": version,
                                           "clientInfo": {"name": "fixture", "version": "1"},
-                                          "capabilities": {"experimental": experimental}}, 1)["result"]
+                                          "capabilities": {"experimental": experimental} if scoped else {}}, 1)["result"]
                 self.assertEqual(hello["protocolVersion"], version)
-                self.assertEqual(hello["capabilities"]["experimental"], experimental)
+                self.assertRegex(hello["instructions"], "16 KiB.*16 MiB")
+                if scoped:
+                    self.assertEqual(hello["capabilities"]["experimental"], experimental)
                 send("notifications/initialized", {})
                 tools = send("tools/list", {}, 2)["result"]["tools"]
-                self.assertEqual([t["name"] for t in tools], ["chain_read"])
-                for i, name in enumerate(("chain_list", "chain_audit", "chain_grant"), 3):
+                expected = ["chain_read"] if scoped else ["chain_audit", "chain_list", "chain_read"]
+                self.assertEqual(sorted(t["name"] for t in tools), expected)
+                denied = ("chain_list", "chain_audit", "chain_grant") if scoped else ("chain_grant",)
+                for i, name in enumerate(denied, 3):
                     reply = send("tools/call", {"name": name, "arguments": {}}, i)
                     self.assertEqual(reply["error"]["code"], -32602)
+                imports = ("chain_attachment_import", "chain_attachment_add", "chain_file_import", "chain_key_import")
+                for i, name in enumerate(imports, 8):
+                    args = {"name": name, "arguments": {"path": "synthetic-never-log"}}
+                    error = send("tools/call", args, i)["error"]
+                    self.assertEqual(error["code"], -32602)
+                    self.assertRegex(error["message"], "Owner-only.*16 KiB.*16 MiB")
                 for i, field in enumerate(("username", "value"), 6):
                     args = {"id": ITEM, "field": field}
                     result = send("tools/call", {"name": "chain_read", "arguments": args}, i)["result"]
@@ -71,7 +82,7 @@ class ScopedRead(unittest.TestCase):
                 self.assertEqual(process.wait(timeout=3), 0)
                 self.assertEqual(process.stdout.read(), b"")
                 errors.seek(0)
-                self.assertNotRegex(errors.read(), b"synthetic-user|synthetic-mcp-secret")
+                self.assertNotRegex(errors.read(), b"synthetic-user|synthetic-mcp-secret|synthetic-never-log")
             finally:
                 deadline.cancel()
                 if process.poll() is None:
@@ -88,6 +99,9 @@ class ScopedRead(unittest.TestCase):
         for version in ("2025-06-18", "2025-11-25"):
             with self.subTest(version=version):
                 self.check_protocol(version, "--windows")
+
+    def test_standard_tools_keep_imports_owner_only(self):
+        self.check_protocol("2025-11-25", scoped=False)
 
 
 if __name__ == "__main__":

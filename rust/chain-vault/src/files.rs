@@ -42,6 +42,14 @@ fn read_checked(path: &Path, limit: u64, private: bool) -> io::Result<Vec<u8>> {
         windows::private(path)?;
     }
     let meta = fs::symlink_metadata(path)?;
+    if meta.is_file() && meta.len() > limit {
+        return Err(invalid(match limit {
+            super::kdbx::MAX_FILE => "KeePass databases can be up to 128 MiB",
+            16_777_216 => "Choose a file up to 16 MiB",
+            16_384 => "Choose a file up to 16 KiB",
+            _ => "File exceeds the supported size",
+        }));
+    }
     if !meta.is_file() || meta.file_type().is_symlink() || meta.len() > limit {
         return Err(invalid(
             "Expected a bounded regular file; locate the original and retry",

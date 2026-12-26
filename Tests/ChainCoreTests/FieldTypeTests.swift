@@ -97,6 +97,14 @@ final class FieldTypeTests: XCTestCase {
         XCTAssertThrowsError(try CredentialRecord(label: "Bad", category: .apiKey, fields: ["value": "secret"], fieldTypes: ["value": .plaintext]))
         XCTAssertThrowsError(try CredentialRecord(label: "Bad", category: .secureNote, fields: ["value": "text", "counter": "twelve"], fieldTypes: ["counter": .number]))
         XCTAssertThrowsError(try CredentialAttachment(name: "../bad", data: Data()))
-        XCTAssertThrowsError(try CredentialAttachment(name: "large", data: Data(repeating: 0, count: 8193)))
+        for size in [0, 8192, 8193, 16384] {
+            let bytes = Data(repeating: 255, count: size)
+            let file = try CredentialAttachment(name: "synthetic.bin", data: bytes)
+            let item = try SecretItem(label: "Test", category: .secureNote,
+                                      fields: ["value": file.name, "file": file.value()], fieldTypes: ["file": .attachment])
+            let restored = try Codec.decode(SecretItem.self, Codec.encode(item))
+            XCTAssertEqual(try CredentialAttachment(value: XCTUnwrap(restored.fields["file"])).data, bytes)
+        }
+        XCTAssertThrowsError(try CredentialAttachment(name: "large", data: Data(repeating: 0, count: 16385)))
     }
 }

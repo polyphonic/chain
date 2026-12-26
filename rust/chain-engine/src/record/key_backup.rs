@@ -75,26 +75,7 @@ fn provider(bytes: &[u8]) -> Option<(&'static str, &'static str)> {
 
 pub fn record(label: &str, path: &str, attachment: &str) -> Result<Interchange> {
     let (name, bytes) = validate::attachment(attachment)?;
-    let lower = name.to_ascii_lowercase();
-    if !Path::new(path).is_absolute()
-        || Path::new(path).file_name().and_then(|s| s.to_str()) != Some(name.as_str())
-        || path.len() > 4096
-        || text::has_control(path)
-        || text::has_control(label)
-        || text::blank(label)
-        || label.len() > 256
-        || lower == "chain-profile-1.part"
-        || lower == ".env"
-        || lower.starts_with(".env.")
-    {
-        return Err(Code::InvalidInput);
-    }
-    let (kind, title) = provider(&bytes).ok_or(Code::InvalidInput)?;
-    let source = Value::Object(Map(vec![
-        ("kind".into(), Value::String(kind.into())),
-        ("provider".into(), Value::String(title.into())),
-        ("path".into(), Value::String(path.into())),
-    ]));
+    let source = source(label, path, &name, &bytes)?;
     let app = Value::Object(Map(vec![
         ("kind".into(), Value::String("file".into())),
         ("fileType".into(), Value::String("public.data".into())),
@@ -112,6 +93,30 @@ pub fn record(label: &str, path: &str, attachment: &str) -> Result<Interchange> 
         Map(vec![("chain".into(), app)]),
         StoragePolicy::ICloud,
     )
+}
+
+/// KeePass can inspect an owner-selected binary without embedding it in JSON.
+pub fn source(label: &str, path: &str, name: &str, bytes: &[u8]) -> Result<Value> {
+    let lower = name.to_ascii_lowercase();
+    if !Path::new(path).is_absolute()
+        || Path::new(path).file_name().and_then(|s| s.to_str()) != Some(name)
+        || path.len() > 4096
+        || text::has_control(path)
+        || text::has_control(label)
+        || text::blank(label)
+        || label.len() > 256
+        || lower == "chain-profile-1.part"
+        || lower == ".env"
+        || lower.starts_with(".env.")
+    {
+        return Err(Code::InvalidInput);
+    }
+    let (kind, title) = provider(bytes).ok_or(Code::InvalidInput)?;
+    Ok(Value::Object(Map(vec![
+        ("kind".into(), Value::String(kind.into())),
+        ("provider".into(), Value::String(title.into())),
+        ("path".into(), Value::String(path.into())),
+    ])))
 }
 
 #[cfg(test)]

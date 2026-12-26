@@ -117,7 +117,7 @@ impl Prompt {
             Purpose::Project(_, None, _) => "Name for the new folder:".into(),
             Purpose::FilePath("backup") => "New absolute path for the encrypted backup (never overwrites):".into(),
             Purpose::FilePath("chain-archive") => "Absolute path of the encrypted recovery archive:".into(),
-            Purpose::FilePath("attachment") => "Absolute path of the file to store (up to 8 KiB):".into(),
+            Purpose::FilePath("attachment") => "File path · Keychain up to 16 KiB. For larger files, use KeePass:".into(),
             Purpose::FileLabel(_) => "Title for this file in the vault:".into(),
             Purpose::FilePath(_) => "Absolute path of your private CSV export:".into(),
             Purpose::FilePassword(job, confirmation) => format!("{} for {} (hidden, 16–512 bytes):",
@@ -437,6 +437,10 @@ impl App {
                             receipt: None,
                         };
                         if job.attachment_policy().is_some() {
+                            if std::fs::symlink_metadata(&job.path).is_ok_and(|info| info.is_file()
+                                && info.len() > chain_engine::record::validate::INLINE_BYTES as u64) {
+                                return Next::Close("Keychain files can be up to 16 KiB. Use KeePass for files up to 16 MiB.");
+                            }
                             next_prompt(Prompt::new(Purpose::FileLabel(job), ""))
                         } else if matches!(format, "backup" | "chain-archive") {
                             next_prompt(Prompt::new(Purpose::FilePassword(job, None), ""))

@@ -81,7 +81,8 @@ class KeyUse(unittest.TestCase):
 
     def test_aws_one_profile_only(self):
         source = self.root / "credentials"
-        source.write_text("[default]\naws_access_key_id=other\naws_secret_access_key=other\n"
+        source.write_text("# synthetic comment\n" * 2000 +
+                          "[default]\naws_access_key_id=other\naws_secret_access_key=other\n"
                           "[work]\naws_access_key_id=fixture\naws_secret_access_key=synthetic\n")
         source.chmod(0o600)
         item = self.db("import-file", source, "--label", "Fixture")["id"]

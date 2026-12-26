@@ -94,7 +94,7 @@ chain --vault UUID attachment import /absolute/path/.env --label Example
 chain --vault /absolute/path/Example.kdbx attachment import /absolute/path/.env --label Example
 ```
 
-Keychain attachments use iCloud Keychain. KeePass attachments travel with the database. Both commands preserve the filename and up to 8 KiB of data. The original file stays on disk. Chain treats `.env` as a file without interpreting individual variables.
+Keychain accepts files and key backups up to 16 KiB (16,384 bytes) each. For larger files, use KeePass. Chain imports up to 16 MiB per file and keeps the original on disk. Attachments travel with the database. Chain treats `.env` as a file without interpreting individual variables.
 
 ### Find a key backup
 

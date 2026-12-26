@@ -43,6 +43,36 @@ chain menu [--all] [--json]
 
 Use Up and Down to choose a result. Enter prints its help without running it. Esc closes the menu. Pipes and --all show the index. Use --json for the catalog.
 
+## chain key import
+
+Store an OpenPGP or OpenSSH backup in Keys.
+
+```text
+chain key import SOURCE --label NAME --file PATH [--stdin-json]
+```
+
+Use absolute paths and a private file up to 16 MiB. Chain recognizes OpenPGP key blocks and OpenSSH private keys. Check protection and identity separately. The original stays in place. No signing permission is granted.
+
+## chain key list
+
+List stored key files.
+
+```text
+chain key list --file PATH [--files] [--stdin-json] [--json]
+```
+
+Use the absolute KeePass path. Each row contains only the item ID, label and revision.
+
+## chain key export
+
+Save one reviewed key backup to a new private file.
+
+```text
+chain key export ID --output PATH --expected-revision TOKEN --reveal --file PATH [--stdin-json]
+```
+
+Use the ID and revision from key list --files --json. Choose a new absolute output path. Only the original attachment is written, without vault encryption.
+
 ## chain vault list
 
 List registered KeePass vault names, local aliases and UUIDs.

@@ -23,7 +23,8 @@ fn chainlock_guards_create_and_save_and_respects_existing_legacy_locks() {
         file.try_lock_exclusive().unwrap();
         file
     };
-    let create = || Session::create(&path, "Fixture", key(PASSWORD, None).unwrap());
+    let master = uuid::Uuid::new_v4().to_string();
+    let create = || Session::create(&path, "Fixture", key(&master, None).unwrap());
     let guard = hold(&current);
     assert!(matches!(create(), Err(e) if e.kind() == ErrorKind::WouldBlock));
     assert!(!path.exists());
@@ -33,7 +34,8 @@ fn chainlock_guards_create_and_save_and_respects_existing_legacy_locks() {
     assert_eq!(fs::metadata(&current).unwrap().len(), 0);
     assert!(!old.exists());
     let before = fs::read(&path).unwrap();
-    session.add_login("Fixture", "user", "synthetic").unwrap();
+    let value = uuid::Uuid::new_v4().to_string();
+    session.add_login("Fixture", "user", &value).unwrap();
     for name in [&current, &old] {
         let guard = hold(name);
         assert_eq!(
@@ -62,11 +64,12 @@ fn key_backup_keeps_native_provenance_and_original_bytes_across_reopen() {
     let input = source.into_temp_path();
     let location = input.to_str().unwrap();
     let draft = chain_vault::kdbx::key_record(location, "Fixture").unwrap();
-    let mut db = Session::create(&path, "Synthetic", key(PASSWORD, None).unwrap()).unwrap();
-    let id = db.add_record(&draft).unwrap();
+    let master = uuid::Uuid::new_v4().to_string();
+    let mut db = Session::create(&path, "Synthetic", key(&master, None).unwrap()).unwrap();
+    let id = draft.insert(&mut db, uuid::Uuid::new_v4()).unwrap();
     db.save_in(dir.path(), None).unwrap();
     drop(db);
-    let db = Session::open(&path, key(PASSWORD, None).unwrap(), None).unwrap();
+    let db = Session::open(&path, key(&master, None).unwrap(), None).unwrap();
     let item = db.record(id).unwrap();
     let reviewed = format!("{}@{}", item.summary.revision_token(), db.fingerprint());
     assert_eq!(db.key_backups().unwrap(), vec![(id, "Fixture".into(), reviewed)]);

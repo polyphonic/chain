@@ -22,7 +22,9 @@ public enum CredentialFieldType: String, Codable, CaseIterable, Sendable {
 /// Small attachments travel inside the encrypted native record, including recovery.
 /// No plaintext sidecar or arbitrary path is opened when a record is decoded.
 public struct CredentialAttachment: Codable, Equatable, Sendable {
-    public static let maximumBytes = 8192
+    public static let maximumBytes = 16 * 1024
+    public static let keePassImportBytes = 16 * 1024 * 1024
+    public static let keePassDatabaseBytes = 128 * 1024 * 1024
     public let name: String
     public let data: Data
     public init(name: String, data: Data) throws {
