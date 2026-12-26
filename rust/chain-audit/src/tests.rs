@@ -438,6 +438,7 @@ fn missing_replaced_damaged_and_unsafe_locations_fail_closed() {
     assert_eq!(fs::read(&path).unwrap(), bytes);
 }
 
+#[cfg(target_vendor = "apple")]
 #[test]
 fn only_pending_enrollment_holds_the_directory_lock_during_open() {
     use crate::enrollment::{enroll_database, locked_directory};

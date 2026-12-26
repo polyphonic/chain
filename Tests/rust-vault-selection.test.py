@@ -28,10 +28,12 @@ FILE_MARKER = b'synthetic-file-contents'
 
 class Terminal:
     def __init__(self, directory, *args, binary=None):
-        # CHAIN_HOME isolates the catalog, but a packaged terminal can still
-        # discover its bundled helper. Only the signed fixture tests need that.
-        if sys.platform == 'darwin' and not args and binary is None:
-            args = ('--vaults', '--helper', ROOT / 'Tests/empty-vault-list.sh')
+        # Open the manager even when a startup vault is set. Startup tests
+        # pass --startup explicitly. Keep Mac helper discovery isolated.
+        if not args and binary is None:
+            args = ('--vaults',)
+            if sys.platform == 'darwin':
+                args += ('--helper', ROOT / 'Tests/empty-vault-list.sh')
         self.master, slave = pty.openpty()
         fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', 30, 100, 0, 0))
         self.buffer = b''
@@ -455,7 +457,7 @@ exec {fixture} --tui-fixture {flags} "$@"
             try:
                 t.expect('Select   Enter Open')
                 os.write(t.master,b',')
-                t.expect('General')
+                t.expect('Appearance')
                 os.write(t.master,b'\x1b[B\r')
                 t.expect('Enter Save')
                 os.write(t.master,b'\t\x1b[D\x1b[D\r')
