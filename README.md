@@ -10,11 +10,14 @@
 
 Search logins, copy verification codes and manage SSH keys from your Mac terminal. Open a KeePass `.kdbx` file or create a Chain vault in iCloud Keychain. Your KeePass file still opens in other KeePass apps.
 
-The [Mac, iPhone and iPad apps](https://chainpasswords.com/#apps) are in private beta. You can use the CLI today without an invitation.
+<p align="center">
+  <a href="https://chainpasswords.com/beta"><img src="https://testflight.apple.com/images/tf-web-ios-512-light.png" width="32" height="32" align="middle" alt="">&nbsp; <strong>Join the Chain beta waitlist</strong></a><br>
+  We send iPhone and iPad invitations through TestFlight and Mac invitations by email.
+</p>
 
 ## Try Chain
 
-On an Apple silicon Mac with macOS 15 or later:
+You can use the CLI without an invitation. On an Apple silicon Mac with macOS 15 or later:
 
 ```sh
 brew install polyphonic/chain/tap
