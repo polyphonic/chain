@@ -460,6 +460,25 @@ fn execute(request: Request) -> io::Result<Value> {
             let id = store.create_record(vault, session, &record, false)?;
             Ok(json!({"id":id.to_string()}))
         }
+        ImportKey(source, label) => {
+            let record = kdbx::key_record(&source, &label)?;
+            let id = store.create_record(vault, session, &record, false)?;
+            Ok(json!({"id":id.to_string()}))
+        }
+        ListKeys => store.access(vault, &session)?.owner_metadata(&session, None, || {
+            let rows = session
+                .key_backups()?
+                .into_iter()
+                .map(|(id, label, revision)| json!({"id":id.to_string(), "label":label, "revision":revision}))
+                .collect();
+            Ok(Value::Array(rows))
+        }),
+        ExportKey(id, token, output) => {
+            let revision = reviewed(&token, &session)?;
+            let destination = absolute_destination(Path::new(&output))?;
+            store.access(vault, &session)?.export_key(&session, uuid(&id)?, &revision, &destination)?;
+            Ok(json!({"exported":true}))
+        }
         Favorites(target) => {
             let target = target.as_deref().map(uuid).transpose()?;
             store.access(vault, &session)?.owner_metadata(&session, target, || {

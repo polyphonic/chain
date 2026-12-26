@@ -21,6 +21,10 @@ bool chain_document_serve_history(const char *root);
 // Device-local Rust catalog. The provider path refers to the actual selected vault.
 ChainDocumentBinding *chain_document_bind(const ChainDocument *, const char *catalog_directory, const char *provider_path);
 ChainDocumentBinding *chain_document_bind_checked(const ChainDocument *, const char *catalog_directory, const char *provider_path, uint8_t failed_history[16]);
+// Open a replacement working copy for the same registered provider and root.
+// The caller owns both documents and keeps the original binding.
+// On failure, retry is true only for a temporary I/O failure.
+ChainDocument *chain_document_reopen(const ChainDocumentBinding *, const ChainDocument *, const char *working_path, const char *provider_path, bool *retry);
 void chain_document_unbind(ChainDocumentBinding *);
 void chain_document_catalog_id(const ChainDocumentBinding *, void *, ChainReceiveJSON);
 bool chain_document_backup_id(const ChainDocumentBinding *, void *, ChainReceiveJSON);
@@ -28,6 +32,8 @@ bool chain_document_grants(const ChainDocumentBinding *, const ChainDocument *, 
 bool chain_document_activity(const ChainDocumentBinding *, const ChainDocument *, void *, ChainReceiveJSON);
 bool chain_document_backup_eligible(const ChainDocument *);
 #ifdef __APPLE__
+// Opaque UTF-8 polling hint, never authorization to read or change permissions.
+bool chain_document_grant_stamp(const ChainDocumentBinding *, void *, ChainReceiveJSON);
 bool chain_document_activity_page(const ChainDocumentBinding *, const ChainDocument *, double time, int64_t sequence, const char *portable_id, void *, ChainReceiveJSON);
 bool chain_document_history_batch(const ChainDocumentBinding *, const ChainDocument *, int64_t after, int64_t end, void *, ChainReceiveJSON);
 #endif

@@ -5,6 +5,7 @@ import os
 import re
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import time
 import unittest
@@ -66,6 +67,92 @@ class KeePassCommands(unittest.TestCase):
         self.assertNotEqual(vault("alias", "--db", "work", "--name", "new").returncode, 0)
         self.assertEqual(registry.read_text(), "corrupt")
         self.assertEqual([file.read_bytes() for file in files], before)
+
+    def test_key_backup_is_explicit_redacted_and_bound_to_the_reviewed_image(self):
+        self.command("create")
+        source = self.root / "synthetic-private-source.data"
+        packet = base64.b64encode(b"\xc5\x06\x04\0\0\0\0\x01")
+        data = b"-----BEGIN PGP PRIVATE KEY BLOCK-----\r\n\r\n" + packet + b"\r\n-----END PGP PRIVATE KEY BLOCK-----\r\n"
+
+        def key(*args, reject=False):
+            result = subprocess.run([BINARY, "key", *args, "--file", self.file, "--stdin-json"],
+                                    input=json.dumps({"masterPassword": MASTER}), capture_output=True, text=True,
+                                    env=dict(os.environ, CHAIN_HOME=str(self.home)), timeout=30)
+            for value in (MASTER, packet.decode(), base64.b64encode(data).decode(), source.name, "keySourceV1"):
+                self.assertNotIn(value, result.stdout + result.stderr)
+            if reject:
+                self.assertNotEqual(result.returncode, 0)
+                self.assertFalse(result.stdout)
+                return
+            self.assertEqual(result.returncode, 0, result.stderr)
+            return json.loads(result.stdout)
+
+        for invalid in (b"", b"synthetic", data + data, bytes(8193)):
+            source.write_bytes(invalid)
+            source.chmod(0o600)
+            key("import", source, "--label", "Backup", reject=True)
+        source.write_bytes(data)
+        if os.name == "posix":
+            source.chmod(0o644)
+            key("import", source, "--label", "Backup", reject=True)
+            source.chmod(0o600)
+            link = self.root / "link.asc"
+            link.symlink_to(source)
+            key("import", link, "--label", "Backup", reject=True)
+            link.unlink()
+            os.link(source, link)
+            key("import", source, "--label", "Backup", reject=True)
+            link.unlink()
+        if sys.platform == "darwin":
+            subprocess.run(["/bin/chmod", "+a", "everyone allow read", source], check=True)
+            key("import", source, "--label", "Backup", reject=True)
+            subprocess.run(["/bin/chmod", "-N", source], check=True)
+        self.assertEqual(key("list", "--json"), [])
+        ident = key("import", source, "--label", "Backup")["id"]
+        key("import", source, "--label", "Backup", reject=True)
+        first, = key("list", "--files", "--json")
+        self.assertEqual(first, {"id": ident, "label": "Backup", "revision": first["revision"]})
+        other = self.command("add", record={"version": 1, "label": "Note", "category": "secure-note",
+                                            "fields": {"value": "synthetic"}})["id"]
+        destination = self.root / "private-export"
+        export = ("export", ident, "--output", destination, "--expected-revision")
+        key(*export, first["revision"], "--reveal", reject=True)
+        key("export", other, "--output", destination, "--expected-revision",
+            self.command("inspect", other)["revision"], "--reveal", reject=True)
+        row, = key("list")
+        key(*export, row["revision"], reject=True)
+        self.assertFalse(destination.exists())
+        self.assertEqual(key(*export, row["revision"], "--reveal"), {"exported": True})
+        self.assertEqual(destination.read_bytes(), data)
+        if os.name == "posix":
+            self.assertEqual(destination.stat().st_mode & 0o077, 0)
+        destination.write_bytes(b"keep")
+        key(*export, row["revision"], "--reveal", reject=True)
+        self.assertEqual(destination.read_bytes(), b"keep")
+        self.assertEqual(source.read_bytes(), data)
+        companion = self.root / "unbound.txt"
+        companion.write_bytes(b"another attachment")
+        self.command("attachment-import", ident, companion, "--expected-revision", row["revision"])
+        row, = key("list")
+        partial = self.root / "partial"
+        key("export", ident, "--output", partial, "--expected-revision", row["revision"], "--reveal", reject=True)
+        self.assertFalse(partial.exists())
+        self.command("attachment-rm", ident, companion.name, "--expected-revision", row["revision"], "--yes")
+        row, = key("list")
+        self.command("delete", ident, "--expected-revision", row["revision"], "--yes")
+        self.assertEqual(key("list"), [])
+
+    def test_key_backup_accepts_exactly_eight_kib(self):
+        self.command("create")
+        source = self.root / "boundary.gpg"
+        # A format fixture only. No signing or private material.
+        source.write_bytes(b"\xc6\xff\x00\x00\x1f\xfa\x04\0\0\0\0\x01" + bytes(8192 - 12))
+        source.chmod(0o600)
+        ident = self.command("key-import", source, "--label", "Boundary")["id"]
+        row, = self.command("key-list")
+        destination = self.root / "export.gpg"
+        self.command("key-export", ident, "--output", destination, "--expected-revision", row["revision"], "--reveal")
+        self.assertEqual(destination.read_bytes(), source.read_bytes())
 
     def test_shared_file_scope_and_reviewed_favorites(self):
         self.command("create")

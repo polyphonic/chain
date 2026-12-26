@@ -26,6 +26,45 @@ struct ListedVault: Encodable {
 }
 
 enum Vaults {
+    struct InventoryFailure: Error {
+        enum Stage: String, Sendable {
+            case keychain = "Chain couldn’t read the Keychain vault list. Run chain doctor in the signed-in Mac account."
+            case history = "Chain couldn’t verify the vault list in access history. Check history before retrying."
+            case catalog = "Chain couldn’t read the terminal vault catalog. Check CHAIN_HOME and the permissions on vault-catalog.json. Keep the original catalog."
+        }
+        let stage: Stage
+        let problem: MachineError
+
+        init(_ stage: Stage, _ error: Error) {
+            self.stage = stage
+            self.problem = MachineError(error, mayHaveCommitted: false)
+        }
+    }
+
+    /// Keep the same history requirement as other owner operations. An empty
+    /// signed namespace can discover files before the first Keychain enrollment.
+    @MainActor static func list(vaultID: UUID) throws -> [ListedVault] {
+        func files(_ apple: [VaultDescriptor]) throws -> [ListedVault] {
+            do { return try registeredFiles(apple: apple.map(ListedVault.init)) }
+            catch { throw InventoryFailure(.catalog, error) }
+        }
+        if AppleAuditLocation.hostHasKeychainEntitlement {
+            let empty: Bool
+            do { empty = try ChainCLI.keychainStore().vaults().isEmpty }
+            catch { throw InventoryFailure(.keychain, error) }
+            if empty { return try files([]) }
+        }
+        let apple: [VaultDescriptor]
+        do {
+            let controller = try ChainCLI.vault(id: vaultID).access
+            apple = try controller.perform(.human, .vaultStatus) { try ChainCLI.keychainStore().vaults() }
+        } catch {
+            let history = error is AuditUnavailable || (error as? ChainError) == .auditFailure
+            throw InventoryFailure(history ? .history : .keychain, error)
+        }
+        return try files(apple)
+    }
+
     /// Only the terminal's exit-on-lock helper follows its private setting.
     /// Regular stdio owners retain the five-minute default.
     static func terminalIdleTimeout(environment: [String: String] = ProcessInfo.processInfo.environment) -> TimeInterval {

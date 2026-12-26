@@ -1,6 +1,8 @@
 use crate::invalid;
 #[cfg(windows)]
 pub(crate) use chain_windows as windows;
+#[cfg(windows)]
+pub(crate) use chain_windows::private_file as require_private;
 use sha2::{Digest, Sha256};
 use std::{
     fs::{self, File, OpenOptions},
@@ -13,6 +15,32 @@ pub fn digest(bytes: &[u8]) -> String {
 }
 
 pub(crate) fn read(path: &Path, limit: u64) -> io::Result<Vec<u8>> {
+    read_checked(path, limit, false)
+}
+
+pub(crate) fn read_private(path: &Path, limit: u64) -> io::Result<Vec<u8>> {
+    read_checked(path, limit, true)
+}
+
+#[cfg(unix)]
+pub(crate) fn require_private(file: &File) -> io::Result<()> {
+    use std::os::unix::fs::MetadataExt;
+    let meta = file.metadata()?;
+    // SAFETY: geteuid has no preconditions.
+    if meta.uid() != unsafe { libc::geteuid() } || meta.mode() & 0o077 != 0 || meta.nlink() != 1 {
+        return Err(invalid("Choose a private file owned by you (mode 0600)"));
+    }
+    #[cfg(target_vendor = "apple")]
+    chain_audit::check_file_acl(file)
+        .map_err(|_| invalid("Choose a private file without extended permissions"))?;
+    Ok(())
+}
+
+fn read_checked(path: &Path, limit: u64, private: bool) -> io::Result<Vec<u8>> {
+    #[cfg(windows)]
+    if private {
+        windows::private(path)?;
+    }
     let meta = fs::symlink_metadata(path)?;
     if !meta.is_file() || meta.file_type().is_symlink() || meta.len() > limit {
         return Err(invalid(
@@ -22,6 +50,13 @@ pub(crate) fn read(path: &Path, limit: u64) -> io::Result<Vec<u8>> {
     let mut bytes = Vec::new();
     let mut options = OpenOptions::new();
     options.read(true);
+    #[cfg(windows)]
+    if private {
+        use std::os::windows::fs::OpenOptionsExt;
+        use windows_sys::Win32::Storage::FileSystem::{FILE_FLAG_OPEN_REPARSE_POINT, FILE_SHARE_READ};
+        // Prevent replacement or writes between checking the owner and reading.
+        options.share_mode(FILE_SHARE_READ).custom_flags(FILE_FLAG_OPEN_REPARSE_POINT);
+    }
     #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt;
@@ -41,7 +76,24 @@ pub(crate) fn read(path: &Path, limit: u64) -> io::Result<Vec<u8>> {
             ));
         }
     }
-    file.take(limit + 1).read_to_end(&mut bytes)?;
+    if private {
+        require_private(&file)?;
+    }
+    (&file).take(limit + 1).read_to_end(&mut bytes)?;
+    if private {
+        let after = file.metadata()?;
+        require_private(&file)?;
+        if after.len() != bytes.len() as u64 || after.modified()? != opened.modified()? {
+            return Err(invalid("File changed during import"));
+        }
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::MetadataExt;
+            if after.ctime() != opened.ctime() || after.ctime_nsec() != opened.ctime_nsec() {
+                return Err(invalid("File changed during import"));
+            }
+        }
+    }
     if bytes.len() as u64 > limit {
         return Err(invalid("File exceeds the supported size"));
     }
@@ -90,7 +142,8 @@ pub(crate) fn coordinate<T>(
         std::panic::resume_unwind(panic);
     }
     if !ok {
-        return Err(io::Error::other(
+        return Err(io::Error::new(
+            io::ErrorKind::WouldBlock,
             "File provider could not coordinate this location. Locate the original or retry.",
         ));
     }
@@ -134,15 +187,33 @@ pub(crate) fn private_dir(path: &Path) -> io::Result<()> {
     Ok(())
 }
 
+/// Keep the same lock inode across atomic replacement of the vault. Older
+/// versions may still hold the previous name, so never rename or unlink it.
+pub(crate) fn lock_kdbx(path: &Path) -> io::Result<(File, Option<File>)> {
+    let mut name = path.as_os_str().to_owned();
+    name.push(".chainlock");
+    let current = lock(Path::new(&name))?;
+    let legacy = match open_lock(&path.with_extension("kdbx.chain-lock"), false) {
+        Ok(file) => Some(file),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => None,
+        Err(e) => return Err(e),
+    };
+    Ok((current, legacy))
+}
+
 /// Cooperative process lock. Cloud and third-party writers need fingerprint checks too.
 pub(crate) fn lock(path: &Path) -> io::Result<File> {
+    open_lock(path, true)
+}
+
+fn open_lock(path: &Path, create: bool) -> io::Result<File> {
     if let Ok(meta) = fs::symlink_metadata(path) {
         if !meta.is_file() || meta.file_type().is_symlink() {
             return Err(invalid("Unsafe lock file"));
         }
     }
     let mut options = OpenOptions::new();
-    options.read(true).write(true).create(true).truncate(false);
+    options.read(true).write(true).create(create).truncate(false);
     #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt;

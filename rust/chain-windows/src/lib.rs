@@ -14,10 +14,12 @@ use std::{
 use windows_sys::Win32::{
     Foundation::{LocalFree, HANDLE},
     Security::{
-        Authorization::{GetNamedSecurityInfoW, SE_FILE_OBJECT},
+        Authorization::{GetNamedSecurityInfoW, GetSecurityInfo, SE_FILE_OBJECT},
         *,
     },
-    Storage::FileSystem::FILE_ATTRIBUTE_REPARSE_POINT,
+    Storage::FileSystem::{
+        GetFileInformationByHandle, BY_HANDLE_FILE_INFORMATION, FILE_ATTRIBUTE_REPARSE_POINT,
+    },
     System::{
         SystemServices::{ACCESS_ALLOWED_ACE_TYPE, ACCESS_DENIED_ACE_TYPE},
         Threading::{
@@ -95,21 +97,44 @@ pub fn private(path: &Path) -> io::Result<()> {
         return Err(denied());
     }
     name.push(0);
-    // SAFETY: GetNamedSecurityInfoW returns a LocalAlloc descriptor which owns
-    // the owner and ACL pointers. The RAII guard frees it after traversal.
+    check_access(Target::Path(&name))
+}
+
+/// Validate the file used for I/O even if a parent directory was renamed.
+pub fn private_file(file: &std::fs::File) -> io::Result<()> {
+    let mut info = BY_HANDLE_FILE_INFORMATION::default();
+    // SAFETY: file owns this handle and info is a writable output structure.
+    if unsafe { GetFileInformationByHandle(file.as_raw_handle(), &mut info) } == 0
+        || info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT != 0
+        || info.nNumberOfLinks != 1
+    {
+        return Err(denied());
+    }
+    check_access(Target::File(file))
+}
+
+enum Target<'a> {
+    Path(&'a [u16]),
+    File(&'a std::fs::File),
+}
+
+fn check_access(target: Target<'_>) -> io::Result<()> {
+    // SAFETY: the terminated path or open handle outlives the call. Both
+    // routines return a LocalAlloc descriptor owning the owner and ACL pointers.
     unsafe {
         let (mut owner, mut acl, mut descriptor) =
             (ptr::null_mut(), ptr::null_mut(), ptr::null_mut());
-        let error = GetNamedSecurityInfoW(
-            name.as_ptr(),
-            SE_FILE_OBJECT,
-            OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION,
-            &mut owner,
-            ptr::null_mut(),
-            &mut acl,
-            ptr::null_mut(),
-            &mut descriptor,
-        );
+        let flags = OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION;
+        let error = match target {
+            Target::Path(name) => GetNamedSecurityInfoW(
+                name.as_ptr(), SE_FILE_OBJECT, flags, &mut owner, ptr::null_mut(),
+                &mut acl, ptr::null_mut(), &mut descriptor,
+            ),
+            Target::File(file) => GetSecurityInfo(
+                file.as_raw_handle(), SE_FILE_OBJECT, flags, &mut owner, ptr::null_mut(),
+                &mut acl, ptr::null_mut(), &mut descriptor,
+            ),
+        };
         if error != 0 {
             return Err(io::Error::from_raw_os_error(error as i32));
         }

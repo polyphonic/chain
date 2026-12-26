@@ -83,6 +83,10 @@ const ADD: &str = "--stdin-json [--id UUID] [--allow-duplicate]";
 const REPLACE: &str = "ID --stdin-json [--expected-revision TOKEN] [--allow-category-change] [--allow-storage-policy-change]";
 const LIST: &str = "[--search TEXT] [--category CATEGORY | --codes]";
 const INPUT: &str = "Send one JSON object on stdin with version 1, label, category and a fields object. Run chain capabilities --json for categories. Keep secret values out of arguments.";
+const KEY_IMPORT: &str = "Store an OpenPGP or OpenSSH backup in Keys";
+const KEY_INPUT: &str = "Use absolute paths and a private file up to 8 KiB. Chain recognizes OpenPGP key blocks and OpenSSH private keys. Check protection and identity separately. The original stays in place. No signing permission is granted.";
+const KEY_EXPORT: &str = "Save one reviewed key backup to a new private file";
+const KEY_OUTPUT: &str = "Use the ID and revision from key list --files --json. Choose a new absolute output path. Only the original attachment is written, without vault encryption.";
 const ACCESS: &str = "Separate item IDs and field names with commas. A grant covers every listed field on every listed item. Use --long-lived for more than a day and --approve-on-use for approval on each read. The MCP host receives any values it reads.";
 const SHOW: &str = "Without a selector, show returns metadata only. Use --field with a field name or --totp with an authenticator ID. Both require --reveal and write the selected value to stdout.";
 
@@ -291,9 +295,13 @@ const MAC: &[Section] = &[
             .example("chain key discover --provider macgpg"),
         cmd("key link", "NAME --fingerprint FINGERPRINT --vault UUID|ALIAS [--home DIR] [--provider homebrew|macgpg|macports]", "Link an existing GnuPG signer on this Mac")
             .note("Choose the full fingerprint of a signing key or subkey from key discover. The local link contains public identifiers and the provider location. Keep the entire original keyring."),
-        cmd("key list", "--vault UUID|ALIAS [--files]", "List linked OpenPGP signers or stored key files").readable()
-            .note("By default, show this Mac's signer links. Use --files to see key file titles, item IDs and storage policies in a Keychain vault. To store a backup, use attachment import. A file alone cannot authorize signing.")
+        cmd("key import", "SOURCE --label NAME (--vault UUID|ALIAS | --file PATH [--stdin-json])", KEY_IMPORT)
+            .note("Use absolute paths and a private file up to 8 KiB. Check protection and identity separately. Keychain backups are marked for iCloud sync. The original stays in place. No signing permission is granted."),
+        cmd("key list", "(--vault UUID|ALIAS | --file PATH [--stdin-json]) [--files]", "List linked OpenPGP signers or stored key files").readable()
+            .note("Keychain lists signer links by default. Use --files for backups. KeePass lists backups only. Use --json to see revisions for export.")
             .example("chain key list --files --vault UUID"),
+        cmd("key export", "ID --output PATH --expected-revision TOKEN --reveal (--vault UUID|ALIAS | --file PATH [--stdin-json])", KEY_EXPORT)
+            .note(KEY_OUTPUT),
         cmd("key refresh-label", "ID --expected-revision TOKEN --vault UUID|ALIAS", "Refresh one key file or signer label in Keychain Access")
             .note("Use the ID and revision from key list --json or key list --files --json. Updates the Keychain label and description only. The title, record revision, stored data and sync choice stay the same."),
         cmd("git commit", "--key NAME -m MESSAGE --vault UUID|ALIAS", "Sign the staged changes with a linked OpenPGP key")
@@ -363,6 +371,10 @@ const PORTABLE: &[Section] = &[KDBX, (
         GENERATE,
         TUI,
         MENU,
+        cmd("key import", "SOURCE --label NAME --file PATH [--stdin-json]", KEY_IMPORT).note(KEY_INPUT),
+        cmd("key list", "--file PATH [--files] [--stdin-json]", "List stored key files").readable()
+            .note("Use the absolute KeePass path. Each row contains only the item ID, label and revision."),
+        cmd("key export", "ID --output PATH --expected-revision TOKEN --reveal --file PATH [--stdin-json]", KEY_EXPORT).note(KEY_OUTPUT),
         cmd("vault list", "", "List registered KeePass vault names, local aliases and UUIDs").readable(),
         cmd("vault alias", "--db UUID|ALIAS --name NEW", "Change a local alias without renaming the vault")
             .note("Use 1 to 64 lowercase ASCII letters, digits and single hyphens. Old aliases stay reserved for that vault.")

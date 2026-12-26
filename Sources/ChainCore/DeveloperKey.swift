@@ -3,6 +3,12 @@ import Foundation
 /// Only owner-selected attachments reach these parsers. Never evaluate a config
 /// file, run a credential provider or follow references to another profile.
 public enum DeveloperKey {
+    package static func backup(label: String, source: URL, data: Data) throws -> CredentialRecord {
+        let attachment = try CredentialAttachment(name: source.lastPathComponent, data: data)
+        let request = ["label": label, "path": source.path, "attachment": try attachment.value()]
+        return try Codec.decode(CredentialRecord.self, RustRecord.call(.keyBackup, RustRecord.encoded(request)))
+    }
+
     public static func isSSH(_ data: Data) -> Bool {
         guard data.count <= CredentialAttachment.maximumBytes,
               let text = String(data: data, encoding: .utf8), !text.contains("\0") else { return false }

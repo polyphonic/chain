@@ -339,6 +339,11 @@ struct Arguments {
             try await GitCommit.run(&args, vault: requestedVaultID)
             return
         }
+        if command == "key", let action = args.values.first, ["import", "export"].contains(action) {
+            guard let requestedVaultID else { throw ChainError.invalidInput }
+            try await keyBackup(&args, vaultID: requestedVaultID)
+            return
+        }
         if command == "key", let action = args.values.first, ["discover", "link", "list", "refresh-label"].contains(action) {
             try await SigningLink.run(&args, vault: requestedVaultID, console: console, human: human)
             return
@@ -369,12 +374,9 @@ struct Arguments {
             try output(updated[index])
             return
         }
-        if command == "vault", args.values == ["list"], AppleAuditLocation.hostHasKeychainEntitlement {
-            let descriptors = try keychainStore().vaults()
-            if descriptors.isEmpty {
-                try console.write(Vaults.forDisplay(Vaults.registeredFiles()), human: human, format: console.vaults)
-                return
-            }
+        if command == "vault", args.values == ["list"] {
+            try console.write(Vaults.forDisplay(Vaults.list(vaultID: vaultID)), human: human, format: console.vaults)
+            return
         }
         // A named creation has no source vault. Open only its own audit store.
         let ownerID = command == "vault" && args.values.first == "create" ? UUID() : vaultID
@@ -572,10 +574,6 @@ struct Arguments {
                 let name = try args.option("--name") ?? "Personal"
                 try args.finish(); try await authenticate(controller)
                 try output(Vaults.initialized(ownedVault.initialize(name: name, caller: .human)))
-            case "list":
-                try args.finish()
-                let apple = try controller.perform(.human, .vaultStatus) { try keychainStore().vaults() }
-                try console.write(Vaults.forDisplay(Vaults.registeredFiles(apple: apple.map(ListedVault.init))), human: human, format: console.vaults)
             case "create":
                 let name = try args.require("--name"); try args.finish()
                 try await authenticate(controller)
@@ -939,7 +937,10 @@ struct RustCLI: Decodable {
         let unconfirmed = error is GitSigningPipe.UnconfirmedCommit
         let problem: MachineError
         let message: String?
-        if let alias = error as? Vaults.AliasError {
+        if let inventory = error as? Vaults.InventoryFailure {
+            problem = inventory.problem
+            message = inventory.stage.rawValue
+        } else if let alias = error as? Vaults.AliasError {
             switch alias {
             case .unknown:
                 problem = MachineError(ChainError.invalidInput)

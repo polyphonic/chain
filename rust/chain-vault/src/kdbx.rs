@@ -51,8 +51,12 @@ pub fn code_field(item: &Item) -> Option<&'static str> {
 
 /// Read a user-selected inline attachment under the same bound as the shared record type.
 pub fn read_attachment(path: &Path) -> io::Result<String> {
+    encode_attachment(path, files::read(path, 8192)?)
+}
+
+fn encode_attachment(path: &Path, bytes: Vec<u8>) -> io::Result<String> {
     use base64::{engine::general_purpose::STANDARD, Engine};
-    let bytes = zeroize::Zeroizing::new(files::read(path, 8192)?);
+    let bytes = zeroize::Zeroizing::new(bytes);
     let name = path
         .file_name()
         .and_then(|n| n.to_str())
@@ -62,6 +66,13 @@ pub fn read_attachment(path: &Path) -> io::Result<String> {
     )?;
     record::validate::attachment(&value).map_err(edit_error)?;
     Ok(value)
+}
+
+pub fn key_record(source: &str, label: &str) -> io::Result<Interchange> {
+    let path = Path::new(source);
+    let attachment = encode_attachment(path, files::read_private(path, 8192)?)?;
+    record::key_backup::record(label, source, &attachment)
+        .map_err(|_| invalid("Choose an OpenPGP key export or an OpenSSH private key"))
 }
 
 /// Match the native file record, including the nonsecret filename placeholder.
@@ -200,7 +211,7 @@ impl Session {
             return Err(invalid("Enter a vault name of at most 256 bytes"));
         }
         let path = absolute_new_path(path)?;
-        let _guard = files::lock(&path.with_extension("kdbx.chain-lock"))?;
+        let _guard = files::lock_kdbx(&path)?;
         if path.try_exists()? {
             return Err(io::Error::new(
                 io::ErrorKind::AlreadyExists,
@@ -301,6 +312,29 @@ impl Session {
         rows.sort_by(|a, b| a.1.cmp(&b.1).then(a.0.cmp(&b.0)));
         rows
     }
+    /// Only managed records carry Chain key attachments. Unrelated native
+    /// entries can lack a password, but a damaged descriptor must fail the list.
+    pub fn key_backups(&self) -> io::Result<Vec<(Uuid, String, String)>> {
+        use record::presentation::{note_kind, NoteKind};
+        let mut rows = Vec::new();
+        let image = self.fingerprint();
+        for entry in self.database.iter_all_entries() {
+            if !records::is_managed(&entry) {
+                continue;
+            }
+            let id = entry.id().uuid();
+            let Some(item) = self.library_record(id)? else {
+                continue;
+            };
+            if record::require_user_record(&item).is_ok() && note_kind(&item) == NoteKind::KeyFile {
+                let token = format!("{}@{image}", item.summary.revision_token());
+                rows.push((id, item.summary.label, token));
+            }
+        }
+        rows.sort_by(|a, b| a.1.cmp(&b.1).then(a.0.cmp(&b.0)));
+        Ok(rows)
+    }
+
     pub fn add_login(&mut self, title: &str, username: &str, password: &str) -> io::Result<Uuid> {
         self.add_record(&Self::login_record(title, username, password)?)
     }
@@ -587,11 +621,11 @@ impl Session {
                 .parent()
                 .ok_or_else(|| invalid("Choose a destination folder"))?,
         )?;
-        #[cfg(windows)]
-        files::windows::private(temp.path())?;
+        files::require_private(temp.as_file())?;
         temp.write_all(data)?;
         temp.as_file().sync_all()?;
         self.unchanged()?;
+        files::require_private(temp.as_file())?;
         temp.persist_noclobber(destination).map_err(|e| e.error)?;
         files::sync_parent(destination)
     }
@@ -765,7 +799,7 @@ impl Session {
         key: Option<DatabaseKey>,
         preserve: impl FnOnce(&[u8]) -> io::Result<()>,
     ) -> io::Result<String> {
-        let _guard = files::lock(&self.path.with_extension("kdbx.chain-lock"))?;
+        let _guard = files::lock_kdbx(&self.path)?;
         self.unchanged()?;
         let key = key.unwrap_or_else(|| self.key.clone());
         let bytes = self.portable.encode(&key)?;

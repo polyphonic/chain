@@ -8,6 +8,14 @@ With iCloud Drive enabled, macOS syncs the encrypted file automatically. On anot
 
 New master passwords must be at least 12 UTF-8 bytes long. Store the password and any key file separately from the vault. The first password unlock in the Mac library offers Touch ID for the rest of the session. Quick unlock still requires any key file. Leaving the vault ends enrollment. After seven days or a clock rollback the password is due again.
 
+## Why a `.chainlock` file appears
+
+When the CLI creates or saves `Personal.kdbx`, it uses an empty file beside it called `Personal.kdbx.chainlock`. Chain takes an exclusive operating system lock on that file while writing. The lock stays on the same file even as Chain replaces the encrypted database. A second local Chain writer has to wait and retry.
+
+The operating system releases the lock when the writer closes the file or exits. The empty file stays in place. It contains no keys, passwords or vault data. Leave it alone, even after a crash. Deleting it during a save could let a second writer start.
+
+Older builds use `Personal.kdbx.chain-lock`. Chain also locks that file if it already exists. Close older builds before switching versions. Other KeePass editors and other devices can still write independently. With iCloud Drive, finish saving on one device and wait for the change to arrive before editing on another.
+
 ## One operation at a time
 
 Use the absolute file path as `"$file"` in these examples. For a Keychain vault, the same `--vault` option takes a vault UUID. `ls` returns IDs, titles, categories and revisions. `search TEXT` matches metadata such as tags and domains. `show ID` adds field names. `--reveal` prints plaintext that the shell or a downstream reader can retain.

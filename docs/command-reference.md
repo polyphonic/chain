@@ -17,7 +17,7 @@ Use `chain help --json` to check your installed edition. For help with a single 
 
 <!-- catalog:start -->
 
-The Mac catalog has 139 commands. The portable catalog has 44, including 36 database commands. These counts exclude aliases and startup shortcuts.
+The Mac catalog has 141 commands. The portable catalog has 47, including 36 database commands. These counts exclude aliases and startup shortcuts.
 
 ### MCP arguments
 
@@ -173,7 +173,12 @@ Entries marked **Both** accept the same syntax on Mac and portable builds. Unmar
 
 - `chain key discover [--home DIR] [--provider homebrew|macgpg|macports] [--json]`: Show OpenPGP fingerprints and signing availability.
 - `chain key link NAME --fingerprint FINGERPRINT --vault UUID|ALIAS [--home DIR] [--provider homebrew|macgpg|macports]`: Link an existing GnuPG signer on this Mac.
-- `chain key list --vault UUID|ALIAS [--files] [--json]`: List linked OpenPGP signers or stored key files.
+- `chain key import SOURCE --label NAME (--vault UUID|ALIAS | --file PATH [--stdin-json])`: Store an OpenPGP or OpenSSH backup in Keys.
+- **Portable** `chain key import SOURCE --label NAME --file PATH [--stdin-json]`: Store an OpenPGP or OpenSSH backup in Keys.
+- `chain key list (--vault UUID|ALIAS | --file PATH [--stdin-json]) [--files] [--json]`: List linked OpenPGP signers or stored key files.
+- **Portable** `chain key list --file PATH [--files] [--stdin-json] [--json]`: List stored key files.
+- `chain key export ID --output PATH --expected-revision TOKEN --reveal (--vault UUID|ALIAS | --file PATH [--stdin-json])`: Save one reviewed key backup to a new private file.
+- **Portable** `chain key export ID --output PATH --expected-revision TOKEN --reveal --file PATH [--stdin-json]`: Save one reviewed key backup to a new private file.
 - `chain key refresh-label ID --expected-revision TOKEN --vault UUID|ALIAS`: Refresh one key file or signer label in Keychain Access.
 - `chain git commit --key NAME -m MESSAGE --vault UUID|ALIAS`: Sign the staged changes with a linked OpenPGP key.
 - `chain pass config --client opencode|hermes --agent NAME --vault UUID|ALIAS --item ID --operation OP --target NAME`: Preview a Chainpass connection without saving settings or granting access.
@@ -301,7 +306,25 @@ Agent names contain 1 to 64 ASCII characters. Start with a letter or digit, then
 
 ## Key files
 
-Use `chain key list --files --vault UUID --json` to see recognized key backups in a Keychain vault. Each result contains `id`, `label`, `revision` and `storagePolicy`. A matching filename or header helps Chain display the file in **Keys**. It grants no signing permission.
+Check `chain help key import` first. The new backup commands require a build newer than Mac CLI `0.5.0-beta.1` (build 14). Select exactly one vault: `--file` takes an absolute KeePass path and `--vault` takes a Chain Keychain UUID or alias on Mac.
+
+```sh
+chain key import "$SOURCE" --label "Work signing backup" --file "$DATABASE"
+chain key list --file "$DATABASE" --json
+chain key export "$ID" --file "$DATABASE" --expected-revision "$REVISION" --output "$NEW_FILE" --reveal
+```
+
+Use an absolute path to a private, owner-readable regular file up to 8 KiB. On Mac use mode `0600` with no extended ACL. Chain recognizes binary or armored OpenPGP key exports and OpenSSH private key blocks. Verify the fingerprint and passphrase protection with the original tool before importing. Chain keeps the original file and stores a copy with its source path in the encrypted record. The import returns the new item ID. A duplicate title in the same category stops the import.
+
+```sh
+chain key import "$SOURCE" --label "Work signing backup" --vault "$VAULT_ID"
+chain key list --files --vault "$VAULT_ID" --json
+chain key export "$ID" --vault "$VAULT_ID" --expected-revision "$REVISION" --output "$NEW_FILE" --reveal
+```
+
+Keychain backups use iCloud Keychain. Omit `--files` there to list device-only signer links. KeePass always lists backups. The backup list returns `id`, `label` and `revision`, plus `storagePolicy` on Keychain. Existing files can also appear in Keys based on their name or header. A backup grants no signing permission or agent access.
+
+Review the ID and revision from the same row before exporting. KeePass includes the database digest in that token, so a change anywhere in the file requires a fresh review. Choose a new absolute destination outside sync. The exported bytes retain only the original file's protection. Chain refuses to overwrite an existing file or export one piece of a multipart backup. Use the app for multipart exports. On success the CLI prints `{"exported":true}`.
 
 For older records that still say **Secure Note** in Keychain Access, run `chain key refresh-label ID --expected-revision TOKEN --vault UUID`. Use the `revision` from the file list or, for a signer, from `chain key list --vault UUID --json`. After Mac authentication, Chain updates only the label and description of that item.
 

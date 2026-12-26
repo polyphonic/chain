@@ -13,6 +13,7 @@ pub mod edit;
 pub mod ffi;
 pub mod health;
 pub mod json;
+pub mod key_backup;
 pub mod lifecycle;
 pub mod mnemonic;
 pub mod passkey;
