@@ -82,7 +82,7 @@ impl Session {
         let mut names = Vec::new();
         while let Some(id) = next {
             if Some(id) == bin {
-                return Err(invalid("Choose a group outside the recycle bin"));
+                return Err(invalid("Choose a group outside the Recycle Bin"));
             }
             let group = self
                 .database

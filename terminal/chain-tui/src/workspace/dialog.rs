@@ -42,7 +42,11 @@ pub fn entrance(status: &str) -> io::Result<Entrance> {
                     &mut frame,
                     "KeePass vault",
                     &status,
-                    "Enter Unlock   F2 Vault tools   Esc Back   Q Quit",
+                    if cfg!(windows) {
+                        "Enter Unlock   F2 Vault tools   Esc Back   Q Exit"
+                    } else {
+                        "Enter Unlock   F2 Vault tools   Esc Back   Q Quit"
+                    },
                     crate::theme::Theme::load(),
                 );
                 frame.finish()
@@ -71,6 +75,8 @@ pub fn entrance(status: &str) -> io::Result<Entrance> {
 }
 
 fn guarded(app: &App, lifetime: Duration) -> impl Fn() -> bool + Clone + 'static {
+    #[cfg(windows)]
+    let lifetime = lifetime.min(crate::theme::idle_timeout());
     let active = Rc::new(Cell::new(true));
     let last_tick = Rc::new(Cell::new(SystemTime::now()));
     let deadline = Instant::now() + lifetime;

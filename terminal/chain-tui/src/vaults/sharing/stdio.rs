@@ -1,4 +1,5 @@
 use super::*;
+use chain_engine::record::Code;
 use mcp::Frame;
 use std::{
     collections::HashMap,
@@ -109,7 +110,7 @@ pub(crate) fn serve_stdio(vault: Uuid, agent: &str, no_prompt: bool) -> io::Resu
             }
         };
         if alive().is_ok() {
-            match mcp::handle(&mut state, &frame.data) {
+            match mcp::handle_portable(&mut state, &frame.data) {
                 Step::Silent => (),
                 Step::Reply(reply) => line(&mut output, reply.as_bytes(), &mut alive, &mut false)?,
                 Step::Tool {

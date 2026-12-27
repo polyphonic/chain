@@ -4,6 +4,8 @@ use super::{check, field_name, item_id, revision, show, uuid, Args, Code, Folder
 // One mapping for both `db NOUN ACTION FILE` and `--vault FILE NOUN ACTION`.
 // Keep the old one-word operations as the private parser's vocabulary.
 pub(super) fn operation(noun: &str, action: &str) -> Option<&'static str> {
+    #[cfg(windows)]
+    let noun = if noun == "recycle-bin" { "trash" } else { noun };
     Some(match (noun, action) {
         ("favorite", "list") => "favorites",
         ("favorite", "get") => "favorite-get",
@@ -22,6 +24,10 @@ pub(super) fn operation(noun: &str, action: &str) -> Option<&'static str> {
         ("key", "import") => "key-import",
         ("key", "list") => "key-list",
         ("key", "export") => "key-export",
+        #[cfg(windows)]
+        ("recovery-code", "list") => "recovery-code-list",
+        #[cfg(windows)]
+        ("recovery-code", "use") => "recovery-code-use",
         ("trash", "list") => "trash-list",
         ("trash", "restore") => "restore",
         ("trash", "purge") => "purge",
@@ -101,6 +107,8 @@ pub enum Operation {
     RemoveAttachment(String, String, String),
     Analyze,
     Audit,
+    #[cfg(windows)]
+    FilteredAudit(crate::authz::AuditQuery, bool),
     ImportFile(String, String),
     ImportKey(String, String),
     ListKeys,
@@ -109,6 +117,7 @@ pub enum Operation {
         trash: bool,
         codes: bool,
         search: Option<String>,
+        tag: Option<String>,
         group: Option<String>,
         category: Option<crate::policy::Category>,
     },
@@ -119,7 +128,10 @@ pub enum Operation {
     RenameGroup(String, String, String),
     RemoveGroup(String, String),
     Move(String, String, String),
-    Inspect(String),
+    Inspect {
+        id: String,
+        tags: bool,
+    },
     Add {
         allow_duplicate: bool,
     },
@@ -129,9 +141,14 @@ pub enum Operation {
     ExportAttachment(String, String, String, String),
     Edit(String, String),
     EditField(String, String, String),
+    EditTags(String, String),
     Delete(String, String),
     Restore(String, String),
     Purge(String, String),
+    #[cfg(windows)]
+    RecoveryCodes,
+    #[cfg(windows)]
+    Consume(String, String),
     Backup(String),
     Recover(String),
 }
@@ -186,6 +203,15 @@ impl Request {
                 Operation::ExportKey(id, token, super::key_output(&mut args)?)
             }
             "create" | "db-create" => Operation::Create,
+            #[cfg(windows)]
+            "recovery-code-list" => {
+                args.flag("--json");
+                Operation::RecoveryCodes
+            }
+            #[cfg(windows)]
+            "recovery-code-use" if args.flag("--yes") && args.flag("--reveal") => {
+                Operation::Consume(item_id(&args.positional()?)?, review(&mut args, None)?)
+            }
             "info" | "db-info" => Operation::Info,
             "change-key" | "db-edit" if args.flag("--yes") => {
                 let token = args.require("--expected-revision")?;
@@ -210,6 +236,11 @@ impl Request {
             },
             "analyze" => Operation::Analyze,
             "status" => Operation::Status,
+            #[cfg(windows)]
+            "audit" if !args.values.is_empty() => {
+                let (query, details) = super::windows_audit(std::mem::take(&mut args.values))?;
+                Operation::FilteredAudit(query, details)
+            }
             "audit" => Operation::Audit,
             "import-file" => {
                 let source = args.positional()?;
@@ -224,6 +255,14 @@ impl Request {
                 let folder = args.option("--folder")?;
                 check(group.is_none() || folder.is_none())?;
                 let group = group.or(folder).as_deref().map(uuid).transpose()?;
+                let tag = if cfg!(windows) {
+                    args.option("--tag")?
+                } else {
+                    None
+                };
+                if let Some(tag) = &tag {
+                    crate::record::edit::validate_tags(std::slice::from_ref(tag))?;
+                }
                 let category = args
                     .option("--category")?
                     .as_deref()
@@ -238,14 +277,23 @@ impl Request {
                 if let Some(query) = &search {
                     crate::record::search::validate(query).map_err(|_| Code::InvalidInput)?;
                 }
-                let trash = verb == "trash-list" || args.flag("--trash");
+                let trash = verb == "trash-list"
+                    || args.flag("--trash")
+                    || (cfg!(windows) && args.flag("--recycle-bin"));
                 let codes = verb != "search" && args.flag("--codes");
                 check(!codes || (!trash && category.is_none()))?;
-                check(!trash || (group.is_none() && search.is_none() && category.is_none()))?;
+                check(
+                    !trash
+                        || (group.is_none()
+                            && search.is_none()
+                            && category.is_none()
+                            && tag.is_none()),
+                )?;
                 Operation::List {
                     trash,
                     codes,
                     search,
+                    tag,
                     group,
                     category,
                 }
@@ -274,9 +322,12 @@ impl Request {
                     }
                 }
             }
-            "inspect" => Operation::Inspect(item_id(&args.positional()?)?),
+            "inspect" => Operation::Inspect {
+                id: item_id(&args.positional()?)?,
+                tags: cfg!(windows) && args.flag("--tags"),
+            },
             "show" => match show(&mut args)? {
-                Show::Inspect(id) => Operation::Inspect(id),
+                Show::Inspect(id) => Operation::Inspect { id, tags: false },
                 Show::Read(id, field) => Operation::Get(id, field),
             },
             "add" if stdin => Operation::Add {
@@ -297,6 +348,9 @@ impl Request {
                 let id = item_id(&args.positional()?)?;
                 let token = review(&mut args, None)?;
                 match verb.as_str() {
+                    "edit" if cfg!(windows) && stdin && args.flag("--tags") => {
+                        Operation::EditTags(id, token)
+                    }
                     "edit" if stdin => match args.option("--field")? {
                         Some(field) => {
                             check(field_name(&field))?;

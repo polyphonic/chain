@@ -3,9 +3,11 @@
 use crate::ui::display_safe;
 pub mod dialog;
 pub mod lifecycle;
+mod scopes;
 pub mod session;
 use opentui::input::KeyEventKind;
 use opentui::prelude::*;
+use scopes::Scope;
 use std::{
     cell::{Cell, RefCell},
     io,
@@ -171,7 +173,14 @@ fn rail_preserves_selection_and_trash_on_every_library_height() {
     for height in 4..64 {
         for current in 0..sections.len() {
             let rows = rail_rows(&sections, height, current);
-            assert_eq!(rows.last().unwrap(), "Trash");
+            assert_eq!(
+                rows.last().unwrap(),
+                if cfg!(windows) {
+                    "Recycle Bin"
+                } else {
+                    "Trash"
+                }
+            );
             let selected = rail_index(current, rows.len(), sections.len());
             assert_eq!(rows[selected].trim(), sections[current]);
             assert_eq!(
@@ -241,15 +250,6 @@ pub fn categories(include_passkey: bool) -> Vec<chain_engine::policy::Category> 
     kinds
 }
 
-pub fn category(include_passkey: bool) -> io::Result<Option<chain_engine::policy::Category>> {
-    let kinds = categories(include_passkey);
-    let rows = kinds
-        .iter()
-        .map(|c| (crate::browser::category_title(*c).into(), String::new()))
-        .collect::<Vec<_>>();
-    Ok(menu("New item", &rows, 0)?.map(|index| kinds[index]))
-}
-
 pub fn csv_format() -> io::Result<Option<&'static str>> {
     let formats = [
         ("Apple Passwords", "apple-csv"),
@@ -271,7 +271,10 @@ pub fn menu(
     let choice = Rc::new(Cell::new(None));
     let relock = Rc::new(Cell::new(false));
     let exit = Rc::new(Cell::new(false));
-    let deadline = Instant::now() + Duration::from_secs(300);
+    let lifetime = Duration::from_secs(300);
+    #[cfg(windows)]
+    let lifetime = lifetime.min(crate::theme::idle_timeout());
+    let deadline = Instant::now() + lifetime;
     let tick = Rc::new(Cell::new(SystemTime::now()));
     app.set_interval(Duration::from_millis(100), {
         let tick = tick.clone();
@@ -466,11 +469,15 @@ pub(crate) fn overview(rows: impl Iterator<Item = (bool, bool, bool)>) -> String
             keys += usize::from(key);
         }
     }
-    format!("Vault overview\n\nAll items   {total}\nFavorites   {favorites}\nKeys        {keys}\nTrash       {trash}")
+    let bin = crate::browser::BIN;
+    format!("Vault overview\n\nAll items   {total}\nFavorites   {favorites}\nKeys        {keys}\n{bin:<12}{trash}")
 }
 
 pub struct Row {
     pub key: bool,
+    pub folder: Option<Rc<chain_vault::kdbx::GroupInfo>>,
+    pub tags: Vec<String>,
+    pub attachments: bool,
     pub recovery_file: bool,
     pub inline_code: bool,
     pub filter_label: &'static str,
@@ -478,7 +485,7 @@ pub struct Row {
     /// Approved search metadata only. Never render these strings in the list.
     pub search: zeroize::Zeroizing<Vec<String>>,
     pub kind: String,
-    pub collection: String,
+    pub collection: Option<crate::browser::Section>,
     pub favorite: bool,
     pub deleted: bool,
     /// Metadata labels only. Never a field value, OTP seed or QR payload.
@@ -487,15 +494,35 @@ pub struct Row {
 
 impl Row {
     fn filter_in(&self, section: usize) -> &'static str {
-        if self.recovery_file && crate::browser::SECTIONS[section] == crate::browser::Section::Files
-        {
-            "Text"
+        if crate::browser::SECTIONS[section] == crate::browser::Section::Files {
+            if self.recovery_file {
+                "Text"
+            } else if self.collection != Some(crate::browser::Section::Files) && self.attachments {
+                "Attachments"
+            } else {
+                self.filter_label
+            }
         } else if self.inline_code
             && crate::browser::SECTIONS[section] == crate::browser::Section::Otp
         {
             "Authenticator"
         } else {
             self.filter_label
+        }
+    }
+
+    pub(crate) fn belongs_to(&self, section: crate::browser::Section) -> bool {
+        use crate::browser::Section;
+        if self.deleted || section == Section::Deleted {
+            return self.deleted && section == Section::Deleted;
+        }
+        match section {
+            Section::Search => true,
+            Section::Favorites => self.favorite,
+            Section::Keys => self.key,
+            Section::Files if self.recovery_file || self.attachments => true,
+            Section::Otp if self.inline_code => true,
+            _ => self.collection == Some(section),
         }
     }
 }
@@ -526,6 +553,9 @@ pub struct Choice {
 struct Library {
     rows: Vec<Row>,
     visible: Vec<usize>,
+    scopes: Vec<Scope>,
+    scope: usize,
+    last_selected: Option<usize>,
     section: usize,
     kind_filter: Option<String>,
     sections: Vec<String>,
@@ -573,33 +603,17 @@ impl Library {
     fn filter(&mut self, query: &str) {
         self.close_actions();
         // Row indices are stable within this unlocked, immutable snapshot.
-        let previous = self.visible.get(self.list.selected()).copied();
+        if let Some(previous) = self.visible.get(self.list.selected()) {
+            self.last_selected = Some(*previous);
+        }
         let query = display_safe(query).to_lowercase();
         self.visible = self
             .rows
             .iter()
             .enumerate()
             .filter(|(_, row)| {
-                let section = match self.section {
-                    0 => !row.deleted,
-                    1 => row.favorite && !row.deleted,
-                    n if crate::browser::SECTIONS[n] == crate::browser::Section::Keys => {
-                        row.key && !row.deleted
-                    }
-                    n if crate::browser::SECTIONS[n] == crate::browser::Section::Files
-                        && row.recovery_file =>
-                    {
-                        true
-                    }
-                    n if n + 1 == self.sections.len() => row.deleted,
-                    n if crate::browser::SECTIONS[n] == crate::browser::Section::Otp
-                        && row.inline_code =>
-                    {
-                        true
-                    }
-                    n => !row.deleted && self.sections[n] == row.collection,
-                };
-                section
+                row.belongs_to(crate::browser::SECTIONS[self.section])
+                    && (row.deleted || self.scopes[self.scope].matches(row))
                     && self
                         .kind_filter
                         .as_ref()
@@ -611,7 +625,8 @@ impl Library {
             })
             .map(|(i, _)| i)
             .collect();
-        let selected = previous
+        let selected = self
+            .last_selected
             .and_then(|row| self.visible.iter().position(|&i| i == row))
             .unwrap_or(0);
         self.list
@@ -623,14 +638,31 @@ impl Library {
                 )
             }))
             .select(selected);
-        self.items.title(format!(
-            " {} · {} ",
-            self.kind_filter
-                .as_ref()
-                .unwrap_or(&self.sections[self.section]),
-            self.visible.len()
-        ));
+        let section = self
+            .kind_filter
+            .as_ref()
+            .unwrap_or(&self.sections[self.section]);
+        let scope = if self.scope != 0 && self.can_filter() {
+            format!(" · {}", self.scopes[self.scope].label())
+        } else {
+            String::new()
+        };
+        self.items
+            .title(format!(" {section} · {}{scope} ", self.visible.len()));
         self.inspect(selected);
+    }
+
+    fn can_filter(&self) -> bool {
+        use crate::browser::{Section, SECTIONS};
+        !matches!(
+            SECTIONS[self.section],
+            Section::Folders
+                | Section::Overview
+                | Section::Review
+                | Section::Activity
+                | Section::Agents
+                | Section::Deleted
+        )
     }
 
     fn inspect(&mut self, index: usize) {
@@ -650,13 +682,13 @@ impl Library {
                         return overview(self.rows.iter().map(|r| (r.deleted, r.favorite, r.key)))
                     }
                     Section::Activity => {
-                        return "Press Enter to review recent access on this Mac.".into()
+                        return "Press Enter to review recent access on this device.".into()
                     }
                     Section::Agents => return "Press Enter to review agent permissions.".into(),
                     _ => {}
                 }
                 if crate::browser::SECTIONS[self.section] == crate::browser::Section::Folders {
-                    "Press Enter to manage folders.".into()
+                    "F3 filters items by folder or tag. Press Enter to manage folders.".into()
                 } else if crate::browser::SECTIONS[self.section] == crate::browser::Section::Review
                 {
                     "Press Enter to check for weak or reused passwords locally.".into()
@@ -678,7 +710,7 @@ impl Library {
 }
 
 const BROWSE_GUIDE: &str =
-    " ←→ Panes  ↑↓ Select  Enter Open  r Reveal  ] Filter  Y Activity  A Agents";
+    " ←→ Panes  ↑↓ Select  F3 Folder/tag  Enter Open  r Reveal  ] Type  Y Activity  A Agents";
 const DETAIL_GUIDE: &str =
     " ← Items  ↑↓ Scroll  Enter Actions  r Reveal  Esc Back  Y Activity  A Agents";
 
@@ -747,9 +779,29 @@ pub fn library(
         .placeholder("  /  Search items    Ctrl-F")
         .max_length(128)
         .height(1);
+    let scopes = Scope::choices(&rows);
+    let scope_list = Select::new(&app)
+        .options(scopes.iter().map(Scope::option))
+        .description_colors(app.theme().muted, app.theme().highlight_fg)
+        .wrap_selection(false)
+        .show_scroll_indicator(true)
+        .grow(1.);
+    let scope_panel = View::new(&app)
+        .border(BorderStyle::Rounded)
+        .title(" Filter by folder or tag ")
+        .grow(1.)
+        .child(&scope_list)
+        .child(&Text::new(
+            &app,
+            " ↑↓ Select   Enter Apply   Esc Back   Ctrl-L Lock",
+        ))
+        .visible(false);
     let state = Rc::new(RefCell::new(Library {
         rows,
         visible: vec![],
+        last_selected: None,
+        scopes,
+        scope: 0,
         section: 0,
         kind_filter: None,
         sections,
@@ -839,13 +891,17 @@ pub fn library(
         .child(&items)
         .child(&detail);
     let actions = View::new(&app).row().height(1);
-    let page = View::new(&app)
+    let browser = View::new(&app)
         .grow(1.)
-        .child(&heading(&app, title))
         .child(&input)
         .child(&panes)
         .child(&guide)
         .child(&actions);
+    let page = View::new(&app)
+        .grow(1.)
+        .child(&heading(&app, title))
+        .child(&browser)
+        .child(&scope_panel);
     let small = Text::new(&app, "Resize to 50 × 12   ·   Ctrl-L Lock");
     app.root().add(&page).add(&small);
     let layout = {
@@ -878,6 +934,43 @@ pub fn library(
     };
     let (width, height) = app.size();
     layout(width, height);
+    let close_scopes = {
+        let (scope_panel, browser, list) = (scope_panel.clone(), browser.clone(), list.clone());
+        move || {
+            scope_panel.visible(false);
+            browser.visible(true);
+            list.focus();
+        }
+    };
+    scope_list.on_select({
+        let state = Rc::downgrade(&state);
+        let (close, input, rail, panel) = (
+            close_scopes.clone(),
+            input.clone(),
+            rail.clone(),
+            scope_panel.clone(),
+        );
+        move |cx, index, _| {
+            if !panel.is_shown() || !fits() || cx.app().is_quitting() {
+                return;
+            }
+            let Some(state) = state.upgrade() else { return };
+            {
+                let mut model = state.borrow_mut();
+                if index >= model.scopes.len() {
+                    return;
+                }
+                model.scope = index;
+                if !model.can_filter() {
+                    model.section = 0;
+                    model.kind_filter = None;
+                    refresh_rail(&rail, &model.sections, rail.option_count() as u16, 0);
+                }
+                model.filter(&input.value());
+            }
+            close();
+        }
+    });
     rail.on_focus({
         let layout = layout.clone();
         move |cx, _| {
@@ -889,6 +982,7 @@ pub fn library(
         let state = state.clone();
         let scroll = scroll.clone();
         let list = list.clone();
+        let scope_list = scope_list.clone();
         move |cx, w, h| {
             state.borrow_mut().conceal();
             if state.borrow().menu.is_visible() {
@@ -896,8 +990,12 @@ pub fn library(
                 scroll.focus();
             }
             layout(w, h);
-            if cx.app().focused().is_none() && list.is_shown() {
-                list.focus();
+            if cx.app().focused().is_none() {
+                if scope_list.is_shown() {
+                    scope_list.focus();
+                } else if list.is_shown() {
+                    list.focus();
+                }
             }
         }
     });
@@ -1021,8 +1119,11 @@ pub fn library(
         }
     });
     scroll.on_focus({
+        let menu = menu.clone();
         move |_, focused| {
-            guide.set_text(if focused { DETAIL_GUIDE } else { BROWSE_GUIDE });
+            if !menu.is_visible() {
+                guide.set_text(if focused { DETAIL_GUIDE } else { BROWSE_GUIDE });
+            }
         }
     });
     app.on_terminal_focus(|cx, focused| {
@@ -1090,6 +1191,12 @@ pub fn library(
             cx.quit();
         } else if key.matches("ctrl+c") || (!editing && key.matches("q")) {
             choose(cx, Command::Quit);
+        } else if scope_panel.is_visible() {
+            if key.matches("escape") || key.matches("f3") {
+                close_scopes();
+            } else {
+                return;
+            }
         } else if menu.is_visible() {
             if key.matches("escape") || (!editing && key.matches("left")) {
                 state.borrow_mut().close_actions();
@@ -1101,6 +1208,11 @@ pub fn library(
             } else {
                 return;
             }
+        } else if key.matches("f3") && fits() {
+            scope_list.select(state.borrow().scope);
+            scope_panel.visible(true);
+            scope_list.focus();
+            browser.visible(false);
         } else if !editing && !rail.is_focused() && key.matches("r") {
             if !was_visible
                 && key.kind == KeyEventKind::Press
@@ -1138,6 +1250,9 @@ pub fn library(
         } else if key.matches("escape") && (scroll.is_focused() || rail.is_focused()) {
             focus_items();
         } else if key.matches("escape") {
+            if input.value().is_empty() && !editing {
+                state.borrow_mut().scope = 0;
+            }
             input.set_value("");
             state.borrow_mut().filter("");
             list.focus();

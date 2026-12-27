@@ -18,7 +18,8 @@ pub const FRAME_BUDGET: f64 = 128.0;
 pub const FRAME_REFILL_PER_SECOND: f64 = 64.0;
 const SERVER_VERSION: &str = "0.5.0-beta.2";
 const SCOPED_READ: &str = "chain/scoped-read";
-const INSTRUCTIONS: &str = "This server is bound to one vault and one agent. Only active owner grants permit reads. On-use grants require fresh owner approval. Never ask for broader access through tool input. File and key imports are owner-only in the app or terminal: Keychain up to 16 KiB (16,384 bytes), KeePass up to 16 MiB per file. Never send file contents through MCP.";
+const INSTRUCTIONS: &str = "This server is bound to one vault and one agent. Only active owner grants permit reads. On-use grants require fresh owner approval. Never ask for broader access through tool input.";
+const WINDOWS_IMPORTS: &str = "KeePass accepts files and keys up to 16 MiB each.";
 const DISCOVERY: &str = "Use chain_list with limit and includeFields=true to find granted fields. Pass the item's id and one fieldScopes[].name as the field to chain_read. Use chain_audit for your receipts.";
 pub const TOOLS: [&str; 3] = ["chain_list", "chain_read", "chain_audit"];
 const COMMIT: &str = "chain_git_commit";
@@ -249,6 +250,12 @@ pub struct State {
     pub last_tool_time: f64,
 }
 impl State {
+    /// A launcher may restrict the connection even if the host omitted the profile.
+    pub fn read_only(agent: &str, uptime: f64) -> Result<State> {
+        let mut state = Self::new(agent, uptime)?;
+        state.scoped_read = true;
+        Ok(state)
+    }
     pub fn new(agent: &str, uptime: f64) -> Result<State> {
         if !valid_agent(agent.as_bytes()) {
             return Err(Code::InvalidInput);
@@ -515,6 +522,16 @@ fn keys_subset(json: &Json, allowed: &[&str]) -> bool {
 
 /// `MCPServer.handle` up to the tool dispatch point.
 pub fn handle(state: &mut State, data: &[u8]) -> Step {
+    dispatch(state, data, false)
+}
+
+/// The portable CLI supplies host-specific import guidance. The Swift ABI and
+/// shared protocol fixtures keep the original server's exact response bytes.
+pub fn handle_portable(state: &mut State, data: &[u8]) -> Step {
+    dispatch(state, data, cfg!(windows))
+}
+
+fn dispatch(state: &mut State, data: &[u8], windows: bool) -> Step {
     if data.len() > MAXIMUM_REQUEST_BYTES {
         return Step::Reply(error(None, -32600, "Request too large"));
     }
@@ -592,12 +609,18 @@ pub fn handle(state: &mut State, data: &[u8]) -> Step {
                 format!("Call {tool} once with {{}} only when requested. The owner must approve each use. Never ask for a credential or retry automatically.")
             } else if state.git_only {
                 "Use chain_git_commit to request a signed commit of staged changes. Only a short single-line message is accepted. The owner must approve each request.".into()
-            } else if state.scoped_read {
-                format!(
-                    "{INSTRUCTIONS} Use chain_read with the supplied item id and exact field name."
-                )
             } else {
-                format!("{INSTRUCTIONS} {DISCOVERY}")
+                let usage = if state.scoped_read {
+                    "Use chain_read with the supplied item id and exact field name."
+                } else {
+                    DISCOVERY
+                };
+                let limits = if windows {
+                    WINDOWS_IMPORTS
+                } else {
+                    "Keychain up to 16 KiB (16,384 bytes), KeePass up to 16 MiB per file."
+                };
+                format!("{INSTRUCTIONS} File and key imports are owner-only in the app or terminal: {limits} Never send file contents through MCP. {usage}")
             };
             Step::Reply(result(
                 &id,
@@ -648,9 +671,22 @@ pub fn handle(state: &mut State, data: &[u8]) -> Step {
                 TOOLS.contains(&name.as_str()) && (!state.scoped_read || name == "chain_read")
             };
             if !allowed {
-                if state.pass_tool.is_none() && !state.git_only
-                    && matches!(name.as_str(), "chain_attachment_import" | "chain_attachment_add" | "chain_file_import" | "chain_key_import") {
-                    return Step::Reply(error(Some(&id), -32602, "Owner-only import. Use the app or terminal: Keychain up to 16 KiB, KeePass up to 16 MiB. Do not send file contents or retry through MCP."));
+                if state.pass_tool.is_none()
+                    && !state.git_only
+                    && matches!(
+                        name.as_str(),
+                        "chain_attachment_import"
+                            | "chain_attachment_add"
+                            | "chain_file_import"
+                            | "chain_key_import"
+                    )
+                {
+                    let limits = if windows {
+                        WINDOWS_IMPORTS
+                    } else {
+                        "Keychain up to 16 KiB, KeePass up to 16 MiB."
+                    };
+                    return Step::Reply(error(Some(&id), -32602, &format!("Owner-only import. Use the app or terminal: {limits} Do not send file contents or retry through MCP.")));
                 }
                 return Step::Reply(error(Some(&id), -32602, "Unknown tool"));
             }

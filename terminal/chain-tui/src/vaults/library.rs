@@ -12,6 +12,8 @@ struct Reviewed {
     revision: String,
     category: Category,
     favorite: bool,
+    grantable: bool,
+    recovery_available: bool,
     fields: Vec<String>,
     attachments: Vec<(String, usize)>,
 }
@@ -47,7 +49,7 @@ fn unlock(
     };
     let session = kdbx::Session::open(path, key, writable_digest.as_deref())?;
     if std::mem::take(offer_quick) && quick.is_none() {
-        match prompt("Use Touch ID for later unlocks in this session? [Y/n] ")?
+        match prompt("Use quick unlock for the rest of this session? [Y/n] ")?
             .trim()
             .to_ascii_lowercase()
             .as_str()
@@ -69,6 +71,11 @@ fn unlock(
 fn snapshot(session: &kdbx::Session) -> (Vec<Row>, Vec<Option<Reviewed>>) {
     use chain_engine::record::presentation::{note_kind, NoteKind};
     use chain_engine::wire::Collection;
+    let folders: std::collections::HashMap<_, _> = session
+        .groups()
+        .into_iter()
+        .map(|folder| (folder.id, std::rc::Rc::new(folder)))
+        .collect();
     let mut linked = std::collections::HashSet::new();
     let mut rows = vec![];
     let mut reviewed = vec![];
@@ -77,8 +84,15 @@ fn snapshot(session: &kdbx::Session) -> (Vec<Row>, Vec<Option<Reviewed>>) {
         if matches!(record, Ok(None)) {
             continue;
         }
+        let folder = session
+            .entry_group(id)
+            .and_then(|id| folders.get(&id))
+            .cloned();
         let Ok(Some(item)) = record else {
             rows.push(Row {
+                folder,
+                tags: Vec::new(),
+                attachments: false,
                 recovery_file: false,
                 inline_code: false,
                 filter_label: "Other",
@@ -86,7 +100,7 @@ fn snapshot(session: &kdbx::Session) -> (Vec<Row>, Vec<Option<Reviewed>>) {
                 title,
                 kind: "KeePass entry".into(),
                 key: false,
-                collection: "KeePass entry".into(),
+                collection: None,
                 favorite: false,
                 deleted: false,
                 details: "This entry cannot be edited in Chain.".into(),
@@ -138,6 +152,7 @@ fn snapshot(session: &kdbx::Session) -> (Vec<Row>, Vec<Option<Reviewed>>) {
             .fields
             .0
             .iter()
+            .filter(|_| item.summary.category != Category::Passkey)
             .filter(|(name, _)| item.field_type(name) != FieldType::Attachment)
             .map(|(name, _)| name.clone())
             .collect();
@@ -146,11 +161,42 @@ fn snapshot(session: &kdbx::Session) -> (Vec<Row>, Vec<Option<Reviewed>>) {
             .map(|name| format!("{}   ••••", crate::ui::display_safe(name)))
             .collect::<Vec<_>>()
             .join("\n");
-        if !item.tags.is_empty() && category != Category::Deleted {
-            details.push_str("\nTags  ");
-            details.push_str(&crate::ui::display_safe(&item.tags.join(" · ")));
+        let recovery_available =
+            category == Category::RecoveryCode && item.field("state") != Some("used");
+        if cfg!(windows) && category == Category::RecoveryCode {
+            details.push_str(if recovery_available {
+                "\nRecovery code  Available"
+            } else {
+                "\nRecovery code  Used"
+            });
         }
+        let mut attachments = Vec::new();
+        if category != Category::Deleted {
+            if let Some(group) = &folder {
+                details.push_str("\nFolder  ");
+                details.push_str(&crate::ui::display_safe(&group.path));
+            }
+            if !item.tags.is_empty() {
+                details.push_str("\nTags  ");
+                details.push_str(&crate::ui::display_safe(&item.tags.join(" · ")));
+            }
+            attachments = session.attachments(id).unwrap_or_default();
+            for (name, size) in &attachments {
+                details.push_str(&format!(
+                    "\nFile  {} ({size} bytes)",
+                    crate::ui::display_safe(name)
+                ));
+            }
+        }
+        details.push_str(&format!("\nID  {id}"));
         rows.push(Row {
+            folder,
+            tags: if category == Category::Deleted {
+                vec![]
+            } else {
+                item.tags.clone()
+            },
+            attachments: !attachments.is_empty(),
             key: matches!(hint, Some(Collection::KeyFile | Collection::SigningLink)),
             recovery_file: category == Category::RecoveryCode && item.field("sourceFile").is_some(),
             inline_code: category == Category::Password && kdbx::code_field(&item).is_some(),
@@ -158,7 +204,7 @@ fn snapshot(session: &kdbx::Session) -> (Vec<Row>, Vec<Option<Reviewed>>) {
             title,
             search: zeroize::Zeroizing::new(record::search::candidates(&item)),
             kind: crate::browser::item_title(category, hint).into(),
-            collection: collection.title().into(),
+            collection: Some(collection),
             favorite,
             deleted: category == Category::Deleted,
             details,
@@ -168,8 +214,10 @@ fn snapshot(session: &kdbx::Session) -> (Vec<Row>, Vec<Option<Reviewed>>) {
             revision: item.summary.revision_token(),
             category,
             favorite,
+            grantable: super::permissions::grantable(&item),
+            recovery_available,
             fields,
-            attachments: session.attachments(id).unwrap_or_default(),
+            attachments,
         }));
     }
     for (row, entry) in rows.iter_mut().zip(&reviewed) {
@@ -188,14 +236,17 @@ fn snapshot(session: &kdbx::Session) -> (Vec<Row>, Vec<Option<Reviewed>>) {
 }
 
 enum Edit {
-    New,
+    New(super::draft::NewItem),
     Replace(record::Interchange),
     WifiQr,
+    Grant,
+    Tags,
+    Move,
     Attach,
     Export(String),
     Change(records::Change),
     Reveal(Option<String>),
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", windows))]
     Copy(Option<String>),
 }
 
@@ -210,7 +261,21 @@ fn item_actions(row: &Reviewed) -> Vec<(String, String, Edit)> {
             "Return to the library",
             Edit::Change(records::Change::Lifecycle(Action::Restore, "trash.restore")),
         );
+        if cfg!(windows) {
+            add(
+                "Delete permanently".into(),
+                "Remove this item and its history from this file. Backups may still contain it.",
+                Edit::Change(records::Change::Purge),
+            );
+        }
     } else {
+        if cfg!(windows) && row.recovery_available {
+            add(
+                "Use recovery code".into(),
+                "Mark as used, then show once for up to 20 seconds",
+                Edit::Change(records::Change::Consume),
+            );
+        }
         if row.category == Category::Wifi {
             add(
                 "Show Wi-Fi QR".into(),
@@ -224,7 +289,7 @@ fn item_actions(row: &Reviewed) -> Vec<(String, String, Edit)> {
                 "Hide after 20 seconds",
                 Edit::Reveal(None),
             );
-            #[cfg(target_os = "macos")]
+            #[cfg(any(target_os = "macos", windows))]
             add(
                 "Copy code".into(),
                 "Clears on expiry or lock",
@@ -237,13 +302,30 @@ fn item_actions(row: &Reviewed) -> Vec<(String, String, Edit)> {
                     "Hide after 20 seconds",
                     Edit::Reveal(Some(field.clone())),
                 );
-                #[cfg(target_os = "macos")]
+                #[cfg(any(target_os = "macos", windows))]
                 add(
                     format!("Copy {}", crate::ui::display_safe(field)),
-                    "Use the signed Mac clipboard helper",
+                    "Clear on expiry or lock",
                     Edit::Copy(Some(field.clone())),
                 );
             }
+        }
+        add(
+            "Edit tags".into(),
+            "Replace the tags on this item",
+            Edit::Tags,
+        );
+        add(
+            "Move to folder".into(),
+            "Choose a destination in this vault",
+            Edit::Move,
+        );
+        if row.grantable {
+            add(
+                "Grant one field to an agent".into(),
+                "Review the launcher, duration and approval",
+                Edit::Grant,
+            );
         }
         add(
             "Add attachment".into(),
@@ -263,8 +345,8 @@ fn item_actions(row: &Reviewed) -> Vec<(String, String, Edit)> {
             );
         }
         add(
-            "Move to trash".into(),
-            "Recover this item from Trash",
+            crate::browser::MOVE_TO_BIN.into(),
+            "You can restore this item later",
             Edit::Change(records::Change::Lifecycle(Action::Trash, "trash.move")),
         );
     }
@@ -407,7 +489,7 @@ fn browse(
     let edit = match choice.command {
         Command::New => {
             drop(open.take());
-            Some(Edit::New)
+            super::draft::create()?.map(Edit::New)
         }
         Command::Folders => {
             super::groups::manage(store, vault, open.take().unwrap())?;
@@ -494,14 +576,6 @@ fn browse(
     let Some(edit) = edit else {
         return Ok(Command::Lock);
     };
-    let new_record = if matches!(edit, Edit::New) {
-        let Some(record) = super::draft::create()? else {
-            return Ok(Command::Lock);
-        };
-        Some(record)
-    } else {
-        None
-    };
     let session = match open {
         Some(session) => session,
         None => unlock(store, vault, quick, offer_quick, None)?,
@@ -510,6 +584,23 @@ fn browse(
         return Err(io::Error::other("Vault changed since review"));
     }
     match edit {
+        Edit::Move => {
+            let row = row.unwrap();
+            super::groups::move_item(store, vault, session, row.id, row.revision.clone())?;
+        }
+        Edit::Tags => {
+            let row = row.unwrap();
+            records::Change::prompt_tags()?.save(store, vault, session, row.id, &row.revision)?;
+        }
+        Edit::Grant => {
+            let row = row.unwrap();
+            super::permissions::grant(
+                &store.access(vault, &session)?,
+                &session,
+                row.id,
+                &row.revision,
+            )?;
+        }
         Edit::Attach => {
             let row = row.unwrap();
             records::Change::Attachment(prompt("File to attach (up to 16 MiB): ")?.into()).save(
@@ -543,19 +634,17 @@ fn browse(
             drop(session);
             workspace::wifi_qr(&value)?;
         }
-        Edit::New => {
-            super::create_record(store, vault, session, &new_record.unwrap())?;
+        Edit::New(item) => {
+            let file = matches!(item, super::draft::NewItem::File(_));
+            let added = item.save(store, vault, session)?;
+            if file {
+                notice!("Saved entry {added} locally. Original file retained. Locked.");
+            }
         }
         Edit::Change(change) => {
             let row = row.unwrap();
-            if let records::Change::RemoveAttachment(name) = &change {
-                let label = format!(
-                    "Remove {}? Type REMOVE to confirm: ",
-                    crate::ui::display_safe(name)
-                );
-                if prompt(&label)? != "REMOVE" {
-                    return Ok(Command::Lock);
-                }
+            if !change.confirm(row.id)? {
+                return Ok(Command::Lock);
             }
             change.save(store, vault, session, row.id, &row.revision)?;
         }
@@ -570,10 +659,12 @@ fn browse(
             drop(session);
             records::show_field(value)?;
         }
-        #[cfg(target_os = "macos")]
+        #[cfg(any(target_os = "macos", windows))]
         Edit::Copy(field) => {
+            #[cfg(target_os = "macos")]
             let helper = chain_vault::catalog::bundled_apple_helper(&std::env::current_exe()?)?
                 .ok_or_else(|| io::Error::other("Open the signed Mac terminal to copy a field"))?;
+            #[cfg(target_os = "macos")]
             let config = chain_owner_client::Config {
                 helper,
                 vault: vault.to_string(),
@@ -587,11 +678,14 @@ fn browse(
                 field.as_deref(),
             )?;
             drop(session);
-            let (expiry, lifetime) = super::clipboard_expiry(field.expires_at)?;
+            let (_expiry, lifetime) = super::clipboard_expiry(field.expires_at)?;
+            #[cfg(windows)]
+            let _lease = chain_vault::clipboard::Lease::terminal(&field.value)?;
+            #[cfg(target_os = "macos")]
             let _lease = chain_owner_client::Lease::start(
                 &config,
                 field.value.to_string(),
-                expiry,
+                _expiry,
                 &false.into(),
             )
             .map_err(|e| io::Error::other(e.message()))?;
@@ -604,4 +698,54 @@ fn browse(
         }
     }
     Ok(Command::Lock)
+}
+
+#[cfg(all(test, windows))]
+#[test]
+fn files_and_grants_follow_active_records_only() {
+    use crate::browser::Section;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("library.kdbx");
+    let key = kdbx::key("synthetic-master-only", None).unwrap();
+    let mut db = kdbx::Session::create(&path, "Fixture", key).unwrap();
+    let login = db
+        .add_login("Login", "fixture", "synthetic-password")
+        .unwrap();
+    let source = dir.path().join("fixture.txt");
+    std::fs::write(&source, b"synthetic-payload").unwrap();
+    db.attach(login, &db.password_revision(login).unwrap(), &source)
+        .unwrap();
+    let otp = record::Interchange::decode(
+        br#"{"version":1,"label":"OTP","category":"totp","fields":{"value":"JBSWY3DPEHPK3PXP","account":"example:owner"}}"#,
+    ).unwrap();
+    db.add_record(&otp).unwrap();
+    let (rows, reviewed) = snapshot(&db);
+    assert_eq!(rows.len(), 2);
+    assert!(rows[0].belongs_to(Section::Files) && rows[0].belongs_to(Section::Logins));
+    assert!(rows[0].details.contains("fixture.txt (17 bytes)"));
+    assert!(!rows[1].belongs_to(Section::Files));
+    for (row, secret) in rows.iter().zip(["synthetic-password", "JBSWY3DPEHPK3PXP"]) {
+        for value in [secret, "synthetic-payload"] {
+            assert!(!row.details.contains(value));
+            assert!(!record::search::matches_candidates(&row.search, value).unwrap());
+        }
+    }
+    let offers_grant = |entry: &Option<Reviewed>| {
+        item_actions(entry.as_ref().unwrap())
+            .iter()
+            .any(|(_, _, action)| matches!(action, Edit::Grant))
+    };
+    assert!(offers_grant(&reviewed[0]));
+    assert!(!offers_grant(&reviewed[1]));
+    db.transition(login, &db.password_revision(login).unwrap(), Action::Trash)
+        .unwrap();
+    let (rows, reviewed) = snapshot(&db);
+    let i = reviewed
+        .iter()
+        .position(|r| r.as_ref().is_some_and(|r| r.id == login))
+        .unwrap();
+    assert!(rows[i].belongs_to(Section::Deleted));
+    assert!(!rows[i].belongs_to(Section::Files));
+    assert!(!rows[i].details.contains("fixture.txt"));
+    assert!(!offers_grant(&reviewed[i]));
 }
