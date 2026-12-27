@@ -5,11 +5,12 @@ use serde_json::{json, Value};
 use std::{
     io::{BufRead, BufReader},
     process::{Child, Command, Stdio},
-    sync::mpsc,
+    sync::{mpsc, LazyLock},
 };
 
 const AGENT: &str = "fixture";
-const SECRET: &str = "synthetic-shared-value";
+// Share a fresh marker across the clients in this test process.
+static SECRET: LazyLock<String> = LazyLock::new(|| Uuid::new_v4().to_string());
 
 struct Client {
     process: Child,
@@ -92,7 +93,7 @@ impl Client {
         let line = self.replies.recv_timeout(Duration::from_secs(5)).unwrap();
         assert!(!line.contains("synthetic-user"));
         if sequence != 4 {
-            assert!(!line.contains(SECRET));
+            assert!(!line.contains(SECRET.as_str()));
         }
         let response: Value = serde_json::from_str(&line).unwrap();
         assert_eq!(response["id"], sequence);
@@ -160,7 +161,7 @@ fn keepass_windows_sharing_over_stdio() {
         };
         Session::open(&path, factors(), writable_digest.as_deref()).unwrap()
     };
-    let login = Session::login_record("Fixture", "synthetic-user", SECRET).unwrap();
+    let login = Session::login_record("Fixture", "synthetic-user", SECRET.as_str()).unwrap();
     let item = store
         .create_record(vault, open(&store), &login, false)
         .unwrap();
@@ -237,7 +238,7 @@ fn keepass_windows_sharing_over_stdio() {
         let result = client.reply(4);
         let payload: Value =
             serde_json::from_str(result["content"][0]["text"].as_str().unwrap()).unwrap();
-        assert!(payload == json!({"value": SECRET}));
+        assert!(payload == json!({"value": SECRET.as_str()}));
         let mut full = Client::launch(home, channel, version, AGENT, true, false);
         full.send(json!({"jsonrpc":"2.0","id":11,"method":"tools/call",
             "params":{"name":"chain_audit","arguments":{}}}));
