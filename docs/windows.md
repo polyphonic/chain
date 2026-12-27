@@ -49,7 +49,9 @@ cargo test --locked --release --manifest-path rust/Cargo.toml -p chain-tui windo
 cargo test --locked --release --manifest-path rust/Cargo.toml -p chain-vault rename_legacy_and_resume -- --ignored
 ```
 
-The KeePass tests use `CHAIN_KEEPASSXC_CLI` for external editor checks. Set it and `KEEPASSXC_CLI` to the verified absolute path of `keepassxc-cli.exe`. Symlink tests require Developer Mode or permission to create symbolic links. The ConPTY terminal tests use pywinpty 3.1.2. Set `$env:CHAIN_TEST_IDLE = '1'` to include the one-minute lock test. The signing test needs Git and Gpg4win. The Windows owner and sharing tests create and remove real generic credentials with fresh UUIDs. An interrupted test can leave a fixture behind.
+The KeePass tests use `CHAIN_KEEPASSXC_CLI` for external editor checks. Set it and `KEEPASSXC_CLI` to the verified absolute path of `keepassxc-cli.exe`. Symlink tests require Developer Mode or permission to create symbolic links. The signing test needs Git and Gpg4win.
+
+For the ConPTY tests, install pywinpty 3.1.2 and run `python -m pip install -r Tests/requirements-tui.txt` in the test environment. Set `$env:CHAIN_TEST_IDLE = '1'` to include the one-minute lock test. The Windows owner and sharing tests create and remove real generic credentials with fresh UUIDs. An interrupted test can leave a fixture behind.
 
 ## Find and organize KeePass items
 

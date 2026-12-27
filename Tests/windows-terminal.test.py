@@ -1,4 +1,4 @@
-"""Run the synthetic terminal in an isolated ConPTY (pywinpty 3.1.2)."""
+"""Run the synthetic terminal in ConPTY with pywinpty 3.1.2 and requirements-tui.txt."""
 import json
 import os
 from pathlib import Path
@@ -8,8 +8,18 @@ import subprocess
 import tempfile
 import time
 import unittest
+import uuid
 
 BIN = Path(os.environ.get("CHAIN_KDBX_BINARY", Path(__file__).resolve().parents[1] / "rust/target/release/chain-tui.exe"))
+ROWS, COLS = 35, 120
+
+
+def rendered(transcript):
+    # ConPTY can leave unchanged characters in place across frames.
+    import pyte
+    screen = pyte.Screen(COLS, ROWS)
+    pyte.Stream(screen).feed(transcript)
+    return "\n".join(screen.display)
 
 
 @unittest.skipUnless(os.name == "nt", "Windows only")
@@ -37,7 +47,7 @@ class WindowsTerminal(unittest.TestCase):
         except ImportError:
             self.skipTest("Requires pywinpty")
         terminal = PtyProcess.spawn([str(BIN), *args], backend=Backend.ConPTY,
-                                    dimensions=(35, 120), env=dict(os.environ, CHAIN_HOME=home))
+                                    dimensions=(ROWS, COLS), env=dict(os.environ, CHAIN_HOME=home))
         self.addCleanup(terminal.close, True)
         transcript = ""
 
@@ -152,6 +162,29 @@ class WindowsTerminal(unittest.TestCase):
         expect("Create item", "\r")
         expect("Enter Unlock", "\x1b")
         self.assertFalse(secret in capture() or master in capture())
+
+    def test_keepass_activity_pages_after_legacy_import(self):
+        _, home, file, master, _, db = self.fixture()
+        vault, = json.loads((Path(home) / "vault-catalog.json").read_bytes())["entries"]
+        edits = Path(home) / "edit-audit"
+        edits.mkdir()
+        item = str(uuid.uuid4())
+        for n in range(208):
+            event = dict(version=1, operation="record.create", vault=vault["id"],
+                         record=item, status="saved", time=1700000000 + n)
+            (edits / f"{uuid.uuid4()}.json").write_text(json.dumps(event))
+        before = db("audit", "--item", item, "--limit", "400")
+        self.assertEqual(len(before), 208)
+        _, expect, capture = self.open_library(home, file, master, "All items")
+        expect("Page 1", "Y")
+        for action, page in (("Load older activity", 2), ("Load older activity", 3),
+                             ("Previous page", 2), ("Refresh", 1)):
+            expect(f"Page {page}", "/" + action.lower() + "\r\r")
+            self.assertTrue(f"Page {page} ·" in rendered(capture()))
+        expect("Enter Unlock", "\x1b")
+        expect("\x1b[?1049l", "q")
+        self.assertFalse(master in capture())
+        self.assertEqual(db("audit", "--item", item, "--limit", "400"), before)
 
     @unittest.skipUnless(os.environ.get("CHAIN_TEST_IDLE") == "1", "Set CHAIN_TEST_IDLE=1 for the one-minute lock test")
     def test_keepass_idle_locks_folder_picker(self):
@@ -328,24 +361,28 @@ class WindowsTerminal(unittest.TestCase):
         source = root / "fixture.bin"
         source.write_bytes(b"synthetic-file-payload")
         # The type filter is available when Files contains at least two kinds.
-        db("import-file", source, "--label", "Standalone")
+        standalone = root / "standalone.bin"
+        standalone.write_bytes(b"standalone-only")
+        db("import-file", standalone, "--label", "Standalone")
         for verb, args in [("add", []), ("attachment-import", [source.name, source])]:
             result = subprocess.run([os.environ["CHAIN_KEEPASSXC_CLI"], verb, "-q", file, "Document", *args],
                                     input=master + "\n", text=True, capture_output=True, timeout=20)
             self.assertEqual(result.returncode, 0, verb)
         self.assertEqual(db("search", "synthetic-file-payload"), [])
-        terminal, expect, capture = self.open_library(home, file, master, "A login")
+        _, expect, capture = self.open_library(home, file, master, "A login")
         # Either document may be selected first. The Attachments filter
         # selects the KeePassXC entry even when the standalone file sorts first.
-        files = expect("Files", "\x1b[D" + "\x1b[B" * 5)
-        attachments = expect("Attachments", "]")
-        self.assertIn("fixture.bin", re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]", "", files + attachments))
+        expect("Files", "\x1b[D" + "\x1b[B" * 5)
+        expect("Attachments", "]")
+        visible = rendered(capture())
+        self.assertTrue("Document" in visible and "fixture.bin (22 bytes)" in visible)
+        self.assertFalse("standalone.bin" in visible)
         expect("Enter Actions", "\x1b[C\r")
         expect("Choose", "\r")
         expect("Export", "/Export")
         expect("Enter Unlock", "\x0c")
         expect("\x1b[?1049l", "q")
-        self.assertFalse(any(value in capture() for value in (master, secret, "synthetic-file-payload")))
+        self.assertFalse(any(value in capture() for value in (master, secret, "synthetic-file-payload", "standalone-only")))
 
 
 if __name__ == "__main__":
