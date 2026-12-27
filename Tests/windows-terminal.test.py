@@ -153,6 +153,100 @@ class WindowsTerminal(unittest.TestCase):
         expect("\x1b[?1049l", "q")
         self.assertFalse(master in capture())
 
+    def test_keepass_new_file_and_key_backup(self):
+        root, home, file, master, _, db = self.fixture()
+        for name, kind, data in [("fixture.bin", "file", b"synthetic-file-payload"),
+                                 ("fixture.gpg", "private key", b"\xc5\x06\x04\0\0\0\0\x01synthetic-key-payload")]:
+            source = root / name
+            source.write_bytes(data)
+            terminal, expect, capture = self.open_library(home, file, master, "All items")
+            expect("New item", "n")
+            expect(kind, "/" + kind)
+            terminal.write("\r")
+            expect("path", "\r")
+            expect("Title:", str(source) + "\r")
+            expect("Master password", kind + "\r")
+            expect("Key file path", master + "\r")
+            expect("Original file retained", "\r")
+            expect("Enter Unlock", "\r")
+            expect("\x1b[?1049l", "q")
+            self.assertFalse(any(word in capture() for word in (master, "synthetic-key-payload", "synthetic-file-payload")))
+            row, = db("search", kind)
+            details = db("inspect", row["id"])
+            self.assertEqual(details["attachments"], [{"name": name, "bytes": len(data)}])
+            output = root / ("export-" + name)
+            if kind == "private key":
+                key, = db("key-list")
+                self.assertEqual(key["id"], row["id"])
+                args = ("key-export", row["id"])
+            else:
+                self.assertEqual(db("key-list"), [])
+                args = ("attachment-export", row["id"], name)
+            db(*args, "--output", output, "--expected-revision", details["revision"], "--reveal")
+            self.assertTrue(output.read_bytes() == data == source.read_bytes())
+
+    def select_action(self, terminal, expect, action):
+        # ConPTY sends only changed cells. The reveal hint can leave part
+        # of "Enter Actions" in place when focus moves to the details pane.
+        expect("Items", "\r")
+        expect("Back", "\r")
+        expect(action, "/" + action)
+        terminal.write("\r\x1b[B")
+
+    def test_keepass_recovery_code_waits_for_confirmation(self):
+        _, home, file, master, secret, db = self.fixture()
+        item = db("add", record={"version": 1, "label": "Fixture", "category": "recovery-code",
+                                 "fields": {"value": secret}})["id"]
+        for confirm in (False, True):
+            terminal, expect, capture = self.open_library(home, file, master, "Available")
+            expect("Choose", "r")
+            self.assertFalse(secret in capture())
+            self.select_action(terminal, expect, "recovery")
+            expect(item, "\r")
+            self.assertFalse(secret in capture())
+            if confirm:
+                expect(secret, "USE\r")
+                self.assertTrue(db("recovery-code-list")[0]["used"])
+            expect("Enter Unlock", "\r")
+            expect("\x1b[?1049l", "q")
+            self.assertFalse(master in capture())
+            self.assertEqual(secret in capture(), confirm)
+            self.assertEqual(db("recovery-code-list")[0]["used"], confirm)
+        _, expect, capture = self.open_library(home, file, master, "Used")
+        expect("Choose", "r")
+        expect("Items", "\r")
+        actions = expect("Back", "\r")
+        self.assertFalse("recovery" in actions or secret in capture())
+        expect("Enter Unlock", "\x0c")
+        expect("\x1b[?1049l", "q")
+
+    def test_keepass_delete_permanently_checks_selected_id(self):
+        _, home, file, master, secret, db = self.fixture()
+        items = set()
+        for _ in range(2):
+            item = db("add", "--allow-duplicate", record={"version": 1, "label": "Duplicate",
+                      "category": "password", "fields": {"password": secret}})["id"]
+            db("delete", item, "--expected-revision", db("show", item)["revision"], "--yes")
+            items.add(item)
+        for confirm in (False, True):
+            terminal, expect, capture = self.open_library(home, file, master, "All items")
+            expect("Duplicate", "3")
+            self.select_action(terminal, expect, "permanently")
+            prompt = expect("Type PURGE", "\r")
+            selected, = [item for item in items if item in prompt]
+            other, = items - {selected}
+            expect("Enter Unlock", "PURGE " + (selected if confirm else other) + "\r")
+            expect("\x1b[?1049l", "q")
+            self.assertFalse(master in capture() or secret in capture())
+            self.assertEqual({row["id"] for row in db("list", "--recycle-bin")}, {other} if confirm else items)
+        terminal, expect, _ = self.open_library(home, file, master, "All items")
+        expect("Duplicate", "3")
+        self.select_action(terminal, expect, "restore")
+        expect("Enter Unlock", "\r")
+        expect("\x1b[?1049l", "q")
+        self.assertEqual([row["id"] for row in db("list")], [other])
+        self.assertEqual(db("list", "--recycle-bin"), [])
+
     def test_keepass_filter_and_edit_selected_tags(self):
         _, home, file, master, secret, db = self.fixture()
 

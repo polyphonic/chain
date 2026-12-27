@@ -644,6 +644,26 @@ fn execute(request: Request) -> io::Result<Value> {
             let revision = store.edit_field(vault, session, uuid(&id)?, &revision, &field, &value)?;
             saved(&store, vault, &revision)
         }
+        #[cfg(windows)]
+        RecoveryCodes => store.access(vault, &session)?.owner_metadata(&session, None, || {
+            let image = session.fingerprint();
+            let mut rows = Vec::new();
+            for (id, label) in session.entries() {
+                let Ok(Some(item)) = session.library_record(id) else { continue };
+                if item.summary.category == Category::RecoveryCode {
+                    let used = item.field("state") == Some("used");
+                    rows.push(json!({"id":id, "label":label, "used":used,
+                        "revision":format!("{}@{image}", item.summary.revision_token())}));
+                }
+            }
+            Ok(Value::Array(rows))
+        }),
+        #[cfg(windows)]
+        Consume(id, token) => {
+            let revision = reviewed(&token, &session)?;
+            let value = super::records::consume(&mut store, vault, session, uuid(&id)?, &revision)?;
+            Ok(json!({"value":value.as_str()}))
+        }
         Purge(id, revision) => {
             let id = uuid(&id)?;
             let revision = reviewed(&revision, &session)?;

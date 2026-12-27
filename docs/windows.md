@@ -41,6 +41,12 @@ Press `,` to lock the vault and open Settings. Under **General**, choose how lon
 
 Press Enter on an item, then Enter again for actions. Choose **Edit tags** to replace the tags or **Move to folder** to review the destination and confirm with `MOVE`. **Files** includes logins with attachments and KeePassXC documents without passwords. Item details show filenames and sizes. Search skips file contents.
 
+Press `N` and choose **Import a file** or **Import a private key backup**. Enter the path and a title, then unlock again to save. Chain copies up to 16 MiB into KeePass and leaves the original in place. Use the key option for OpenPGP or OpenSSH backups. It checks the source file’s permissions and adds the backup to **Keys**.
+
+Choose **Use recovery code** and type `USE`. Chain marks the code used in this vault and saves the receipt before showing it for up to 20 seconds. Press any key to hide it. Restoring the item from the Recycle Bin keeps its used status. Older copies of the vault can still contain an unused copy.
+
+`db recovery-code list FILE` shows each code’s ID, revision and used status. `db recovery-code use FILE ID --expected-revision TOKEN --yes --reveal` writes the code to standard output in the JSON field `value`. Keep that output out of logs. If output stops unexpectedly, check the status before trying again.
+
 From the CLI, `db list FILE --tag Team` matches the exact tag, including case. You can combine `--tag` with `--folder ID` and use both with `db search`. Run `db inspect FILE ID --tags` to review the current tags and revision. To replace them, run `db edit FILE ID --tags --expected-revision TOKEN --stdin-json`. Pipe the unlock factors and a `tags` array in one JSON object. An empty array clears all tags.
 
 ## Storage and disclosure
@@ -49,7 +55,9 @@ From the CLI, `db list FILE --tag Team` matches the exact tag, including case. Y
 
 In `windows open`, choose **Search** to find a title or username. **Favorites** shows starred logins. Select a login to rename it, change its username or password, or copy either field. To edit from the CLI, run `chain-tui.exe windows edit VAULT ID --expected-revision TOKEN --field username` with the IDs and revision from `windows list`. Choose `label` for the title or omit `--field` to change the password. With `--stdin-json`, pipe a JSON object containing only the selected field.
 
-Each vault has its own Recycle Bin. For KeePass, use `db recycle-bin list FILE` or `db list FILE --recycle-bin`. For Credential Manager, use `windows recycle-bin VAULT`. Restore and permanent deletion require the item ID and the revision you reviewed. Permanent deletion also requires `--yes`. Existing scripts can keep using `trash` and `--trash`.
+Each vault has its own Recycle Bin. In the KeePass library, press `3`, open an item’s actions and choose **Restore item** or **Delete permanently**. To delete it, type `PURGE` followed by a space and the item UUID. This removes the entry and its history from the current file. Encrypted backups can still contain it.
+
+For KeePass, use `db recycle-bin list FILE` or `db list FILE --recycle-bin`. For Credential Manager, use `windows recycle-bin VAULT`. Restore and permanent deletion require the item ID and the revision you reviewed. Permanent deletion also requires `--yes`. Existing scripts can keep using `trash` and `--trash`.
 
 The 2,560-byte Windows limit includes the encoded record and metadata. Use KeePass for larger records or to move a vault between devices. Windows logins stay on the PC. Other processes running under the same Windows account can read generic credentials. Chain asks for Windows Hello to open the interactive library, reveal or copy a field, and approve sharing. Listing titles, searching and reviewed command-line edits rely on the Windows account. The local history contains operation receipts in JSON.
 

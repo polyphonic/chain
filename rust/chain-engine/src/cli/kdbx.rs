@@ -24,6 +24,10 @@ pub(super) fn operation(noun: &str, action: &str) -> Option<&'static str> {
         ("key", "import") => "key-import",
         ("key", "list") => "key-list",
         ("key", "export") => "key-export",
+        #[cfg(windows)]
+        ("recovery-code", "list") => "recovery-code-list",
+        #[cfg(windows)]
+        ("recovery-code", "use") => "recovery-code-use",
         ("trash", "list") => "trash-list",
         ("trash", "restore") => "restore",
         ("trash", "purge") => "purge",
@@ -139,6 +143,10 @@ pub enum Operation {
     Delete(String, String),
     Restore(String, String),
     Purge(String, String),
+    #[cfg(windows)]
+    RecoveryCodes,
+    #[cfg(windows)]
+    Consume(String, String),
     Backup(String),
     Recover(String),
 }
@@ -193,6 +201,15 @@ impl Request {
                 Operation::ExportKey(id, token, super::key_output(&mut args)?)
             }
             "create" | "db-create" => Operation::Create,
+            #[cfg(windows)]
+            "recovery-code-list" => {
+                args.flag("--json");
+                Operation::RecoveryCodes
+            }
+            #[cfg(windows)]
+            "recovery-code-use" if args.flag("--yes") && args.flag("--reveal") => {
+                Operation::Consume(item_id(&args.positional()?)?, review(&mut args, None)?)
+            }
             "info" | "db-info" => Operation::Info,
             "change-key" | "db-edit" if args.flag("--yes") => {
                 let token = args.require("--expected-revision")?;

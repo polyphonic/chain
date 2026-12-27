@@ -250,15 +250,6 @@ pub fn categories(include_passkey: bool) -> Vec<chain_engine::policy::Category> 
     kinds
 }
 
-pub fn category(include_passkey: bool) -> io::Result<Option<chain_engine::policy::Category>> {
-    let kinds = categories(include_passkey);
-    let rows = kinds
-        .iter()
-        .map(|c| (crate::browser::category_title(*c).into(), String::new()))
-        .collect::<Vec<_>>();
-    Ok(menu("New item", &rows, 0)?.map(|index| kinds[index]))
-}
-
 pub fn csv_format() -> io::Result<Option<&'static str>> {
     let formats = [
         ("Apple Passwords", "apple-csv"),
@@ -1128,8 +1119,11 @@ pub fn library(
         }
     });
     scroll.on_focus({
+        let menu = menu.clone();
         move |_, focused| {
-            guide.set_text(if focused { DETAIL_GUIDE } else { BROWSE_GUIDE });
+            if !menu.is_visible() {
+                guide.set_text(if focused { DETAIL_GUIDE } else { BROWSE_GUIDE });
+            }
         }
     });
     app.on_terminal_focus(|cx, focused| {

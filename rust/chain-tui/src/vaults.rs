@@ -808,7 +808,7 @@ fn tools(store: &mut Store, id: Uuid, quick: &mut Quick) -> io::Result<()> {
                     continue;
                 }
             }
-            "O" => record = Some(records::enroll_otp()?),
+            "O" => record = Some(draft::NewItem::Record(records::enroll_otp()?)),
             "f" => {
                 notice!("Choose new factors. Old backups require their original factors.");
                 new_key = Some(factors(true)?);
@@ -866,13 +866,7 @@ fn tools(store: &mut Store, id: Uuid, quick: &mut Quick) -> io::Result<()> {
             continue;
         }
         if action == "file" || action == "key" {
-            let source = prompt(if action == "key" {
-                "Private OpenPGP or OpenSSH file (up to 16 MiB, original stays in place): "
-            } else { "File to store (up to 16 MiB): " })?;
-            let label = prompt("Title: ")?;
-            let file = if action == "key" { kdbx::key_record(&source, &label)? }
-                else { kdbx::file_record(Path::new(&source), &label)? };
-            let added = store.create_file(id, session, file)?;
+            let added = draft::NewItem::import(action == "key")?.save(store, id, session)?;
             notice!("Saved entry {added} locally. Original file retained. Locked.");
             continue;
         }
@@ -988,21 +982,17 @@ fn tools(store: &mut Store, id: Uuid, quick: &mut Quick) -> io::Result<()> {
                 }
                 _ => {}
             }
-            if action == "D"
-                && prompt(&format!(
-                    "Type PURGE {id} to delete this item and its history from the file: "
-                ))? != format!("PURGE {id}")
-            {
+            let change = records::Change::prompt(&action, &access, &session, &item)?;
+            if !change.confirm(id)? {
                 continue;
             }
-            let change = records::Change::prompt(&action, &access, &session, &item)?;
             change.save(store, entry.id, session, id, &revision)?;
         } else {
             if let Some((title, user, password)) = login {
-                record = Some(kdbx::Session::login_record(&title, &user, &password)?);
+                record = Some(draft::NewItem::Record(kdbx::Session::login_record(&title, &user, &password)?));
             }
             if let Some(record) = record {
-                let added = create_record(store, id, session, &record)?;
+                let added = record.save(store, id, session)?;
                 notice!("Entry {added}");
             } else {
                 store.change_factors(

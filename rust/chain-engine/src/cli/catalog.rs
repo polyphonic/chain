@@ -199,6 +199,11 @@ const KDBX: Section = ("Database files", &[
     cmd("db recycle-bin restore", "FILE ID --expected-revision TOKEN [--stdin-json]", "Restore an item from the Recycle Bin").note(FACTORS),
     #[cfg(windows)]
     cmd("db recycle-bin purge", "FILE ID --expected-revision TOKEN --yes [--stdin-json]", "Permanently delete an item from the Recycle Bin").note(FACTORS),
+    #[cfg(windows)]
+    cmd("db recovery-code list", "FILE [--stdin-json] [--json]", "List recovery codes and their status without values").note(FACTORS),
+    #[cfg(windows)]
+    cmd("db recovery-code use", "FILE ID --expected-revision TOKEN --yes --reveal [--stdin-json]", "Mark a recovery code used and print its value once")
+        .note("Use the revision from db recovery-code list. The value goes to stdout only after the save and receipt succeed. If output fails, check the status before trying again."),
     #[cfg(not(windows))]
     cmd("db rm", "FILE ID --expected-revision TOKEN --yes [--stdin-json]", "Move an entry to the trash").shortcut("db delete").note(FACTORS),
     #[cfg(not(windows))]

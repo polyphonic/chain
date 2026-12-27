@@ -11,6 +11,7 @@ BIN = Path(os.environ.get("CHAIN_KDBX_BINARY", Path(__file__).resolve().parents[
 GPG = Path(r"C:\Program Files\GnuPG\bin")
 PASSWORD = "disposable-only-credential"
 MASTER = "test-database-password"
+RECOVERY = "synthetic-recovery-only"
 
 
 @unittest.skipUnless(os.name == "nt", "Windows only")
@@ -23,7 +24,9 @@ class WindowsOwner(unittest.TestCase):
     def cli(self, *args, payload=None, reject=False):
         result = subprocess.run([BIN, *args], capture_output=True, timeout=30, env=self.env,
                                 input=json.dumps(payload or {}).encode())
-        if any(s.encode() in result.stderr + result.stdout for s in (MASTER, PASSWORD, "PRIVATE KEY BLOCK")):
+        if RECOVERY.encode() in result.stderr or any(
+            s.encode() in result.stderr + result.stdout for s in (MASTER, PASSWORD, "PRIVATE KEY BLOCK")
+        ):
             self.fail("Sensitive output")
         if reject:
             self.assertNotEqual(result.returncode, 0)
@@ -96,6 +99,61 @@ class WindowsOwner(unittest.TestCase):
             if file.is_file():
                 for word in [PASSWORD, "fixture", "Café"]:
                     self.assertNotIn(word.encode(), file.read_bytes())
+
+    def test_keepass_recovery_code_requires_review_and_can_only_be_used_once(self):
+        file = self.root / "Codes.kdbx"
+        code = RECOVERY
+
+        def db(*args, reject=False, **extra):
+            return self.cli("db", *args, "--stdin-json", reject=reject, payload=dict(masterPassword=MASTER, **extra))
+
+        def codes():
+            rows = db("recovery-code", "list", file)
+            self.assertFalse(code in json.dumps(rows))
+            return rows
+
+        db("create", file)
+        item = db("add", file, record=dict(version=1, label="Fixture", category="recovery-code",
+                                           fields={"value": code}))["id"]
+        stale, = codes()
+        other = db("add", file, record=dict(version=1, label="Note", category="secure-note",
+                                            fields={"value": PASSWORD}))["id"]
+        row, = codes()
+        self.assertEqual(row, {"id": item, "used": False, "label": "Fixture", "revision": row["revision"]})
+        use = ("recovery-code", "use", file, item, "--expected-revision")
+        before = file.read_bytes()
+        for flags in [[], ["--yes"], ["--reveal"], ["--yes", "--reveal", "--yes"]]:
+            db(*use, row["revision"], *flags, reject=True)
+        db(*use, stale["revision"], "--yes", "--reveal", reject=True)
+        db("recovery-code", "use", file, other, "--expected-revision", db("inspect", file, other)["revision"],
+           "--yes", "--reveal", reject=True)
+        db("show", file, item, "--field", "value", "--reveal", reject=True)
+        receipts = self.home / "edit-audit"
+        hidden = receipts.with_name("held-aside")
+        receipts.rename(hidden)
+        receipts.write_bytes(b"blocked")
+        db(*use, row["revision"], "--yes", "--reveal", reject=True)
+        receipts.unlink()
+        hidden.rename(receipts)
+        self.assertTrue(file.read_bytes() == before)
+        self.assertTrue(db(*use, row["revision"], "--yes", "--reveal") == {"value": code})
+        used, = codes()
+        self.assertTrue(used["used"])
+        self.assertNotEqual(used["revision"], row["revision"])
+        db(*use, used["revision"], "--yes", "--reveal", reject=True)
+        db("edit", file, item, "--field", "state", "--expected-revision", used["revision"],
+           value="available", reject=True)
+        db("delete", file, item, "--yes", "--expected-revision", used["revision"])
+        self.assertEqual(codes(), [])
+        deleted, = db("recycle-bin", "list", file)
+        db("restore", file, item, "--expected-revision", deleted["revision"])
+        restored, = codes()
+        self.assertTrue(restored["used"])
+        db(*use, restored["revision"], "--yes", "--reveal", reject=True)
+        events = [json.loads(p.read_bytes()) for p in receipts.glob("*.json")]
+        self.assertFalse(code in json.dumps(events))
+        saved = [e["record"] for e in events if e["operation"] == "recovery.consume" and e["status"] == "saved"]
+        self.assertEqual(saved, [item])
 
     def test_agent_previews_use_fixed_vault_ids_without_reading_items(self):
         file = self.root / "Synthetic library.kdbx"

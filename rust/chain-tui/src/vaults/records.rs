@@ -186,6 +186,7 @@ pub(super) enum Change {
     Attachment(std::path::PathBuf),
     RemoveAttachment(String),
     Purge,
+    Consume,
     Lifecycle(Action, &'static str),
 }
 
@@ -223,7 +224,7 @@ impl Change {
             "D" => Self::Purge,
             "d" => Self::Lifecycle(Action::Trash, "trash.move"),
             "u" => Self::Lifecycle(Action::Restore, "trash.restore"),
-            "x" => Self::Lifecycle(Action::ConsumeRecoveryCode, "recovery.consume"),
+            "x" => Self::Consume,
             "k" => {
                 let choices = [
                     ("Choose login".into(), String::new()),
@@ -245,8 +246,28 @@ impl Change {
         })
     }
 
-    /// Only disclose a consumed code after both the conditional save and the
-    /// device-local completion receipt. The display is cleared on dismissal.
+    pub(super) fn confirm(&self, id: Uuid) -> io::Result<bool> {
+        Ok(match self {
+            Self::Purge => {
+                prompt(&format!(
+                    "Type PURGE {id} to delete this item and its history from the file: "
+                ))? == format!("PURGE {id}")
+            }
+            Self::Consume if cfg!(windows) => {
+                prompt(&format!(
+                    "Type USE to mark recovery code {id} as used and show it once: "
+                ))? == "USE"
+            }
+            Self::RemoveAttachment(name) => {
+                prompt(&format!(
+                    "Type REMOVE to remove {}: ",
+                    crate::ui::display_safe(name)
+                ))? == "REMOVE"
+            }
+            _ => true,
+        })
+    }
+
     pub(super) fn save(
         self,
         store: &mut Store,
@@ -289,25 +310,30 @@ impl Change {
                 )
                 .map(drop)
             }),
-            Self::Lifecycle(action, op) => {
-                let code = store.update_record(vault, session, id, op, |db| {
-                    let code = if matches!(action, Action::ConsumeRecoveryCode) {
-                        db.record(id)?
-                            .field("value")
-                            .map(|s| zeroize::Zeroizing::new(s.to_owned()))
-                    } else {
-                        None
-                    };
-                    db.transition(id, revision, action)?;
-                    Ok(code)
-                })?;
-                if let Some(code) = code {
-                    show(&code)?;
-                }
-                Ok(())
-            }
+            Self::Consume => show(&consume(store, vault, session, id, revision)?),
+            Self::Lifecycle(action, op) => store.update_record(vault, session, id, op, |db| {
+                db.transition(id, revision, action).map(drop)
+            }),
         }
     }
+}
+
+/// Both owner interfaces wait for the conditional save and its completion
+/// receipt. A failed receipt or stale revision must never return a value.
+pub(super) fn consume(
+    store: &mut Store,
+    vault: Uuid,
+    session: Session,
+    id: Uuid,
+    revision: &str,
+) -> io::Result<zeroize::Zeroizing<String>> {
+    store.update_record(vault, session, id, "recovery.consume", |db| {
+        db.transition(id, revision, Action::ConsumeRecoveryCode)?;
+        db.record(id)?
+            .field("value")
+            .map(|s| zeroize::Zeroizing::new(s.to_owned()))
+            .ok_or_else(|| invalid("Missing recovery code"))
+    })
 }
 
 pub(super) fn inspect(item: &record::Item, attachments: &[(String, usize)]) -> io::Result<()> {

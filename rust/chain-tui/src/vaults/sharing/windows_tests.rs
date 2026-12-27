@@ -324,12 +324,22 @@ fn keepass_windows_sharing_over_stdio() {
     std::fs::write(&source, b"synthetic-file-payload").unwrap();
     let file = chain_vault::kdbx::file_record(&source, "Document").unwrap();
     let document = store.create_file(vault, open(&store), file).unwrap();
+    let code = chain_engine::record::Interchange::decode(
+        br#"{"version":1,"category":"recovery-code","label":"Recovery","fields":{"value":"synthetic-one-use"}}"#,
+    ).unwrap();
+    let recovery = store
+        .create_record(vault, open(&store), &code, false)
+        .unwrap();
     let session = open(&store);
     let owner = store.access(vault, &session).unwrap();
     let record = session.record(item).unwrap();
     let file = session.record(document).unwrap();
     assert!(owner
         .issue(&session, &file, AGENT, "attachment", 5, Approval::Automatic)
+        .is_err());
+    let code = session.record(recovery).unwrap();
+    assert!(owner
+        .issue(&session, &code, AGENT, "value", 5, Approval::Automatic)
         .is_err());
     assert!(owner.list(&session).unwrap().is_empty());
     for version in ["2025-06-18", "2025-11-25"] {
@@ -364,6 +374,11 @@ fn keepass_windows_sharing_over_stdio() {
         client.read(8, document, "attachment");
         respond(false, &|| false);
         assert_eq!(client.reply(8)["isError"], true);
+        client.read(9, recovery, "value");
+        respond(false, &|| false);
+        let denied = client.reply(9);
+        assert_eq!(denied["isError"], true);
+        assert!(!denied.to_string().contains("synthetic-one-use"));
         unattended.read(2, item, "password");
         respond(false, &|| false);
         assert_eq!(unattended.reply(2)["isError"], true);

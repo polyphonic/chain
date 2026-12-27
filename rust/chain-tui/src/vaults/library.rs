@@ -13,6 +13,7 @@ struct Reviewed {
     category: Category,
     favorite: bool,
     grantable: bool,
+    recovery_available: bool,
     fields: Vec<String>,
     attachments: Vec<(String, usize)>,
 }
@@ -159,6 +160,15 @@ fn snapshot(session: &kdbx::Session) -> (Vec<Row>, Vec<Option<Reviewed>>) {
             .map(|name| format!("{}   ••••", crate::ui::display_safe(name)))
             .collect::<Vec<_>>()
             .join("\n");
+        let recovery_available =
+            category == Category::RecoveryCode && item.field("state") != Some("used");
+        if cfg!(windows) && category == Category::RecoveryCode {
+            details.push_str(if recovery_available {
+                "\nRecovery code  Available"
+            } else {
+                "\nRecovery code  Used"
+            });
+        }
         let mut attachments = Vec::new();
         if category != Category::Deleted {
             if let Some(group) = &folder {
@@ -204,6 +214,7 @@ fn snapshot(session: &kdbx::Session) -> (Vec<Row>, Vec<Option<Reviewed>>) {
             category,
             favorite,
             grantable: super::permissions::grantable(&item),
+            recovery_available,
             fields,
             attachments,
         }));
@@ -224,7 +235,7 @@ fn snapshot(session: &kdbx::Session) -> (Vec<Row>, Vec<Option<Reviewed>>) {
 }
 
 enum Edit {
-    New,
+    New(super::draft::NewItem),
     Replace(record::Interchange),
     WifiQr,
     Grant,
@@ -249,7 +260,21 @@ fn item_actions(row: &Reviewed) -> Vec<(String, String, Edit)> {
             "Return to the library",
             Edit::Change(records::Change::Lifecycle(Action::Restore, "trash.restore")),
         );
+        if cfg!(windows) {
+            add(
+                "Delete permanently".into(),
+                "Remove this item and its history from this file. Backups may still contain it.",
+                Edit::Change(records::Change::Purge),
+            );
+        }
     } else {
+        if cfg!(windows) && row.recovery_available {
+            add(
+                "Use recovery code".into(),
+                "Mark as used, then show once for up to 20 seconds",
+                Edit::Change(records::Change::Consume),
+            );
+        }
         if row.category == Category::Wifi {
             add(
                 "Show Wi-Fi QR".into(),
@@ -463,7 +488,7 @@ fn browse(
     let edit = match choice.command {
         Command::New => {
             drop(open.take());
-            Some(Edit::New)
+            super::draft::create()?.map(Edit::New)
         }
         Command::Folders => {
             super::groups::manage(store, vault, open.take().unwrap())?;
@@ -550,14 +575,6 @@ fn browse(
     let Some(edit) = edit else {
         return Ok(Command::Lock);
     };
-    let new_record = if matches!(edit, Edit::New) {
-        let Some(record) = super::draft::create()? else {
-            return Ok(Command::Lock);
-        };
-        Some(record)
-    } else {
-        None
-    };
     let session = match open {
         Some(session) => session,
         None => unlock(store, vault, quick, offer_quick, None)?,
@@ -616,19 +633,17 @@ fn browse(
             drop(session);
             workspace::wifi_qr(&value)?;
         }
-        Edit::New => {
-            super::create_record(store, vault, session, &new_record.unwrap())?;
+        Edit::New(item) => {
+            let file = matches!(item, super::draft::NewItem::File(_));
+            let added = item.save(store, vault, session)?;
+            if file {
+                notice!("Saved entry {added} locally. Original file retained. Locked.");
+            }
         }
         Edit::Change(change) => {
             let row = row.unwrap();
-            if let records::Change::RemoveAttachment(name) = &change {
-                let label = format!(
-                    "Remove {}? Type REMOVE to confirm: ",
-                    crate::ui::display_safe(name)
-                );
-                if prompt(&label)? != "REMOVE" {
-                    return Ok(Command::Lock);
-                }
+            if !change.confirm(row.id)? {
+                return Ok(Command::Lock);
             }
             change.save(store, vault, session, row.id, &row.revision)?;
         }
