@@ -8,7 +8,7 @@ import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
-CRATE = ROOT / 'rust/chain-audit'
+CRATE = ROOT / 'core/crates/chain-audit'
 
 
 def main():
@@ -24,9 +24,9 @@ def main():
         libraries.extend('-L' + path for path in target['paths']['runtimeLibraryPaths'])
         libraries.extend(['-DCHAIN_TEST_APPLE_PACKAGE', '-lsqlite3'])
     elif not sys.argv[1:]:
-        subprocess.run(['cargo', 'build', '--locked', '--manifest-path', ROOT / 'rust/Cargo.toml',
-                        '-p', 'chain-audit', '--target-dir', ROOT / 'rust/target'], check=True)
-        headers, archive = CRATE / 'include', ROOT / 'rust/target/debug/libchain_audit.a'
+        subprocess.run(['cargo', 'build', '--locked', '--manifest-path', ROOT / 'Cargo.toml',
+                        '-p', 'chain-audit', '--target-dir', ROOT / 'target'], check=True)
+        headers, archive = CRATE / 'include', ROOT / 'target/debug/libchain_audit.a'
     else:
         raise SystemExit('usage: rust-audit-abi.test.py [--xcframework]')
     with tempfile.TemporaryDirectory(prefix='chain-audit-abi-') as directory:

@@ -28,9 +28,9 @@ def inputs_digest(apple):
     # Never reuse an engine built without the CLI's source path remapping.
     flags = os.environ.get('CARGO_ENCODED_RUSTFLAGS', os.environ.get('RUSTFLAGS', ''))
     digest.update(flags.encode() + b'\0')
-    files = [ROOT / 'rust/Cargo.toml', ROOT / 'rust/Cargo.lock', ROOT / 'rust-toolchain.toml', Path(__file__).resolve()]
-    for crate in ['chain-engine', 'chain-audit', 'chain-vault', 'chain-apple-library', 'vendor/keepass']:
-        files += sorted(path for path in (ROOT / 'rust' / crate).rglob('*') if path.is_file())
+    files = [ROOT / 'Cargo.toml', ROOT / 'Cargo.lock', ROOT / 'rust-toolchain.toml', Path(__file__).resolve()]
+    for crate in ['core/crates/chain-engine', 'core/crates/chain-audit', 'core/crates/chain-vault', 'apple/chain-apple-library', 'core/vendor/keepass']:
+        files += sorted(path for path in (ROOT / crate).rglob('*') if path.is_file())
     for path in files:
         digest.update(str(path.relative_to(ROOT)).encode() + b'\0' + path.read_bytes() + b'\0')
     return digest.hexdigest()
@@ -47,7 +47,7 @@ def apple_library(directory, target, platform, exports, symbols):
     # Apple SDK versions can include a patch component; ld accepts the SDK version directly.
     arch = 'arm64' if target.startswith('aarch64') else 'x86_64'
     obj, archive = directory / f'{target}.o', directory / f'{target}.a'
-    source = ROOT / 'rust/target' / target / 'release/libchain_apple_library.a'
+    source = ROOT / 'target' / target / 'release/libchain_apple_library.a'
     roots = [argument for symbol in symbols for argument in ('-u', symbol)]
     run('xcrun', 'ld', '-r', '-arch', arch, '-platform_version', linker_platform, minimum, sdk_version,
         '-exported_symbols_list', exports, *roots, source, '-o', obj)
@@ -83,21 +83,21 @@ def main():
     env.update(MACOSX_DEPLOYMENT_TARGET='15.0', IPHONEOS_DEPLOYMENT_TARGET='17.0')
     # Build independently of the invoking application's inherited SDK/target settings.
     env.pop('SDKROOT', None)
-    env['CARGO_TARGET_DIR'] = str(ROOT / 'rust/target')
+    env['CARGO_TARGET_DIR'] = str(ROOT / 'target')
     for target in required:
-        run('cargo', 'build', '--manifest-path', ROOT / 'rust/Cargo.toml', '--locked',
+        run('cargo', 'build', '--manifest-path', ROOT / 'Cargo.toml', '--locked',
             '--release', '--lib', '-p', 'chain-apple-library', '--target', target, env=env)
     artifacts = ROOT / 'Artifacts'
     artifacts.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(prefix='rust-engine-', dir=artifacts) as directory:
         temp = Path(directory)
         headers = temp / 'include'
-        shutil.copytree(ROOT / 'rust/chain-engine/include', headers)
-        shutil.copyfile(ROOT / 'rust/chain-audit/include/ChainAudit.h', headers / 'ChainAudit.h')
-        shutil.copyfile(ROOT / 'rust/chain-vault/include/ChainDocument.h', headers / 'ChainDocument.h')
+        shutil.copytree(ROOT / 'core/crates/chain-engine/include', headers)
+        shutil.copyfile(ROOT / 'core/crates/chain-audit/include/ChainAudit.h', headers / 'ChainAudit.h')
+        shutil.copyfile(ROOT / 'core/crates/chain-vault/include/ChainDocument.h', headers / 'ChainDocument.h')
         with (headers / 'module.modulemap').open('a') as modules:
-            modules.write((ROOT / 'rust/chain-audit/include/module.modulemap').read_text())
-            modules.write((ROOT / 'rust/chain-vault/include/module.modulemap').read_text())
+            modules.write((ROOT / 'core/crates/chain-audit/include/module.modulemap').read_text())
+            modules.write((ROOT / 'core/crates/chain-vault/include/module.modulemap').read_text())
         # Every documented C function is a link root. Other clients in the app
         # can still link Apple's sqlite3 without binding to our SQLCipher.
         symbols = sorted({'_' + name for header in headers.glob('*.h')

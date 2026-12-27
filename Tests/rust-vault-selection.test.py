@@ -18,7 +18,7 @@ import time
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-BINARY = Path(os.environ.get('CHAIN_TERMINAL_BINARY', ROOT / 'rust/target/release/chain-tui'))
+BINARY = Path(os.environ.get('CHAIN_TERMINAL_BINARY', ROOT / 'target/release/chain-tui'))
 SIGNED = os.environ.get('CHAIN_EXPECT_ENCRYPTED_HISTORY') == '1'
 FILE_VAULT = 'Synthetic KeePass'
 PASSWORD = b'synthetic-master-terminal-only'

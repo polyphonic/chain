@@ -12,7 +12,7 @@ import unittest
 import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
-BINARY = Path(os.environ.get("CHAIN_KDBX_BINARY", ROOT / "rust/target/release/chain-tui"))
+BINARY = Path(os.environ.get("CHAIN_KDBX_BINARY", ROOT / "target/release/chain-tui"))
 SIGNED = os.environ.get("CHAIN_EXPECT_ENCRYPTED_HISTORY") == "1"
 MASTER = "synthetic-master-terminal-only"
 LOGIN = "synthetic-login-secret"

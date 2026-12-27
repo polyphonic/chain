@@ -8,7 +8,7 @@ execFileSync("rustc", [
   "2021",
   "--crate-type",
   "lib",
-  "../rust/chain-engine/src/cli/catalog.rs",
+  "../core/crates/chain-engine/src/cli/catalog.rs",
   "-o",
   lib,
 ]);

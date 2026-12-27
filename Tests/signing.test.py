@@ -250,7 +250,7 @@ class EverydayTargetTests(unittest.TestCase):
 
     def test_preview_only_builds_and_opens_the_synthetic_demo(self):
         plan = self.make('preview').stdout
-        self.assertIn('-p chain-tui', plan); self.assertIn('rust/target/release/chain-tui --demo', plan)
+        self.assertIn('-p chain-tui', plan); self.assertIn('target/release/chain-tui --demo', plan)
         for unwanted in ('build-signed.py', 'CHAIN_ENGINE', '--live'):
             self.assertNotIn(unwanted, plan)
 

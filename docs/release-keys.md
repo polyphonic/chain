@@ -16,7 +16,7 @@ Put `chain-<version>.tgz`, `SHA256SUMS`, `SHA256SUMS.asc` and `SHA256SUMS.ml-dsa
 node scripts/release-signatures.mjs verify "$HOME/Downloads/chain-release"
 ```
 
-The verifier reads the public keys from `signing/` in the checkout. It hashes the archive and checks that the signed file contains exactly that digest and the filename for the checkout's version. It uses a temporary GnuPG keyring and makes no keyserver requests. For an independent check, verify the version you intend to install. An older signed release can still be authentic.
+The verifier reads the public keys from `packaging/signing/` in the checkout. It hashes the archive and checks that the signed file contains exactly that digest and the filename for the checkout's version. It uses a temporary GnuPG keyring and makes no keyserver requests. For an independent check, verify the version you intend to install. An older signed release can still be authentic.
 
 Homebrew checks the SHA-256 in its formula. Neither package manager runs this dual-signature check at install time. To verify before installation, check the downloaded tarball yourself.
 
@@ -39,7 +39,7 @@ Save two different random passphrases of at least 20 characters in a password ma
 | `$KEY_DIR/<primary fingerprint>.rev` | Private revocation certificate. Anyone with this file can revoke the identity. It cannot unlock a key.                                        |
 | `~/.gnupg`                           | GPG Keychain's normal keyring receives the public certificate and the private signing subkey. Git keeps its existing signing identity.        |
 | `$KEY_DIR/chain-ml-dsa-87.key`       | Encrypted PKCS#8 signing key, protected with scrypt and AES-256-CBC. OpenSSL manages this key separately from GPG Keychain.                   |
-| `signing/` in the checkout           | Only `chain-release.asc` and `chain-ml-dsa-87.pub`. Review and commit these public files together.                                            |
+| `packaging/signing/` in the checkout | Only `chain-release.asc` and `chain-ml-dsa-87.pub`. Review and commit these public files together.                                            |
 
 Open **GPG Keychain** and select **Polyphonic Chain Releases**. Compare the full primary and subkey fingerprints with the setup output. Check the ML-DSA fingerprint independently:
 
@@ -78,7 +78,7 @@ Publish the fingerprints through a separate Polyphonic channel. At launch, use *
 
 ## Renewal and loss
 
-Review expiry before each release. Renew the signing subkey with the offline primary before its first anniversary, then import the refreshed public certificate in GPG Keychain and update `signing/chain-release.asc` through review. Verification rejects expired keys, including those in old checkouts. A keyserver update alone cannot change the pinned keys.
+Review expiry before each release. Renew the signing subkey with the offline primary before its first anniversary, then import the refreshed public certificate in GPG Keychain and update `packaging/signing/chain-release.asc` through review. Verification rejects expired keys, including those in old checkouts. A keyserver update alone cannot change the pinned keys.
 
 If either signing key is lost or compromised, stop publishing. For OpenPGP, revoke the affected subkey with the offline primary or use the backup revocation certificate to revoke the whole key. Distribute the revocation. Replace affected public keys through review, announce the new fingerprints and identify affected versions. ML-DSA has no OpenPGP revocation certificate.
 

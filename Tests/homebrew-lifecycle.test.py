@@ -16,9 +16,9 @@ import shutil
 import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
-NOTICES = ('LICENSE', 'NOTICE', 'THIRD_PARTY_NOTICES.txt', 'rust/THIRD_PARTY_NOTICES.md')
+NOTICES = ('LICENSE', 'NOTICE', 'THIRD_PARTY_NOTICES.txt', 'core/THIRD_PARTY_NOTICES.md')
 SKILL = ('skills/chain/SKILL.md', 'skills/chain/scripts/setup.mjs',
-         '.cursor-plugin/plugin.json', 'brand/assets/chain-mark-flat-gold.svg',
+         '.cursor-plugin/plugin.json', 'packaging/brand/assets/chain-mark-flat-gold.svg',
          '.claude-plugin/marketplace.json', '.claude-plugin/plugin.json')
 
 
@@ -111,7 +111,7 @@ def main():
             'ChainVersion': version, 'ChainKeychainAccessGroup': 'SYNTHETIC.chain.key',
             'ChainKeychainNamespace': 'chain.synthetic.homebrew-proof',
         }))
-        (payload / 'rust').mkdir()
+        (payload / 'core').mkdir()
         for name in SKILL:
             (payload / name).parent.mkdir(parents=True, exist_ok=True)
             (payload / name).write_text(f'Synthetic {version} {name}')

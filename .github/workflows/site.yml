@@ -23,7 +23,7 @@ jobs:
           bash -n scripts/verify-release-git.sh
           node --check scripts/release-signatures.mjs
           node --test Tests/homebrew.test.mjs
-          python3 brand/scripts/check-kit.py
+          python3 packaging/brand/scripts/check-kit.py
       - run: npm ci --prefix site --no-audit --no-fund
       - run: npm run catalog --prefix site
       - run: npm test --prefix site

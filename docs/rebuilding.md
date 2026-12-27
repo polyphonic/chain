@@ -1,6 +1,6 @@
 # Rebuild the native CLI
 
-Extract `chain-<version>-source.tar.gz` from the release into a fresh directory. `SOURCE_COMMIT` identifies the Chain checkout. The archive includes the crates from `rust/Cargo.lock`, the Swift packages from `Package.resolved` and OpenTUI's native sources. Chain's KeePass changes are in `rust/vendor/keepass`.
+Extract `chain-<version>-source.tar.gz` from the release into a fresh directory. `SOURCE_COMMIT` identifies the Chain checkout. The archive includes the crates from `Cargo.lock`, the Swift packages from `Package.resolved` and OpenTUI's native sources. Chain's KeePass changes are in `core/vendor/keepass`.
 
 ## Build on Apple silicon
 
@@ -27,10 +27,10 @@ The Mac build uses OpenTUI 0.9.17 at `cb9e089dc7df546336f04580886bb3277e4ac7bd`.
 The workspace lock includes `libusb1-sys` for the Mac app's YubiKey feature. The terminal builds separately with that feature disabled. The Mac linker drops the unused document code from `chain`. To check the target dependencies and both finished executables:
 
 ```sh
-cargo +1.89.0 fetch --locked --manifest-path rust/Cargo.toml
+cargo +1.89.0 fetch --locked --manifest-path Cargo.toml
 python3 Tests/terminal-dependencies.test.py
 otool -L dist/chain dist/chain-tui
 nm dist/chain dist/chain-tui | grep -E '_(libusb_|avcodec_|avformat_|av_frame_)'
 ```
 
-Expect only macOS system libraries and no matching USB or video symbols. See [third-party notices](../rust/THIRD_PARTY_NOTICES.md) for licenses and attribution.
+Expect only macOS system libraries and no matching USB or video symbols. See [third-party notices](../core/THIRD_PARTY_NOTICES.md) for licenses and attribution.

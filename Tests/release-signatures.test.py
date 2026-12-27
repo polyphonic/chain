@@ -18,7 +18,7 @@ class ReleaseSignatures(unittest.TestCase):
         self.env = dict(os.environ, HOME=str(root), GNUPGHOME=str(home))
         self.addCleanup(subprocess.run, ['gpgconf', '--homedir', home, '--kill', 'all'], env=self.env)
         checkout = root / 'trusted source'
-        self.keys = checkout / 'signing'
+        self.keys = checkout / 'packaging/signing'
         self.keys.mkdir(parents=True)
         self.script = checkout / 'scripts/release-signatures.mjs'
         self.script.parent.mkdir()

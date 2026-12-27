@@ -3,17 +3,17 @@ import localFont from "next/font/local";
 import { Analytics } from "@/components/analytics";
 import { address } from "@/lib/markdown";
 import { source } from "@/lib/source";
-import blackMark from "../../brand/assets/chain-mark-mono.svg";
-import whiteMark from "../../brand/assets/chain-mark-white.svg";
+import blackMark from "../../packaging/brand/assets/chain-mark-mono.svg";
+import whiteMark from "../../packaging/brand/assets/chain-mark-white.svg";
 import "./global.css";
 
 const sans = localFont({
-  src: "../../brand/assets/fonts/Geist.woff2",
+  src: "../../packaging/brand/assets/fonts/Geist.woff2",
   variable: "--geist",
   weight: "100 900",
 });
 const mono = localFont({
-  src: "../../brand/assets/fonts/GeistMono.woff2",
+  src: "../../packaging/brand/assets/fonts/GeistMono.woff2",
   variable: "--geist-mono",
   weight: "100 900",
 });

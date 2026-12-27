@@ -1,6 +1,6 @@
 # Chain developer site
 
-The homepage and `/docs` share a Next.js app, Fumadocs search, local Geist fonts and the marks in `../brand/assets`. The design guide still builds independently. The npm package's file allowlist excludes this directory.
+The homepage and `/docs` share a Next.js app, Fumadocs search, local Geist fonts and the marks in `../packaging/brand/assets`. The design guide still builds independently. The npm package's file allowlist excludes this directory.
 
 Use Node 24.8 or newer. From `site/`, run `npm ci` and `npm run dev`. Before committing, run `npm run check`, `npm test` and `npm run build`. The build creates website copies of the artwork, the setup skill archive and the release page. It needs the parent repository and no credentials.
 
@@ -9,7 +9,7 @@ Use Node 24.8 or newer. From `site/`, run `npm ci` and `npm run dev`. Before com
 - Run `npx playwright install chromium --only-shell` once. Use `npm run build:test` and `npm run test:browser` to check links and headings, search, Markdown, installer commands, clipboard behavior, privacy controls and the setup archive digest. This build uses synthetic analytics settings. Playwright intercepts requests locally.
 - Follow the [release workflow](../docs/releasing.md). The checked-in source for release notes is `releases/<version>.json`. The build never reads private drafts or contacts AI Gateway.
 - Both public installers track npm `latest`. Keep the installation guide, prompt, setup skill and `lib/markdown.ts` in sync. Verify both installers before marking notes `released`. The homepage version badge and changelog use the latest released entry, even when `package.json` has moved on.
-- Right-click the header logo or use Shift+F10 to open the logo menu. The guide at `/brand/` uses the public files from `../brand`. Update the source there, not the generated copy in `public/brand`.
+- Right-click the header logo or use Shift+F10 to open the logo menu. The guide at `/brand/` uses the public files from `../packaging/brand`. Update the source there, not the generated copy in `public/brand`.
 
 ## Deployment
 

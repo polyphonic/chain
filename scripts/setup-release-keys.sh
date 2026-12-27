@@ -6,7 +6,7 @@ umask 077
 die() { echo "$*" >&2; exit 1; }
 [[ $# == 1 && -t 0 && -t 1 ]] || die "Run in Terminal: bash scripts/setup-release-keys.sh NEW_ENCRYPTED_BACKUP_DIR"
 root=$(cd "$(dirname "$0")/.." && pwd -P)
-public="$root/signing"
+public="$root/packaging/signing"
 [[ ! -e "$public" && ! -L "$public" ]] || die "Refusing to replace existing release keys."
 backup=$1
 [[ "$backup" == /* && ! -e "$backup" && ! -L "$backup" ]] || die "Choose a new absolute directory in the unlocked vault."

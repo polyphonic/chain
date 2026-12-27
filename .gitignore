@@ -22,13 +22,13 @@ SHA256SUMS.ml-dsa-87
 *.pfx
 *.mobileprovision
 *.provisionprofile
-signing/*.local.env
+packaging/signing/*.local.env
 .chain/
 .chain-env-*/
 .chain-env.lock
 coverage/
 __pycache__/
-rust/target/
+target/
 Artifacts/
 .vercel/
 site/.next/

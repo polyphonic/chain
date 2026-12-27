@@ -1,20 +1,20 @@
 .DEFAULT_GOAL := help
 .PHONY: help preview production run-rust engine build signed signed-dry-run test test-tui test-tui-performance test-owner test-mcp check demo demo-tui package rust-engine test-rust demo-rust-tui brand-install brand-build brand-check brand-serve brand-prepare-deploy
 brand-install:
-	npm ci --prefix brand/site
+	npm ci --prefix packaging/brand/site
 brand-build:
-	npm run build --prefix brand/site
-	python3 brand/scripts/package-kit.py
+	npm run build --prefix packaging/brand/site
+	python3 packaging/brand/scripts/package-kit.py
 brand-check:
-	python3 brand/scripts/check-kit.py
+	python3 packaging/brand/scripts/check-kit.py
 brand-serve:
-	python3 -m http.server 8765 --bind 127.0.0.1 --directory brand
+	python3 -m http.server 8765 --bind 127.0.0.1 --directory packaging/brand
 brand-prepare-deploy: brand-build brand-check
-	python3 brand/scripts/prepare-vercel.py
+	python3 packaging/brand/scripts/prepare-vercel.py
 # The two everyday commands (shown first by `make help`):
 #   make preview                      Rust terminal app on synthetic data; no signing.
 #   make production                   Local Polyphonic CLI and terminal.
-RUST_TUI = rust/target/release/chain-tui
+RUST_TUI = target/release/chain-tui
 # keepass needs Rust 1.89. The engine alone supports 1.81, or 1.88 with wire.
 RUST_CARGO = cargo +1.89.0
 preview demo-rust-tui test-rust test-tui test-tui-performance test-key-use: export OPENTUI_LIB_DIR = $(shell sh scripts/opentui-native.sh)
@@ -30,7 +30,7 @@ help:
 	@echo "Also: build, signed, signed-dry-run, demo, demo-tui, demo-rust-tui, rust-engine,"
 	@echo "      test, test-rust, test-owner, test-key-use, test-mcp, test-tui, check, package, brand-*"
 preview:
-	$(RUST_CARGO) build --locked --release --manifest-path rust/Cargo.toml -p chain-tui
+	$(RUST_CARGO) build --locked --release --manifest-path Cargo.toml -p chain-tui
 	$(RUST_TUI) --demo
 production:
 	node scripts/build-native.mjs
@@ -43,15 +43,15 @@ production:
 run-rust:
 	@$(MAKE) --no-print-directory preview
 demo-rust-tui:
-	$(RUST_CARGO) run --locked --release --manifest-path rust/Cargo.toml -p chain-tui -- --demo
+	$(RUST_CARGO) run --locked --release --manifest-path Cargo.toml -p chain-tui -- --demo
 # The Rust engine is built automatically when missing or stale; rust-engine forces a rebuild.
 engine:
 	@python3 scripts/build-rust-engine.py --apple --if-stale
 rust-engine:
 	python3 scripts/build-rust-engine.py --apple
 test-rust:
-	$(RUST_CARGO) test --locked --manifest-path rust/Cargo.toml
-	$(RUST_CARGO) clippy --locked --manifest-path rust/Cargo.toml --all-targets -- -D warnings
+	$(RUST_CARGO) test --locked --manifest-path Cargo.toml
+	$(RUST_CARGO) clippy --locked --manifest-path Cargo.toml --all-targets -- -D warnings
 ifneq ($(filter Darwin Linux,$(shell uname -s)),)
 	python3 Tests/rust-audit-abi.test.py
 endif
@@ -66,11 +66,11 @@ test: engine
 	swift test --force-resolved-versions
 .PHONY: test-key-use
 test-key-use: engine
-	$(RUST_CARGO) build --locked --manifest-path rust/Cargo.toml -p chain-tui
+	$(RUST_CARGO) build --locked --manifest-path Cargo.toml -p chain-tui
 	swift build --force-resolved-versions --product chain
 	python3 Tests/key-use.test.py
 test-tui:
-	$(RUST_CARGO) build --release --locked --manifest-path rust/Cargo.toml -p chain-tui
+	$(RUST_CARGO) build --release --locked --manifest-path Cargo.toml -p chain-tui
 	python3 -m venv .build/tui-venv
 	.build/tui-venv/bin/pip install -r Tests/requirements-tui.txt
 ifeq ($(shell uname -s),Darwin)
@@ -83,7 +83,7 @@ endif
 	python3 Tests/mcp-scoped-read.test.py --portable
 	.build/tui-venv/bin/python Tests/workspace.test.py
 test-tui-performance:
-	$(RUST_CARGO) build --release --locked --manifest-path rust/Cargo.toml -p chain-tui
+	$(RUST_CARGO) build --release --locked --manifest-path Cargo.toml -p chain-tui
 	python3 -m venv .build/tui-venv
 	.build/tui-venv/bin/pip install -r Tests/requirements-tui.txt
 	.build/tui-venv/bin/python Tests/tui-performance.test.py

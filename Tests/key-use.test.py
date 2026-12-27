@@ -25,7 +25,7 @@ class KeyUse(unittest.TestCase):
         self.cli = self.root / "chain"
         self.tui = self.root / "chain-tui"
         shutil.copy2(ROOT / ".build/debug/chain", self.cli)
-        shutil.copy2(ROOT / "rust/target/debug/chain-tui", self.tui)
+        shutil.copy2(ROOT / "target/debug/chain-tui", self.tui)
         self.env = {"HOME": str(self.root), "CHAIN_HOME": str(self.root / "device"),
                     "PATH": "/usr/bin:/bin", "LANG": "en_US.UTF-8"}
         self.db("create")

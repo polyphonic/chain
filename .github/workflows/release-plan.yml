@@ -3,9 +3,16 @@ on:
   push:
     branches: [production]
     paths:
-      - 'Sources/**'
-      - 'rust/**'
-      - 'bin/**'
+      - 'apple/**'
+      - 'core/**'
+      - 'windows/**'
+      - 'linux/**'
+      - 'terminal/**'
+      - 'integrations/**'
+      - 'packaging/bin/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'Package.swift'
       - 'package.json'
       - '.github/workflows/release-plan.yml'
       - 'site/scripts/draft.mjs'
