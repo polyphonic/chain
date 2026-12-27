@@ -19,7 +19,7 @@ unicode-width = "=0.2.0"
 crossterm = { version = "=0.28.1", features = ["use-dev-tty"] }
 unicode-segmentation = "=1.12.0"
 unicode-normalization = "=0.1.24"
-interprocess = "=2.4.9"
+interprocess = "=2.4.11"
 
 [features]
 # Local developer builds may use the full one-hour session for testing.
