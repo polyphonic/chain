@@ -5,7 +5,11 @@
       "!**/package-lock.json",
       "!core/vendor",
       "!core/THIRD_PARTY_NOTICES.md",
-      "!packaging/brand"
+      "!packaging/brand/geometry/vendor",
+      "!packaging/brand/geometry/current/mesh.json",
+      "!packaging/brand/guide-app",
+      "!packaging/brand/provenance.json",
+      "!packaging/brand/contrast.json"
     ]
   }
 }
