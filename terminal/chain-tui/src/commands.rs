@@ -15,7 +15,7 @@ use std::{
 };
 
 pub fn discover(args: &[OsString]) -> io::Result<bool> {
-    let mac = args.len() == 1 && args[0] == "--mac-command-menu";
+    let mac = !cfg!(windows) && args.len() == 1 && args[0] == "--mac-command-menu";
     let edition = if mac { Edition::Mac } else { Edition::Portable };
     let interactive = io::stdin().is_terminal()
         && io::stdout().is_terminal()
@@ -59,7 +59,7 @@ pub fn discover(args: &[OsString]) -> io::Result<bool> {
 }
 
 // Search vocabulary only. These phrases are never accepted as executable aliases.
-fn tasks(name: &str) -> &'static str {
+fn tasks(edition: Edition, name: &str) -> &'static str {
     match name {
         "tui" => "open browse library vault keepass kdbx demo",
         "search" => "find item login password api key",
@@ -78,6 +78,9 @@ fn tasks(name: &str) -> &'static str {
         "grant list" => "agent permissions access",
         "grant revoke" => "remove access",
         "trash restore" => "undo delete recover item",
+        "db recycle-bin restore" | "windows restore" if edition == Edition::Portable => {
+            "undo delete recover item recycle bin"
+        }
         "totp import" => "add 2fa one time code",
         "backup" => "back up encrypt vault",
         "doctor" => "fix troubleshoot diagnostics",
@@ -101,14 +104,14 @@ fn matches(edition: Edition, query: &str) -> Vec<&'static Command> {
             0
         } else if cmd.name.starts_with(query) {
             1
-        } else if contains_all(tasks(cmd.name)) || contains_all(cmd.name) {
+        } else if contains_all(tasks(edition, cmd.name)) || contains_all(cmd.name) {
             2
         } else if contains_all(
             &format!(
                 "{} {} {} {} {} {}",
                 cmd.name,
                 cmd.shortcut.unwrap_or(""),
-                tasks(cmd.name),
+                tasks(edition, cmd.name),
                 group,
                 cmd.summary,
                 cmd.arguments
@@ -296,5 +299,10 @@ mod tests {
             assert_eq!(matches(Edition::Mac, query)[0].name, name, "{query}");
         }
         assert!(matches(Edition::Portable, "add password").is_empty());
+        #[cfg(windows)]
+        assert_eq!(
+            matches(Edition::Portable, "undo delete")[0].name,
+            "db recycle-bin restore"
+        );
     }
 }

@@ -90,6 +90,36 @@ struct Batch {
 }
 
 impl AuditStore {
+    /// Import a validated set atomically. Retrying after an interruption accepts
+    /// an identical event, but never overwrites a conflicting event ID.
+    #[cfg(windows)]
+    pub fn import_legacy(&self, rows: &[crate::Row]) -> Result<(), Error> {
+        self.check_live_file()?;
+        let tx = self.db.unchecked_transaction()?;
+        for crate::Row { event, details } in rows {
+            crate::validate(event, details)?;
+            Receipt {
+                id: crate::parse_id(&event.id)?,
+                time: event.time,
+                actor: event.actor.clone(),
+                operation: event.operation.clone(),
+                item: event.item_id.as_deref().map(crate::parse_id).transpose()?,
+                outcome: event.outcome.clone(),
+                request: crate::parse_id(&event.request_id)?,
+                action: details.action.name().into(),
+                fields: details.fields.clone(),
+                grant: details.grant,
+                approval: details.approval.map(|a| match a {
+                    Approval::OnUse => "onUse".into(),
+                    Approval::Automatic => "automatic".into(),
+                }),
+            }
+            .merge(self)?;
+        }
+        self.check_live_file()?;
+        tx.commit()?;
+        Ok(())
+    }
     /// This owner decision applies only to this database on this device.
     /// The receipt replicates; the local authorization marker does not.
     pub fn repair_marker(&self, source: &str, authorize: bool) -> Result<(), Error> {

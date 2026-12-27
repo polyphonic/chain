@@ -101,7 +101,13 @@ pub(super) fn private(path: &Path, directory: bool) -> Result<(), Error> {
         return Err(Error::UnsafeLocation);
     }
     #[cfg(windows)]
-    chain_windows::private(path).map_err(|_| Error::UnsafeLocation)?;
+    {
+        chain_windows::private(path).map_err(|_| Error::UnsafeLocation)?;
+        if !directory {
+            let file = fs::File::open(path).map_err(io_error)?;
+            chain_windows::private_file(&file).map_err(|_| Error::UnsafeLocation)?;
+        }
+    }
     #[cfg(target_vendor = "apple")]
     crate::apple::check_acl(path)?;
     #[cfg(unix)]

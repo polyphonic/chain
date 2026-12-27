@@ -55,6 +55,14 @@ fn run() -> io::Result<()> {
     if commands::discover(&args)? {
         return Ok(());
     }
+    #[cfg(windows)]
+    if args.first().is_some_and(|word| word == "agent") {
+        return vaults::agent::command(&args[1..]);
+    }
+    #[cfg(windows)]
+    if args.starts_with(&["key".into(), "sign".into()]) {
+        return vaults::command::sign(&args[2..]);
+    }
     if args.first().is_some_and(|word| word == "vault") {
         return vaults::aliases::command(&args);
     }
@@ -348,7 +356,11 @@ fn configuration(args: &[std::ffi::OsString]) -> io::Result<Mode> {
     let invalid = || {
         io::Error::new(
             io::ErrorKind::InvalidInput,
-            "Usage: chain-tui --demo OR --live --helper /absolute/path/to/signed/chain [--vault UUID|ALIAS]",
+            if cfg!(windows) {
+                "Usage: chain-tui.exe tui [--demo | --kdbx FILE]. See chain-tui.exe help --all."
+            } else {
+                "Usage: chain-tui --demo OR --live --helper /absolute/path/to/signed/chain [--vault UUID|ALIAS]"
+            },
         )
     };
     if args.len() == 1 && args[0] == "--demo" {

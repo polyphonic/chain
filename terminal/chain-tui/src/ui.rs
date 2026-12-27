@@ -483,7 +483,11 @@ impl App {
         if !self.usable() {
             self.hide();
             frame.paint(
-                TextRows::new("Chain demo\nResize to 50 x 12\nq quit"),
+                TextRows::new(if cfg!(windows) {
+                    "Chain demo\nResize to 50 x 12\nq exit"
+                } else {
+                    "Chain demo\nResize to 50 x 12\nq quit"
+                }),
                 self.size,
             );
             return;
@@ -520,7 +524,11 @@ impl App {
         };
         if self.locked {
             frame.paint(
-                TextRows::new("Demo locked\n\nEnter to unlock demo • q to quit\nThe demo needs no password or Touch ID.")
+                TextRows::new(if cfg!(windows) {
+                    "Demo locked\n\nEnter to unlock demo • q to exit\nNo password or Windows Hello required."
+                } else {
+                    "Demo locked\n\nEnter to unlock demo • q to quit\nThe demo needs no password or Touch ID."
+                })
                     .style(theme.panel())
                     .block(pane(" LOCKED ".into(), true)),
                 rows[1],
@@ -679,6 +687,8 @@ impl App {
                 Line::from(
                     if frame.widgets && self.size.width >= 66 && self.mode == Mode::Browse {
                         ""
+                    } else if cfg!(windows) {
+                        "F2 Actions   N New   E Edit   Ctrl-L Lock   Q Exit"
                     } else {
                         "F2 Actions   N New   E Edit   Ctrl-L Lock   Q Quit"
                     },
@@ -749,7 +759,10 @@ const ACTION_BAR: &[crate::workspace::session::Shortcut] = &[
     ("E Edit", KeyCode::Char('e')),
     ("* Favorite", KeyCode::Char('*')),
     ("Ctrl-L Lock", KeyCode::Char('l')),
-    ("Q Quit", KeyCode::Char('q')),
+    (
+        if cfg!(windows) { "Q Exit" } else { "Q Quit" },
+        KeyCode::Char('q'),
+    ),
 ];
 
 impl crate::workspace::session::Model for App {
