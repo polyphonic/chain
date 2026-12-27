@@ -280,7 +280,10 @@ pub fn menu(
     let choice = Rc::new(Cell::new(None));
     let relock = Rc::new(Cell::new(false));
     let exit = Rc::new(Cell::new(false));
-    let deadline = Instant::now() + Duration::from_secs(300);
+    let lifetime = Duration::from_secs(300);
+    #[cfg(windows)]
+    let lifetime = lifetime.min(crate::theme::idle_timeout());
+    let deadline = Instant::now() + lifetime;
     let tick = Rc::new(Cell::new(SystemTime::now()));
     app.set_interval(Duration::from_millis(100), {
         let tick = tick.clone();

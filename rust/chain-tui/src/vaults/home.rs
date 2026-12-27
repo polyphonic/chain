@@ -74,7 +74,7 @@ fn tiles(store: &Store, apple: bool, mac_default: Option<uuid::Uuid>) -> Vec<Til
         "Register an existing .kdbx",
         "Choose a vault on this device or in a synced folder. Chain remembers its location.",
     );
-    #[cfg(unix)]
+    #[cfg(any(unix, windows))]
     add(2, "general", "General", "Security  ·  Clipboard", "Choose when an idle library locks. Copied secrets clear after 30 seconds or sooner when a code expires.");
     add(
         2,
@@ -155,7 +155,7 @@ fn tiles(store: &Store, apple: bool, mac_default: Option<uuid::Uuid>) -> Vec<Til
 
 pub(super) fn preferences(action: String, apple: bool) -> io::Result<Option<String>> {
     let (title, choices) = match action.as_str() {
-        #[cfg(unix)]
+        #[cfg(any(unix, windows))]
         "general" => {
             let times = crate::theme::IDLE_CHOICES;
             let current = crate::theme::idle_timeout().as_secs();

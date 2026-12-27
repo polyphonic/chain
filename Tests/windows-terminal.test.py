@@ -41,12 +41,12 @@ class WindowsTerminal(unittest.TestCase):
         self.addCleanup(terminal.close, True)
         transcript = ""
 
-        def expect(marker, key=None):
+        def expect(marker, key=None, timeout=6):
             nonlocal transcript
             if key is not None:
                 terminal.write(key)
             received = ""
-            end = time.monotonic() + 6
+            end = time.monotonic() + timeout
             while True:
                 remaining = end - time.monotonic()
                 visible = re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]", "", received)
@@ -109,6 +109,49 @@ class WindowsTerminal(unittest.TestCase):
         expect("Key file path", master + "\r")
         expect(marker, "\r")
         return terminal, expect, capture
+
+    def test_keepass_terminal_preferences_survive_restart(self):
+        _, home, file, master, _, _ = self.fixture()
+        idle = Path(home) / "terminal-idle.json"
+        appearance = Path(home) / "terminal-appearance.json"
+
+        def save(general, keys):
+            terminal, expect, capture = self.open_library(home, file, master, "All items")
+            expect("General", ",")
+            if general:
+                expect("Lock after inactivity", "\r")
+            else:
+                expect("Metal", "\x1b[B\r")
+            if keys:
+                terminal.write(keys)
+            expect("Enter Unlock", "\r")
+            expect("\x1b[?1049l", "q")
+            self.assertFalse(master in capture())
+
+        save(True, "\x1b[A" * 2)
+        self.assertEqual(idle.read_bytes(), b"60")
+        save(False, "\x1b[C\t\x1b[C")
+        expected = {"version": 1, "accent": "999", "light": True}
+        self.assertEqual(json.loads(appearance.read_bytes()), expected)
+        save(False, "")
+        self.assertEqual(json.loads(appearance.read_bytes()), expected)
+        save(True, "")
+        self.assertEqual(idle.read_bytes(), b"60")
+        idle.write_bytes(b"86400")
+        save(True, "")
+        self.assertEqual(idle.read_bytes(), b"300")
+
+    @unittest.skipUnless(os.environ.get("CHAIN_TEST_IDLE") == "1", "Set CHAIN_TEST_IDLE=1 for the one-minute lock test")
+    def test_keepass_idle_locks_folder_picker(self):
+        _, home, file, master, _, _ = self.fixture()
+        (Path(home) / "terminal-idle.json").write_bytes(b"60")
+        _, expect, capture = self.open_library(home, file, master, "All items")
+        expect("All folders and tags", "\x1bOR")
+        started = time.monotonic()
+        expect("Enter Unlock", timeout=72)
+        self.assertGreater(time.monotonic() - started, 55)
+        expect("\x1b[?1049l", "q")
+        self.assertFalse(master in capture())
 
     def test_keepass_filter_and_edit_selected_tags(self):
         _, home, file, master, secret, db = self.fixture()

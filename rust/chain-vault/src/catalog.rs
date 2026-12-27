@@ -734,6 +734,77 @@ impl Store {
     }
 }
 
+/// Terminal preferences live beside the catalog. Callers cannot supply a path
+/// or use a preference update to replace a vault or its registration.
+#[cfg(windows)]
+#[derive(Clone, Copy)]
+pub enum TerminalPreference {
+    Idle,
+    Appearance,
+}
+
+#[cfg(windows)]
+impl TerminalPreference {
+    fn name(self) -> &'static str {
+        match self {
+            Self::Idle => "terminal-idle.json",
+            Self::Appearance => "terminal-appearance.json",
+        }
+    }
+
+    pub fn read(self) -> io::Result<Vec<u8>> {
+        self.read_in(&default_directory()?)
+    }
+
+    fn read_in(self, home: &Path) -> io::Result<Vec<u8>> {
+        chain_windows::private(home)?;
+        files::read_private(&home.join(self.name()), 1024)
+    }
+
+    pub fn save(self, bytes: &[u8]) -> io::Result<()> {
+        self.save_in(&default_directory()?, bytes)
+    }
+
+    fn save_in(self, home: &Path, bytes: &[u8]) -> io::Result<()> {
+        if bytes.len() > 1024 {
+            return Err(invalid("Terminal preference exceeds 1 KiB"));
+        }
+        files::private_dir(home)?;
+        let path = home.join(self.name());
+        let staged = files::stage(&path, bytes)?;
+        files::require_private(staged.as_file())?;
+        match files::read_private(&path, 1024) {
+            Ok(_) => staged.persist(&path),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => staged.persist_noclobber(&path),
+            Err(e) => return Err(e),
+        }
+        .map(drop)
+        .map_err(|e| e.error)
+    }
+}
+
+#[cfg(all(windows, test))]
+#[test]
+fn terminal_preferences_refuse_linked_and_oversized_files() {
+    let root = tempfile::tempdir().unwrap();
+    let home = root.path().join("device");
+    let pref = TerminalPreference::Idle;
+    let path = home.join(pref.name());
+    pref.save_in(&home, b"60").unwrap();
+    assert!(pref.save_in(&home, &[0; 1025]).is_err());
+    assert_eq!(pref.read_in(&home).unwrap(), b"60");
+    let link = root.path().join("linked");
+    std::fs::hard_link(&path, &link).unwrap();
+    assert!(pref.read_in(&home).is_err());
+    assert!(pref.save_in(&home, b"300").is_err());
+    assert_eq!(std::fs::read(&link).unwrap(), b"60");
+    std::fs::remove_file(&link).unwrap();
+    std::fs::write(&path, [0; 1025]).unwrap();
+    assert!(pref.read_in(&home).is_err());
+    assert!(pref.save_in(&home, b"300").is_err());
+    assert_eq!(std::fs::metadata(&path).unwrap().len(), 1025);
+}
+
 pub fn default_directory() -> io::Result<PathBuf> {
     if let Some(v) = std::env::var_os("CHAIN_HOME") {
         let p = PathBuf::from(v);
