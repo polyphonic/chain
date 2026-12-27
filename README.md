@@ -10,7 +10,7 @@
   <strong>Open-source password manager for humans and agents.</strong>
 </p>
 
-Search logins, copy verification codes and manage SSH keys from your Mac terminal. Open a KeePass `.kdbx` file or create a Chain vault in iCloud Keychain. Your KeePass file still opens in other KeePass apps.
+Find a login, copy a verification code or manage your SSH keys without leaving the terminal. Open the KeePass `.kdbx` file you already use or start a Chain vault in iCloud Keychain. You choose exactly which fields your agents can read.
 
 <p align="center">
   <a href="https://chainpasswords.com/beta">
@@ -19,26 +19,38 @@ Search logins, copy verification codes and manage SSH keys from your Mac termina
       width="48"
       height="48"
       alt=""
-    ><br>
-    <strong>Join the Chain beta waitlist</strong>
-  </a><br>
-  We send iPhone and iPad invitations through TestFlight and Mac invitations by
-  email.<br>
-  Windows and Linux support is coming soon.
+    ><br><br>
+    <strong>Join the TestFlight</strong>
+  </a>
 </p>
 
-## Try Chain
+## Install Chain
 
-You can use the CLI without an invitation. On an Apple silicon Mac with macOS 15 or later:
+The CLI beta is open to everyone on Apple silicon Macs running macOS 15 or later. Windows and Linux support is coming soon.
+
+Choose one installer. Both include the same signed CLI and terminal UI.
+
+**npm** (arm64 Node.js 22 or later)
+
+```sh
+npm install -g chain
+```
+
+**Homebrew** (no Node.js required)
 
 ```sh
 brew install polyphonic/chain/tap
+```
+
+Chain’s first native npm release was `0.5.0-beta.1`. Versions through `0.4.2` and `1.0.0` belong to a different project.
+
+## Try the demo
+
+```sh
 chain tui --demo
 ```
 
-Press `/` to search the sample logins, Enter to open one and Ctrl-L to lock. Run `chain tui` to open your own vault.
-
-Prefer npm? With arm64 Node.js 22 or later, use `npm install -g chain` **instead of** Homebrew. Both install the same signed beta. Older npm releases through `0.4.2` and `1.0.0` belong to a different project.
+Press `/` to search the sample logins, Enter to open one and Ctrl-L to lock. When you’re ready, run `chain tui` to open your own vault.
 
 ## Let an agent use a credential
 
