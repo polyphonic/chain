@@ -63,23 +63,36 @@ public final class KeychainStore: VaultStore, VaultCatalog, ConditionalSecretSto
         }
     }
     func itemAttributes(_ item: SecretItem, vaultName: String) throws -> [String: Any] {
-        try itemAttributes(item.summary, vaultName: vaultName, existingKind: appKind(item))
+        try itemAttributes(item.summary, vaultName: vaultName, existingKind: appKind(item), schema: item.schemaVersion)
     }
-    func itemAttributes(_ summary: ItemSummary, vaultName: String, existingKind: String? = nil) throws -> [String: Any] {
+    func itemAttributes(_ summary: ItemSummary, vaultName: String, existingKind: String? = nil,
+                        schema: Int? = nil) throws -> [String: Any] {
+        var attributes = itemDisplay(summary, vaultName: vaultName, existingKind: existingKind, schema: schema)
+        attributes[kSecAttrGeneric as String] = try Codec.encode(summary)
+        return attributes
+    }
+
+    private func itemDisplay(_ summary: ItemSummary, vaultName: String, existingKind: String?,
+                             schema: Int?) -> [String: Any] {
         // Keep concrete labels through a metadata-only vault rename. Never copy
         // arbitrary Keychain descriptions, attachment names or key data into labels.
-        let display: String? = switch (summary.category, existingKind) {
-        case (.apiKey, "Chain Secret"): "Secret"
-        case (.secureNote, "Chain File"): "File"
-        case (.secureNote, "Chain Key File"): "Key File"
-        case (.secureNote, "Chain OpenPGP Link") where summary.storagePolicy == .localOnly: "OpenPGP Link"
+        let display: (name: String, category: String)? = switch (summary.category, existingKind) {
+        case (.apiKey, "Chain Secret"): ("Secret", "secret")
+        case (.secureNote, "Chain File"): ("File", "file")
+        case (.secureNote, "Chain Key File"): ("Key File", "key-file")
+        case (.secureNote, "Chain OpenPGP Link") where summary.storagePolicy == .localOnly: ("OpenPGP Link", "openpgp-link")
         default: nil
         }
-        let kind = display.map { "Chain " + $0 } ?? summary.category.keychainKind
-        return [kSecAttrGeneric as String: try Codec.encode(summary),
-         kSecAttrLabel as String: summary.id == FolderCatalog.recordID ? KeychainNaming.vault(vaultName) + " • Folders" : KeychainNaming.item(vault: vaultName, displayCategory: display ?? summary.category.keychainCategory, title: summary.label),
-         kSecAttrDescription as String: summary.id == FolderCatalog.recordID ? "Chain Folder Catalog" : kind,
-         kSecAttrComment as String: "vault:\(vaultName) category:\(summary.category.rawValue) id:\(summary.id.uuidString.lowercased()) schema:1"]
+        let kind = display.map { "Chain " + $0.name } ?? summary.category.keychainKind
+        let category = summary.id == FolderCatalog.recordID ? "folder-catalog" : (display?.category ?? summary.category.rawValue)
+        // A summary alone can't tell us the payload version. Comments never drive decoding.
+        let version = schema.map { " schema:\($0)" } ?? ""
+        let folders = summary.id == FolderCatalog.recordID
+        let label = folders ? KeychainNaming.vault(vaultName) + " • Folders" :
+            KeychainNaming.item(vault: vaultName, displayCategory: display?.name ?? summary.category.keychainCategory, title: summary.label)
+        return [kSecAttrLabel as String: label,
+                kSecAttrDescription as String: folders ? "Chain Folder Catalog" : kind,
+                kSecAttrComment as String: "category:\(category)\(version)"]
     }
     func storageAttributes(_ policy: RecordStoragePolicy) throws -> [String: Any] {
         if storage == .disposableFixture {
@@ -92,7 +105,8 @@ public final class KeychainStore: VaultStore, VaultCatalog, ConditionalSecretSto
     private func descriptorAttributes(_ descriptor: VaultDescriptor) throws -> [String: Any] {
         [kSecAttrGeneric as String: try Codec.encode(descriptor),
          kSecAttrLabel as String: KeychainNaming.vault(descriptor.name),
-         kSecAttrDescription as String: "Chain Vault"]
+         kSecAttrDescription as String: "Chain Vault",
+         kSecAttrComment as String: "category:vault schema:\(descriptor.schemaVersion)"]
     }
     private func check(_ status: OSStatus) throws {
         lastStatus = status
@@ -122,7 +136,7 @@ public final class KeychainStore: VaultStore, VaultCatalog, ConditionalSecretSto
     }
 
     public func summaries() throws -> [ItemSummary] {
-        try itemRows().map(\.summary)
+        try itemRows().map(\.summary).sorted { $0.createdAt < $1.createdAt }
     }
 
     public func summary(_ id: UUID) throws -> ItemSummary? {
@@ -132,7 +146,8 @@ public final class KeychainStore: VaultStore, VaultCatalog, ConditionalSecretSto
         return row.summary
     }
 
-    private func itemRows(_ id: UUID? = nil) throws -> [(summary: ItemSummary, kind: String?)] {
+    private typealias ItemRow = (summary: ItemSummary, attributes: [String: Any])
+    private func itemRows(_ id: UUID? = nil) throws -> [ItemRow] {
         var q = query("record", id, policy: nil)
         q[kSecReturnAttributes as String] = true
         q[kSecMatchLimit as String] = kSecMatchLimitAll
@@ -152,8 +167,8 @@ public final class KeychainStore: VaultStore, VaultCatalog, ConditionalSecretSto
             if storage == .iCloud {
                 guard ($0[kSecAttrSynchronizable as String] as? Bool ?? false) == (summary.storagePolicy != .localOnly) else { throw ChainError.storageFailure }
             }
-            return (summary, $0[kSecAttrDescription as String] as? String)
-        }.sorted { $0.0.createdAt < $1.0.createdAt }
+            return (summary, $0)
+        }
     }
 
     /// Aggregate only, scoped to one initialized Chain vault. Other owner clients and
@@ -162,9 +177,9 @@ public final class KeychainStore: VaultStore, VaultCatalog, ConditionalSecretSto
     public func storedItemCount() throws -> Int {
         guard storage == .iCloud, identity != nil else { throw ChainError.unsupported }
         _ = try vaultDescriptor()
-        let rows = try summaries()
+        let rows = try itemRows()
         return rows.lazy.filter {
-            $0.id != FolderCatalog.recordID && $0.linkedLoginID == nil
+            $0.summary.id != FolderCatalog.recordID && $0.summary.linkedLoginID == nil
         }.count
     }
 
@@ -266,6 +281,9 @@ public final class KeychainStore: VaultStore, VaultCatalog, ConditionalSecretSto
         try check(status)
     }
     public func grants() throws -> [Grant] {
+        try grantRows().map(\.grant)
+    }
+    private func grantRows() throws -> [(grant: Grant, attributes: [String: Any])] {
         var q = query("grant")
         // The macOS file-based Keychain rejects returnData + matchLimitAll.
         // Enumerate only our grant accounts, then read each exact UUID.
@@ -290,12 +308,13 @@ public final class KeychainStore: VaultStore, VaultCatalog, ConditionalSecretSto
             guard let data = value as? Data else { throw ChainError.storageFailure }
             let grant = try Codec.decode(Grant.self, data)
             guard grant.id == id else { throw ChainError.storageFailure }
-            return grant
+            return (grant, row)
         }
     }
     private func grantAttributes(_ grant: Grant, vaultName: String) -> [String: Any] {
         [kSecAttrLabel as String: KeychainNaming.vault(vaultName) + " • Permission • " + (grant.agent.isEmpty ? "All Agents" : grant.agent),
-         kSecAttrDescription as String: "Chain Permission"]
+         kSecAttrDescription as String: "Chain Permission",
+         kSecAttrComment as String: "category:permission schema:\(grant.version)"]
     }
     public func insertGrant(_ grant: Grant) throws {
         let name = storage == .disposableFixture ? "Personal" : try vaultDescriptor().name
@@ -306,16 +325,22 @@ public final class KeychainStore: VaultStore, VaultCatalog, ConditionalSecretSto
     // Descriptor account for the isolated CI keychain.
     private static let descriptorAccount = UUID(uuidString: "00000000-0000-0000-0000-000000000001")!
     public func vaultDescriptor() throws -> VaultDescriptor {
+        try descriptorRow().descriptor
+    }
+    private func descriptorRow(includingAttributes: Bool = false) throws -> (descriptor: VaultDescriptor, attributes: [String: Any]) {
         var q = query("vault", identity ?? Self.descriptorAccount)
+        if includingAttributes { q[kSecReturnAttributes as String] = true }
         q[kSecReturnData as String] = true
         q[kSecMatchLimit as String] = kSecMatchLimitOne
         var result: CFTypeRef?
         try check(SecItemCopyMatching(q as CFDictionary, &result))
-        guard let data = result as? Data else { throw ChainError.storageFailure }
+        let attributes = result as? [String: Any] ?? [:]
+        guard let data = includingAttributes ? attributes[kSecValueData as String] as? Data : result as? Data
+        else { throw ChainError.storageFailure }
         let descriptor = try Codec.decode(VaultDescriptor.self, data)
         try descriptor.validate()
         guard identity == nil || identity == descriptor.id else { throw ChainError.storageFailure }
-        return descriptor
+        return (descriptor, attributes)
     }
     public func insertVaultDescriptor(_ descriptor: VaultDescriptor) throws {
         try descriptor.validate()
@@ -334,16 +359,7 @@ public final class KeychainStore: VaultStore, VaultCatalog, ConditionalSecretSto
         if status == errSecItemNotFound { throw ChainError.conflict }
         try check(status)
         // Metadata-only reindex. A failure is resumable by repeating rename; never rewrites secrets.
-        for (summary, kind) in try itemRows() {
-            var q = query("record", summary.id, policy: summary.storagePolicy ?? .iCloud)
-            q[kSecAttrGeneric as String] = try Codec.encode(summary)
-            var labels = try itemAttributes(summary, vaultName: descriptor.name, existingKind: kind)
-            labels.removeValue(forKey: kSecAttrGeneric as String)
-            // A concurrent record writer already uses the new descriptor. Never overwrite
-            // its revision metadata with the stale summary captured by this rename.
-            let status = SecItemUpdate(q as CFDictionary, labels as CFDictionary)
-            if status != errSecItemNotFound { try check(status) }
-        }
+        try refreshItemLabels(vaultName: descriptor.name, reviewedItems: [])
         try refreshGrantLabels(vaultName: descriptor.name)
     }
     /// Update only the display attributes of one authenticated, revision-bound key item.
@@ -374,32 +390,65 @@ public final class KeychainStore: VaultStore, VaultCatalog, ConditionalSecretSto
     /// Refresh human-readable metadata without reading or rewriting credential values.
     /// Safe to repeat after an interrupted naming migration.
     public func refreshDisplayNames(reviewedItems: [SecretItem] = []) throws {
-        let descriptor = try vaultDescriptor()
-        var query = query("vault", identity ?? Self.descriptorAccount)
-        query[kSecAttrGeneric as String] = try Codec.encode(descriptor)
-        var attributes = try descriptorAttributes(descriptor)
-        attributes.removeValue(forKey: kSecAttrGeneric as String)
-        try check(SecItemUpdate(query as CFDictionary, attributes as CFDictionary))
+        let (descriptor, current) = try descriptorRow(includingAttributes: true)
+        let attributes = try descriptorAttributes(descriptor)
+        if let changes = Self.displayChanges(attributes, current: current) {
+            var selector = query("vault", identity ?? Self.descriptorAccount)
+            selector[kSecAttrGeneric as String] = attributes[kSecAttrGeneric as String]
+            try check(SecItemUpdate(selector as CFDictionary, changes as CFDictionary))
+        }
+        try refreshItemLabels(vaultName: descriptor.name, reviewedItems: reviewedItems)
+        try refreshGrantLabels(vaultName: descriptor.name)
+    }
+
+    // Never send the payload, revision or lookup keys in a display-only update.
+    static func displayChanges(_ desired: [String: Any], current: [String: Any]) -> [String: String]? {
+        var changes: [String: String] = [:]
+        for key in [kSecAttrLabel, kSecAttrDescription, kSecAttrComment] {
+            if let value = desired[key as String] as? String, current[key as String] as? String != value {
+                changes[key as String] = value
+            }
+        }
+        return changes.isEmpty ? nil : changes
+    }
+
+    func itemDisplayChanges(_ summary: ItemSummary, current: [String: Any], vaultName: String,
+                            reviewed: SecretItem?) throws -> [String: String]? {
+        let desired: [String: Any]
+        if let reviewed, reviewed.summary == summary {
+            desired = try itemDisplay(summary, vaultName: vaultName, existingKind: appKind(reviewed), schema: reviewed.schemaVersion)
+        } else {
+            var display = itemDisplay(summary, vaultName: vaultName,
+                                      existingKind: current[kSecAttrDescription as String] as? String, schema: nil)
+            // A metadata-only rename can't establish a version. Preserve an existing
+            // version suffix, but drop legacy comments with repeated names and IDs.
+            let key = kSecAttrComment as String
+            if let old = current[key] as? String, let category = display[key] as? String,
+               let version = old.split(separator: ":").last.flatMap({ Int($0) }), version > 0,
+               old == "\(category) schema:\(version)" { display.removeValue(forKey: key) }
+            desired = display
+        }
+        return Self.displayChanges(desired, current: current)
+    }
+
+    private func refreshItemLabels(vaultName: String, reviewedItems: [SecretItem]) throws {
         // Reuse the authenticated snapshot: files and named secrets share
         // storage categories with notes and API keys in the portable schema.
         let reviewed = Dictionary(reviewedItems.map { ($0.summary.id, $0) }, uniquingKeysWith: { first, _ in first })
-        for (summary, oldKind) in try itemRows() {
-            var query = self.query("record", summary.id, policy: summary.storagePolicy ?? .iCloud)
-            query[kSecAttrGeneric as String] = try Codec.encode(summary)
-            let kind: String?
-            if let item = reviewed[summary.id], item.summary == summary { kind = try appKind(item) }
-            else { kind = oldKind }
-            var attributes = try itemAttributes(summary, vaultName: descriptor.name, existingKind: kind)
-            attributes.removeValue(forKey: kSecAttrGeneric as String)
-            let status = SecItemUpdate(query as CFDictionary, attributes as CFDictionary)
+        for (summary, current) in try itemRows() {
+            guard let changes = try itemDisplayChanges(summary, current: current, vaultName: vaultName,
+                                                       reviewed: reviewed[summary.id]) else { continue }
+            // A concurrent writer may already have saved a newer revision.
+            var selector = query("record", summary.id, policy: summary.storagePolicy ?? .iCloud)
+            selector[kSecAttrGeneric as String] = current[kSecAttrGeneric as String]
+            let status = SecItemUpdate(selector as CFDictionary, changes as CFDictionary)
             if status != errSecItemNotFound { try check(status) }
         }
-        try refreshGrantLabels(vaultName: descriptor.name)
     }
     private func refreshGrantLabels(vaultName: String) throws {
-        for grant in try grants() {
-            let status = SecItemUpdate(self.query("grant", grant.id) as CFDictionary,
-                grantAttributes(grant, vaultName: vaultName) as CFDictionary)
+        for (grant, current) in try grantRows() {
+            guard let changes = Self.displayChanges(grantAttributes(grant, vaultName: vaultName), current: current) else { continue }
+            let status = SecItemUpdate(query("grant", grant.id) as CFDictionary, changes as CFDictionary)
             if status != errSecItemNotFound { try check(status) }
         }
     }

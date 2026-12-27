@@ -48,8 +48,9 @@ struct AppleAuditKey: AuditKeyCustody {
     }
     func add(_ state: Data) throws {
         var q = selector
-        q[kSecAttrLabel as String] = "Chain Access History (This Device)"
+        q[kSecAttrLabel as String] = "Chain • This Device • Access History"
         q[kSecAttrDescription as String] = "Chain Audit Key"
+        q[kSecAttrComment as String] = "category:audit-key"
         q[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
         q[kSecValueData as String] = state
         guard SecItemAdd(q as CFDictionary, nil) == errSecSuccess else { throw ChainError.auditFailure }
