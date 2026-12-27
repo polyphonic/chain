@@ -4,6 +4,24 @@ on:
 permissions:
   contents: read
 jobs:
+  linux:
+    strategy:
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: make install-linux DESTDIR="$RUNNER_TEMP/stage" PREFIX=/usr
+      - name: Check the staged binary with an empty catalog
+        run: |
+          export CHAIN_HOME="$(mktemp -d)"
+          export CHAIN_KDBX_BINARY="$RUNNER_TEMP/stage/usr/bin/chain"
+          "$CHAIN_KDBX_BINARY" engine self-test --require-rust
+          "$CHAIN_KDBX_BINARY" help agent config
+          python3 Tests/mcp-scoped-read.test.py --portable
   terminal:
     runs-on: ubuntu-24.04
     timeout-minutes: 30

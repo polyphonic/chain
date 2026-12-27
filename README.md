@@ -28,7 +28,9 @@ Find a login, copy a verification code or manage your SSH keys without leaving t
 
 ## Install Chain
 
-The CLI beta is open to everyone on Apple silicon Macs running macOS 15 or later. Windows and Linux support is coming soon.
+On Linux, [build the KeePass CLI, terminal UI and MCP server from source](linux/ARCHITECTURE.md). This is a development build for x86-64 and ARM64 Linux with glibc.
+
+The packaged CLI beta runs on Apple silicon Macs with macOS 15 or later. Windows support is coming soon.
 
 Choose one installer. Both include the same signed CLI and terminal UI.
 

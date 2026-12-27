@@ -61,6 +61,12 @@ pub(super) fn manage(access: &Access, session: &Session) -> io::Result<()> {
                 .parse()
                 .map_err(|_| io::Error::other("Enter a duration in minutes"))?;
             let modes = [
+                #[cfg(target_os = "linux")]
+                (
+                    "Ask on each read".into(),
+                    "Requires biometric FIDO2 quick unlock".into(),
+                ),
+                #[cfg(not(target_os = "linux"))]
                 ("Ask on each read".into(), String::new()),
                 ("Automatic".into(), String::new()),
             ];

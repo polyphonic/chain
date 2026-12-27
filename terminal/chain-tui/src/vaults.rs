@@ -37,7 +37,7 @@ pub fn run(args: &[OsString]) -> io::Result<Option<Vec<OsString>>> {
             "chain: terminalRequired; vault selection requires an interactive terminal",
         ));
     }
-    let helper = if args.len() == 3 && args[1] == "--helper" {
+    let helper = if cfg!(target_os = "macos") && args.len() == 3 && args[1] == "--helper" {
         match PathBuf::from(&args[2]).canonicalize() {
             Ok(path) if path.is_file() => Some(path),
             _ => {
@@ -527,13 +527,25 @@ fn discover_apple(
     Ok((found, preferred))
 }
 
-pub fn explicit(path: &Path) -> io::Result<bool> {
+pub fn registered(selector: &str) -> io::Result<bool> {
+    require_terminal()?;
+    let mut store = Store::open(&catalog::default_directory()?)?;
+    let id = aliases::registered_id(&store, selector)?;
+    manage(&mut store, id, false)
+}
+
+fn require_terminal() -> io::Result<()> {
     if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
         return Err(io::Error::new(
             io::ErrorKind::Unsupported,
             "KDBX owner actions require an interactive terminal",
         ));
     }
+    Ok(())
+}
+
+pub fn explicit(path: &Path) -> io::Result<bool> {
+    require_terminal()?;
     let path = path.canonicalize().map_err(|error| {
         io::Error::new(error.kind(), "Vault moved, offline or inaccessible. Run --vaults to locate the original or retry; no replacement was created")
     })?;
@@ -724,6 +736,9 @@ fn tools(store: &mut Store, id: Uuid, quick: &mut Quick) -> io::Result<()> {
             ("j", "Open agent sharing window"),
             ("audit", "Recent access activity"),
             ("space", "Check history capacity"),
+            #[cfg(target_os = "linux")]
+            ("b", "Enable biometric FIDO2 quick unlock"),
+            #[cfg(not(target_os = "linux"))]
             ("b", "Enable device quick unlock"),
             ("z", "Forget quick unlock"),
             ("f", "Change master password or key file"),

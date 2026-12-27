@@ -35,7 +35,7 @@ fn main() {
         ("Diagnostics and integration", "diagnostics", "Check support locally and distinguish owner sessions from MCP.",
          "Compare `capabilities` with `help --json` before scripting. Capabilities describe the backend; help describes the parser. A successful self-test uses sample data and says nothing about device entitlements. Never give an agent access to the owner session."),
         ("Commands", "portable", "Check the smaller command set for the standalone terminal build.",
-         "Use `chain /absolute/path/Personal.kdbx` for the library or [chain db](./db) for individual file operations. The portable build supports password generation and a local KeePass MCP server. Keychain access and clipboard copies require the signed Mac build. The [package installers](/docs/guide) target macOS."),
+         "On x86-64 or ARM64 Linux with glibc, run `make linux` from the source checkout to build `dist/linux/chain`. Use `chain /absolute/path/Personal.kdbx` for the library or [chain db](./db) for individual file operations. `chain agent config` prints client settings for a registered KeePass vault. Keychain access and clipboard copies require the signed Mac build. The [package installers](/docs/guide) target macOS."),
     ];
     let mut total = 0;
     for (section, slug, description, intro) in sections {
@@ -79,15 +79,17 @@ fn main() {
         total += count;
         std::fs::write(format!("content/docs/cli/{slug}.mdx"), page).unwrap();
     }
-    // Both executables expose the same file commands. Only document them once.
+    // The Mac clipboard command is the only exception to the shared file list.
     let files = |edition: Edition| {
         edition
             .commands()
-            .filter(|(group, _)| *group == "Database files")
+            .filter(|(group, cmd)| *group == "Database files" && cmd.name != "db clip")
             .map(|(_, cmd)| cmd.usage())
             .collect::<Vec<_>>()
     };
     assert_eq!(files(Edition::Mac), files(Edition::Portable));
+    assert!(Edition::Mac.find("db clip").is_some());
+    assert!(Edition::Portable.find("db clip").is_none());
     let mac = Edition::Mac.commands().count();
     let portable = Edition::Portable.commands().count();
     assert_eq!(total + files(Edition::Mac).len(), mac + portable);

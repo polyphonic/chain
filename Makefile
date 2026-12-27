@@ -26,9 +26,20 @@ endif
 help:
 	@echo "Everyday:"
 	@echo "  make preview                     Rust terminal app on synthetic data (no signing)"
+	@echo "  make linux                       Build the portable Linux CLI, TUI and MCP server"
 	@echo "  make production                  signed Polyphonic CLI on your vault"
 	@echo "Also: build, signed, signed-dry-run, demo, demo-tui, demo-rust-tui, rust-engine,"
 	@echo "      test, test-rust, test-owner, test-key-use, test-mcp, test-tui, check, package, brand-*"
+.PHONY: linux install-linux
+linux:
+	sh linux/build.sh "$(LINUX_TARGET)"
+
+PREFIX ?= $(HOME)/.local
+install-linux: linux
+	install -d "$(DESTDIR)$(PREFIX)/bin" "$(DESTDIR)$(PREFIX)/share/doc/chain"
+	install -m 755 dist/linux/chain "$(DESTDIR)$(PREFIX)/bin/chain"
+	cp -R dist/linux/licenses "$(DESTDIR)$(PREFIX)/share/doc/chain/"
+
 preview:
 	$(RUST_CARGO) build --locked --release --manifest-path Cargo.toml -p chain-tui
 	$(RUST_TUI) --demo

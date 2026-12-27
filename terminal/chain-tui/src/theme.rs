@@ -122,22 +122,15 @@ fn system_light() -> bool {
             .is_some_and(|n| matches!(n, 7 | 15))
     })
 }
-/// A private terminal preference file under `CHAIN_HOME` (or Application
-/// Support). Preferences never hold credential data.
+/// Preferences follow the vault catalog, including its XDG and CHAIN_HOME
+/// overrides. They never hold credential data.
 #[cfg(unix)]
 fn preference_file(name: &str) -> Option<std::path::PathBuf> {
     data_folder().map(|root| root.join(name))
 }
-/// Chain's data folder: `CHAIN_HOME`, or Application Support. The helper keeps
-/// its audit log here too, and refuses it unless it is owner-only.
 #[cfg(unix)]
 fn data_folder() -> Option<std::path::PathBuf> {
-    let root = match std::env::var_os("CHAIN_HOME") {
-        Some(home) => std::path::PathBuf::from(home),
-        None => std::path::PathBuf::from(std::env::var_os("HOME")?)
-            .join("Library/Application Support/Chain"),
-    };
-    root.is_absolute().then_some(root)
+    chain_vault::catalog::default_directory().ok()
 }
 /// Tighten an existing data folder that others can read, so the helper can
 /// start. Earlier builds created it with the default umask.

@@ -439,6 +439,9 @@ impl Guide {
             self.row("chain help folder", "Organize entries in folders");
         } else {
             self.row("chain PATH.kdbx", "Open a KeePass vault");
+            self.row("chain vault list", "Find registered UUIDs and aliases");
+            self.row("chain tui --db ALIAS", "Open a registered vault");
+            self.row("chain help agent config", "Set up a KeePass MCP client");
         }
         self.row("chain db info FILE", "Inspect a database file");
         self.row(

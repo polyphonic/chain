@@ -6,7 +6,24 @@ Only the owner can import files or keys, using the app or terminal. Keychain acc
 
 Run `chain vault list` in the same environment as the launcher. Use `chain --vault my-company mcp --agent build` for a Keychain vault. For a registered KeePass vault, open its sharing window and use `chain mcp --db my-company-2 --agent build`. `--vault`, `--db` and the legacy `--kdbx-vault` accept a UUID or local alias wherever they select a vault by ID. File paths and item IDs keep their existing syntax.
 
-Aliases are local to the device and catalog. A vault rename leaves the alias unchanged. Change the alias separately with `chain vault alias --db my-company-2 --name work-file`. For saved launchers, prefer `chain agent config` on Mac. It writes the resolved UUID into the preview, so later alias edits cannot change the connection.
+Aliases are local to the device and catalog. A vault rename leaves the alias unchanged. Change the alias separately with `chain vault alias --db my-company-2 --name work-file`. For saved launchers, `chain agent config` writes the resolved UUID into the preview, so later alias edits cannot change the connection.
+
+## Share a KeePass field on Linux
+
+Use the [Linux source build](../linux/ARCHITECTURE.md). In the owner's terminal, run `chain vault list` and substitute the registered alias for `example`:
+
+```sh
+chain agent config --db example --agent build --client hermes
+chain tui --db example
+```
+
+Review the JSON and merge the server entry into the client's settings. The command also accepts `opencode`, `claude`, `cursor` and `vscode`. Generate it from the installed executable because it records the absolute path. To configure a client manually, use `chain mcp --db UUID --agent build` over stdio.
+
+1. Open the vault, press F2 and choose **Agent permissions**. Grant one field to `build` for a specific duration. **Ask on each read** requires biometric FIDO2 quick unlock in this session. Without a compatible device and the `fido2-cred` and `fido2-assert` tools, those requests are denied. `--no-prompt` also denies them.
+2. Choose **Open agent sharing window** in Vault tools and enter `build`. Leave that terminal focused. The window closes after five minutes at most, on an idle keypress, or when the terminal reports focus loss.
+3. Run the MCP client as the same Linux user on the same machine. Both processes need access to the same private Unix socket directory under `/tmp`. The launcher name is a label. Another process running as you can use the same name, so only choose **Automatic** for fields you would let that process read during the window.
+
+The server can start with no sharing window. It denies field reads until the owner opens one with a matching grant. For clients that request scoped reads, only `chain_read` is available. Closing the window stops further reads. The host can retain values already returned.
 
 ## Control access on Mac
 

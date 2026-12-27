@@ -19,6 +19,7 @@ use crate::record::{
 pub mod catalog;
 pub mod help;
 pub mod kdbx;
+pub mod launcher;
 use catalog::Edition;
 pub const VERSION: &str = "0.5.0-beta.2\n";
 
@@ -320,10 +321,7 @@ fn agent(args: &mut Args, vault: Option<&str>) -> Result<Stage> {
     match verb.as_str() {
         "config" => {
             check(valid_agent(args.require("--agent")?.as_bytes()))?;
-            check(matches!(
-                args.require("--client")?.as_str(),
-                "opencode" | "hermes" | "claude" | "cursor" | "vscode"
-            ))?;
+            launcher::Client::parse(&args.require("--client")?)?;
             args.flag("--no-prompt");
         }
         "reference" => {
