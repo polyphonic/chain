@@ -50,7 +50,9 @@ export async function stageBrand() {
 
   async function stage(file, sha256) {
     const path =
-      file === "LICENSE" ? resolve(source, "../LICENSE") : join(source, file);
+      file === "LICENSE"
+        ? resolve(import.meta.dirname, "../../LICENSE")
+        : join(source, file);
     if ((await realpath(path)) !== path) {
       throw new Error(`Unexpected brand symlink: ${file}`);
     }
