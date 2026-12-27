@@ -458,7 +458,7 @@ class KeePassWorkspaceTests(Harness):
         self.send(b"\r")
         self.factors()
         if sys.platform == "darwin" and not getattr(self, "declined_touch_id", False):
-            self.answer("Use Touch ID for later unlocks", b"n")
+            self.answer("Use quick unlock for the rest of this session?", b"n")
             self.declined_touch_id = True
         self.until("Item details")
 
