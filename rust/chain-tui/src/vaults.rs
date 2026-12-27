@@ -22,8 +22,6 @@ mod picker;
 mod records;
 pub(crate) mod sharing;
 mod transfer;
-#[cfg(windows)]
-pub(crate) mod windows;
 
 use chain_vault::{
     catalog::{self, Location, Store},
@@ -156,8 +154,6 @@ pub fn run(args: &[OsString]) -> io::Result<Option<Vec<OsString>>> {
                 }
                 "q" => return Ok(Some(vec![])),
                 "appearance" => home::appearance()?,
-                #[cfg(windows)]
-                "windows" => windows::choose()?,
                 #[cfg(target_os = "macos")]
                 "openpgp" if helper.is_some() => openpgp::run(&store, helper.as_ref().unwrap())?,
                 "default" => {

@@ -704,6 +704,26 @@ impl Access {
     }
 
     #[cfg(windows)]
+    pub fn use_passkey<T>(
+        &self,
+        session: &Session,
+        id: Uuid,
+        revision: &str,
+        sign: impl FnOnce(&record::Item) -> io::Result<T>,
+    ) -> io::Result<T> {
+        self.owner_read(session, "read", Some(id), || {
+            let item = session.record(id)?;
+            if item.summary.category != chain_engine::policy::Category::Passkey
+                || item.summary.revision_token() != revision
+                || record::require_user_record(&item).is_err()
+            {
+                return Err(invalid("Review the passkey again"));
+            }
+            sign(&item)
+        })
+    }
+
+    #[cfg(windows)]
     pub fn transfer_password(
         &self,
         session: &Session,

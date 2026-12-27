@@ -30,7 +30,7 @@ impl Edition {
                 Some("help" | "-h" | "--help")
             ));
             if let [prefix, noun, ..] = &args[start..] {
-                if matches!(prefix.as_str(), "db" | "kdbx" | "windows") && noun == "trash" {
+                if matches!(prefix.as_str(), "db" | "kdbx") && noun == "trash" {
                     let mut canonical = args.to_vec();
                     canonical[start + 1] = "recycle-bin".into();
                     return self.help(&canonical, interactive);

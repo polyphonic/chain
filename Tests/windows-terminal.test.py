@@ -31,13 +31,13 @@ class WindowsTerminal(unittest.TestCase):
         catalog = help_text("--json")
         commands = json.loads(catalog)["commands"]
         names = {command["name"] for command in commands}
-        self.assertTrue({"windows recycle-bin", "db recycle-bin list",
+        self.assertFalse(any(name.split()[0] == "windows" for name in names))
+        self.assertTrue({"db recycle-bin list",
                          "db recycle-bin restore", "db recycle-bin purge"} <= names)
         self.assertIn("--recycle-bin", help_text("db", "list"))
         for page in [catalog, help_text("--all"), *(help_text(*cmd["path"]) for cmd in commands)]:
             self.assertNotRegex(page, r"(?i)\b(trash(?:ed)?|keychain|macOS|Mac|iCloud|Finder|Touch ID|Face ID)\b|/path/|⌘")
-        for group in ("db", "windows"):
-            self.assertEqual(help_text(group, "trash"), help_text(group, "recycle-bin"))
+        self.assertEqual(help_text("db", "trash"), help_text("db", "recycle-bin"))
         for verb in ("list", "restore", "purge"):
             self.assertEqual(help_text("db", "trash", verb), help_text("db", "recycle-bin", verb))
 

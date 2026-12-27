@@ -17,7 +17,7 @@ use zeroize::Zeroizing;
 mod native;
 #[cfg(target_os = "windows")]
 #[path = "quick_unlock/windows.rs"]
-mod native;
+pub(crate) mod native;
 #[cfg(target_os = "linux")]
 #[path = "quick_unlock/linux.rs"]
 mod native;

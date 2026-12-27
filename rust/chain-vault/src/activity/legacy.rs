@@ -34,64 +34,6 @@ fn event_id(kind: &[u8], request: Uuid, status: &str) -> String {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Login {
-    request: String,
-    time: f64,
-    operation: String,
-    status: String,
-    item: Option<String>,
-    agent: Option<String>,
-    field: Option<String>,
-}
-
-pub(super) fn windows(dir: &Path) -> io::Result<Vec<Row>> {
-    let mut rows = Vec::new();
-    collect(&dir.join("history"), &mut rows, |path, bytes| {
-        let r: Login = serde_json::from_slice(bytes).map_err(|_| bad())?;
-        let request = id(&r.request)?;
-        let name = format!("{request}-{}.json", r.status);
-        if path.file_name().and_then(|s| s.to_str()) != Some(&name)
-            || (r.agent.is_some() && r.operation != "read")
-            || (r.field.is_some()
-                && (r.operation != "read"
-                    || !matches!(r.field.as_deref(), Some("username" | "password"))))
-            || (r.item.is_none() != (r.operation == "list"))
-        {
-            return Err(bad());
-        }
-        let operation = match r.operation.as_str() {
-            "list" | "read" | "create" | "update" => &r.operation,
-            "purge" => "delete",
-            _ => return Err(bad()),
-        };
-        let outcome = match r.status.as_str() {
-            "completed" => "succeeded",
-            "started" | "failed" => &r.status,
-            _ => return Err(bad()),
-        };
-        let event = AuditEvent {
-            id: event_id(b"chain.login", request, &r.status),
-            request_id: r.request,
-            time: r.time,
-            actor: r
-                .agent
-                .map_or_else(|| "human".into(), |a| format!("agent:{a}")),
-            operation: operation.into(),
-            outcome: outcome.into(),
-            item_id: r.item,
-        };
-        let mut details = Details::for_event(&event);
-        if r.operation == "purge" {
-            details.action = Action::Edit(Edit::Purge);
-        }
-        details.fields.extend(r.field);
-        Ok(Some(Row { event, details }))
-    })?;
-    Ok(rows)
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
 struct Change {
     version: u8,
     vault: String,

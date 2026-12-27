@@ -35,88 +35,6 @@ class WindowsOwner(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         return json.loads(result.stdout)
 
-    def test_windows_logins(self):
-        vault = self.cli("windows", "create")["vault"]
-        other = self.cli("windows", "create")["vault"]
-        def run(action, *args, **kw):
-            return self.cli("windows", action, vault, *args, **kw)
-        def update(action, row, *args, **kw):
-            return run(action, row["id"], "--expected-revision", row["revision"], *args, **kw)
-        def cleanup():
-            for row in run("list"):
-                update("delete", row, "--yes")
-            for row in run("trash"):
-                update("purge", row, "--yes")
-        self.addCleanup(cleanup)
-        self.assertEqual(set(self.cli("windows", "vaults")), {vault, other})
-        payload = dict(label="Café 🗝", username="fixture", password=PASSWORD)
-        run("add", "--stdin-json", payload=dict(payload, password="字"*1000), reject=True)
-        run("add", "--stdin-json", payload=dict(payload, unknown="x"), reject=True)
-        self.assertEqual(run("list"), [])
-        row = run("add", "--stdin-json", payload=payload)
-        self.assertEqual(run("search", "cafe"), [row])
-        self.assertEqual(run("search", "FIXTURE"), [row])
-        self.assertEqual(run("search", "disposable"), [])
-        self.assertNotIn("username", row)
-        self.assertNotIn("password", row)
-        duplicate = run("add", "--stdin-json", payload=payload)
-        self.assertNotEqual(row["id"], duplicate["id"])
-        self.assertEqual(self.cli("windows", "list", other), [])
-        self.cli("windows", "delete", other, row["id"], "--expected-revision", row["revision"], "--yes", reject=True)
-        favorite = update("favorite", row)
-        self.assertTrue(favorite["favorite"])
-        update("edit", row, "--stdin-json", payload=dict(password="new"), reject=True)
-        edited = update("edit", favorite, "--stdin-json", payload=dict(password=PASSWORD+"-new"))
-        self.assertNotEqual(edited["revision"], favorite["revision"])
-        def edit_field(row, field, **kw):
-            return update("edit", row, "--field", field, "--stdin-json", **kw)
-        for field, data in [("label", {"label": ""}), ("username", {"password": PASSWORD}),
-                            ("username", {"username": "new", "label": "wrong"}),
-                            ("notes", {"notes": "new"}), ("label", {"label": "字"*1000})]:
-            edit_field(edited, field, payload=data, reject=True)
-        renamed = edit_field(edited, "label", payload={"label": "Updated title"})
-        self.assertTrue(renamed["favorite"])
-        self.assertEqual(run("search", "updated"), [renamed])
-        edit_field(edited, "username", payload={"username": "stale"}, reject=True)
-        edited = edit_field(renamed, "username", payload={"username": "revised-fixture"})
-        self.assertNotIn("revised-fixture", json.dumps(edited))
-        self.assertEqual(run("search", "revised"), [edited])
-        self.assertEqual(edited["label"], renamed["label"])
-        self.assertNotEqual(edited["revision"], renamed["revision"])
-        update("purge", edited, "--yes", reject=True)
-        update("delete", edited, reject=True)
-        trash = update("delete", edited, "--yes")
-        edit_field(trash, "label", payload={"label": "no edit"}, reject=True)
-        self.assertEqual(run("trash"), [trash])
-        self.assertEqual(run("recycle-bin"), [trash])
-        self.assertEqual(run("list"), [duplicate])
-        restored = update("restore", trash)
-        self.assertEqual(restored["id"], row["id"])
-        self.assertTrue(restored["favorite"])
-        update("purge", update("delete", restored, "--yes"), "--yes")
-        self.assertEqual(run("list"), [duplicate])
-        rows = run("audit", "--item", row["id"], "--actor", "human", "--details")
-        self.assertTrue(all(r["itemID"].lower() == row["id"] for r in rows))
-        self.assertGreaterEqual({r.get("action") for r in rows}, {
-            "record.edit", "record.username.edit", "record.password.edit",
-            "favorite.add", "trash.move", "trash.restore", "trash.purge"})
-        self.assertEqual(len({r["id"] for r in rows}), len(rows))
-        self.assertTrue(all(r["id"] != r["requestID"] for r in rows))
-        failed, = run("audit", "--item", row["id"], "--outcome", "failed", "--limit", "1")
-        self.assertNotIn("action", failed)
-        self.assertTrue(any(r["id"] == failed["id"] for r in rows))
-        self.assertEqual(run("audit", "--actor", "agent:example"), [])
-        for args in [("--actor", "bad"), ("--outcome", "bogus"), ("--limit", "0"),
-                     ("--limit", "10001"), ("--details", "--details"), ("--item", "x")]:
-            run("audit", *args, reject=True)
-        self.assertFalse(list(self.home.glob("Windows Logins/*/history/*.json")))
-        self.assertNotIn("Updated title", json.dumps(rows))
-        self.assertNotIn("fixture", json.dumps(rows))
-        for file in self.home.rglob("*"):
-            if file.is_file():
-                for word in [PASSWORD, "fixture", "Café"]:
-                    self.assertNotIn(word.encode(), file.read_bytes())
-
     def test_keepass_recovery_code_requires_review_and_can_only_be_used_once(self):
         file = self.root / "Codes.kdbx"
         code = RECOVERY
@@ -171,45 +89,6 @@ class WindowsOwner(unittest.TestCase):
         self.assertFalse(code in json.dumps(events))
         saved = [e["itemID"].lower() for e in events if e.get("action") == "recovery.consume" and e["outcome"] == "succeeded"]
         self.assertEqual(saved, [item])
-
-    def test_history_key_database_and_legacy_binding(self):
-        vault = self.cli("windows", "create")["vault"]
-        other = self.cli("windows", "create")["vault"]
-        history = self.home / "Windows Logins" / vault / "history"
-        history.mkdir()
-        request, item = str(uuid.uuid4()), str(uuid.uuid4())
-        for status in ["started", "completed"]:
-            event = dict(request=request, operation="read", time=1700000000,
-                         item=item, agent="synthetic-agent", status=status)
-            (history / f"{request}-{status}.json").write_text(json.dumps(event))
-        def audit(which=vault, **kwargs):
-            return self.cli("windows", "audit", which, "--actor", "agent:synthetic-agent", **kwargs)
-        first = audit()
-        self.assertEqual([r["outcome"] for r in first], ["succeeded", "started"])
-        self.assertEqual(first, audit())
-        self.assertEqual(audit(other), [])
-        self.assertEqual(len({r["id"] for r in first}), 2)
-        self.assertTrue(all(r["requestID"].lower() == request for r in first))
-        db = self.home / "Access History" / "Windows" / f"audit-{vault}.db"
-        key = self.home / "History Keys" / f"Windows-{vault}.key"
-        self.assertNotIn(b"synthetic-agent", db.read_bytes())
-        self.assertFalse(db.read_bytes().startswith(b"SQLite format 3"))
-        self.assertGreater(len(key.read_bytes()), 32)
-        for file in [key, db]:
-            held = file.with_suffix(".held")
-            file.rename(held)
-            audit(reject=True)
-            self.assertFalse(file.exists())
-            other_file = file.with_name(file.name.replace(vault, other))
-            file.write_bytes(other_file.read_bytes())
-            audit(reject=True)
-            file.unlink()
-            held.rename(file)
-            self.assertEqual(audit(), first)
-        event["agent"] = "different"
-        (history / f"{request}-completed.json").write_text(json.dumps(event))
-        audit(reject=True)
-        self.assertEqual(audit(other), [])
 
     def test_keepass_history_scope_and_import(self):
         file = self.root / "Test.kdbx"
@@ -272,12 +151,12 @@ class WindowsOwner(unittest.TestCase):
         file = self.root / "Synthetic library.kdbx"
         self.cli("db", "create", file, "--stdin-json", payload=dict(masterPassword=MASTER))
         db, = self.cli("vault", "list")
-        windows = self.cli("windows", "create")["vault"]
-        other = self.cli("windows", "create")["vault"]
+        other = str(uuid.uuid4())
         # Previewing needs the registration only. No file or login is available.
         file.rename(file.with_suffix(".offline"))
         item = str(uuid.uuid4())
-        for backend, selector, vault in [("db", db["alias"], db["id"]), ("windows", windows, windows)]:
+        backend, vault = "db", db["id"]
+        for selector in (db["alias"], vault):
             scope = ("--" + backend, selector)
             for client, section in [("opencode", "mcp"), ("hermes", "mcp_servers"), ("claude", "mcpServers"),
                                     ("cursor", "mcpServers"), ("vscode", "servers")]:
@@ -301,13 +180,11 @@ class WindowsOwner(unittest.TestCase):
             self.assertEqual(self.cli("agent", "resolve", uri, *scope), ref)
             for invalid in [uri + "/extra", uri + "?x", uri.replace("username", ".."),
                             uri.replace("username", "%2f"), uri.replace(vault, other),
-                            uri.replace(backend + "/", ("db" if backend == "windows" else "windows") + "/")]:
+                            uri.replace(backend + "/", "other/")]:
                 self.cli("agent", "resolve", invalid, *scope, reject=True)
-            self.cli("agent", "resolve", uri, "--windows", other, reject=True)
-        self.cli("agent", "reference", item, "--field", "value", "--windows", windows, reject=True)
-        self.cli("agent", "config", "--windows", windows, "--agent", "fixture", "--client", "unknown", reject=True)
-        for bad in [[], ["--windows", windows, "--db", db["alias"]], ["--windows", windows, "--agent", "two"],
-                    ["--db", str(uuid.uuid4())], ["--windows", str(uuid.uuid4())], ["--db", db["alias"], "--grant"]]:
+        self.cli("agent", "config", "--db", vault, "--agent", "fixture", "--client", "unknown", reject=True)
+        for bad in [[], ["--db", vault, "--db", db["alias"]], ["--db", vault, "--agent", "two"],
+                    ["--db", str(uuid.uuid4())], ["--db", db["alias"], "--grant"]]:
             self.cli("agent", "config", "--agent", "fixture", "--client", "opencode", *bad, reject=True)
         self.cli("agent", "config", "--agent", "invalid name", "--client", "hermes", "--db", db["alias"], reject=True)
         self.cli("vault", "alias", "--db", db["alias"], "--name", "renamed")

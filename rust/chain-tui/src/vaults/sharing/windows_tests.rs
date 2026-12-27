@@ -1,30 +1,15 @@
 //! Exercise the release stdio client and the real local pipe. Only the terminal
 //! approval surface is replaced. Each test owns a fresh synthetic vault.
 use super::*;
-use chain_vault::credential_manager::{Change, Vault};
 use serde_json::{json, Value};
 use std::{
     io::{BufRead, BufReader},
     process::{Child, Command, Stdio},
     sync::mpsc,
-    time::SystemTime,
 };
 
 const AGENT: &str = "fixture";
 const SECRET: &str = "synthetic-shared-value";
-
-struct TestWindow(Instant);
-impl Consent for TestWindow {
-    fn active(&mut self) -> io::Result<()> {
-        if Instant::now() >= self.0 {
-            return Err(denied());
-        }
-        Ok(())
-    }
-    fn approve(&mut self, _: ReadApproval<'_>, _: &mut LocalSocketStream) -> bool {
-        panic!("Windows grants must never open a second approval route")
-    }
-}
 
 struct Client {
     process: Child,
@@ -40,7 +25,7 @@ impl Drop for Client {
 impl Client {
     fn start(
         home: &std::path::Path,
-        channel: Channel,
+        channel: Uuid,
         version: &str,
         agent: &str,
         no_prompt: bool,
@@ -49,16 +34,13 @@ impl Client {
     }
     fn launch(
         home: &std::path::Path,
-        channel: Channel,
+        channel: Uuid,
         version: &str,
         agent: &str,
         no_prompt: bool,
         scoped: bool,
     ) -> Self {
-        let (selector, vault) = match channel {
-            Channel::Windows(vault) => ("--windows", vault),
-            Channel::File(vault) => ("--db", vault),
-        };
+        let (selector, vault) = ("--db", channel);
         let mut command = Command::new(std::env::var_os("CHAIN_KDBX_BINARY").unwrap());
         command.args(["mcp", selector, &vault.to_string(), "--agent", agent]);
         if no_prompt {
@@ -118,165 +100,8 @@ impl Client {
     }
 }
 
-struct Cleanup(Vault, std::path::PathBuf);
-impl Drop for Cleanup {
-    fn drop(&mut self) {
-        if self.1.with_extension("saved").is_file() {
-            let _ = std::fs::remove_file(&self.1);
-            let _ = std::fs::rename(self.1.with_extension("saved"), &self.1);
-        }
-        for row in self.0.library().unwrap() {
-            let deleted = if row.deleted {
-                row
-            } else {
-                self.0.change(row.id, &row.revision, Change::Trash).unwrap()
-            };
-            self.0.purge(deleted.id, &deleted.revision).unwrap();
-        }
-    }
-}
-
-#[test]
-#[ignore = "Requires a built CHAIN_KDBX_BINARY and Windows Credential Manager"]
-fn windows_sharing_over_stdio() {
-    for version in ["2025-06-18", "2025-11-25"] {
-        let temp = tempfile::tempdir().unwrap();
-        let home = temp.path();
-        let vault = Vault::create(home).unwrap();
-        let history = home
-            .join("History Keys")
-            .join(format!("Windows-{}.key", vault.id));
-        let owner = Cleanup(Vault::open(home, vault.id).unwrap(), history.clone());
-        let exclusive = vault.lock_window(AGENT).unwrap();
-        assert!(owner.0.lock_window(AGENT).is_err());
-        drop(exclusive);
-        let _exclusive = vault.lock_window(AGENT).unwrap();
-        let row = vault.add("Fixture", "original-user", SECRET).unwrap();
-        let row = vault
-            .change(row.id, &row.revision, Change::Username("synthetic-user"))
-            .unwrap();
-        let row = vault
-            .change(row.id, &row.revision, Change::Label("Renamed"))
-            .unwrap();
-        assert!(
-            vault
-                .field(row.id, &row.revision, "username", None)
-                .unwrap()
-                .as_str()
-                == "synthetic-user"
-        );
-        let channel = Channel::Windows(vault.id);
-        let listener = listen(channel, AGENT).unwrap();
-        let mut client = Client::start(home, channel, version, AGENT, true);
-        check_isolation(home, channel, version, row.id);
-        let mut state = broker_state(channel, AGENT).unwrap();
-        let started = Instant::now();
-        let mut window = TestWindow(started + Duration::from_secs(10));
-        let mut source = Source::Login(Box::new(LoginGrant {
-            vault,
-            item: row.id,
-            revision: row.revision.clone(),
-            agent: AGENT.into(),
-            field: "password".into(),
-            opened: SystemTime::now(),
-        }));
-        let accept = || {
-            let stream = wait_io(|| listener.accept(), &mut || {
-                if started.elapsed() < Duration::from_secs(10) {
-                    Ok(())
-                } else {
-                    Err(denied())
-                }
-            })
-            .unwrap();
-            peer(&stream).unwrap();
-            stream
-        };
-        let mut respond = |source: &mut Source| {
-            request(&mut accept(), source, &mut state, started, &mut window).unwrap();
-        };
-        client.read(2, row.id, "username");
-        respond(&mut source);
-        assert_eq!(client.reply(2)["isError"], true);
-        client.read(3, Uuid::new_v4(), "password");
-        respond(&mut source);
-        assert_eq!(client.reply(3)["isError"], true);
-        client.read(4, row.id, "password");
-        respond(&mut source);
-        let result = client.reply(4);
-        let payload: Value =
-            serde_json::from_str(result["content"][0]["text"].as_str().unwrap()).unwrap();
-        assert_eq!(payload, json!({"value":SECRET}));
-        let activity = owner.0.activity().unwrap();
-        assert!(activity.rows.iter().any(|receipt| {
-            receipt.actor == format!("agent:{AGENT}")
-                && receipt.operation == "read"
-                && receipt.field.as_deref() == Some("password")
-                && receipt.item_id == Some(row.id.to_string().to_uppercase())
-                && receipt.outcome == "succeeded"
-        }));
-        assert!(activity.rows.iter().any(|r| r.outcome == "denied"
-            && r.actor == format!("agent:{AGENT}")
-            && r.field.as_deref() == Some("username")
-            && r.item_id
-                .as_ref()
-                .is_some_and(|id| id.eq_ignore_ascii_case(&row.id.to_string()))));
-        // An intact protected history key is required even with a valid grant.
-        let saved = history.with_extension("saved");
-        std::fs::rename(&history, &saved).unwrap();
-        std::fs::write(&history, b"blocked").unwrap();
-        client.read(5, row.id, "password");
-        respond(&mut source);
-        let refused = client.reply(5);
-        std::fs::remove_file(&history).unwrap();
-        std::fs::rename(&saved, &history).unwrap();
-        assert_eq!(refused["isError"], true);
-        if let Source::Login(grant) = &mut source {
-            grant.opened = SystemTime::now() - Duration::from_secs(301);
-        }
-        client.read(6, row.id, "password");
-        respond(&mut source);
-        assert_eq!(client.reply(6)["isError"], true);
-        if let Source::Login(grant) = &mut source {
-            grant.opened = SystemTime::now();
-        }
-        // Hold an accepted connection until cancellation. Ping must be the
-        // next reply even while the owner window is still open.
-        client.read(7, row.id, "password");
-        let pending = accept();
-        client.send(
-            json!({"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":7}}),
-        );
-        client.send(json!({"jsonrpc":"2.0","id":8,"method":"ping","params":{}}));
-        assert_eq!(client.reply(8), json!({}));
-        drop(pending);
-        owner
-            .0
-            .change(row.id, &row.revision, Change::Favorite(true))
-            .unwrap();
-        client.read(9, row.id, "password");
-        respond(&mut source);
-        assert_eq!(client.reply(9)["isError"], true);
-        client.read(10, row.id, "password");
-        let _pending = accept();
-        drop(client.process.stdin.take());
-        assert!(matches!(
-            client.replies.recv_timeout(Duration::from_secs(3)),
-            Err(mpsc::RecvTimeoutError::Disconnected)
-        ));
-    }
-}
-
-fn check_isolation(home: &std::path::Path, channel: Channel, version: &str, item: Uuid) {
-    let (other_store, other_vault) = match channel {
-        Channel::File(id) => (Channel::Windows(id), Channel::File(Uuid::new_v4())),
-        Channel::Windows(id) => (Channel::File(id), Channel::Windows(Uuid::new_v4())),
-    };
-    for (target, agent) in [
-        (other_store, AGENT),
-        (other_vault, AGENT),
-        (channel, "another"),
-    ] {
+fn check_isolation(home: &std::path::Path, channel: Uuid, version: &str, item: Uuid) {
+    for (target, agent) in [(Uuid::new_v4(), AGENT), (channel, "another")] {
         let mut wrong = Client::start(home, target, version, agent, true);
         wrong.read(2, item, "password");
         assert_eq!(wrong.reply(2)["isError"], true);
@@ -325,7 +150,7 @@ fn keepass_windows_sharing_over_stdio() {
     let vault = store
         .create_kdbx("Fixture".into(), path.clone(), factors())
         .unwrap();
-    let channel = Channel::File(vault);
+    let channel = vault;
     let open = |store: &Store| {
         let chain_vault::catalog::Location::Kdbx {
             writable_digest, ..
@@ -372,11 +197,11 @@ fn keepass_windows_sharing_over_stdio() {
             .unwrap();
         let _exclusive = share.lock_window().unwrap();
         let listener = listen(channel, AGENT).unwrap();
-        let mut source = Source::File(Box::new(share));
+        let mut source = share;
         let mut client = Client::start(home, channel, version, AGENT, false);
         let mut unattended = Client::start(home, channel, version, AGENT, true);
         check_isolation(home, channel, version, item);
-        let mut state = broker_state(channel, AGENT).unwrap();
+        let mut state = broker_state(AGENT).unwrap();
         let started = Instant::now();
         let mut respond = |expected_review, decision: &dyn Fn() -> bool| {
             let mut window = Review {

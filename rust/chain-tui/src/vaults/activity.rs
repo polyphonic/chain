@@ -1,4 +1,4 @@
-//! Both Windows vault types use the same owner-only receipt browser.
+//! Owner-only receipt browser for a KeePass file.
 use crate::workspace::{dialog, menu};
 use chain_engine::record::date;
 use chain_vault::activity::{Cursor, Row, Snapshot};

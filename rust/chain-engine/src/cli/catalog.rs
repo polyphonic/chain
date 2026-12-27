@@ -81,7 +81,6 @@ const ENGINE: Command = cmd(
 const HELP: Command = cmd("help", "[COMMAND [ACTION] | --all] [--json]", "Read usage and examples")
     .note("Use --all for the full index or --json for the command catalog. Put --help after any command for details.")
     .example("chain help --json");
-#[cfg(not(windows))]
 const KDBX_MCP: &str = "chain mcp --db UUID --agent NAME --no-prompt";
 const GRANT: &str = "(--agent NAME | --any-agent) --items IDS --fields FIELDS (--ttl SECONDS [--long-lived] | --until-revoked) [--approve-on-use]";
 const ADD: &str = "--stdin-json [--id UUID] [--allow-duplicate]";
@@ -407,26 +406,6 @@ const MAC: &[Section] = &[
 ];
 
 const PORTABLE: &[Section] = &[KDBX,
-#[cfg(windows)]
-("Windows Credential Manager", &[
-    cmd("windows create", "", "Create a local Chain login vault").note("Other apps running as this Windows account can read generic credentials. The encoded login must fit in 2560 bytes."),
-    cmd("windows vaults", "", "List local Chain vault IDs"),
-    cmd("windows open", "VAULT", "Open a Windows login vault in the terminal"),
-    cmd("windows list", "VAULT", "List login titles, IDs and revisions"),
-    cmd("windows audit", "VAULT [--actor human|agent:NAME] [--item ID] [--outcome OUTCOME] [--since ISO_DATE] [--until ISO_DATE] [--limit N] [--details]", "Show access and edit receipts for this vault on this PC").note("Returns the latest 100 matching events. Choose a limit from 1 to 10000. Use --details to include field names and actions when available."),
-    cmd("windows search", "VAULT QUERY", "Search login titles and usernames"),
-    cmd("windows add", "VAULT [--stdin-json]", "Save a login").note("Pipe a JSON object with label, username and password or use the interactive prompts. Never put passwords on the command line."),
-    cmd("windows edit", "VAULT ID --expected-revision TOKEN [--field FIELD] [--stdin-json]", "Change a login title, username or password").note("Choose label, username or password. The default is password. Use the prompt or pipe a JSON object with only the selected field. Use the revision from windows list."),
-    cmd("windows favorite", "VAULT ID --expected-revision TOKEN", "Mark a favorite"),
-    cmd("windows unfavorite", "VAULT ID --expected-revision TOKEN", "Remove a favorite"),
-    cmd("windows delete", "VAULT ID --expected-revision TOKEN --yes", "Move a login to the vault's Recycle Bin"),
-    cmd("windows recycle-bin", "VAULT", "List logins in the Recycle Bin"),
-    cmd("windows restore", "VAULT ID --expected-revision TOKEN", "Restore a login from the Recycle Bin"),
-    cmd("windows purge", "VAULT ID --expected-revision TOKEN --yes", "Permanently delete a login from the Recycle Bin"),
-    cmd("windows get", "VAULT ID --expected-revision TOKEN --field FIELD --reveal", "Reveal username or password with Windows Hello"),
-    cmd("windows clip", "VAULT ID --expected-revision TOKEN --field FIELD", "Copy username or password with Windows Hello").note("Keep the command running until Chain clears its copy after 30 seconds."),
-    cmd("windows share", "VAULT ID --expected-revision TOKEN --field FIELD --agent NAME", "Share one field for up to five minutes with Windows Hello").note("An agent name is an unverified launcher label. The host can save the field. Close the sharing window to revoke access. Use chain mcp --windows VAULT --agent NAME --no-prompt."),
-]),
 (
     "Commands",
     &[
@@ -444,18 +423,14 @@ const PORTABLE: &[Section] = &[KDBX,
             .note("Use 1 to 64 lowercase ASCII letters, digits and single hyphens. Old aliases stay reserved for that vault.")
             .example("chain vault alias --db my-company --name work"),
         #[cfg(windows)]
-        cmd("agent config", "(--windows UUID | --db UUID|ALIAS) --agent NAME --client CLIENT [--no-prompt]", "Print an MCP server configuration")
+        cmd("agent config", "--db UUID|ALIAS --agent NAME --client CLIENT [--no-prompt]", "Print an MCP server configuration")
             .note("Clients: opencode, hermes, claude, cursor, vscode. The preview uses the vault UUID. It grants no access and never edits client settings."),
         #[cfg(windows)]
-        cmd("agent reference", "ID --field FIELD (--windows UUID | --db UUID|ALIAS)", "Make a field reference without reading the item")
-            .note("Use username or password for a Windows login. A reference grants no access."),
+        cmd("agent reference", "ID --field FIELD --db UUID|ALIAS", "Make a field reference without reading the item")
+            .note("A reference grants no access."),
         #[cfg(windows)]
-        cmd("agent resolve", "URI (--windows UUID | --db UUID|ALIAS)", "Check a field reference against one vault and print chain_read arguments")
+        cmd("agent resolve", "URI --db UUID|ALIAS", "Check a field reference against one vault and print chain_read arguments")
             .note("Checks the store, vault and reference syntax. The sharing window checks the item and field on each read."),
-        #[cfg(windows)]
-        cmd("mcp", "--windows UUID --agent NAME [--no-prompt] | --db UUID|ALIAS --agent NAME [--no-prompt]", "Start a Windows or KeePass MCP server over stdio")
-            .note("Open the matching sharing window first. Windows logins expose only chain_read. No approval or grant changes are available over MCP."),
-        #[cfg(not(windows))]
         cmd(
             "mcp",
             "(--db UUID|ALIAS | --kdbx-vault UUID|ALIAS) --agent NAME [--no-prompt]",

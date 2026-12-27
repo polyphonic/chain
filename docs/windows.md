@@ -40,18 +40,17 @@ $env:PYTHONUTF8 = '1'
 cargo build --release --locked --manifest-path rust/Cargo.toml -p chain-tui
 $env:CHAIN_KDBX_BINARY = (Resolve-Path rust/target/release/chain-tui.exe).Path
 & $env:CHAIN_KDBX_BINARY engine self-test --require-rust
-& $env:CHAIN_KDBX_BINARY help windows
+& $env:CHAIN_KDBX_BINARY help db
 python Tests/mcp-scoped-read.test.py --portable
 python Tests/kdbx-command.test.py
 python Tests/windows-owner.test.py -v
 python Tests/windows-terminal.test.py -v
-cargo test --locked --release --manifest-path rust/Cargo.toml -p chain-tui windows_sharing_over_stdio -- --ignored
-cargo test --locked --release --manifest-path rust/Cargo.toml -p chain-vault rename_legacy_and_resume -- --ignored
+cargo test --locked --release --manifest-path rust/Cargo.toml -p chain-tui keepass_windows_sharing_over_stdio -- --ignored
 ```
 
 The KeePass tests use `CHAIN_KEEPASSXC_CLI` for external editor checks. Set it and `KEEPASSXC_CLI` to the verified absolute path of `keepassxc-cli.exe`. Symlink tests require Developer Mode or permission to create symbolic links. The signing test needs Git and Gpg4win.
 
-For the ConPTY tests, install pywinpty 3.1.2 and run `python -m pip install -r Tests/requirements-tui.txt` in the test environment. Set `$env:CHAIN_TEST_IDLE = '1'` to include the one-minute lock test. The Windows owner and sharing tests create and remove real generic credentials with fresh UUIDs. An interrupted test can leave a fixture behind.
+For the ConPTY tests, install pywinpty 3.1.2 and run `python -m pip install -r Tests/requirements-tui.txt` in the test environment. Set `$env:CHAIN_TEST_IDLE = '1'` to include the one-minute lock test.
 
 ## Find and organize KeePass items
 
@@ -71,29 +70,21 @@ From the CLI, `db list FILE --tag Team` matches the exact tag, including case. Y
 
 ## Storage and disclosure
 
-`windows create` creates a local login vault. Use its UUID with `windows open` or `windows list`. `windows vaults` reads Chain's local catalog. Keep that catalog with the account: it maps item IDs to Credential Manager targets. Deleting the catalog does not remove the credentials. The default catalog lives under `%LOCALAPPDATA%\Chain`.
-
-Credential Manager groups new logins by vault, then title. For example, `Chain • Windows 12ab34cd • Login • Studio mail • 1a2b3c4d5e6f7890`. The first eight characters of the vault UUID help you find its logins. The suffix distinguishes duplicate titles. **Titles are visible in Windows**, so keep secrets out of them. Chain uses up to 80 characters of the title and never adds the username or password to the target. An older UUID-only login keeps its name until you save a change. Use the updated app and CLI together: earlier builds cannot open the new names.
-
-In `windows open`, choose **Search** to find a title or username. **Favorites** shows starred logins. Select a login to rename it, change its username or password, or copy either field. To edit from the CLI, run `chain-tui.exe windows edit VAULT ID --expected-revision TOKEN --field username` with the IDs and revision from `windows list`. Choose `label` for the title or omit `--field` to change the password. With `--stdin-json`, pipe a JSON object containing only the selected field.
+The app and terminal share a local KeePass catalog under `%LOCALAPPDATA%\Chain`. Keep your master password and any key file safe.
 
 Each vault has its own Recycle Bin. In the KeePass library, press `3`, open an item’s actions and choose **Restore item** or **Delete permanently**. To delete it, type `PURGE` followed by a space and the item UUID. This removes the entry and its history from the current file. Encrypted backups can still contain it.
 
-For KeePass, use `db recycle-bin list FILE` or `db list FILE --recycle-bin`. For Credential Manager, use `windows recycle-bin VAULT`. Restore and permanent deletion require the item ID and the revision you reviewed. Permanent deletion also requires `--yes`. Existing scripts can keep using `trash` and `--trash`.
-
-The 2,560-byte Windows limit includes the encoded record and metadata. Use KeePass for larger records or to move a vault between devices. Windows logins stay on the PC. Other processes running under the same Windows account can read generic credentials. Chain asks for Windows Hello to open the interactive library, reveal or copy a field, and approve sharing. Listing titles, searching, reading local receipts and reviewed command-line edits rely on the Windows account.
-
-Choose **Share one field with an agent** on a login, or run `windows share` with the item ID, current revision, field (`username` or `password`) and agent name. Review the login, field and unverified launcher name, type `SHARE` and confirm with Windows Hello. The launcher runs `chain-tui.exe mcp --windows UUID --agent NAME --no-prompt` and can call only `chain_read`. Keep the sharing window open for up to five minutes. Closing it or changing the login ends access. A recipient can keep any value it has already received. Never put unlock factors in an MCP configuration.
+Use `db recycle-bin list FILE` or `db list FILE --recycle-bin`. Restore and permanent deletion require the item ID and the revision you reviewed. Permanent deletion also requires `--yes`. Existing scripts can keep using `trash` and `--trash`.
 
 For KeePass, open an item’s actions and choose **Grant one field to an agent**. The grant lasts 1 to 1,440 minutes. Each sharing window lasts at most five minutes. For **Ask on each read**, enable Windows Hello quick unlock in the same terminal session first. Press F2, choose **Open agent sharing window** and enter the same launcher name. Use `chain-tui.exe mcp --db UUID --agent NAME` in the launcher. Adding `--no-prompt` denies reads that need approval. Review or revoke grants under **Agent access**.
 
-For `db clip` and `windows clip`, leave the CLI running until the copy expires. Chain asks Windows to exclude the copy from clipboard history. Before clearing the clipboard, Chain checks the owner and a marker unique to that copy. Copying something else replaces the marker. Crashes, forced termination or a busy clipboard can prevent cleanup.
+For `db clip`, leave the CLI running until the copy expires. Chain asks Windows to exclude the copy from clipboard history. Before clearing the clipboard, Chain checks the owner and a marker unique to that copy. Copying something else replaces the marker. Crashes, forced termination or a busy clipboard can prevent cleanup.
 
 ## Review access activity
 
-Press Shift+Y in the KeePass library or choose **Access activity** in Windows logins. Search the loaded page by actor, action, field or ID. Select an event to see the other events for that request on the page. Use **Load older activity** for the next 100 events. **Refresh** returns to the latest page.
+Press Shift+Y in the KeePass library. Search the loaded page by actor, action, field or ID. Select an event to see the other events for that request on the page. Use **Load older activity** for the next 100 events. **Refresh** returns to the latest page.
 
-`db audit FILE` and `windows audit VAULT` return the latest 100 matching events on this PC. Both accept `--actor human` or `--actor agent:NAME`, `--item ID`, `--outcome`, `--since`, `--until` and `--limit` (1 to 10,000). Use UTC timestamps such as `2026-01-01T00:00:00Z`. Add `--details` for the action, field name, grant ID and approval policy when available. For example, `windows audit VAULT --outcome denied --limit 10 --details`.
+`db audit FILE` returns the latest 100 matching events on this PC. It accepts `--actor human` or `--actor agent:NAME`, `--item ID`, `--outcome`, `--since`, `--until` and `--limit` (1 to 10,000). Use UTC timestamps such as `2026-01-01T00:00:00Z`. Add `--details` for the action, field name, grant ID and approval policy when available. For example, `db audit FILE --outcome denied --limit 10 --details`.
 
 Chain keeps a separate [encrypted history](threat-model.md#local-history) for each vault on this PC. Changes made in other editors won’t appear here. If a request has several events, check its latest outcome. A denial can follow a successful read if sharing stopped before delivery.
 
@@ -101,13 +92,15 @@ Chain keeps a separate [encrypted history](threat-model.md#local-history) for ea
 
 Open the same KeePass 4.0 or 4.1 `.kdbx` with its master password on both computers. With iCloud Drive for Windows or another sync service, download the file locally and wait for each save to reach the other computer before editing there. Bring any required key file separately. Hardware challenge-response needs the Mac app. A one-time copy of the encrypted file gives you an independent vault.
 
-Windows Credential Manager and Apple Keychain keep separate stores. To bring a supported Chain login from Keychain, use **Copy between vaults** in the signed Mac terminal and choose a KeePass file as the destination. Subsequent changes to the original login stay in Keychain. Keep the Chain catalog on each computer’s local disk. Aliases, grants and Windows history stay on that computer.
+To bring a supported Chain login from Keychain, use **Copy between vaults** in the signed Mac terminal and choose a KeePass file as the destination. Subsequent changes to the original login stay in Keychain. Keep the Chain catalog on each computer’s local disk. Aliases, grants and history stay on that computer.
 
 ## Preview an MCP connection
 
-Run `chain-tui.exe agent config --windows UUID --agent build --client opencode --no-prompt` to print one OpenCode V2 server entry. For KeePass, replace `--windows UUID` with `--db UUID` or `--db ALIAS`. Other client names are `hermes`, `claude`, `cursor` and `vscode`. Review the JSON before adding it to your private settings. The command uses the absolute executable path and the registered vault UUID. It leaves client settings and permissions alone.
+Run `chain-tui.exe agent config --db UUID --agent build --client opencode --no-prompt` to print one OpenCode V2 server entry. You can also use a local vault alias. The command uses the absolute executable path and registered UUID. It leaves client settings and permissions alone.
 
-Use `agent reference ID --field username --windows UUID` to make a reference for a login. `agent resolve URI --windows UUID` checks the reference against that store and vault and prints the `chain_read` arguments. Both commands also accept `--db` for KeePass. They check the reference without opening the item. The owner still has to share that field with the named agent.
+Use `chain-tui.exe agent reference ID --field username --db UUID` to generate `chain://db/VAULT_UUID/ITEM_UUID/username`. `chain-tui.exe agent resolve URI --db UUID` validates the reference and prints `chain_read` arguments. A reference contains no value and grants no access. The owner still has to grant that field and open the sharing window.
+
+Never put unlock factors in an MCP configuration. The receiving host can keep any field it reads.
 
 ## Imported OpenPGP keys
 

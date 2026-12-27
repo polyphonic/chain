@@ -324,7 +324,6 @@ pub fn swift_double(value: &str) -> Option<f64> {
 #[cfg(windows)]
 pub struct WindowsAgent {
     pub selector: String,
-    pub windows: bool,
     verb: String,
     args: Args,
 }
@@ -334,14 +333,9 @@ impl WindowsAgent {
     pub fn parse(values: Vec<String>) -> Result<Self> {
         let mut args = Args { values };
         let verb = args.positional()?;
-        let (selector, windows) = match (args.option("--db")?, args.option("--windows")?) {
-            (Some(db), None) => (db, false),
-            (None, Some(id)) => (uuid(&id)?, true),
-            _ => return Err(Code::InvalidInput),
-        };
+        let selector = args.require("--db")?;
         Ok(Self {
             selector,
-            windows,
             verb,
             args,
         })
@@ -349,13 +343,9 @@ impl WindowsAgent {
 
     /// Aliases are resolved by the host. Bind the URI to the registered UUID.
     pub fn preview(mut self, id: &str) -> Result<AgentPreview> {
-        let backend = if self.windows { "windows" } else { "db" };
-        let prefix = format!("chain://{backend}/{}/", uuid(id)?.to_ascii_lowercase());
+        let prefix = format!("chain://db/{}/", uuid(id)?.to_ascii_lowercase());
         let preview = agent_preview(&mut self.args, &self.verb, &prefix)?;
         self.args.finish()?;
-        if let AgentPreview::Reference { field, .. } = &preview {
-            check(!self.windows || matches!(field.as_str(), "username" | "password"))?;
-        }
         Ok(preview)
     }
 }

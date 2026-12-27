@@ -60,10 +60,6 @@ fn run() -> io::Result<()> {
         return vaults::agent::command(&args[1..]);
     }
     #[cfg(windows)]
-    if args.first().is_some_and(|word| word == "windows") {
-        return vaults::windows::command(&args[1..]);
-    }
-    #[cfg(windows)]
     if args.starts_with(&["key".into(), "sign".into()]) {
         return vaults::command::sign(&args[2..]);
     }
@@ -110,10 +106,6 @@ fn run() -> io::Result<()> {
         args.pop();
     }
     if let [command, vault_flag, vault, agent_flag, agent] = args.as_slice() {
-        #[cfg(windows)]
-        if command == "mcp" && vault_flag == "--windows" && agent_flag == "--agent" {
-            return vaults::windows::stdio(vault, agent, no_prompt);
-        }
         if command == "mcp"
             && (vault_flag == "--db" || vault_flag == "--kdbx-vault")
             && agent_flag == "--agent"

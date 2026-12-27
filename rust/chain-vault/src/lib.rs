@@ -28,10 +28,10 @@ pub fn display(value: &str) -> String {
 
 #[cfg(windows)]
 pub mod clipboard;
-#[cfg(windows)]
-pub mod credential_manager;
 #[cfg(target_vendor = "apple")]
 mod document_audit;
 #[cfg(windows)]
 mod dpapi;
+#[cfg(windows)]
+pub mod hello;
 pub mod quick_unlock;

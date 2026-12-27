@@ -19,7 +19,7 @@ pub const FRAME_REFILL_PER_SECOND: f64 = 64.0;
 const SERVER_VERSION: &str = "0.5.0-beta.1";
 const SCOPED_READ: &str = "chain/scoped-read";
 const INSTRUCTIONS: &str = "This server is bound to one vault and one agent. Only active owner grants permit reads. On-use grants require fresh owner approval. Never ask for broader access through tool input.";
-const WINDOWS_IMPORTS: &str = "KeePass accepts files and keys up to 16 MiB each. Windows Credential Manager vaults store logins only.";
+const WINDOWS_IMPORTS: &str = "KeePass accepts files and keys up to 16 MiB each.";
 const DISCOVERY: &str = "Use chain_list with limit and includeFields=true to find granted fields. Pass the item's id and one fieldScopes[].name as the field to chain_read. Use chain_audit for your receipts.";
 pub const TOOLS: [&str; 3] = ["chain_list", "chain_read", "chain_audit"];
 const COMMIT: &str = "chain_git_commit";

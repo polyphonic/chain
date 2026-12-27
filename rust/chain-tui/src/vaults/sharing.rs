@@ -5,13 +5,8 @@ mod stdio;
 #[cfg(all(test, windows))]
 mod windows_tests;
 pub(crate) use stdio::serve_stdio;
-#[cfg(windows)]
-pub(crate) use stdio::serve_windows;
 
-use chain_engine::{
-    mcp::{self, Step},
-    record::Code,
-};
+use chain_engine::mcp::{self, Step};
 use chain_vault::{
     access::{ReadApproval, Share},
     display,
@@ -56,21 +51,11 @@ fn denied() -> io::Error {
     )
 }
 
-#[derive(Clone, Copy)]
-enum Channel {
-    File(Uuid),
-    #[cfg(windows)]
-    Windows(Uuid),
-}
-fn endpoint(channel: Channel, agent: &str) -> io::Result<Name<'static>> {
+fn endpoint(channel: Uuid, agent: &str) -> io::Result<Name<'static>> {
     if !chain_engine::policy::valid_agent(agent.as_bytes()) {
         return Err(denied());
     }
-    let key = match channel {
-        Channel::File(vault) => format!("{vault}/{agent}"),
-        #[cfg(windows)]
-        Channel::Windows(vault) => format!("windows/{vault}/{agent}"),
-    };
+    let key = format!("{channel}/{agent}");
     let digest = chain_vault::digest(key.as_bytes());
     #[cfg(unix)]
     {
@@ -342,135 +327,10 @@ pub(super) fn window(
     confirm: impl Fn() -> bool,
 ) -> io::Result<()> {
     let _exclusive = share.lock_window()?;
-    serve_window(
-        Channel::File(vault),
-        agent,
-        Source::File(Box::new(share)),
-        confirm,
-    )
+    serve_window(vault, agent, share, confirm)
 }
 
-enum Source {
-    File(Box<Share>),
-    #[cfg(windows)]
-    Login(Box<LoginGrant>),
-}
-enum Pending {
-    File(chain_vault::access::Disclosure),
-    #[cfg(windows)]
-    Login(
-        Zeroizing<String>,
-        chain_vault::credential_manager::PendingRead,
-    ),
-}
-impl Source {
-    fn validate(&self, pending: &Pending) -> chain_engine::record::Result<()> {
-        match (self, pending) {
-            (Self::File(share), Pending::File(p)) => share.validate(p),
-            #[cfg(windows)]
-            (Self::Login(grant), Pending::Login(..)) => grant.validate(),
-            #[cfg(windows)]
-            _ => Err(Code::Denied),
-        }
-    }
-}
-
-#[cfg(windows)]
-struct LoginGrant {
-    vault: chain_vault::credential_manager::Vault,
-    item: Uuid,
-    revision: String,
-    agent: String,
-    field: String,
-    opened: std::time::SystemTime,
-}
-#[cfg(windows)]
-impl LoginGrant {
-    fn validate(&self) -> chain_engine::record::Result<()> {
-        if !self
-            .opened
-            .elapsed()
-            .is_ok_and(|elapsed| elapsed < Duration::from_secs(300))
-        {
-            return Err(Code::Expired);
-        }
-        self.vault
-            .current(self.item, &self.revision)
-            .map(drop)
-            .map_err(|_| Code::Denied)
-    }
-    fn answer(
-        &self,
-        id: &mcp::RequestId,
-        call: &mcp::Call,
-    ) -> chain_engine::record::Result<Pending> {
-        let mcp::Call::Read { item, field } = call else {
-            return Err(Code::Denied);
-        };
-        let requested = Uuid::parse_str(item).map_err(|_| Code::Denied)?;
-        if requested != self.item || *field != self.field || self.validate().is_err() {
-            self.vault
-                .denied_read(requested, &self.agent, field)
-                .map_err(|_| Code::Denied)?;
-            return Err(Code::Denied);
-        }
-        let (value, pending) = self
-            .vault
-            .shared_field(self.item, &self.revision, &self.field, &self.agent)
-            .map_err(|_| Code::Denied)?;
-        match self
-            .validate()
-            .and_then(|_| mcp::finish_read(id, call, &value, true))
-        {
-            Ok(response) => Ok(Pending::Login(Zeroizing::new(response), pending)),
-            Err(code) => {
-                self.vault.reject(&pending).map_err(|_| Code::Denied)?;
-                Err(code)
-            }
-        }
-    }
-}
-
-#[cfg(windows)]
-pub(super) fn windows_window(
-    vault: chain_vault::credential_manager::Vault,
-    item: Uuid,
-    revision: &str,
-    field: &str,
-    agent: &str,
-) -> io::Result<()> {
-    if !matches!(field, "username" | "password")
-        || !chain_engine::policy::valid_agent(agent.as_bytes())
-    {
-        return Err(denied());
-    }
-    let row = vault.current(item, revision)?;
-    let review = format!(
-        "Launcher (unverified): {agent}\nField: {field}\nLogin: {}\nItem: {item}\nVault: {}\n\nThe launcher can read this field repeatedly for up to five minutes and keep a copy. Close the sharing window to end access.",
-        display(&row.label), vault.id
-    );
-    crate::workspace::dialog::message("Review agent access", &review, false)?;
-    if super::prompt("Type SHARE to allow access")? != "SHARE" {
-        return Err(denied());
-    }
-    chain_vault::credential_manager::verify_terminal(
-        "Share one Chain login field for up to five minutes",
-    )?;
-    let _exclusive = vault.lock_window(agent)?;
-    let channel = Channel::Windows(vault.id);
-    let grant = LoginGrant {
-        vault,
-        item,
-        revision: revision.to_owned(),
-        field: field.into(),
-        agent: agent.into(),
-        opened: std::time::SystemTime::now(),
-    };
-    grant.validate().map_err(|_| denied())?;
-    serve_window(channel, agent, Source::Login(Box::new(grant)), || false)
-}
-
-fn listen(channel: Channel, agent: &str) -> io::Result<LocalSocketListener> {
+fn listen(channel: Uuid, agent: &str) -> io::Result<LocalSocketListener> {
     let options = ListenerOptions::new()
         .name(endpoint(channel, agent)?)
         .nonblocking(ListenerNonblockingMode::Both);
@@ -502,30 +362,21 @@ fn listen(channel: Channel, agent: &str) -> io::Result<LocalSocketListener> {
     options.create_sync()
 }
 
-fn broker_state(channel: Channel, agent: &str) -> io::Result<mcp::State> {
-    let mut state = match channel {
-        Channel::File(_) => mcp::State::new(agent, 0.),
-        #[cfg(windows)]
-        Channel::Windows(_) => mcp::State::read_only(agent, 0.),
-    }
-    .map_err(|_| denied())?;
+fn broker_state(agent: &str) -> io::Result<mcp::State> {
+    let mut state = mcp::State::new(agent, 0.).map_err(|_| denied())?;
     state.initialized = true;
     state.ready = true;
     Ok(state)
 }
 
 fn serve_window(
-    channel: Channel,
+    channel: Uuid,
     agent: &str,
-    mut share: Source,
+    mut share: Share,
     confirm: impl Fn() -> bool,
 ) -> io::Result<()> {
     let listener = listen(channel, agent)?;
-    let selector = match channel {
-        Channel::File(vault) => format!("--db {vault}"),
-        #[cfg(windows)]
-        Channel::Windows(vault) => format!("--windows {vault}"),
-    };
+    let selector = format!("--db {channel}");
     let binary = if cfg!(windows) {
         "chain-tui.exe"
     } else {
@@ -548,7 +399,7 @@ fn serve_window(
         command,
     };
     window.show_command()?;
-    let mut state = broker_state(channel, agent)?;
+    let mut state = broker_state(agent)?;
     let started = Instant::now();
     while window.active().is_ok() {
         match listener.accept() {
@@ -569,7 +420,7 @@ fn serve_window(
 
 fn request(
     stream: &mut LocalSocketStream,
-    share: &mut Source,
+    share: &mut Share,
     state: &mut mcp::State,
     started: Instant,
     window: &mut dyn Consent,
@@ -593,14 +444,10 @@ fn request(
         return Err(denied());
     };
     let result = mcp::start_tool(state, &name, &arguments, started.elapsed().as_secs_f64())
-        .and_then(|call| match share {
-            Source::File(share) => share
-                .answer(&id, &call, |r| {
-                    unattended.is_none() && window.approve(r, stream)
-                })
-                .map(Pending::File),
-            #[cfg(windows)]
-            Source::Login(grant) => grant.answer(&id, &call),
+        .and_then(|call| {
+            share.answer(&id, &call, |r| {
+                unattended.is_none() && window.approve(r, stream)
+            })
         });
     let pending = match result {
         Ok(value) => value,
@@ -617,11 +464,7 @@ fn request(
             share.validate(&pending).map_err(|_| denied())
         };
         send(stream, b"P", &mut alive)?;
-        let response = match &pending {
-            Pending::File(p) => &p.response,
-            #[cfg(windows)]
-            Pending::Login(response, _) => response,
-        };
+        let response = &pending.response;
         send_packet(stream, response.as_bytes(), &mut alive)?;
         loop {
             let mut control = [0];
@@ -640,18 +483,12 @@ fn request(
         }
     })();
     if finish.is_err() {
-        match (share, &pending) {
-            (Source::File(share), Pending::File(p)) => share.reject(p)?,
-            #[cfg(windows)]
-            (Source::Login(grant), Pending::Login(_, p)) => grant.vault.reject(p)?,
-            #[cfg(windows)]
-            _ => (),
-        }
+        share.reject(&pending)?;
     }
     finish
 }
 
-fn connect(channel: Channel, agent: &str) -> io::Result<LocalSocketStream> {
+fn connect(channel: Uuid, agent: &str) -> io::Result<LocalSocketStream> {
     let stream = LocalSocketStream::connect(endpoint(channel, agent)?)?;
     peer(&stream)?;
     stream.set_nonblocking(true)?;

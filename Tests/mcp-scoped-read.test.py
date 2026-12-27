@@ -55,13 +55,13 @@ class ScopedRead(unittest.TestCase):
                                           "clientInfo": {"name": "fixture", "version": "1"},
                                           "capabilities": {"experimental": experimental} if scoped else {}}, 1)["result"]
                 self.assertEqual(hello["protocolVersion"], version)
-                limits = "KeePass.*16 MiB.*Windows Credential Manager" if os.name == "nt" else "16 KiB.*16 MiB"
+                limits = "KeePass.*16 MiB" if os.name == "nt" else "16 KiB.*16 MiB"
                 self.assertRegex(hello["instructions"], limits)
                 if scoped:
                     self.assertEqual(hello["capabilities"]["experimental"], experimental)
                 send("notifications/initialized", {})
                 tools = send("tools/list", {}, 2)["result"]["tools"]
-                read_only = scoped or selector == "--windows"
+                read_only = scoped
                 expected = ["chain_read"] if read_only else ["chain_audit", "chain_list", "chain_read"]
                 self.assertEqual(sorted(t["name"] for t in tools), expected)
                 denied = ("chain_list", "chain_audit", "chain_grant") if read_only else ("chain_grant",)
@@ -98,13 +98,6 @@ class ScopedRead(unittest.TestCase):
     def test_november(self):
         self.check_protocol("2025-11-25")
 
-    @unittest.skipUnless(PORTABLE and os.name == "nt", "Windows Credential Manager")
-    def test_windows_no_sharing_window(self):
-        for version in ("2025-06-18", "2025-11-25"):
-            for scoped in (True, False):
-                with self.subTest(version=version, scoped=scoped):
-                    self.check_protocol(version, "--windows", scoped=scoped)
-
     def test_standard_tools_keep_imports_owner_only(self):
         self.check_protocol("2025-11-25", scoped=False)
 
@@ -121,7 +114,7 @@ class ScopedRead(unittest.TestCase):
             cli("db", "create", Path(root).resolve() / "Fixture.kdbx", "--stdin-json",
                 payload={"masterPassword": "synthetic-unlock-only"})
             db, = cli("vault", "list")
-            for flag, value in [("--db", db["alias"]), ("--windows", cli("windows", "create")["vault"])]:
+            for flag, value in [("--db", db["alias"]), ("--db", db["id"])]:
                 preview = cli("agent", "config", flag, value, "--agent", "fixture", "--client", "opencode", "--no-prompt")
                 server, = preview["mcp"]["servers"].values()
                 self.assertTrue(Path(server["command"][0]).samefile(binary))

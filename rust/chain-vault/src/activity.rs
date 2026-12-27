@@ -104,11 +104,6 @@ fn publish(path: &Path, bytes: &[u8]) -> io::Result<()> {
 }
 
 impl History {
-    pub(crate) fn windows(home: &Path, dir: &Path, vault: Uuid) -> io::Result<Self> {
-        Self::enroll(home, dir, "Windows", vault, || legacy::windows(dir))
-            .map_err(|_| unavailable())
-    }
-
     pub(crate) fn keepass(
         catalog: &Path,
         dir: &Path,
@@ -265,35 +260,53 @@ impl History {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::credential_manager::Vault;
 
     #[test]
     fn pages_remain_stable_across_new_events_and_key_loss_blocks_active_readers() {
         let home = tempfile::tempdir().unwrap();
-        let vault = Vault::create(home.path()).unwrap();
-        for _ in 0..52 {
-            vault.library().unwrap();
+        let id = Uuid::new_v4();
+        let log = History::enroll(home.path(), home.path(), "KeePass", id, || Ok(vec![])).unwrap();
+        let append = || {
+            let event = AuditEvent {
+                id: Uuid::new_v4().to_string(),
+                request_id: Uuid::new_v4().to_string(),
+                operation: "list".into(),
+                time: 1.,
+                item_id: None,
+                actor: "human".into(),
+                outcome: "succeeded".into(),
+            };
+            log.append(&event, &Details::for_event(&event)).unwrap();
+        };
+        for _ in 0..105 {
+            append();
         }
-        let first = vault.activity_page(None).unwrap();
+        let page = |before| {
+            log.snapshot(
+                &AuditQuery {
+                    limit: 100,
+                    ..Default::default()
+                },
+                before,
+            )
+        };
+        let first = page(None).unwrap();
         assert_eq!(first.rows.len(), 100);
         assert!(first.next.is_some());
-        vault.library().unwrap();
-        let second = vault.activity_page(first.next).unwrap();
+        append();
+        let second = page(first.next).unwrap();
         assert_eq!(second.rows.len(), 5);
         assert!(second.next.is_none());
         assert!(second
             .rows
             .iter()
             .all(|r| !first.rows.iter().any(|p| p.id == r.id)));
-        assert_eq!(vault.recent_activity().unwrap().len(), 100);
         let key = home
             .path()
             .join("History Keys")
-            .join(format!("Windows-{}.key", vault.id));
+            .join(format!("KeePass-{id}.key"));
         fs::remove_file(&key).unwrap();
-        assert!(vault.activity().is_err());
-        assert!(vault.library().is_err());
-        drop(vault);
+        assert!(page(None).is_err());
         assert!(!key.exists());
     }
 
