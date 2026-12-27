@@ -5,6 +5,8 @@ macro_rules! notice {
     };
 }
 #[cfg(windows)]
+mod activity;
+#[cfg(windows)]
 pub(crate) mod agent;
 pub(crate) mod aliases;
 mod breach;
@@ -19,9 +21,9 @@ mod permissions;
 mod picker;
 mod records;
 pub(crate) mod sharing;
+mod transfer;
 #[cfg(windows)]
 pub(crate) mod windows;
-mod transfer;
 
 use chain_vault::{
     catalog::{self, Location, Store},
@@ -655,6 +657,12 @@ fn create_record(
     store.create_record(id, session, record, duplicate)
 }
 
+#[cfg(windows)]
+fn activity(access: &chain_vault::access::Access, session: &kdbx::Session) -> io::Result<()> {
+    activity::browse(|before| access.activity_page(session, before))
+}
+
+#[cfg(not(windows))]
 fn activity(access: &chain_vault::access::Access, session: &kdbx::Session) -> io::Result<()> {
     let rows = access.recent_activity(session)?;
     let report = rows
@@ -989,7 +997,9 @@ fn tools(store: &mut Store, id: Uuid, quick: &mut Quick) -> io::Result<()> {
             change.save(store, entry.id, session, id, &revision)?;
         } else {
             if let Some((title, user, password)) = login {
-                record = Some(draft::NewItem::Record(kdbx::Session::login_record(&title, &user, &password)?));
+                record = Some(draft::NewItem::Record(kdbx::Session::login_record(
+                    &title, &user, &password,
+                )?));
             }
             if let Some(record) = record {
                 let added = record.save(store, id, session)?;

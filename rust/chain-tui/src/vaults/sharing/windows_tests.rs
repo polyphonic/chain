@@ -45,6 +45,16 @@ impl Client {
         agent: &str,
         no_prompt: bool,
     ) -> Self {
+        Self::launch(home, channel, version, agent, no_prompt, true)
+    }
+    fn launch(
+        home: &std::path::Path,
+        channel: Channel,
+        version: &str,
+        agent: &str,
+        no_prompt: bool,
+        scoped: bool,
+    ) -> Self {
         let (selector, vault) = match channel {
             Channel::Windows(vault) => ("--windows", vault),
             Channel::File(vault) => ("--db", vault),
@@ -71,10 +81,15 @@ impl Client {
             }
         });
         let mut client = Self { process, replies };
+        let capabilities = if scoped {
+            json!({"experimental":{"chain/scoped-read":{"version":"1"}}})
+        } else {
+            json!({})
+        };
         client.send(
             json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{
                 "protocolVersion":version,"clientInfo":{"name":AGENT,"version":"1"},
-                "capabilities":{"experimental":{"chain/scoped-read":{"version":"1"}}}
+                "capabilities":capabilities
             }}),
         );
         assert_eq!(client.reply(1)["protocolVersion"], version);
@@ -106,7 +121,7 @@ impl Client {
 struct Cleanup(Vault, std::path::PathBuf);
 impl Drop for Cleanup {
     fn drop(&mut self) {
-        if self.1.is_file() {
+        if self.1.with_extension("saved").is_file() {
             let _ = std::fs::remove_file(&self.1);
             let _ = std::fs::rename(self.1.with_extension("saved"), &self.1);
         }
@@ -129,9 +144,8 @@ fn windows_sharing_over_stdio() {
         let home = temp.path();
         let vault = Vault::create(home).unwrap();
         let history = home
-            .join("Windows Logins")
-            .join(vault.id.to_string())
-            .join("history");
+            .join("History Keys")
+            .join(format!("Windows-{}.key", vault.id));
         let owner = Cleanup(Vault::open(home, vault.id).unwrap(), history.clone());
         let exclusive = vault.lock_window(AGENT).unwrap();
         assert!(owner.0.lock_window(AGENT).is_err());
@@ -158,14 +172,14 @@ fn windows_sharing_over_stdio() {
         let mut state = broker_state(channel, AGENT).unwrap();
         let started = Instant::now();
         let mut window = TestWindow(started + Duration::from_secs(10));
-        let mut source = Source::Login(LoginGrant {
+        let mut source = Source::Login(Box::new(LoginGrant {
             vault,
             item: row.id,
             revision: row.revision.clone(),
             agent: AGENT.into(),
             field: "password".into(),
             opened: SystemTime::now(),
-        });
+        }));
         let accept = || {
             let stream = wait_io(|| listener.accept(), &mut || {
                 if started.elapsed() < Duration::from_secs(10) {
@@ -193,16 +207,21 @@ fn windows_sharing_over_stdio() {
         let payload: Value =
             serde_json::from_str(result["content"][0]["text"].as_str().unwrap()).unwrap();
         assert_eq!(payload, json!({"value":SECRET}));
-        assert!(std::fs::read_dir(&history).unwrap().any(|entry| {
-            let bytes = std::fs::read(entry.unwrap().path()).unwrap();
-            let receipt: Value = serde_json::from_slice(&bytes).unwrap();
-            receipt["agent"] == AGENT
-                && receipt["operation"] == "read"
-                && receipt["field"] == "password"
-                && receipt["item"] == row.id.to_string()
-                && receipt["status"] == "completed"
+        let activity = owner.0.activity().unwrap();
+        assert!(activity.rows.iter().any(|receipt| {
+            receipt.actor == format!("agent:{AGENT}")
+                && receipt.operation == "read"
+                && receipt.field.as_deref() == Some("password")
+                && receipt.item_id == Some(row.id.to_string().to_uppercase())
+                && receipt.outcome == "succeeded"
         }));
-        // A private history directory is required even with a valid grant.
+        assert!(activity.rows.iter().any(|r| r.outcome == "denied"
+            && r.actor == format!("agent:{AGENT}")
+            && r.field.as_deref() == Some("username")
+            && r.item_id
+                .as_ref()
+                .is_some_and(|id| id.eq_ignore_ascii_case(&row.id.to_string()))));
+        // An intact protected history key is required even with a valid grant.
         let saved = history.with_extension("saved");
         std::fs::rename(&history, &saved).unwrap();
         std::fs::write(&history, b"blocked").unwrap();
@@ -394,9 +413,35 @@ fn keepass_windows_sharing_over_stdio() {
         let payload: Value =
             serde_json::from_str(result["content"][0]["text"].as_str().unwrap()).unwrap();
         assert!(payload == json!({"value": SECRET}));
+        let mut full = Client::launch(home, channel, version, AGENT, true, false);
+        full.send(json!({"jsonrpc":"2.0","id":11,"method":"tools/call",
+            "params":{"name":"chain_audit","arguments":{}}}));
+        respond(false, &|| false);
+        let history = full.reply(11);
+        let events: Vec<Value> =
+            serde_json::from_str(history["content"][0]["text"].as_str().unwrap()).unwrap();
+        assert!(events
+            .iter()
+            .any(|e| e["operation"] == "read" && e["outcome"] == "succeeded"));
+        assert!(events.iter().all(|e| e["actor"] == format!("agent:{AGENT}")
+            && e.get("grantID").is_none()
+            && e.get("field").is_none()));
         assert!(owner.recent_activity(&session).unwrap().iter().any(|e| {
             e.operation == "read" && e.outcome == "succeeded" && e.actor == format!("agent:{AGENT}")
         }));
+        let snapshot = owner.activity(&session).unwrap();
+        for status in ["denied", "succeeded"] {
+            assert!(snapshot
+                .rows
+                .iter()
+                .any(|r| r.actor == format!("agent:{AGENT}")
+                    && r.outcome == status
+                    && r.field.as_deref() == Some("password")
+                    && r.approval.as_deref() == Some("onUse")
+                    && r.grant_id
+                        .as_ref()
+                        .is_some_and(|id| id.eq_ignore_ascii_case(&grant.id))));
+        }
         // Revocation during approval wins. Reissuing the same scope cannot
         // authorize an in-flight read or enlarge the already-open window.
         client.read(5, item, "password");

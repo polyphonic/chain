@@ -1,8 +1,25 @@
 # Windows development build
 
-Use a disposable Windows account and synthetic records. The executable is `chain-tui.exe`. The public macOS package has a different command catalog.
+Use a disposable Windows account and synthetic records. `chain-tui.exe` runs the CLI, terminal interface and MCP server. You can also name the executable `chain.exe`. Keep the matching `opentui.dll` beside it. The public macOS package has a different command catalog.
 
 ## Build and check
+
+Windows uses the shared SQLCipher history store. For GNU builds, link OpenSSL statically. Use the `openssl/` directory from the `openssl-src` crate pinned in `rust/Cargo.lock` and check the crate checksum before extracting it. Run these commands from that directory with an MSYS2 shell, GNU Make, Perl with `IPC::Cmd`, and the target compiler on `PATH`:
+
+```sh
+perl ./Configure mingw64 --prefix=C:/ChainOpenSSL --libdir=lib no-shared no-module no-tests no-comp no-zlib no-zlib-dynamic no-legacy no-ssl3 no-apps no-autoload-config
+make -s -j4 build_libs PERL=perl
+mkdir -p lib
+cp libcrypto.a libssl.a lib/
+```
+
+Use a separate source directory for ARM64. Replace `mingw64` with `mingwarm64 --cross-compile-prefix=aarch64-w64-mingw32-`. In the PowerShell build session, set `X86_64_PC_WINDOWS_GNU_OPENSSL_DIR` or `AARCH64_PC_WINDOWS_GNULLVM_OPENSSL_DIR` to the corresponding source directory containing `include` and `lib`. With the same target prefix, set `OPENSSL_STATIC` and `OPENSSL_NO_VENDOR` to `1`. For example:
+
+```powershell
+$env:X86_64_PC_WINDOWS_GNU_OPENSSL_DIR = (Resolve-Path .).Path
+$env:X86_64_PC_WINDOWS_GNU_OPENSSL_STATIC = '1'
+$env:X86_64_PC_WINDOWS_GNU_OPENSSL_NO_VENDOR = '1'
+```
 
 For an ARM64 cross-build from x64, install `rustup target add aarch64-pc-windows-gnullvm` and append LLVM-MinGW's `bin` directory to `PATH` after the x64 linker. Use the `opentui-native-v0.9.17-windows-arm64.zip` release archive (SHA-256 `b98d7119867b7ff1c757a09ff247064f19dd2530c9b1ef9beee1cb95d24980b8`). In a separate build shell, point `OPENTUI_LIB_DIR` at the extracted ARM64 library and run:
 
@@ -29,6 +46,7 @@ python Tests/kdbx-command.test.py
 python Tests/windows-owner.test.py -v
 python Tests/windows-terminal.test.py -v
 cargo test --locked --release --manifest-path rust/Cargo.toml -p chain-tui windows_sharing_over_stdio -- --ignored
+cargo test --locked --release --manifest-path rust/Cargo.toml -p chain-vault rename_legacy_and_resume -- --ignored
 ```
 
 The KeePass tests use `CHAIN_KEEPASSXC_CLI` for external editor checks. Set it and `KEEPASSXC_CLI` to the verified absolute path of `keepassxc-cli.exe`. Symlink tests require Developer Mode or permission to create symbolic links. The ConPTY terminal tests use pywinpty 3.1.2. Set `$env:CHAIN_TEST_IDLE = '1'` to include the one-minute lock test. The signing test needs Git and Gpg4win. The Windows owner and sharing tests create and remove real generic credentials with fresh UUIDs. An interrupted test can leave a fixture behind.
@@ -53,19 +71,35 @@ From the CLI, `db list FILE --tag Team` matches the exact tag, including case. Y
 
 `windows create` creates a local login vault. Use its UUID with `windows open` or `windows list`. `windows vaults` reads Chain's local catalog. Keep that catalog with the account: it maps item IDs to Credential Manager targets. Deleting the catalog does not remove the credentials. The default catalog lives under `%LOCALAPPDATA%\Chain`.
 
+Credential Manager groups new logins by vault, then title. For example, `Chain • Windows 12ab34cd • Login • Studio mail • 1a2b3c4d5e6f7890`. The first eight characters of the vault UUID help you find its logins. The suffix distinguishes duplicate titles. **Titles are visible in Windows**, so keep secrets out of them. Chain uses up to 80 characters of the title and never adds the username or password to the target. An older UUID-only login keeps its name until you save a change. Use the updated app and CLI together: earlier builds cannot open the new names.
+
 In `windows open`, choose **Search** to find a title or username. **Favorites** shows starred logins. Select a login to rename it, change its username or password, or copy either field. To edit from the CLI, run `chain-tui.exe windows edit VAULT ID --expected-revision TOKEN --field username` with the IDs and revision from `windows list`. Choose `label` for the title or omit `--field` to change the password. With `--stdin-json`, pipe a JSON object containing only the selected field.
 
 Each vault has its own Recycle Bin. In the KeePass library, press `3`, open an item’s actions and choose **Restore item** or **Delete permanently**. To delete it, type `PURGE` followed by a space and the item UUID. This removes the entry and its history from the current file. Encrypted backups can still contain it.
 
 For KeePass, use `db recycle-bin list FILE` or `db list FILE --recycle-bin`. For Credential Manager, use `windows recycle-bin VAULT`. Restore and permanent deletion require the item ID and the revision you reviewed. Permanent deletion also requires `--yes`. Existing scripts can keep using `trash` and `--trash`.
 
-The 2,560-byte Windows limit includes the encoded record and metadata. Use KeePass for larger records or to move a vault between devices. Windows logins stay on the PC. Other processes running under the same Windows account can read generic credentials. Chain asks for Windows Hello to open the interactive library, reveal or copy a field, and approve sharing. Listing titles, searching and reviewed command-line edits rely on the Windows account. The local history contains operation receipts in JSON.
+The 2,560-byte Windows limit includes the encoded record and metadata. Use KeePass for larger records or to move a vault between devices. Windows logins stay on the PC. Other processes running under the same Windows account can read generic credentials. Chain asks for Windows Hello to open the interactive library, reveal or copy a field, and approve sharing. Listing titles, searching, reading local receipts and reviewed command-line edits rely on the Windows account.
 
 Choose **Share one field with an agent** on a login, or run `windows share` with the item ID, current revision, field (`username` or `password`) and agent name. Review the login, field and unverified launcher name, type `SHARE` and confirm with Windows Hello. The launcher runs `chain-tui.exe mcp --windows UUID --agent NAME --no-prompt` and can call only `chain_read`. Keep the sharing window open for up to five minutes. Closing it or changing the login ends access. A recipient can keep any value it has already received. Never put unlock factors in an MCP configuration.
 
 For KeePass, open an item’s actions and choose **Grant one field to an agent**. The grant lasts 1 to 1,440 minutes. Each sharing window lasts at most five minutes. For **Ask on each read**, enable Windows Hello quick unlock in the same terminal session first. Press F2, choose **Open agent sharing window** and enter the same launcher name. Use `chain-tui.exe mcp --db UUID --agent NAME` in the launcher. Adding `--no-prompt` denies reads that need approval. Review or revoke grants under **Agent access**.
 
 For `db clip` and `windows clip`, leave the CLI running until the copy expires. Chain asks Windows to exclude the copy from clipboard history. Before clearing the clipboard, Chain checks the owner and a marker unique to that copy. Copying something else replaces the marker. Crashes, forced termination or a busy clipboard can prevent cleanup.
+
+## Review access activity
+
+Press Shift+Y in the KeePass library or choose **Access activity** in Windows logins. Search the loaded page by actor, action, field or ID. Select an event to see the other events for that request on the page. Use **Load older activity** for the next 100 events. **Refresh** returns to the latest page.
+
+`db audit FILE` and `windows audit VAULT` return the latest 100 matching events on this PC. Both accept `--actor human` or `--actor agent:NAME`, `--item ID`, `--outcome`, `--since`, `--until` and `--limit` (1 to 10,000). Use UTC timestamps such as `2026-01-01T00:00:00Z`. Add `--details` for the action, field name, grant ID and approval policy when available. For example, `windows audit VAULT --outcome denied --limit 10 --details`.
+
+Chain keeps a separate [encrypted history](threat-model.md#local-history) for each vault on this PC. Changes made in other editors won’t appear here. If a request has several events, check its latest outcome. A denial can follow a successful read if sharing stopped before delivery.
+
+## Use the same vault on a Mac
+
+Open the same KeePass 4.0 or 4.1 `.kdbx` with its master password on both computers. With iCloud Drive for Windows or another sync service, download the file locally and wait for each save to reach the other computer before editing there. Bring any required key file separately. Hardware challenge-response needs the Mac app. A one-time copy of the encrypted file gives you an independent vault.
+
+Windows Credential Manager and Apple Keychain keep separate stores. To bring a supported Chain login from Keychain, use **Copy between vaults** in the signed Mac terminal and choose a KeePass file as the destination. Subsequent changes to the original login stay in Keychain. Keep the Chain catalog on each computer’s local disk. Aliases, grants and Windows history stay on that computer.
 
 ## Preview an MCP connection
 

@@ -107,6 +107,8 @@ pub enum Operation {
     RemoveAttachment(String, String, String),
     Analyze,
     Audit,
+    #[cfg(windows)]
+    FilteredAudit(crate::authz::AuditQuery, bool),
     ImportFile(String, String),
     ImportKey(String, String),
     ListKeys,
@@ -234,6 +236,11 @@ impl Request {
             },
             "analyze" => Operation::Analyze,
             "status" => Operation::Status,
+            #[cfg(windows)]
+            "audit" if !args.values.is_empty() => {
+                let (query, details) = super::windows_audit(std::mem::take(&mut args.values))?;
+                Operation::FilteredAudit(query, details)
+            }
             "audit" => Operation::Audit,
             "import-file" => {
                 let source = args.positional()?;

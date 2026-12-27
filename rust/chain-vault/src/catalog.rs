@@ -439,7 +439,9 @@ impl Store {
         let id = Uuid::new_v4();
         self.update_record(vault, session, id, "record.create", |db| {
             if db.has_duplicate(&file.draft)? {
-                return Err(invalid("An item of this type already has that title. Choose another title."));
+                return Err(invalid(
+                    "An item of this type already has that title. Choose another title.",
+                ));
             }
             file.insert(db, id)
         })
@@ -582,6 +584,10 @@ impl Store {
             .join(format!("{request}.json"));
         let receipt = |status: &str| {
             if access.encrypted_history() {
+                #[cfg(windows)]
+                let edit = chain_audit::Edit::parse(operation)
+                    .ok_or_else(|| invalid("Unknown edit operation"))?;
+                #[cfg(not(windows))]
                 let action = match operation {
                     "record.create" | "group.create" => "create",
                     "group.delete" | "trash.purge" => "delete",
@@ -593,6 +599,16 @@ impl Store {
                     "saved" => "succeeded",
                     _ => "failed",
                 };
+                #[cfg(windows)]
+                return access.receipt_with_context(
+                    "human",
+                    edit.operation(),
+                    Some(record),
+                    outcome,
+                    request,
+                    crate::access::ReceiptContext::Edit(edit),
+                );
+                #[cfg(not(windows))]
                 return access.receipt("human", action, Some(record), outcome, request);
             }
             let time = std::time::SystemTime::now()

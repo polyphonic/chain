@@ -1,12 +1,14 @@
 //! Chain's local Windows logins. Only UUIDs in this catalog can become WinCred targets.
 //! Generic credentials are available to other processes in the same Windows account.
+mod names;
 mod wincred;
 use crate::{files, invalid};
+use chain_audit::{Action, Details, Edit};
 use chain_engine::{
+    authz::{AuditEvent, AuditQuery},
     policy::Category,
     record::{self, edit, lifecycle, Item, StoragePolicy},
 };
-use serde_json::json;
 use std::{
     fs, io,
     path::{Path, PathBuf},
@@ -56,6 +58,7 @@ fn ids(dir: &Path) -> io::Result<Vec<Uuid>> {
 
 pub struct Vault {
     dir: PathBuf,
+    history: crate::activity::History,
     pub id: Uuid,
 }
 #[derive(Clone)]
@@ -73,6 +76,16 @@ pub enum Change<'a> {
     Favorite(bool),
     Trash,
     Restore,
+}
+
+/// The broker can record a later cancellation against the original, audited
+/// agent request without receiving the history key or a generic append API.
+pub struct PendingRead {
+    vault: Uuid,
+    item: Uuid,
+    request: Uuid,
+    field: String,
+    agent: String,
 }
 
 // Minimize the lifetime of decoded password and username buffers.
@@ -115,9 +128,12 @@ impl Vault {
         Self::open(home, id)
     }
     pub fn vaults(home: &Path) -> io::Result<Vec<Uuid>> {
-        let entries = ids(&root(home)?)?;
+        let root = root(home)?;
+        let entries = ids(&root)?;
         for id in &entries {
-            Self::open(home, *id)?;
+            let dir = root.join(id.to_string());
+            chain_windows::private(&dir)?;
+            chain_windows::private(&dir.join("items"))?;
         }
         Ok(entries)
     }
@@ -125,16 +141,14 @@ impl Vault {
         let dir = root(home)?.join(id.to_string());
         chain_windows::private(&dir)?;
         chain_windows::private(&dir.join("items"))?;
-        Ok(Self { dir, id })
+        let history = crate::activity::History::windows(home, &dir, id)?;
+        Ok(Self { dir, id, history })
     }
     fn marker(&self, id: Uuid) -> PathBuf {
         self.dir.join("items").join(id.to_string())
     }
     fn load(&self, id: Uuid, expected: Option<&str>) -> io::Result<Login> {
-        if files::read_private(&self.marker(id), 16)? != self.id.as_bytes() {
-            return Err(bad());
-        }
-        let bytes = wincred::read(self.id, id)?.ok_or_else(uncertain)?;
+        let bytes = wincred::read(&self.resolve(id)?)?.ok_or_else(uncertain)?;
         let body = bytes.strip_prefix(self.id.as_bytes()).ok_or_else(bad)?;
         let login = Login(Item::decode(body).map_err(|_| bad())?);
         let item = &login.0;
@@ -161,31 +175,49 @@ impl Vault {
         &self,
         operation: &'static str,
         id: Option<Uuid>,
-        agent: Option<&str>,
-        field: Option<&str>,
+        action: Option<Edit>,
+        read: Option<(Option<&str>, &str)>,
+        run: impl FnOnce() -> io::Result<T>,
+    ) -> io::Result<T> {
+        self.with_request(Uuid::new_v4(), operation, id, action, read, run)
+    }
+    fn with_request<T>(
+        &self,
+        request: Uuid,
+        operation: &'static str,
+        id: Option<Uuid>,
+        action: Option<Edit>,
+        read: Option<(Option<&str>, &str)>,
         run: impl FnOnce() -> io::Result<T>,
     ) -> io::Result<T> {
         let _lock = files::lock(&self.dir.join("vault.lock"))?;
-        let request = Uuid::new_v4();
-        let receipt = |status: &str| {
-            let path = self
-                .dir
-                .join("history")
-                .join(format!("{request}-{status}.json"));
-            files::new_receipt(
-                &path,
-                &serde_json::to_vec(&json!({
-                    "request":request.to_string(), "operation":operation, "time":now()?,
-                    "item":id.map(|i|i.to_string()), "agent":agent, "field":field, "status":status
-                }))?,
-            )
+        let receipt = |outcome: &str| {
+            let event = AuditEvent {
+                id: Uuid::new_v4().to_string(),
+                request_id: request.to_string(),
+                operation: operation.into(),
+                time: now()?,
+                item_id: id.map(|id| id.to_string()),
+                actor: read
+                    .and_then(|(a, _)| a)
+                    .map_or_else(|| "human".into(), |a| format!("agent:{a}")),
+                outcome: outcome.into(),
+            };
+            let mut details = Details::for_event(&event);
+            if let Some(action) = action {
+                details.action = Action::Edit(action);
+            }
+            if let Some((_, field)) = read {
+                details.fields.push(field.into());
+            }
+            self.history.append(&event, &details)
         };
         receipt("started")?;
         let result = run();
-        receipt(if result.is_ok() {
-            "completed"
-        } else {
-            "failed"
+        receipt(match &result {
+            Ok(_) => "succeeded",
+            Err(e) if e.kind() == io::ErrorKind::PermissionDenied => "denied",
+            Err(_) => "failed",
         })
         .map_err(|_| {
             io::Error::other(
@@ -193,6 +225,34 @@ impl Vault {
             )
         })?;
         result
+    }
+    pub fn activity(&self) -> io::Result<crate::activity::Snapshot> {
+        self.query_activity(&AuditQuery {
+            limit: 10_000,
+            ..Default::default()
+        })
+    }
+    pub fn query_activity(&self, query: &AuditQuery) -> io::Result<crate::activity::Snapshot> {
+        self.audited("audit", None, None, None, || {
+            self.history.snapshot(query, None)
+        })
+    }
+    pub fn activity_page(
+        &self,
+        before: Option<crate::activity::Cursor>,
+    ) -> io::Result<crate::activity::Snapshot> {
+        self.audited("audit", None, None, None, || {
+            self.history.snapshot(
+                &AuditQuery {
+                    limit: 100,
+                    ..Default::default()
+                },
+                before,
+            )
+        })
+    }
+    pub fn recent_activity(&self) -> io::Result<Vec<AuditEvent>> {
+        self.audited("audit", None, None, None, || self.history.events(None))
     }
     pub fn list(&self, trash: bool, search: Option<&str>) -> io::Result<Vec<Row>> {
         self.rows(Some(trash), search)
@@ -220,33 +280,6 @@ impl Vault {
             Ok(rows)
         })
     }
-    fn save(&self, login: Login, new: bool) -> io::Result<Row> {
-        let row = login.row()?;
-        let mut bytes = login.encode(self.id)?;
-        if new {
-            let path = self.marker(row.id);
-            files::stage(&path, self.id.as_bytes())?
-                .persist_noclobber(&path)
-                .map_err(|e| e.error)?;
-            if wincred::read(self.id, row.id)?.is_some() {
-                return Err(uncertain());
-            }
-        }
-        if let Err(error) = wincred::write(self.id, row.id, &mut bytes) {
-            if new && matches!(wincred::read(self.id, row.id), Ok(None)) {
-                fs::remove_file(self.marker(row.id))?;
-                return Err(error);
-            }
-            return Err(uncertain());
-        }
-        let saved = wincred::read(self.id, row.id)
-            .map_err(|_| uncertain())?
-            .ok_or_else(uncertain)?;
-        if saved.as_slice() != bytes.as_slice() {
-            return Err(uncertain());
-        }
-        Ok(row)
-    }
     pub fn add(&self, title: &str, username: &str, password: &str) -> io::Result<Row> {
         let id = Uuid::new_v4();
         let mut draft = crate::kdbx::Session::login_record(title, username, password)?;
@@ -258,10 +291,19 @@ impl Vault {
         }
         let login = Login(item.map_err(|_| bad())?);
         login.0.validate_mutation().map_err(|_| bad())?;
-        self.audited("create", Some(id), None, None, || self.save(login, true))
+        self.audited("create", Some(id), None, None, || self.save(login, None))
     }
     pub fn change(&self, id: Uuid, expected: &str, change: Change<'_>) -> io::Result<Row> {
-        self.audited("update", Some(id), None, None, || {
+        let action = match change {
+            Change::Label(_) => Edit::Edit,
+            Change::Username(_) => Edit::Username,
+            Change::Password(_) => Edit::Password,
+            Change::Favorite(true) => Edit::AddFavorite,
+            Change::Favorite(false) => Edit::RemoveFavorite,
+            Change::Trash => Edit::Trash,
+            Change::Restore => Edit::Restore,
+        };
+        self.audited("update", Some(id), Some(action), None, || {
             let old = self.load(id, Some(expected))?;
             let revision = Uuid::new_v4().to_string();
             let time = now()?;
@@ -282,19 +324,17 @@ impl Vault {
                 Change::Restore => apply(lifecycle::Action::Restore),
             }
             .map_err(|_| bad())?;
-            self.save(Login(next), false)
+            self.save(Login(next), Some(&old))
         })
     }
     pub fn purge(&self, id: Uuid, expected: &str) -> io::Result<()> {
-        self.audited("purge", Some(id), None, None, || {
+        self.audited("delete", Some(id), Some(Edit::Purge), None, || {
             if !self.load(id, Some(expected))?.row()?.deleted {
                 return Err(bad());
             }
-            wincred::delete(self.id, id)?;
-            if wincred::read(self.id, id)
-                .map_err(|_| uncertain())?
-                .is_some()
-            {
+            let target = self.resolve(id)?;
+            wincred::delete(&target)?;
+            if wincred::read(&target).map_err(|_| uncertain())?.is_some() {
                 return Err(uncertain());
             }
             fs::remove_file(self.marker(id)).map_err(|_| uncertain())
@@ -312,14 +352,88 @@ impl Vault {
         )
     }
     pub fn current(&self, id: Uuid, expected: &str) -> io::Result<Row> {
+        let _lock = files::lock(&self.dir.join("vault.lock"))?;
+        self.history.check_binding()?;
         let row = self.load(id, Some(expected))?.row()?;
         if row.deleted {
             return Err(bad());
         }
         Ok(row)
     }
+    /// Log a refused sharing request without persisting caller-supplied text
+    /// or trying to resolve the requested credential.
+    pub fn denied_read(&self, id: Uuid, agent: &str, field: &str) -> io::Result<()> {
+        if !chain_engine::policy::valid_agent(agent.as_bytes()) {
+            return Err(bad());
+        }
+        let request_id = Uuid::new_v4().to_string();
+        for outcome in ["started", "denied"] {
+            let event = AuditEvent {
+                id: Uuid::new_v4().to_string(),
+                request_id: request_id.clone(),
+                time: now()?,
+                actor: format!("agent:{agent}"),
+                operation: "read".into(),
+                outcome: outcome.into(),
+                item_id: Some(id.to_string()),
+            };
+            let mut details = Details::for_event(&event);
+            if matches!(field, "username" | "password") {
+                details.fields.push(field.into());
+            }
+            self.history.append(&event, &details)?;
+        }
+        Ok(())
+    }
     pub fn field(
         &self,
+        id: Uuid,
+        expected: &str,
+        field: &str,
+        agent: Option<&str>,
+    ) -> io::Result<Zeroizing<String>> {
+        self.read_field(Uuid::new_v4(), id, expected, field, agent)
+    }
+    pub fn shared_field(
+        &self,
+        id: Uuid,
+        expected: &str,
+        field: &str,
+        agent: &str,
+    ) -> io::Result<(Zeroizing<String>, PendingRead)> {
+        let request = Uuid::new_v4();
+        let value = self.read_field(request, id, expected, field, Some(agent))?;
+        Ok((
+            value,
+            PendingRead {
+                vault: self.id,
+                item: id,
+                request,
+                field: field.into(),
+                agent: agent.into(),
+            },
+        ))
+    }
+    pub fn reject(&self, pending: &PendingRead) -> io::Result<()> {
+        if pending.vault != self.id {
+            return Err(bad());
+        }
+        let event = AuditEvent {
+            id: Uuid::new_v4().to_string(),
+            request_id: pending.request.to_string(),
+            time: now()?,
+            actor: format!("agent:{}", pending.agent),
+            operation: "read".into(),
+            outcome: "denied".into(),
+            item_id: Some(pending.item.to_string()),
+        };
+        let mut details = Details::for_event(&event);
+        details.fields.push(pending.field.clone());
+        self.history.append(&event, &details)
+    }
+    fn read_field(
+        &self,
+        request: Uuid,
         id: Uuid,
         expected: &str,
         field: &str,
@@ -330,15 +444,22 @@ impl Vault {
         {
             return Err(bad());
         }
-        self.audited("read", Some(id), agent, Some(field), || {
-            let login = self.load(id, Some(expected))?;
-            if login.row()?.deleted {
-                return Err(bad());
-            }
-            Ok(Zeroizing::new(
-                login.0.field(field).ok_or_else(bad)?.to_owned(),
-            ))
-        })
+        self.with_request(
+            request,
+            "read",
+            Some(id),
+            None,
+            Some((agent, field)),
+            || {
+                let login = self.load(id, Some(expected))?;
+                if login.row()?.deleted {
+                    return Err(bad());
+                }
+                Ok(Zeroizing::new(
+                    login.0.field(field).ok_or_else(bad)?.to_owned(),
+                ))
+            },
+        )
     }
 }
 

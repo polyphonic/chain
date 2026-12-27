@@ -119,6 +119,41 @@ fn item_id(value: &str) -> Result<String> {
     Ok(id)
 }
 
+fn audit_query(args: &mut Args) -> Result<authz::AuditQuery> {
+    let actor = args.option("--actor")?;
+    let item_id = args.option("--item")?.map(|i| uuid(&i)).transpose()?;
+    let outcome = args.option("--outcome")?;
+    let since = args
+        .option("--since")?
+        .map(|d| date::parse(&d))
+        .transpose()?;
+    let until = args
+        .option("--until")?
+        .map(|d| date::parse(&d))
+        .transpose()?;
+    let limit = swift_int(&args.option("--limit")?.unwrap_or_else(|| "100".into()))
+        .ok_or(Code::InvalidInput)?;
+    check(outcome.as_ref().is_none_or_outcome())?;
+    args.finish()?;
+    let query = authz::AuditQuery {
+        actor,
+        item_id,
+        outcome,
+        since,
+        until,
+        limit,
+    };
+    query.validate()?;
+    Ok(query)
+}
+
+#[cfg(windows)]
+pub fn windows_audit(values: Vec<String>) -> Result<(authz::AuditQuery, bool)> {
+    let mut args = Args { values };
+    let details = args.flag("--details");
+    Ok((audit_query(&mut args)?, details))
+}
+
 fn signing_name(value: &str) -> Result<()> {
     check(
         value.len() <= 48
@@ -1020,30 +1055,7 @@ fn command(name: &str, args: &mut Args) -> Result<Stage> {
             if args.values == ["verify"] || args.values == ["rotate"] {
                 return Ok(Stage::Command);
             }
-            let actor = args.option("--actor")?;
-            let item = args.option("--item")?.map(|i| uuid(&i)).transpose()?;
-            let outcome = args.option("--outcome")?;
-            let since = args
-                .option("--since")?
-                .map(|d| date::parse(&d))
-                .transpose()?;
-            let until = args
-                .option("--until")?
-                .map(|d| date::parse(&d))
-                .transpose()?;
-            let limit = swift_int(&args.option("--limit")?.unwrap_or_else(|| "100".into()))
-                .ok_or(Code::InvalidInput)?;
-            check(outcome.as_ref().is_none_or_outcome())?;
-            args.finish()?;
-            authz::AuditQuery {
-                actor,
-                item_id: item,
-                outcome,
-                since,
-                until,
-                limit,
-            }
-            .validate()?;
+            audit_query(args)?;
         }
         "mcp" => {
             let agent = args.require("--agent")?;
@@ -1609,7 +1621,11 @@ mod tests {
     #[test]
     fn key_backups_are_explicit_and_export_requires_a_store_specific_review() {
         let id = "6f9619ff-8b86-d011-b42d-00c04fc964ff";
-        let dir = if cfg!(windows) { "C:/fixture" } else { "/fixture" };
+        let dir = if cfg!(windows) {
+            "C:/fixture"
+        } else {
+            "/fixture"
+        };
         let file = format!("{dir}/vault.kdbx");
         let import = format!("key import {dir}/backup.asc --label Fixture");
         let export = format!("key export {id} --output {dir}/new.asc --expected-revision");
@@ -1620,13 +1636,19 @@ mod tests {
             format!("key list --file {file}"),
             format!("{export} {review} --reveal --file {file}"),
         ] {
-            assert!(matches!(p(&line), Plan::Command { path, vault: None, .. } if path == "db"), "{line}");
+            assert!(
+                matches!(p(&line), Plan::Command { path, vault: None, .. } if path == "db"),
+                "{line}"
+            );
         }
         for line in [
             format!("{import} --vault {id}"),
             format!("{export} {id} --reveal --vault {id}"),
         ] {
-            assert!(matches!(p(&line), Plan::Command { path, vault: Some(_), .. } if path == "key"), "{line}");
+            assert!(
+                matches!(p(&line), Plan::Command { path, vault: Some(_), .. } if path == "key"),
+                "{line}"
+            );
         }
         for line in [
             import.clone(),

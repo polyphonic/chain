@@ -141,6 +141,18 @@ class WindowsTerminal(unittest.TestCase):
         save(True, "")
         self.assertEqual(idle.read_bytes(), b"300")
 
+    def test_keepass_access_activity(self):
+        _, home, file, master, secret, db = self.fixture()
+        item = db("add", record=dict(version=1, label="Example", category="password", fields={"password": secret}))["id"]
+        _, expect, capture = self.open_library(home, file, master, "All items")
+        expect("Encrypted history", "Y")
+        expect("Search activity", "\r")
+        expect("Create item", item + "\r")
+        expect("Request details", "\x1b[B" * 3 + "\r")
+        expect("Create item", "\r")
+        expect("Enter Unlock", "\x1b")
+        self.assertFalse(secret in capture() or master in capture())
+
     @unittest.skipUnless(os.environ.get("CHAIN_TEST_IDLE") == "1", "Set CHAIN_TEST_IDLE=1 for the one-minute lock test")
     def test_keepass_idle_locks_folder_picker(self):
         _, home, file, master, _, _ = self.fixture()
@@ -323,9 +335,11 @@ class WindowsTerminal(unittest.TestCase):
             self.assertEqual(result.returncode, 0, verb)
         self.assertEqual(db("search", "synthetic-file-payload"), [])
         terminal, expect, capture = self.open_library(home, file, master, "A login")
-        terminal.write("\x1b[D")
-        expect("fixture.bin", "\x1b[B" * 5)
-        expect("Attachments", "]")
+        # Either document may be selected first. The Attachments filter
+        # selects the KeePassXC entry even when the standalone file sorts first.
+        files = expect("Files", "\x1b[D" + "\x1b[B" * 5)
+        attachments = expect("Attachments", "]")
+        self.assertIn("fixture.bin", re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]", "", files + attachments))
         expect("Enter Actions", "\x1b[C\r")
         expect("Choose", "\r")
         expect("Export", "/Export")

@@ -486,6 +486,10 @@ fn execute(request: Request) -> io::Result<Value> {
                 }
             }))
         }
+        #[cfg(windows)]
+        FilteredAudit(query, details) => {
+            super::activity::json(store.access(vault, &session)?.query_activity(&session, &query)?, details)
+        }
         Audit => {
             let events = store.access(vault, &session)?.recent_activity(&session)?;
             let rows = events.iter().map(|e| serde_json::from_str(&e.encode()))

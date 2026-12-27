@@ -1,20 +1,17 @@
-use super::{bad, invalid, io, Uuid, Zeroize, Zeroizing};
+use super::{bad, invalid, io, Zeroize, Zeroizing};
 use std::ptr;
 use windows_sys::Win32::{Foundation::ERROR_NOT_FOUND, Security::Credentials::*};
 
-fn target(vault: Uuid, item: Uuid) -> Vec<u16> {
-    format!("Chain/Logins/v1/{vault}/{item}\0")
-        .encode_utf16()
-        .collect()
-}
 pub(super) fn check_size(size: usize) -> io::Result<()> {
     if size == 0 || size > CRED_MAX_CREDENTIAL_BLOB_SIZE as usize {
         return Err(invalid("Credential Manager allows 2560 bytes per encoded login. Use a KeePass file for larger records."));
     }
     Ok(())
 }
-pub(super) fn read(vault: Uuid, id: Uuid) -> io::Result<Option<Zeroizing<Vec<u8>>>> {
-    let name = target(vault, id);
+pub(super) fn read(name: &[u16]) -> io::Result<Option<Zeroizing<Vec<u8>>>> {
+    if name.last() != Some(&0) {
+        return Err(bad());
+    }
     let mut cred = ptr::null_mut();
     // SAFETY: WinCred initializes this allocation on success. The blob is valid
     // until CredFree; copy only bounded data and wipe the original before freeing.
@@ -43,9 +40,11 @@ pub(super) fn read(vault: Uuid, id: Uuid) -> io::Result<Option<Zeroizing<Vec<u8>
         result
     }
 }
-pub(super) fn write(vault: Uuid, id: Uuid, bytes: &mut [u8]) -> io::Result<()> {
+pub(super) fn write(name: &mut [u16], bytes: &mut [u8]) -> io::Result<()> {
     check_size(bytes.len())?;
-    let mut name = target(vault, id);
+    if name.last() != Some(&0) {
+        return Err(bad());
+    }
     let cred = CREDENTIALW {
         Type: CRED_TYPE_GENERIC,
         TargetName: name.as_mut_ptr(),
@@ -60,8 +59,10 @@ pub(super) fn write(vault: Uuid, id: Uuid, bytes: &mut [u8]) -> io::Result<()> {
     }
     Ok(())
 }
-pub(super) fn delete(vault: Uuid, id: Uuid) -> io::Result<()> {
-    let name = target(vault, id);
+pub(super) fn delete(name: &[u16]) -> io::Result<()> {
+    if name.last() != Some(&0) {
+        return Err(bad());
+    }
     // SAFETY: the generated UTF-16 name remains valid for the call.
     if unsafe { CredDeleteW(name.as_ptr(), CRED_TYPE_GENERIC, 0) } == 0 {
         return Err(io::Error::last_os_error());

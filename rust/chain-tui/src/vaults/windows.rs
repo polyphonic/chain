@@ -105,6 +105,13 @@ pub fn command(args: &[OsString]) -> io::Result<()> {
             let v = Vault::open(&home, parse_id(vault)?)?;
             match (*verb, tail) {
                 ("open", []) => return library(v),
+                ("audit", args) => {
+                    let (query, details) = chain_engine::cli::windows_audit(
+                        args.iter().map(|s| s.to_string()).collect(),
+                    )
+                    .map_err(|_| invalid())?;
+                    super::activity::json(v.query_activity(&query)?, details)?
+                }
                 ("list" | "recycle-bin" | "trash", []) | ("search", [_]) => Value::Array(
                     v.list(
                         matches!(*verb, "recycle-bin" | "trash"),
@@ -271,6 +278,11 @@ fn library(v: Vault) -> io::Result<()> {
                 .iter()
                 .map(|other| (other.title().into(), "Switch view".into())),
         );
+        let activity = rows.len();
+        rows.push((
+            "Access activity".into(),
+            "Review this vault’s history on this PC".into(),
+        ));
         let first = rows.len();
         for r in &items {
             let prefix = if r.favorite { "★ " } else { "" };
@@ -299,6 +311,7 @@ fn library(v: Vault) -> io::Result<()> {
                 view = View::Logins;
                 filter = Zeroizing::new(String::new());
             }
+            i if i == activity => super::activity::browse(|before| v.activity_page(before))?,
             i if i < first => {
                 view = views[i - 2];
                 filter = Zeroizing::new(String::new());

@@ -155,7 +155,10 @@ const KDBX: Section = ("Database files", &[
     cmd("db clip","FILE ID (--field FIELD | --totp) [--stdin-json]","Copy a field or code on Windows").note("Keep the command running. Chain clears its copy after 30 seconds or when the code expires."),
     cmd("db analyze", "FILE [--stdin-json]", "Check for weak and reused passwords locally").note("Returns login IDs and findings. No passwords or hashes leave the device."),
     cmd("db status", "FILE [--stdin-json]", "Check cloud upload and local history capacity").note(FACTORS),
+    #[cfg(not(windows))]
     cmd("db audit", "FILE [--stdin-json]", "Show recent access receipts on this device").note(FACTORS),
+    #[cfg(windows)]
+    cmd("db audit", "FILE [--actor human|agent:NAME] [--item ID] [--outcome OUTCOME] [--since ISO_DATE] [--until ISO_DATE] [--limit N] [--details] [--stdin-json]", "Show access and edit receipts for this file on this PC").note(FACTORS),
     #[cfg(windows)]
     cmd("db list", "FILE [--recycle-bin | [--folder ID | --group ID] [--category CATEGORY | --codes] [--tag TAG] [--search TEXT]] [--stdin-json] [--json]", "List entries without values").shortcut("db ls").note(FACTORS),
     #[cfg(not(windows))]
@@ -410,6 +413,7 @@ const PORTABLE: &[Section] = &[KDBX,
     cmd("windows vaults", "", "List local Chain vault IDs"),
     cmd("windows open", "VAULT", "Open a Windows login vault in the terminal"),
     cmd("windows list", "VAULT", "List login titles, IDs and revisions"),
+    cmd("windows audit", "VAULT [--actor human|agent:NAME] [--item ID] [--outcome OUTCOME] [--since ISO_DATE] [--until ISO_DATE] [--limit N] [--details]", "Show access and edit receipts for this vault on this PC").note("Returns the latest 100 matching events. Choose a limit from 1 to 10000. Use --details to include field names and actions when available."),
     cmd("windows search", "VAULT QUERY", "Search login titles and usernames"),
     cmd("windows add", "VAULT [--stdin-json]", "Save a login").note("Pipe a JSON object with label, username and password or use the interactive prompts. Never put passwords on the command line."),
     cmd("windows edit", "VAULT ID --expected-revision TOKEN [--field FIELD] [--stdin-json]", "Change a login title, username or password").note("Choose label, username or password. The default is password. Use the prompt or pipe a JSON object with only the selected field. Use the revision from windows list."),

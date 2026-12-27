@@ -183,7 +183,23 @@ fn send(
     alive: &mut impl FnMut() -> io::Result<()>,
 ) -> io::Result<()> {
     while !bytes.is_empty() {
-        let n = wait_io(|| stream.write(bytes), alive)?;
+        // interprocess requests a 512-byte buffer in each direction.
+        // A larger nonblocking write can stall even on an empty pipe.
+        #[cfg(windows)]
+        let chunk = &bytes[..bytes.len().min(512)];
+        #[cfg(not(windows))]
+        let chunk = bytes;
+        let n = wait_io(
+            || match stream.write(chunk) {
+                // A full PIPE_NOWAIT byte pipe can succeed with no progress.
+                // Retry through wait_io so the deadline and disclosure checks
+                // still apply while the other end drains a large reply.
+                #[cfg(windows)]
+                Ok(0) => Err(io::ErrorKind::WouldBlock.into()),
+                result => result,
+            },
+            alive,
+        )?;
         if n == 0 {
             return Err(io::ErrorKind::WriteZero.into());
         }
@@ -337,19 +353,22 @@ pub(super) fn window(
 enum Source {
     File(Box<Share>),
     #[cfg(windows)]
-    Login(LoginGrant),
+    Login(Box<LoginGrant>),
 }
 enum Pending {
     File(chain_vault::access::Disclosure),
     #[cfg(windows)]
-    Login(Zeroizing<String>),
+    Login(
+        Zeroizing<String>,
+        chain_vault::credential_manager::PendingRead,
+    ),
 }
 impl Source {
     fn validate(&self, pending: &Pending) -> chain_engine::record::Result<()> {
         match (self, pending) {
             (Self::File(share), Pending::File(p)) => share.validate(p),
             #[cfg(windows)]
-            (Self::Login(grant), Pending::Login(_)) => grant.validate(),
+            (Self::Login(grant), Pending::Login(..)) => grant.validate(),
             #[cfg(windows)]
             _ => Err(Code::Denied),
         }
@@ -385,19 +404,30 @@ impl LoginGrant {
         id: &mcp::RequestId,
         call: &mcp::Call,
     ) -> chain_engine::record::Result<Pending> {
-        if !matches!(call, mcp::Call::Read {item, field} if item.eq_ignore_ascii_case(&self.item.to_string()) && *field == self.field)
-        {
+        let mcp::Call::Read { item, field } = call else {
+            return Err(Code::Denied);
+        };
+        let requested = Uuid::parse_str(item).map_err(|_| Code::Denied)?;
+        if requested != self.item || *field != self.field || self.validate().is_err() {
+            self.vault
+                .denied_read(requested, &self.agent, field)
+                .map_err(|_| Code::Denied)?;
             return Err(Code::Denied);
         }
-        self.validate()?;
-        let value = self
+        let (value, pending) = self
             .vault
-            .field(self.item, &self.revision, &self.field, Some(&self.agent))
+            .shared_field(self.item, &self.revision, &self.field, &self.agent)
             .map_err(|_| Code::Denied)?;
-        self.validate()?;
-        Ok(Pending::Login(Zeroizing::new(mcp::finish_read(
-            id, call, &value, true,
-        )?)))
+        match self
+            .validate()
+            .and_then(|_| mcp::finish_read(id, call, &value, true))
+        {
+            Ok(response) => Ok(Pending::Login(Zeroizing::new(response), pending)),
+            Err(code) => {
+                self.vault.reject(&pending).map_err(|_| Code::Denied)?;
+                Err(code)
+            }
+        }
     }
 }
 
@@ -437,7 +467,7 @@ pub(super) fn windows_window(
         opened: std::time::SystemTime::now(),
     };
     grant.validate().map_err(|_| denied())?;
-    serve_window(channel, agent, Source::Login(grant), || false)
+    serve_window(channel, agent, Source::Login(Box::new(grant)), || false)
 }
 
 fn listen(channel: Channel, agent: &str) -> io::Result<LocalSocketListener> {
@@ -590,7 +620,7 @@ fn request(
         let response = match &pending {
             Pending::File(p) => &p.response,
             #[cfg(windows)]
-            Pending::Login(response) => response,
+            Pending::Login(response, _) => response,
         };
         send_packet(stream, response.as_bytes(), &mut alive)?;
         loop {
@@ -612,6 +642,8 @@ fn request(
     if finish.is_err() {
         match (share, &pending) {
             (Source::File(share), Pending::File(p)) => share.reject(p)?,
+            #[cfg(windows)]
+            (Source::Login(grant), Pending::Login(_, p)) => grant.vault.reject(p)?,
             #[cfg(windows)]
             _ => (),
         }

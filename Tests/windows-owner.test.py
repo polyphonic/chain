@@ -95,6 +95,23 @@ class WindowsOwner(unittest.TestCase):
         self.assertTrue(restored["favorite"])
         update("purge", update("delete", restored, "--yes"), "--yes")
         self.assertEqual(run("list"), [duplicate])
+        rows = run("audit", "--item", row["id"], "--actor", "human", "--details")
+        self.assertTrue(all(r["itemID"].lower() == row["id"] for r in rows))
+        self.assertGreaterEqual({r.get("action") for r in rows}, {
+            "record.edit", "record.username.edit", "record.password.edit",
+            "favorite.add", "trash.move", "trash.restore", "trash.purge"})
+        self.assertEqual(len({r["id"] for r in rows}), len(rows))
+        self.assertTrue(all(r["id"] != r["requestID"] for r in rows))
+        failed, = run("audit", "--item", row["id"], "--outcome", "failed", "--limit", "1")
+        self.assertNotIn("action", failed)
+        self.assertTrue(any(r["id"] == failed["id"] for r in rows))
+        self.assertEqual(run("audit", "--actor", "agent:example"), [])
+        for args in [("--actor", "bad"), ("--outcome", "bogus"), ("--limit", "0"),
+                     ("--limit", "10001"), ("--details", "--details"), ("--item", "x")]:
+            run("audit", *args, reject=True)
+        self.assertFalse(list(self.home.glob("Windows Logins/*/history/*.json")))
+        self.assertNotIn("Updated title", json.dumps(rows))
+        self.assertNotIn("fixture", json.dumps(rows))
         for file in self.home.rglob("*"):
             if file.is_file():
                 for word in [PASSWORD, "fixture", "Café"]:
@@ -128,7 +145,7 @@ class WindowsOwner(unittest.TestCase):
         db("recovery-code", "use", file, other, "--expected-revision", db("inspect", file, other)["revision"],
            "--yes", "--reveal", reject=True)
         db("show", file, item, "--field", "value", "--reveal", reject=True)
-        receipts = self.home / "edit-audit"
+        receipts, = (self.home / "History Keys").glob("KeePass-*.key")
         hidden = receipts.with_name("held-aside")
         receipts.rename(hidden)
         receipts.write_bytes(b"blocked")
@@ -150,10 +167,106 @@ class WindowsOwner(unittest.TestCase):
         restored, = codes()
         self.assertTrue(restored["used"])
         db(*use, restored["revision"], "--yes", "--reveal", reject=True)
-        events = [json.loads(p.read_bytes()) for p in receipts.glob("*.json")]
+        events = db("audit", file, "--details", "--item", item)
         self.assertFalse(code in json.dumps(events))
-        saved = [e["record"] for e in events if e["operation"] == "recovery.consume" and e["status"] == "saved"]
+        saved = [e["itemID"].lower() for e in events if e.get("action") == "recovery.consume" and e["outcome"] == "succeeded"]
         self.assertEqual(saved, [item])
+
+    def test_history_key_database_and_legacy_binding(self):
+        vault = self.cli("windows", "create")["vault"]
+        other = self.cli("windows", "create")["vault"]
+        history = self.home / "Windows Logins" / vault / "history"
+        history.mkdir()
+        request, item = str(uuid.uuid4()), str(uuid.uuid4())
+        for status in ["started", "completed"]:
+            event = dict(request=request, operation="read", time=1700000000,
+                         item=item, agent="synthetic-agent", status=status)
+            (history / f"{request}-{status}.json").write_text(json.dumps(event))
+        def audit(which=vault, **kwargs):
+            return self.cli("windows", "audit", which, "--actor", "agent:synthetic-agent", **kwargs)
+        first = audit()
+        self.assertEqual([r["outcome"] for r in first], ["succeeded", "started"])
+        self.assertEqual(first, audit())
+        self.assertEqual(audit(other), [])
+        self.assertEqual(len({r["id"] for r in first}), 2)
+        self.assertTrue(all(r["requestID"].lower() == request for r in first))
+        db = self.home / "Access History" / "Windows" / f"audit-{vault}.db"
+        key = self.home / "History Keys" / f"Windows-{vault}.key"
+        self.assertNotIn(b"synthetic-agent", db.read_bytes())
+        self.assertFalse(db.read_bytes().startswith(b"SQLite format 3"))
+        self.assertGreater(len(key.read_bytes()), 32)
+        for file in [key, db]:
+            held = file.with_suffix(".held")
+            file.rename(held)
+            audit(reject=True)
+            self.assertFalse(file.exists())
+            other_file = file.with_name(file.name.replace(vault, other))
+            file.write_bytes(other_file.read_bytes())
+            audit(reject=True)
+            file.unlink()
+            held.rename(file)
+            self.assertEqual(audit(), first)
+        event["agent"] = "different"
+        (history / f"{request}-completed.json").write_text(json.dumps(event))
+        audit(reject=True)
+        self.assertEqual(audit(other), [])
+
+    def test_keepass_history_scope_and_import(self):
+        file = self.root / "Test.kdbx"
+        def db(verb, path=file, *args, **opts):
+            return self.cli("db", verb, path, *args, "--stdin-json", payload=dict(masterPassword=MASTER), **opts)
+        vault = db("create")["vault"]
+        request, record = str(uuid.uuid4()), str(uuid.uuid4())
+        edits = self.home / "edit-audit"
+        edits.mkdir()
+        for which in [vault, str(uuid.uuid4())]:
+            event = dict(version=1, operation="record.create", vault=which, record=record, status="saved", time=1700000000)
+            (edits / f"{request if which == vault else uuid.uuid4()}.json").write_text(json.dumps(event))
+        previous = self.home / "permissions" / vault / "audit"
+        previous.mkdir(parents=True, exist_ok=True)
+        eid = str(uuid.uuid4())
+        event = dict(id=eid, actor="human", itemID=record, operation="read", time="2023-11-14T22:13:20Z",
+                     outcome="succeeded", requestID=str(uuid.uuid4()))
+        (previous / f"1700000000-{eid}.attachmentPreview.json").write_text(json.dumps(dict(version=1, event=event)))
+        def relevant(path):
+            return db("audit", path, "--details", "--item", record, "--until", "2024-01-01T00:00:00Z")
+        rows = relevant(file)
+        self.assertCountEqual([r["action"] for r in rows], ["record.create", "attachmentPreview"])
+        self.assertEqual(relevant(file), rows)
+        copy = self.root / "Copy.kdbx"
+        copy.write_bytes(file.read_bytes())
+        self.assertEqual(relevant(copy), [])
+        other = self.root / "Other.kdbx"
+        db("create", other)
+        file.write_bytes(other.read_bytes())
+        self.assertEqual(relevant(file), [])
+        file.write_bytes(copy.read_bytes())
+        self.assertEqual(relevant(file), rows)
+        db("audit", file, "--since", "2025-01-01T00:00:00Z", "--until", "2024-01-01T00:00:00Z", reject=True)
+        self.assertEqual(len(list(edits.glob("*.json"))), 2)
+        self.assertEqual(len(list(previous.glob("*.json"))), 1)
+
+    def test_same_keepass_source_keeps_history_across_registrations(self):
+        file = self.root / "Reopen.kdbx"
+        def db(verb, **opts):
+            return self.cli("db", verb, file, "--stdin-json", payload=dict(masterPassword=MASTER), **opts)
+        first = db("create")["vault"]
+        started, = db("audit")
+        catalog = self.home / "vault-catalog.json"
+        catalog.rename(self.home / "first.json")
+        self.assertIn(started, db("audit"))
+        other, = json.loads(catalog.read_text())["entries"]
+        self.assertNotEqual(first, other["id"])
+        catalog.rename(self.home / "second.json")
+        key, = (self.home / "History Keys").glob("KeePass-*.key")
+        history, = (self.home / "Access History" / "KeePass").glob("*.db")
+        for path in [key, history]:
+            path.rename(path.with_suffix(".saved"))
+        db("audit", reject=True)
+        for path in [key, history]:
+            self.assertFalse(path.exists())
+            path.with_suffix(".saved").rename(path)
+        self.assertIn(started, db("audit"))
 
     def test_agent_previews_use_fixed_vault_ids_without_reading_items(self):
         file = self.root / "Synthetic library.kdbx"

@@ -13,7 +13,10 @@ const VAULT: Uuid = Uuid::from_u128(19);
 const REV: &str = "00000000-0000-0000-0000-000000000021";
 
 fn root() -> tempfile::TempDir {
+    #[cfg(unix)]
     let mut b = tempfile::Builder::new();
+    #[cfg(not(unix))]
+    let b = tempfile::Builder::new();
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
@@ -406,6 +409,15 @@ fn missing_replaced_damaged_and_unsafe_locations_fail_closed() {
         Err(Error::Missing)
     ));
     assert!(!path.exists());
+    #[cfg(windows)]
+    {
+        fs::hard_link(&moved, &path).unwrap();
+        assert!(matches!(
+            AuditStore::open(root, VAULT, &KEY),
+            Err(Error::UnsafeLocation)
+        ));
+        fs::remove_file(&path).unwrap();
+    }
     #[cfg(unix)]
     {
         use std::os::unix::fs::{symlink, PermissionsExt};
@@ -438,6 +450,7 @@ fn missing_replaced_damaged_and_unsafe_locations_fail_closed() {
     assert_eq!(fs::read(&path).unwrap(), bytes);
 }
 
+#[cfg(target_vendor = "apple")]
 #[test]
 fn only_pending_enrollment_holds_the_directory_lock_during_open() {
     use crate::enrollment::{enroll_database, locked_directory};

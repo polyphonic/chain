@@ -34,6 +34,8 @@ pub fn verify_local_peer(pid: u32) -> io::Result<()> {
 }
 
 pub struct Access {
+    #[cfg(windows)]
+    history: Option<crate::activity::History>,
     #[cfg(target_vendor = "apple")]
     history: Option<crate::document_audit::History>,
     directory: PathBuf,
@@ -49,7 +51,13 @@ pub struct Access {
 #[derive(Clone, Copy)]
 pub(crate) enum ReceiptContext<'a> {
     Ordinary,
-    Attachment { sharing: bool },
+    #[cfg(windows)]
+    OwnerField(Option<&'a str>),
+    #[cfg(windows)]
+    Edit(chain_audit::Edit),
+    Attachment {
+        sharing: bool,
+    },
     Agent(Option<(&'a Grant, &'a str)>),
 }
 
@@ -58,12 +66,14 @@ pub(crate) enum ReceiptContext<'a> {
 /// Neither the attachment name nor its contents enter the receipt directory.
 pub(crate) struct PortableReceipt {
     event: AuditEvent,
+    #[cfg(not(windows))]
     value: json::Json,
     #[cfg_attr(not(target_vendor = "apple"), allow(dead_code))]
     context: ReceiptContext<'static>,
 }
 
 impl PortableReceipt {
+    #[cfg(not(windows))]
     pub(crate) fn write(
         dir: &Path,
         event: &AuditEvent,
@@ -110,12 +120,13 @@ impl PortableReceipt {
         };
         Ok(Self {
             event,
+            #[cfg(not(windows))]
             value,
             context,
         })
     }
 
-    #[cfg(target_vendor = "apple")]
+    #[cfg(any(windows, target_vendor = "apple"))]
     pub(crate) fn into_row(self) -> io::Result<chain_audit::Row> {
         Ok(chain_audit::Row {
             details: self.context.details(&self.event)?,
@@ -124,12 +135,25 @@ impl PortableReceipt {
     }
 }
 
-#[cfg(target_vendor = "apple")]
+#[cfg(any(windows, target_vendor = "apple"))]
 impl ReceiptContext<'_> {
     fn details(self, event: &AuditEvent) -> io::Result<chain_audit::Details> {
         use chain_audit::Action;
         let mut details = chain_audit::Details::for_event(event);
         match self {
+            #[cfg(windows)]
+            Self::Edit(change) => details.action = Action::Edit(change),
+            #[cfg(windows)]
+            Self::OwnerField(None) => {
+                details.action = Action::LiveCode;
+                details.fields.push("code".into());
+            }
+            #[cfg(windows)]
+            Self::OwnerField(Some(field)) => {
+                if chain_engine::cli::field_name(field) {
+                    details.fields.push(field.into());
+                }
+            }
             Self::Attachment { sharing } => {
                 details.action = if sharing {
                     Action::ShareAttachment
@@ -197,6 +221,11 @@ impl Access {
         // Verify the actual registration before opening history. Other windows
         // may change the selected vault without invalidating this editor.
         access.check(session)?;
+        #[cfg(windows)]
+        let access = Self {
+            history: Some(access.open_history()?),
+            ..access
+        };
         #[cfg(target_vendor = "apple")]
         let access = Self {
             history: crate::document_audit::open(
@@ -207,12 +236,32 @@ impl Access {
         };
         Ok(access)
     }
+    #[cfg(windows)]
+    fn open_history(&self) -> io::Result<crate::activity::History> {
+        crate::activity::History::keepass(
+            &self.catalog,
+            &self.directory,
+            self.vault,
+            &self.vault_path,
+            self.root,
+        )
+    }
+    #[cfg(windows)]
+    fn windows_history(&self) -> io::Result<&crate::activity::History> {
+        self.history
+            .as_ref()
+            .ok_or_else(crate::activity::unavailable)
+    }
     pub(crate) fn encrypted_history(&self) -> bool {
         #[cfg(target_vendor = "apple")]
         {
             self.history.is_some()
         }
-        #[cfg(not(target_vendor = "apple"))]
+        #[cfg(windows)]
+        {
+            true
+        }
+        #[cfg(not(any(windows, target_vendor = "apple")))]
         {
             false
         }
@@ -227,7 +276,7 @@ impl Access {
         files::private_dir(&directory)?;
         files::sync_parent(&directory)?;
         Ok(Self {
-            #[cfg(target_vendor = "apple")]
+            #[cfg(any(windows, target_vendor = "apple"))]
             history: None,
             directory,
             catalog,
@@ -654,6 +703,17 @@ impl Access {
         self.owner_read(session, "list", item, read)
     }
 
+    #[cfg(windows)]
+    pub fn transfer_password(
+        &self,
+        session: &Session,
+        id: Uuid,
+    ) -> io::Result<(String, record::Interchange)> {
+        self.owner_read(session, "read", Some(id), || {
+            Ok((session.password_revision(id)?, session.export_password(id)?))
+        })
+    }
+
     /// Only the interactive owner can opt into a subsequent range lookup.
     /// Complete the local read receipts before releasing findings or a plan.
     pub fn password_health(
@@ -734,7 +794,11 @@ impl Access {
         revision: &str,
         field: Option<&str>,
     ) -> io::Result<OwnerField> {
-        self.owner_read(session, "read", Some(id), || {
+        #[cfg(windows)]
+        let context = ReceiptContext::OwnerField(field);
+        #[cfg(not(windows))]
+        let context = ReceiptContext::Ordinary;
+        self.owner_read_with_context(session, "read", Some(id), context, || {
             let item = session.record(id)?;
             if item.summary.revision_token() != revision {
                 return Err(invalid("Record changed. List it again"));
@@ -780,7 +844,9 @@ impl Access {
                 .as_ref()
                 .map(|db| db.capacity_percent())
                 .transpose()?,
-            #[cfg(not(target_vendor = "apple"))]
+            #[cfg(windows)]
+            capacity_percent: Some(self.windows_history()?.capacity_percent()?),
+            #[cfg(not(any(windows, target_vendor = "apple")))]
             capacity_percent: None,
             access_remaining: portable
                 .then(|| files::receipt_space(&self.directory.join("audit")))
@@ -788,6 +854,45 @@ impl Access {
             edits_remaining: portable
                 .then(|| files::receipt_space(&self.catalog.with_file_name("edit-audit")))
                 .transpose()?,
+        })
+    }
+
+    #[cfg(windows)]
+    pub fn activity(&self, session: &Session) -> io::Result<crate::activity::Snapshot> {
+        self.query_activity(
+            session,
+            &authz::AuditQuery {
+                limit: 10_000,
+                ..Default::default()
+            },
+        )
+    }
+
+    #[cfg(windows)]
+    pub fn activity_page(
+        &self,
+        session: &Session,
+        before: Option<crate::activity::Cursor>,
+    ) -> io::Result<crate::activity::Snapshot> {
+        self.owner_read(session, "audit", None, || {
+            self.windows_history()?.snapshot(
+                &authz::AuditQuery {
+                    limit: 100,
+                    ..Default::default()
+                },
+                before,
+            )
+        })
+    }
+
+    #[cfg(windows)]
+    pub fn query_activity(
+        &self,
+        session: &Session,
+        query: &authz::AuditQuery,
+    ) -> io::Result<crate::activity::Snapshot> {
+        self.owner_read(session, "audit", None, || {
+            self.windows_history()?.snapshot(query, None)
         })
     }
 
@@ -952,7 +1057,7 @@ impl Access {
         )
     }
 
-    fn receipt_with_context(
+    pub(crate) fn receipt_with_context(
         &self,
         actor: &str,
         operation: &str,
@@ -963,6 +1068,12 @@ impl Access {
     ) -> io::Result<()> {
         let event = AuditEvent {
             id: Uuid::new_v4().to_string(),
+            #[cfg(windows)]
+            time: UNIX_EPOCH
+                .elapsed()
+                .map_err(io::Error::other)?
+                .as_secs_f64(),
+            #[cfg(not(windows))]
             time: now()?,
             actor: actor.into(),
             operation: operation.into(),
@@ -975,6 +1086,12 @@ impl Access {
             let details = context.details(&event)?;
             return history.append(&event, &details);
         }
+        #[cfg(windows)]
+        {
+            self.windows_history()?
+                .append(&event, &context.details(&event)?)
+        }
+        #[cfg(not(windows))]
         PortableReceipt::write(&self.directory.join("audit"), &event, context)
     }
 }
@@ -1144,6 +1261,10 @@ impl DocumentBinding {
         }
         access.vault_path = self.source.clone();
         access.catalog_binding()?;
+        #[cfg(windows)]
+        {
+            access.history = Some(access.open_history()?);
+        }
         Ok(access)
     }
 
@@ -1325,8 +1446,12 @@ impl Access {
         })
     }
     fn events(&self, actor: Option<&str>) -> io::Result<Vec<(AuditEvent, json::Json)>> {
+        #[cfg(windows)]
+        let history = Some(self.windows_history()?);
         #[cfg(target_vendor = "apple")]
-        if let Some(history) = &self.history {
+        let history = self.history.as_ref();
+        #[cfg(any(windows, target_vendor = "apple"))]
+        if let Some(history) = history {
             return history
                 .events(actor)?
                 .into_iter()
@@ -1336,12 +1461,16 @@ impl Access {
                 })
                 .collect();
         }
+        #[cfg(windows)]
+        return Err(crate::activity::unavailable());
+        #[cfg(not(windows))]
         Ok(self
             .portable_events(actor, None, 100)?
             .into_iter()
             .map(|r| (r.event, r.value))
             .collect())
     }
+    #[cfg(not(windows))]
     fn portable_events(
         &self,
         actor: Option<&str>,
@@ -1441,6 +1570,11 @@ impl Share {
         self.check_grants(original)
     }
     pub fn validate(&self, pending: &Disclosure) -> record::Result<()> {
+        #[cfg(windows)]
+        self.access
+            .windows_history()
+            .and_then(|h| h.check_binding())
+            .map_err(|_| record::Code::Denied)?;
         self.check(&pending.original)
     }
     pub fn reject(&self, pending: &Disclosure) -> io::Result<()> {

@@ -372,17 +372,52 @@ fn owner_field_access_requires_a_device_receipt_and_keeps_values_out_of_history(
             .as_deref()
             .and_then(|id| uuid::Uuid::parse_str(id).ok())
             == Some(item)));
+    #[cfg(not(windows))]
     let audit = directory
         .join("permissions")
         .join(vault.to_string())
         .join("audit");
+    #[cfg(not(windows))]
     for entry in fs::read_dir(&audit).unwrap() {
         assert!(!fs::read_to_string(entry.unwrap().path())
             .unwrap()
             .contains("synthetic-owner-only"));
     }
+    #[cfg(windows)]
+    let audit = {
+        let (token, _) = access.transfer_password(&session, item).unwrap();
+        assert_eq!(token, revision);
+        let page = access.activity_page(&session, None).unwrap();
+        assert_eq!(
+            page.rows.iter().filter(|e| e.operation == "read").count(),
+            6
+        );
+        assert!(!serde_json::to_string(&page)
+            .unwrap()
+            .contains("synthetic-owner-only"));
+        let path = fs::read_dir(directory.join("Access History/KeePass"))
+            .unwrap()
+            .flatten()
+            .map(|e| e.path())
+            .find(|p| p.extension().is_some_and(|e| e == "db"))
+            .unwrap();
+        assert!(!fs::read(path).unwrap().starts_with(b"SQLite format 3"));
+        assert!(!directory
+            .join("permissions")
+            .join(vault.to_string())
+            .join("audit")
+            .exists());
+        fs::read_dir(directory.join("History Keys"))
+            .unwrap()
+            .flatten()
+            .map(|e| e.path())
+            .find(|p| p.extension().is_some_and(|e| e == "key"))
+            .unwrap()
+    };
     fs::rename(&audit, audit.with_file_name("retained-audit")).unwrap();
     fs::write(&audit, b"synthetic storage failure").unwrap();
+    #[cfg(windows)]
+    assert!(access.transfer_password(&session, item).is_err());
     assert!(access
         .reveal_field(&session, item, &revision, Some("password"))
         .is_err());

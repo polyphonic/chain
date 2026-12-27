@@ -679,7 +679,7 @@ class KeePassCommands(unittest.TestCase):
                                     "fields": {"password": LOGIN}})
         self.command("list")
         current = self.command("status")["history"]
-        if SIGNED:
+        if SIGNED or os.name == "nt":
             for snapshot in (initial, current):
                 self.assertIsNone(snapshot["accessSlotsRemaining"])
                 self.assertIsNone(snapshot["editSlotsRemaining"])
@@ -853,7 +853,7 @@ class KeePassCommands(unittest.TestCase):
         self.assertFalse(report["breachChecked"])
         self.assertEqual(set(report["reuseGroups"][0]), set(ids))
         self.assertEqual({row["itemID"] for row in report["findings"]}, set(ids))
-        if SIGNED:
+        if SIGNED or os.name == "nt":
             self.assertIsNone(slots)
             self.assertIsNone(self.command("status")["history"]["accessSlotsRemaining"])
         else:
