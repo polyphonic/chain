@@ -163,7 +163,8 @@ impl PresentedField<'_> {
 fn present<'a>(item: &Item, key: &'a str, reveal: bool, time: f64) -> Result<PresentedField<'a>> {
     let raw = item.field(key).ok_or(Code::NotFound)?;
     let kind = item.field_type(key);
-    let concealed = kind.concealed() && !reveal;
+    let concealed = (kind.concealed() && !reveal)
+        || (item.summary.category == Category::Passkey && key == "privateKey");
     let mut expires_at = None;
     let value = match kind {
         _ if concealed => None,
@@ -197,6 +198,9 @@ fn present<'a>(item: &Item, key: &'a str, reveal: bool, time: f64) -> Result<Pre
 }
 
 pub fn copyable<'a>(item: &Item, key: &'a str, time: f64) -> Result<PresentedField<'a>> {
+    if item.summary.category == Category::Passkey {
+        return Err(Code::Unsupported);
+    }
     if key.is_empty() || key.len() > 64 {
         return Err(Code::InvalidInput);
     }
@@ -207,6 +211,37 @@ pub fn copyable<'a>(item: &Item, key: &'a str, time: f64) -> Result<PresentedFie
         return Err(Code::Unsupported);
     }
     present(item, key, true, time)
+}
+
+#[test]
+fn signing_material_stays_concealed_even_in_revealed_reports() {
+    use super::{Interchange, Map, StoragePolicy};
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    let item = Interchange::new(
+        "example.test",
+        Category::Passkey,
+        Map(vec![
+            ("privateKey".into(), STANDARD.encode([7; 32])),
+            ("credentialID".into(), STANDARD.encode(b"synthetic")),
+            ("userHandle".into(), STANDARD.encode(b"fixture")),
+            ("username".into(), "fixture".into()),
+            ("relyingParty".into(), "example.test".into()),
+        ]),
+        vec![],
+        Map::default(),
+        Map::default(),
+        StoragePolicy::ICloud,
+    )
+    .unwrap()
+    .item(
+        "88d36811-4466-476e-88c1-0a18a54b3c7f",
+        "4de02c18-7a20-4696-a1cc-9ad355d822cf",
+        1.,
+    )
+    .unwrap();
+    assert!(copyable(&item, "privateKey", 1.).is_err());
+    let field = present(&item, "privateKey", true, 1.).unwrap();
+    assert!(field.concealed && field.value.is_none());
 }
 
 /// A portable suggested share name, never a destination path. Preserve the

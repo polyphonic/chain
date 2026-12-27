@@ -788,6 +788,9 @@ impl Access {
         self.owner_read(session, "read", Some(id), || {
             let item = session.record(id)?;
             record::require_user_record(&item).map_err(|_| invalid("Choose an active record"))?;
+            if item.summary.category == chain_engine::policy::Category::Passkey {
+                return Err(invalid("Use the passkey provider"));
+            }
             if item.summary.revision_token() != revision {
                 return Err(invalid("Record changed since review"));
             }
@@ -825,6 +828,9 @@ impl Access {
             }
             record::require_user_record(&item).map_err(|_| invalid("Choose an active record"))?;
             use chain_engine::policy::Category;
+            if item.summary.category == Category::Passkey {
+                return Err(invalid("Use the passkey provider"));
+            }
             if item.summary.category == Category::RecoveryCode {
                 return Err(invalid("Use Consume recovery code"));
             }

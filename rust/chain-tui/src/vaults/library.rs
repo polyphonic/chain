@@ -152,6 +152,7 @@ fn snapshot(session: &kdbx::Session) -> (Vec<Row>, Vec<Option<Reviewed>>) {
             .fields
             .0
             .iter()
+            .filter(|_| item.summary.category != Category::Passkey)
             .filter(|(name, _)| item.field_type(name) != FieldType::Attachment)
             .map(|(name, _)| name.clone())
             .collect();
