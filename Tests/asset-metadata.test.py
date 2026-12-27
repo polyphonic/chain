@@ -108,7 +108,7 @@ class AssetMetadataTests(unittest.TestCase):
         files = subprocess.check_output(['git', 'ls-files', '-z'], cwd=ROOT).decode().split('\0')
         images = {ROOT / name for name in files if Path(name).suffix.lower() in IMAGE_SUFFIXES}
         # Include new current exports before git add; historical experiments are not publication inputs.
-        images.update(path for path in (ROOT / 'brand' / 'assets').rglob('*') if path.suffix.lower() in IMAGE_SUFFIXES)
+        images.update(path for path in (ROOT / 'packaging/brand' / 'assets').rglob('*') if path.suffix.lower() in IMAGE_SUFFIXES)
         return sorted(images)
 
     def test_published_images_are_metadata_checked(self):
@@ -132,7 +132,7 @@ class AssetMetadataTests(unittest.TestCase):
                 self.assertEqual(missing, set(provenance.get('unrecorded', [])))
 
     def test_every_published_brand_image_has_a_digest(self):
-        brand = ROOT / 'brand'
+        brand = ROOT / 'packaging/brand'
         records = {entry['file']: entry['sha256'] for entry in json.loads((brand / 'provenance.json').read_text())['assets']}
         images = [path for path in self.tracked_images() if path.is_relative_to(brand / 'assets')]
         self.assertTrue(images)

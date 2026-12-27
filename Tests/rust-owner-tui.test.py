@@ -56,7 +56,7 @@ class RustOwnerTerminalTests(harness.TerminalHarness):
         environment = dict(os.environ, CARGO_TARGET_DIR=str(harness.ROOT / '.build/rust-panic'))
         environment['PATH'] = os.path.expanduser('~/.cargo/bin') + os.pathsep + environment.get('PATH', '')
         harness.subprocess.run(['cargo', 'build', '--locked', '--release', '--quiet', '--manifest-path',
-                                str(harness.ROOT / 'rust/Cargo.toml'), '-p', 'chain-tui', '--features', 'test-panic'],
+                                str(harness.ROOT / 'Cargo.toml'), '-p', 'chain-tui', '--features', 'test-panic'],
                                check=True, env=environment)
 
     def setUp(self):

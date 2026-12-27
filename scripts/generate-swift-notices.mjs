@@ -8,7 +8,7 @@ if (!root) {
   );
 }
 const { pins } = JSON.parse(readFileSync("Package.resolved", "utf8"));
-const licenseName = /^(LICENSE|LICENCE|COPYING|NOTICE)([._-].*)?$/i;
+const licenseName = /^(?:LICENSE|LICENCE|COPYING|NOTICE)(?:[._-].*)?$/iu;
 const sections = [
   "Chain Swift dependency notices\nGenerated from the pinned SwiftPM checkouts. Original license texts follow.\n",
 ];
@@ -50,7 +50,7 @@ EFF Long Wordlist © 2016 Electronic Frontier Foundation, Joseph Bonneau
 https://www.eff.org/files/2016/07/18/eff_large_wordlist.txt
 Licensed under Creative Commons Attribution 3.0 United States
 https://creativecommons.org/licenses/by/3.0/us/
-Adaptation: dice indices removed; words embedded in rust/chain-engine/src/passphrase-words.txt.
+Adaptation: dice indices removed; words embedded in core/crates/chain-engine/src/passphrase-words.txt.
 `);
 // The Rust engine supplies the English list. Swift and Rust tests share the public vectors.
 sections.push(`

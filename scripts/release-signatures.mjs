@@ -16,8 +16,14 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const certificate = new URL("../signing/chain-release.asc", import.meta.url);
-const publicKey = new URL("../signing/chain-ml-dsa-87.pub", import.meta.url);
+const certificate = new URL(
+  "../packaging/signing/chain-release.asc",
+  import.meta.url
+);
+const publicKey = new URL(
+  "../packaging/signing/chain-ml-dsa-87.pub",
+  import.meta.url
+);
 const manifest = "SHA256SUMS";
 const pgp = `${manifest}.asc`;
 const pq = `${manifest}.ml-dsa-87`;

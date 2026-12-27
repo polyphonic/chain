@@ -69,9 +69,9 @@ run("cargo", [
   "--release",
   "--locked",
   "--manifest-path",
-  "rust/Cargo.toml",
+  "Cargo.toml",
   "--target-dir",
-  "rust/target",
+  "target",
   "--target",
   target,
   "-p",
@@ -103,7 +103,7 @@ run(process.execPath, [
 const bin = run("swift", [...swiftArgs, "--show-bin-path"], true);
 for (const [name, source] of [
   ["chain", `${bin}/chain`],
-  ["chain-tui", `rust/target/${target}/release/chain-tui`],
+  ["chain-tui", `target/${target}/release/chain-tui`],
 ]) {
   const output = `dist/${name}`;
   if (run("/usr/bin/lipo", ["-archs", source], true) !== "arm64") {

@@ -37,7 +37,7 @@ claude plugin validate .claude-plugin/marketplace.json
 claude plugin validate .claude-plugin/plugin.json
 ```
 
-Check that the archive includes `skills/chain`, `.claude-plugin`, `.cursor-plugin` and `brand/assets/chain-mark-flat-gold.svg`. The formula installs those files in `share/chain`. Neither installer should register an agent, run setup or change client permissions.
+Check that the archive includes `skills/chain`, `.claude-plugin`, `.cursor-plugin` and `packaging/brand/assets/chain-mark-flat-gold.svg`. The formula installs those files in `share/chain`. Neither installer should register an agent, run setup or change client permissions.
 
 Increment the [Apple build number](apple-signing.md) and run `npm run build` in a clean checkout with arm64 Node.js, Python 3.12+ and Zig 0.17.1 on an Apple silicon Mac. The package requires macOS 15 or later. Both `chain` and `chain-tui` must contain only arm64 code and load their dynamic libraries from macOS.
 

@@ -119,7 +119,7 @@ test("only affected components provide product examples", () => {
 
 test("extract product context without filenames, trailers or unrelated edits", () => {
   const rows = changes(
-    "\x1efeat(cli)!: inspect fields\x1fRead a single label.\nSigned-off-by: Person <user@example.com>\nsecret=fixture\x1fSources/ChainCLI/example.swift\n\x1efix(site): mobile layout\x1f\x1fsite/app/page.tsx"
+    "\x1efeat(cli)!: inspect fields\x1fRead a single label.\nSigned-off-by: Person <user@example.com>\nsecret=fixture\x1fapple/Sources/ChainCLI/example.swift\n\x1efix(site): mobile layout\x1f\x1fsite/app/page.tsx"
   );
   assert.deepEqual(rows, [
     {

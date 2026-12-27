@@ -17,7 +17,7 @@ PORTABLE = "--portable" in sys.argv
 class ScopedRead(unittest.TestCase):
     def check_protocol(self, version, scoped=True):
         if PORTABLE:
-            binary = os.environ.get("CHAIN_KDBX_BINARY", ROOT / "rust/target/release/chain-tui")
+            binary = os.environ.get("CHAIN_KDBX_BINARY", ROOT / "target/release/chain-tui")
             command = [binary, "mcp", "--db", str(uuid.uuid4()), "--agent", "fixture", "--no-prompt"]
         else:
             binary = os.environ.get("CHAIN_MCP_FIXTURE_BINARY", ROOT / ".build/debug/ChainMCPFixture")

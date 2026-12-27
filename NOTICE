@@ -11,4 +11,4 @@ Brand assets are not a grant to impersonate the official Chain project.
 
 The Apple silicon CLI and terminal omit libusb and FFmpeg. The workspace also
 contains the Mac app library, which uses libusb for YubiKey support.
-Include THIRD_PARTY_NOTICES.txt and rust/THIRD_PARTY_NOTICES.md with binaries.
+Include THIRD_PARTY_NOTICES.txt and core/THIRD_PARTY_NOTICES.md with binaries.

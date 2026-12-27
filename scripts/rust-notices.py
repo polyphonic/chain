@@ -7,7 +7,7 @@ import subprocess
 ROOT = Path(__file__).resolve().parents[1]
 metadata = json.loads(subprocess.check_output([
     'cargo', '+1.89.0', 'metadata', '--offline', '--locked', '--format-version', '1',
-    '--manifest-path', str(ROOT / 'rust/Cargo.toml'),
+    '--manifest-path', str(ROOT / 'Cargo.toml'),
 ], text=True))
 sections = ['# Rust dependency notices\n\n'
             'Locked engine and terminal dependencies, including target-specific sources.\n'
@@ -62,7 +62,7 @@ for package in sorted(metadata['packages'], key=lambda p: (p['name'], p['version
         candidates = {license_root / 'LICENSE'}
         license_note = 'The archive omits the workspace license. The locked parent text matches the release commit: https://github.com/Spxg/sqlite-wasm-rs/blob/3d8318430bacd7d6a1aafdf5b5e54fb0fee8d451/LICENSE.'
     if not candidates and (package['name'], package['version'], package['license']) == ('blake2b_simd', '1.0.5', 'MIT'):
-        license_root = ROOT / 'rust/licenses'
+        license_root = ROOT / 'core/licenses'
         candidates = {license_root / 'blake2b_simd-1.0.5.txt'}
         license_note = 'Archive omits its license. Text retrieved from the exact published source commit: https://github.com/oconnor663/blake2_simd/blob/47714dc3c424e82213d7f2eb4a833e3843017be5/LICENSE.'
     if not candidates and (package['name'], package['version'], package['license']) in [
@@ -117,5 +117,5 @@ for package in sorted(metadata['packages'], key=lambda p: (p['name'], p['version
             if path.name not in supplied and path.name.startswith(('LICENSE', 'AUTHORS', 'PATENTS')):
                 text = '\n'.join(line.rstrip() for line in path.read_text().splitlines())
                 sections.append(f'\n{path.name}\n\n```text\n{text.rstrip()}\n```\n')
-(ROOT / 'rust/THIRD_PARTY_NOTICES.md').write_text(''.join(sections))
+(ROOT / 'core/THIRD_PARTY_NOTICES.md').write_text(''.join(sections))
 print('Updated locked Rust dependency notices.')

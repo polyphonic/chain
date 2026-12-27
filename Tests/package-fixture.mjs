@@ -3,16 +3,16 @@ import { join, resolve } from "node:path";
 
 // Synthetic layout only. This is deliberately not a usable provisioning profile.
 export function packageFixture(root) {
-  mkdirSync(join(root, "bin"), { recursive: true });
-  mkdirSync(join(root, "rust"), { recursive: true });
+  mkdirSync(join(root, "packaging/bin"), { recursive: true });
+  mkdirSync(join(root, "core"), { recursive: true });
   for (const path of [
     "package.json",
     "README.md",
     "LICENSE",
     "NOTICE",
     "THIRD_PARTY_NOTICES.txt",
-    "rust/THIRD_PARTY_NOTICES.md",
-    "bin/chain.mjs",
+    "core/THIRD_PARTY_NOTICES.md",
+    "packaging/bin/chain.mjs",
   ]) {
     copyFileSync(resolve(path), join(root, path));
   }

@@ -24,23 +24,23 @@
   "license": "GPL-3.0-only",
   "type": "module",
   "bin": {
-    "chain": "bin/chain.mjs"
+    "chain": "packaging/bin/chain.mjs"
   },
   "files": [
-    "bin/chain.mjs",
+    "packaging/bin/chain.mjs",
     "dist/Chain.app",
     "README.md",
     "LICENSE",
     "NOTICE",
     "THIRD_PARTY_NOTICES.txt",
-    "rust/THIRD_PARTY_NOTICES.md",
+    "core/THIRD_PARTY_NOTICES.md",
     "skills/chain/SKILL.md",
     "skills/chain/scripts/setup.mjs",
     ".claude-plugin/marketplace.json",
     ".claude-plugin/plugin.json",
     ".cursor-plugin/plugin.json",
-    "brand/assets/chain-mark-flat-gold.svg",
-    "brand/README.md"
+    "packaging/brand/assets/chain-mark-flat-gold.svg",
+    "packaging/brand/README.md"
   ],
   "scripts": {
     "brand:build": "make brand-build",

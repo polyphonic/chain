@@ -9,7 +9,7 @@ import {
 } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 
-// Mirror the public files in brand/scripts/package-kit.py, not the working
+// Mirror the public files in packaging/brand/scripts/package-kit.py, not the working
 // directory. The release already includes the browser build and curated ZIP.
 const files = [
   "index.html",
@@ -38,7 +38,7 @@ const files = [
 const asset =
   /^assets\/(?:(?:fonts\/|icons\/|licenses\/)?[\w-]+\.(?:svg|png|glb|woff2|txt|json)|banners\/veil\/[\w-]+\.png)$/u;
 const bundle = /^(?:index-[\w-]+\.(?:js|css)|Geist(?:Mono)?-[\w-]+\.woff2)$/u;
-const source = resolve(import.meta.dirname, "../../brand");
+const source = resolve(import.meta.dirname, "../../packaging/brand");
 
 export async function stageBrand() {
   const target = resolve(import.meta.dirname, "../public/brand");

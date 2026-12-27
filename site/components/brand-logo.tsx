@@ -1,6 +1,6 @@
 import Image from "next/image";
-import mono from "../../brand/assets/chain-mark-mono.svg";
-import white from "../../brand/assets/chain-mark-white.svg";
+import mono from "../../packaging/brand/assets/chain-mark-mono.svg";
+import white from "../../packaging/brand/assets/chain-mark-white.svg";
 
 export function Logo() {
   return (

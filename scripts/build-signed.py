@@ -314,7 +314,7 @@ def main():
         if 'CFBundleIconFile' in info:
             resources = contents / 'Resources'
             resources.mkdir()
-            artwork = ROOT / 'brand/AppIcon.icon'
+            artwork = ROOT / 'packaging/brand/AppIcon.icon'
             subprocess.run(['xcrun', 'actool', '--compile', temporary, '--platform', 'macosx',
                             '--target-device', 'mac', '--minimum-deployment-target', info['LSMinimumSystemVersion'],
                             '--app-icon', 'AppIcon', '--output-partial-info-plist', str(Path(temporary) / 'icons.plist'),

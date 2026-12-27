@@ -4,11 +4,11 @@
 
 ## Build from source
 
-Each native release includes [checksums and signatures](https://github.com/polyphonic/chain/blob/production/docs/release-keys.md) and [source for rebuilding the CLI](https://github.com/polyphonic/chain/blob/production/docs/rebuilding.md). Install Rust 1.89 with rustup. On macOS, install Xcode and its command-line tools, Python 3.12+ and Zig 0.17.1. The Mac build compiles OpenTUI without video support. `make preview` opens an in-memory demo. See [terminal controls](https://github.com/polyphonic/chain/blob/production/rust/chain-tui/README.md).
+Each native release includes [checksums and signatures](https://github.com/polyphonic/chain/blob/production/docs/release-keys.md) and [source for rebuilding the CLI](https://github.com/polyphonic/chain/blob/production/docs/rebuilding.md). Install Rust 1.89 with rustup. On macOS, install Xcode and its command-line tools, Python 3.12+ and Zig 0.17.1. The Mac build compiles OpenTUI without video support. `make preview` opens an in-memory demo. See [terminal controls](https://github.com/polyphonic/chain/blob/production/terminal/chain-tui/README.md).
 
 ```sh
 make preview
-rust/target/release/chain-tui /absolute/path/to/Personal.kdbx
+target/release/chain-tui /absolute/path/to/Personal.kdbx
 ```
 
 For a real Keychain vault, follow the [signed Mac build](https://github.com/polyphonic/chain/blob/production/docs/apple-signing.md). An ordinary development executable cannot access the provisioned group.

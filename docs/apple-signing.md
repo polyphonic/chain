@@ -33,7 +33,7 @@ The proof requires an unpaused test Mac. Check `"$bin/chain" agent access status
 
 To verify app/CLI parity, open the same synthetic vault in the development-signed Mac app, edit an item, verify its new revision in the CLI, then lock both clients. Check AutoFill and iCloud delivery separately.
 
-For signed KeePass tests, use a disposable Mac account and set `CHAIN_EXPECT_ENCRYPTED_HISTORY=1`. The history and its catalog key persist outside `CHAIN_HOME`. The signed selector fixture needs `Sources/ChainCLI/KeePassPolicy.swift` and `-DCHAIN_SIGNED_SELECTOR_FIXTURE` to serve the terminal's history requests.
+For signed KeePass tests, use a disposable Mac account and set `CHAIN_EXPECT_ENCRYPTED_HISTORY=1`. The history and its catalog key persist outside `CHAIN_HOME`. The signed selector fixture needs `apple/Sources/ChainCLI/KeePassPolicy.swift` and `-DCHAIN_SIGNED_SELECTOR_FIXTURE` to serve the terminal's history requests.
 
 ## Chainpass checks
 

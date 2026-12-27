@@ -8,7 +8,7 @@ import { useTheme } from "next-themes";
 import type { ComponentProps, KeyboardEvent, TouchEvent } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { version } from "../../brand/releases.json";
+import { version } from "../../packaging/brand/releases.json";
 import { Logo } from "./brand-logo";
 
 type Mark = "Wordmark" | "Logo";

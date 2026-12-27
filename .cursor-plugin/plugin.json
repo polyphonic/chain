@@ -6,5 +6,5 @@
   "author": { "name": "Polyphonic" },
   "license": "GPL-3.0-only",
   "keywords": ["mcp", "credentials", "keepass", "keychain", "git"],
-  "logo": "brand/assets/chain-mark-flat-gold.svg"
+  "logo": "packaging/brand/assets/chain-mark-flat-gold.svg"
 }

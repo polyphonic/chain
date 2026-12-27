@@ -1,0 +1,27 @@
+[workspace]
+members = [
+    "core/crates/chain-engine",
+    "core/crates/chain-audit",
+    "core/crates/chain-owner-client",
+    "core/crates/chain-vault",
+    "apple/chain-apple-library",
+    "terminal/chain-tui",
+    "windows/chain-windows",
+]
+exclude = ["core/vendor/keepass"]
+resolver = "2"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.81"
+license = "GPL-3.0-only"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+
+# Stripping host proc macros can leave a misaligned LINKEDIT string pool
+# that macOS refuses to load. This does not change the shipped libraries.
+[profile.release.build-override]
+strip = "none"

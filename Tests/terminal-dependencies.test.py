@@ -24,7 +24,7 @@ class TerminalDependencies(unittest.TestCase):
         ]:
             with self.subTest(package=package, target=target):
                 tree = subprocess.check_output([
-                    'cargo', '+1.89.0', 'tree', '--manifest-path', ROOT / 'rust/Cargo.toml',
+                    'cargo', '+1.89.0', 'tree', '--manifest-path', ROOT / 'Cargo.toml',
                     '--locked', '--offline', '-p', package, '--target', target,
                     '--edges', 'normal,build', '--prefix', 'none',
                 ], text=True)

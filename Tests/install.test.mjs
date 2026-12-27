@@ -20,8 +20,8 @@ const pluginFiles = [
   ".claude-plugin/marketplace.json",
   ".claude-plugin/plugin.json",
   ".cursor-plugin/plugin.json",
-  "brand/README.md",
-  "brand/assets/chain-mark-flat-gold.svg",
+  "packaging/brand/README.md",
+  "packaging/brand/assets/chain-mark-flat-gold.svg",
   "skills/chain/SKILL.md",
   "skills/chain/scripts/setup.mjs",
 ];
@@ -76,7 +76,7 @@ test("synthetic bundle npm layout installs, reinstalls offline and retains audit
         "NOTICE",
         "README.md",
         "THIRD_PARTY_NOTICES.txt",
-        "bin/chain.mjs",
+        "packaging/bin/chain.mjs",
         "dist/Chain.app/Contents/CodeResources",
         "dist/Chain.app/Contents/Info.plist",
         "dist/Chain.app/Contents/MacOS/chain",
@@ -84,7 +84,7 @@ test("synthetic bundle npm layout installs, reinstalls offline and retains audit
         "dist/Chain.app/Contents/_CodeSignature/CodeResources",
         "dist/Chain.app/Contents/embedded.provisionprofile",
         "package.json",
-        "rust/THIRD_PARTY_NOTICES.md",
+        "core/THIRD_PARTY_NOTICES.md",
       ].sort()
     );
     const tarball = join(root, pack.filename),
@@ -108,7 +108,7 @@ test("synthetic bundle npm layout installs, reinstalls offline and retains audit
         "--input-type=module",
         "-e",
         `Object.defineProperty(process, "arch", {value: "x64"});
-         await import("./bin/chain.mjs");`,
+         await import("./packaging/bin/chain.mjs");`,
       ],
       { cwd: installed, env, encoding: "utf8", timeout: 10_000 }
     );

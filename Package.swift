@@ -2,7 +2,7 @@
 import PackageDescription
 import Foundation
 
-// Chain's rules engine is Rust (rust/chain-engine), linked as a locally built
+// Chain's rules engine is Rust (core/crates/chain-engine), linked as a locally built
 // xcframework. `make build` (or scripts/build-rust-engine.py --apple) creates it;
 // it is generated, never committed or downloaded.
 let engineArtifact = "Artifacts/ChainRustEngine.xcframework"
@@ -12,7 +12,7 @@ let coreDependencies: [Target.Dependency] = [.product(name: "Crypto", package: "
 
 var products: [Product] = [.library(name: "ChainCore", targets: ["ChainCore"])]
 var targets: [Target] = [
-    .target(name: "ChainCore", dependencies: coreDependencies, linkerSettings: [
+    .target(name: "ChainCore", dependencies: coreDependencies, path: "apple/Sources/ChainCore", linkerSettings: [
         .linkedFramework("IOKit", .when(platforms: [.macOS])),
         .linkedFramework("Security", .when(platforms: [.macOS])),
     ]),
@@ -30,10 +30,10 @@ products += [.library(name: "ChainApple", targets: ["ChainApple"]),
              .library(name: "ChainClient", targets: ["ChainClient"]),
              .executable(name: "chain", targets: ["ChainCLI"])]
 targets += [
-    .target(name: "ChainApple", dependencies: ["ChainCore"]),
-    .target(name: "ChainClient", dependencies: ["ChainCore"]),
-    .target(name: "ChainTransport", dependencies: ["ChainCore"]),
-    .executableTarget(name: "ChainCLI", dependencies: ["ChainCore", "ChainApple", "ChainClient", "ChainTransport"]),
+    .target(name: "ChainApple", dependencies: ["ChainCore"], path: "apple/Sources/ChainApple"),
+    .target(name: "ChainClient", dependencies: ["ChainCore"], path: "apple/Sources/ChainClient"),
+    .target(name: "ChainTransport", dependencies: ["ChainCore"], path: "integrations/ChainTransport"),
+    .executableTarget(name: "ChainCLI", dependencies: ["ChainCore", "ChainApple", "ChainClient", "ChainTransport"], path: "apple/Sources/ChainCLI"),
     .executableTarget(name: "ChainTestFixture", dependencies: ["ChainCore", "ChainApple", "ChainTransport"], path: "Tests/Fixture"),
     .executableTarget(name: "ChainOwnerFixture", dependencies: ["ChainCore", "ChainApple", "ChainTransport"], path: "Tests/OwnerFixture"),
     .executableTarget(name: "ChainMCPFixture", dependencies: ["ChainCore", "ChainApple", "ChainClient", "ChainTransport"], path: "Tests/MCPFixture"),

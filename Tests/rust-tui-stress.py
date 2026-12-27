@@ -30,7 +30,7 @@ import shlex
 import pyte
 
 ROOT = Path(__file__).resolve().parents[1]
-BINARY = ROOT / 'rust/target/release/chain-tui'
+BINARY = ROOT / 'target/release/chain-tui'
 FIXTURE = ROOT / '.build/debug/ChainOwnerFixture'
 LAUNCHER = ROOT / '.build/rust-tui-launch'
 SECRETS = ['synthetic-live-secret', 'synthetic-wifi-pass', 'synthetic-test-only', 'GEZDGNBVGY3TQOJQ', 'synthetic note body']

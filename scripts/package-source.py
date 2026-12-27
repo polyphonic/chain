@@ -78,16 +78,17 @@ def main():
         add_sources(ROOT, commit, root, (
             'LICENSE', 'NOTICE', 'THIRD_PARTY_NOTICES.txt', 'README.md', 'Makefile',
             'Package.swift', 'Package.resolved', 'package.json', 'package-lock.json',
-            'rust-toolchain.toml', 'rust', 'Sources', 'Tests', 'scripts', 'bin', 'docs', 'Formula',
-            'brand/AppIcon.icon', 'brand/assets/chain-mark-flat-gold.svg', 'brand/README.md',
+            'rust-toolchain.toml', 'Cargo.toml', 'Cargo.lock', 'clippy.toml', 'core', 'apple', 'terminal',
+            'windows', 'linux', 'integrations', 'ARCHITECTURE.md', 'Tests', 'scripts', 'packaging/bin', 'docs', 'packaging/Formula',
+            'packaging/brand/AppIcon.icon', 'packaging/brand/assets/chain-mark-flat-gold.svg', 'packaging/brand/README.md',
             'skills/chain', '.claude-plugin', '.cursor-plugin',
-            'signing/chain-release.asc', 'signing/chain-ml-dsa-87.pub',
+            'packaging/signing/chain-release.asc', 'packaging/signing/chain-ml-dsa-87.pub',
         ))
         vendor = root / 'dependencies'
         crates = vendor / 'crates'
         crates.mkdir(parents=True)
         (root / 'SOURCE_COMMIT').write_text(commit + '\n')
-        for pkg in tomllib.loads((root / 'rust/Cargo.lock').read_text())['package']:
+        for pkg in tomllib.loads((root / 'Cargo.lock').read_text())['package']:
             if 'source' not in pkg:
                 continue
             if pkg['source'] != 'registry+https://github.com/rust-lang/crates.io-index':

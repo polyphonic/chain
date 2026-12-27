@@ -17,3 +17,10 @@
 - Packaging/publishing instructions live in docs/releasing.md. Never publish merely because a package or workflow exists.
 - Follow any additional checkout instructions in `AGENTS.local.md`.
 - Preserve the terminal direction: calm defaults with advanced shortcuts. Security-sensitive editing, lock behavior and accessible focus/contrast take precedence over cosmetic changes.
+
+## Development vaults
+
+- `HQ` and `Mac` are real, owner-managed vaults. Treat their files, registrations, backups and synced copies as off-limits during development. Never open, copy, modify, reset, share or grant access to them for a test. Leave all other existing vaults alone too.
+- Create disposable vaults from scratch for each run. Use invented records, an explicit test path or UUID and a private temporary directory outside sync. Never fall back to the default vault or use a copy of a real vault as a fixture.
+- For standalone tests, give each run its own `CHAIN_HOME`. Signed Mac builds share persistent Keychain and App Group state outside `CHAIN_HOME`. Run signed vault tests in a disposable macOS login with no personal iCloud account. See `docs/apple-signing.md`.
+- Only clean up files and registrations created by the current run. If a target is ambiguous, stop. Never ask for a real master password or put credentials in test evidence.

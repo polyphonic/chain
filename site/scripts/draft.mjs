@@ -8,16 +8,17 @@ import { entries, manifest, notes, release } from "./releases.mjs";
 const git = (...args) =>
   execFileSync("git", ["-C", "..", ...args], { encoding: "utf8" }).trim();
 const areas = [
-  ["rust/chain-tui/", "terminal library"],
-  ["rust/chain-vault/", "KeePass"],
-  ["rust/chain-engine/src/mcp", "MCP"],
-  ["rust/chain-engine/src/cli/", "command line"],
-  ["Sources/ChainCLI/", "Mac CLI"],
-  ["Sources/ChainCore/", "owner library"],
-  ["Sources/ChainTransport/", "stdio transport"],
-  ["rust/chain-engine/", "vault engine"],
-  ["Sources/ChainApple/", "Apple Keychain"],
-  ["bin/", "package launcher"],
+  ["terminal/chain-tui/", "terminal library"],
+  ["core/crates/chain-vault/", "KeePass"],
+  ["core/crates/chain-engine/src/mcp", "MCP"],
+  ["core/crates/chain-engine/src/cli/", "command line"],
+  ["apple/Sources/ChainCLI/", "Mac CLI"],
+  ["apple/Sources/ChainCore/", "owner library"],
+  ["integrations/ChainTransport/", "stdio transport"],
+  ["core/crates/chain-engine/", "vault engine"],
+  ["apple/Sources/ChainApple/", "Apple Keychain"],
+  ["packaging/bin/", "package launcher"],
+  ["windows/chain-windows/", "Windows storage"],
 ];
 
 const subjectPattern =
@@ -93,9 +94,16 @@ export function context() {
       "--format=%x1e%s%x1f%b%x1f",
       "--name-only",
       "--",
-      "Sources",
-      "bin",
-      "rust"
+      "apple",
+      "core",
+      "integrations",
+      "terminal",
+      "windows",
+      "linux",
+      "packaging/bin",
+      "Cargo.toml",
+      "Cargo.lock",
+      "Package.swift"
     )
   );
 }

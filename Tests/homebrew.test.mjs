@@ -29,7 +29,7 @@ test("formula installs the reviewed CLI and optional skill without running setup
   );
   assert.ok(
     formula.includes(
-      '(share/"chain/brand/assets").install "brand/assets/chain-mark-flat-gold.svg"'
+      '(share/"chain/packaging/brand/assets").install "packaging/brand/assets/chain-mark-flat-gold.svg"'
     )
   );
   assert.ok(

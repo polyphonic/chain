@@ -3,9 +3,9 @@
   "files": {
     "includes": [
       "!**/package-lock.json",
-      "!brand/guide-app",
-      "!brand/provenance.json",
-      "!brand/contrast.json"
+      "!core/vendor",
+      "!core/THIRD_PARTY_NOTICES.md",
+      "!packaging/brand"
     ]
   }
 }

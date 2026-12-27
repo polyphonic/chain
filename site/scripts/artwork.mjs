@@ -8,7 +8,7 @@ await mkdir("public", { recursive: true });
 await stageBrand();
 // The supplied still has opaque black padding and a black centre. Preserve
 // the metal's colour and remove just that matte in the website derivative.
-const { data, info } = await sharp("../brand/assets/chain-gold.png")
+const { data, info } = await sharp("../packaging/brand/assets/chain-gold.png")
   .ensureAlpha()
   .raw()
   .toBuffer({ resolveWithObject: true });
@@ -21,7 +21,7 @@ const mark = sharp(data, { raw: info });
 await mark.clone().webp({ quality: 94 }).toFile("public/link.webp");
 const [icon, lockup] = await Promise.all([
   mark.clone().resize(620).png().toBuffer(),
-  sharp("../brand/assets/chain-lockup-white.svg", { density: 180 })
+  sharp("../packaging/brand/assets/chain-lockup-white.svg", { density: 180 })
     .resize(446)
     .png()
     .toBuffer(),

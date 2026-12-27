@@ -24,6 +24,8 @@ Find a login, copy a verification code or manage your SSH keys without leaving t
   </a>
 </p>
 
+[Architecture](ARCHITECTURE.md) · [Apple](apple/ARCHITECTURE.md) · [Windows](windows/ARCHITECTURE.md) · [Linux](linux/ARCHITECTURE.md) · [Terminal](terminal/chain-tui/README.md)
+
 ## Install Chain
 
 The CLI beta is open to everyone on Apple silicon Macs running macOS 15 or later. Windows and Linux support is coming soon.

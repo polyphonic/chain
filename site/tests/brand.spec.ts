@@ -54,7 +54,7 @@ for (const [scheme, mark] of [
     const url = await icon.evaluate((link: HTMLLinkElement) => link.href);
     const image = await request.get(url);
     expect(await image.body()).toEqual(
-      await readFile(`../brand/assets/chain-mark-${mark}.svg`)
+      await readFile(`../packaging/brand/assets/chain-mark-${mark}.svg`)
     );
   });
 }
@@ -69,7 +69,10 @@ test("the home logo copies the original SVG, downloads the kit and opens the gui
   await logo.click({ button: "right" });
   await expect(menu).toBeVisible();
   await menu.getByRole("menuitem", { name: "Copy logo as SVG" }).click();
-  const svg = await readFile("../brand/assets/chain-mark-white.svg", "utf8");
+  const svg = await readFile(
+    "../packaging/brand/assets/chain-mark-white.svg",
+    "utf8"
+  );
   await expect
     .poll(() => page.evaluate(() => navigator.clipboard.readText()))
     .toBe(svg);
@@ -81,7 +84,9 @@ test("the home logo copies the original SVG, downloads the kit and opens the gui
   await menu.getByRole("menuitem", { name: "Download brand assets" }).click();
   const download = await pending;
   expect(download.suggestedFilename()).toBe("chain-brand-kit-v1.1.0.zip");
-  const kit = await readFile("../brand/downloads/chain-brand-kit.zip");
+  const kit = await readFile(
+    "../packaging/brand/downloads/chain-brand-kit.zip"
+  );
   expect(kit.equals(await readFile(await download.path()))).toBe(true);
   await expect(menu).toBeHidden();
   await logo.click({ button: "right" });
@@ -114,7 +119,10 @@ test("docs logo shortcuts, menu navigation and home link work with the keyboard"
   await logo.press("ContextMenu");
   await expect(menu.getByRole("menuitem").first()).toBeFocused();
   await page.keyboard.press("Enter");
-  const svg = await readFile("../brand/assets/chain-lockup-black.svg", "utf8");
+  const svg = await readFile(
+    "../packaging/brand/assets/chain-lockup-black.svg",
+    "utf8"
+  );
   await expect
     .poll(() => page.evaluate(() => navigator.clipboard.readText()))
     .toBe(svg);
