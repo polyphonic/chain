@@ -62,6 +62,6 @@ A [scoped MCP read](https://chainpass.dev/docs/mcp) works differently: the reque
 
 [Terminal guide](https://chainpass.dev/docs/tui) · [CLI reference](https://chainpass.dev/docs/cli) · [Release notes](https://chainpass.dev/docs/guide/releases) · [Support](https://support.chainpasswords.com/)
 
-Chain core is [open source](https://github.com/polyphonic/chain/blob/production/LICENSE) under GPL-3.0-only. For security reasons, only maintainers make code changes. Read our [contributing policy](https://github.com/polyphonic/chain/blob/production/CONTRIBUTING.md) or [report a security issue privately](https://github.com/polyphonic/chain/blob/production/SECURITY.md).
+Chain core is [open source](https://github.com/polyphonic/chain/blob/production/LICENSE) under GPL-3.0-only. We welcome pull requests. Changes to sensitive code require maintainer verification. Read the [contribution guide](https://github.com/polyphonic/chain/blob/production/CONTRIBUTING.md) or [report a security issue privately](https://github.com/polyphonic/chain/blob/production/SECURITY.md).
 
 [Signed downloads and corresponding source](https://github.com/polyphonic/chain/releases) · [Build and usage guide](https://github.com/polyphonic/chain/blob/production/docs/terminal-guide.md) · [Notices](https://github.com/polyphonic/chain/blob/production/NOTICE)

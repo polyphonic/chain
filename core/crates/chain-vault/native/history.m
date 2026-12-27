@@ -63,8 +63,9 @@ int32_t chain_kdbx_catalog_key(const char *account, uint8_t *state, bool write) 
         }
         if (state[0] != 0) return 1;
         query[(__bridge id)kSecValueData] = data;
-        query[(__bridge id)kSecAttrLabel] = @"Chain Access History (This Device)";
+        query[(__bridge id)kSecAttrLabel] = @"Chain • This Device • Access History";
         query[(__bridge id)kSecAttrDescription] = @"Chain Audit Key";
+        query[(__bridge id)kSecAttrComment] = @"category:audit-key";
         query[(__bridge id)kSecAttrAccessible] = (__bridge id)kSecAttrAccessibleWhenUnlockedThisDeviceOnly;
         return SecItemAdd((__bridge CFDictionaryRef)query, NULL) == errSecSuccess ? 0 : 1;
     }
