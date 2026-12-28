@@ -1,7 +1,10 @@
+mod common;
+
 use chain_vault::{
     digest,
     kdbx::{key, Session},
 };
+use common::password;
 use std::fs;
 
 #[test]
@@ -107,7 +110,7 @@ fn create_edit_reopen_and_change_factors_with_encrypted_backup() {
     }
     let revision = s.set_password(id, &reviewed, field("replacement")).unwrap();
     assert_ne!(revision, reviewed);
-    assert!(s.set_password(id, &reviewed, "synthetic-stale").is_err());
+    assert!(s.set_password(id, &reviewed, &password()).is_err());
     let second = s.save_in(dir.path(), None).unwrap();
     let reopened = Session::open(&path, key(&master, None).unwrap(), Some(&second)).unwrap();
     assert_eq!(reopened.password_revision(id).unwrap(), revision);
@@ -123,26 +126,21 @@ fn create_edit_reopen_and_change_factors_with_encrypted_backup() {
     assert_eq!(e.get_title(), Some(field("label")));
     assert!(e.fields["Password"].is_protected());
     assert!(!e.history.as_ref().unwrap().get_entries().is_empty());
-    assert!(Session::open(&path, key("synthetic-wrong", None).unwrap(), Some(&second)).is_err());
+    assert!(Session::open(&path, key(&password(), None).unwrap(), Some(&second)).is_err());
+    let next_master = password();
     let keyfile = dir.path().join("synthetic.key");
-    fs::write(&keyfile, [42u8; 32]).unwrap();
+    let mut key_bytes = [0; 32];
+    getrandom::fill(&mut key_bytes).unwrap();
+    fs::write(&keyfile, key_bytes).unwrap();
     let third = s
-        .save_in(
-            dir.path(),
-            Some(key("synthetic-new-master", Some(&keyfile)).unwrap()),
-        )
+        .save_in(dir.path(), Some(key(&next_master, Some(&keyfile)).unwrap()))
         .unwrap();
     drop(s);
     assert!(Session::open(&path, key(&master, None).unwrap(), Some(&third)).is_err());
+    assert!(Session::open(&path, key(&next_master, None).unwrap(), Some(&third)).is_err());
     assert!(Session::open(
         &path,
-        key("synthetic-new-master", None).unwrap(),
-        Some(&third)
-    )
-    .is_err());
-    assert!(Session::open(
-        &path,
-        key("synthetic-new-master", Some(&keyfile)).unwrap(),
+        key(&next_master, Some(&keyfile)).unwrap(),
         Some(&third)
     )
     .is_ok());
@@ -178,10 +176,10 @@ fn competing_writers_reject_stale_save_and_preserve_current_bytes() {
     let path = dir.path().join("synthetic.kdbx");
     let mut a = Session::create(&path, "Synthetic", key(&master, None).unwrap()).unwrap();
     let mut b = Session::open(&path, key(&master, None).unwrap(), Some(&a.fingerprint())).unwrap();
-    a.add_login("A", "user", "synthetic").unwrap();
+    a.add_login("A", "user", &password()).unwrap();
     a.save_in(dir.path(), None).unwrap();
     let latest = fs::read(&path).unwrap();
-    b.add_login("B", "user", "synthetic").unwrap();
+    b.add_login("B", "user", &password()).unwrap();
     assert!(b.save_in(dir.path(), None).is_err());
     assert_eq!(fs::read(&path).unwrap(), latest);
 }
@@ -347,9 +345,7 @@ fn groups_and_large_native_attachment_survive_moves_and_reopen() {
             name: "Renamed".into(),
         })
         .unwrap();
-    let entry = session
-        .add_login("Synthetic", "user", "example-pass")
-        .unwrap();
+    let entry = session.add_login("Synthetic", "user", &password()).unwrap();
     let path = dir.path().join("sample.bin");
     let bytes = vec![42u8; 10000];
     fs::write(&path, &bytes).unwrap();
@@ -429,12 +425,9 @@ fn offline_branches_merge_into_a_new_file_or_report_same_entry_conflict() {
     let key = || key(&master, None).unwrap();
     let base_file = path("base.kdbx");
     let mut base = Session::create(&base_file, "Synthetic", key()).unwrap();
-    let first = base
-        .add_login("First", "user", "synthetic-original")
-        .unwrap();
-    let second = base
-        .add_login("Second", "user", "synthetic-original")
-        .unwrap();
+    let original = password();
+    let first = base.add_login("First", "user", &original).unwrap();
+    let second = base.add_login("Second", "user", &original).unwrap();
     base.save_in(directory.path(), None).unwrap();
     let left_file = path("left.kdbx");
     let right_file = path("offline.kdbx");
@@ -442,20 +435,22 @@ fn offline_branches_merge_into_a_new_file_or_report_same_entry_conflict() {
     fs::copy(&base_file, &right_file).unwrap();
     let mut left = Session::open(&left_file, key(), None).unwrap();
     let mut right = Session::open(&right_file, key(), None).unwrap();
+    let left_password = password();
+    let right_password = password();
     left.set_password(
         first,
         &left.password_revision(first).unwrap(),
-        "synthetic-left",
+        &left_password,
     )
     .unwrap();
     right
         .set_password(
             second,
             &right.password_revision(second).unwrap(),
-            "synthetic-right",
+            &right_password,
         )
         .unwrap();
-    right.add_login("New", "user", "synthetic-new").unwrap();
+    right.add_login("New", "user", &password()).unwrap();
     left.save_in(directory.path(), None).unwrap();
     right.save_in(directory.path(), None).unwrap();
     let originals = [&base_file, &left_file, &right_file].map(|p| fs::read(p).unwrap());
@@ -467,20 +462,10 @@ fn offline_branches_merge_into_a_new_file_or_report_same_entry_conflict() {
     );
     let merged = Session::open(&output, key(), None).unwrap();
     assert_eq!(merged.entries().len(), 3);
-    assert_eq!(
-        merged.record(first).unwrap().field("password"),
-        Some("synthetic-left")
-    );
-    assert_eq!(
-        merged.record(second).unwrap().field("password"),
-        Some("synthetic-right")
-    );
+    assert!(merged.record(first).unwrap().field("password") == Some(left_password.as_str()));
+    assert!(merged.record(second).unwrap().field("password") == Some(right_password.as_str()));
     right
-        .set_password(
-            first,
-            &right.password_revision(first).unwrap(),
-            "synthetic-conflict",
-        )
+        .set_password(first, &right.password_revision(first).unwrap(), &password())
         .unwrap();
     right.save_in(directory.path(), None).unwrap();
     let refused = path("conflict.kdbx");

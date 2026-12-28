@@ -1,4 +1,7 @@
+mod common;
+
 use chain_vault::catalog::{Location, Store};
+use common::password;
 use std::fs;
 
 #[test]
@@ -178,7 +181,7 @@ fn stale_catalog_cannot_create_an_orphan_or_replace_a_missing_vault() {
             .create_kdbx(
                 "Synthetic".into(),
                 target.clone(),
-                key("synthetic", None).unwrap()
+                key(&password(), None).unwrap()
             )
             .is_err());
         assert!(!target.exists());
@@ -192,7 +195,8 @@ fn save_preserves_other_selection_and_a_stale_editor_cannot_replace_the_receipt(
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().join("catalog");
     let path = dir.path().canonicalize().unwrap().join("work.kdbx");
-    let factor = || key("synthetic-password", None).unwrap();
+    let master = password();
+    let factor = || key(&master, None).unwrap();
     let mut editor = Store::open(&root).unwrap();
     let id = editor
         .create_kdbx("Work".into(), path.clone(), factor())
@@ -218,9 +222,7 @@ fn save_preserves_other_selection_and_a_stale_editor_cannot_replace_the_receipt(
         )
         .unwrap();
     other.save().unwrap();
-    first
-        .add_login("Synthetic", "user", "synthetic-secret")
-        .unwrap();
+    first.add_login("Synthetic", "user", &password()).unwrap();
     editor.save_kdbx(id, &mut first, None).unwrap();
     assert!(other.save_kdbx(id, &mut stale, None).is_err());
     let readback = Store::open(&root).unwrap();
@@ -242,7 +244,8 @@ fn blocked_device_audit_prevents_password_write() {
     let dir = tempfile::tempdir().unwrap();
     let home = dir.path().join("device");
     let path = dir.path().canonicalize().unwrap().join("synthetic.kdbx");
-    let factors = || key("synthetic-master", None).unwrap();
+    let master = password();
+    let factors = || key(&master, None).unwrap();
     let mut store = Store::open(&home).unwrap();
     let vault = store
         .create_kdbx("Synthetic".into(), path.clone(), factors())
@@ -254,15 +257,13 @@ fn blocked_device_audit_prevents_password_write() {
         panic!()
     };
     let mut session = Session::open(&path, factors(), writable_digest.as_deref()).unwrap();
-    let login = session
-        .add_login("Synthetic", "user", "synthetic-password")
-        .unwrap();
+    let login = session.add_login("Synthetic", "user", &password()).unwrap();
     store.save_kdbx(vault, &mut session, None).unwrap();
     let revision = session.password_revision(login).unwrap();
     let original = fs::read(&path).unwrap();
     fs::write(home.join("edit-audit"), b"synthetic blockage").unwrap();
     assert!(store
-        .edit_password(vault, session, login, &revision, "synthetic-new")
+        .edit_password(vault, session, login, &revision, &password())
         .is_err());
     assert!(fs::read(&path).unwrap() == original);
 }
@@ -276,15 +277,14 @@ fn fresh_catalog_restores_exact_version_using_original_factors_without_overwrite
     let dir = tempfile::tempdir().unwrap();
     let original = dir.path().join("Synthetic.kdbx");
     let restored = dir.path().join("Recovered.kdbx");
-    let factors = || key("synthetic-only", None).unwrap();
+    let master = password();
+    let factors = || key(&master, None).unwrap();
     let mut db = Session::create(&original, "Synthetic", factors()).unwrap();
-    let login = db
-        .add_login("Login", "synthetic-user", "synthetic-first")
-        .unwrap();
+    let first = password();
+    let login = db.add_login("Login", "synthetic-user", &first).unwrap();
     db.save_in(dir.path(), None).unwrap();
     let reviewed = db.password_revision(login).unwrap();
-    db.set_password(login, &reviewed, "synthetic-second")
-        .unwrap();
+    db.set_password(login, &reviewed, &password()).unwrap();
     db.save_in(dir.path(), None).unwrap();
     let mut fresh = Store::open(&dir.path().join("fresh-device")).unwrap();
     let backup = std::fs::read_dir(dir.path().join("Backups/KeePass"))
@@ -321,7 +321,7 @@ fn fresh_catalog_restores_exact_version_using_original_factors_without_overwrite
             .record(login)
             .unwrap()
             .field("password")
-            == Some("synthetic-first")
+            == Some(first.as_str())
     );
 }
 
@@ -331,7 +331,8 @@ fn owner_field_access_requires_a_device_receipt_and_keeps_values_out_of_history(
     let temp = tempfile::tempdir().unwrap();
     let directory = temp.path().join("device");
     let file = temp.path().join("test.kdbx");
-    let factors = || key("synthetic-device-test", None).unwrap();
+    let master = password();
+    let factors = || key(&master, None).unwrap();
     let mut store = Store::open(&directory).unwrap();
     let vault = store
         .create_kdbx("Test".into(), file.clone(), factors())
@@ -342,18 +343,17 @@ fn owner_field_access_requires_a_device_receipt_and_keeps_values_out_of_history(
         Some(&chain_vault::digest(&fs::read(&file).unwrap())),
     )
     .unwrap();
-    let item = session
-        .add_login("Example", "example", "synthetic-owner-only")
-        .unwrap();
+    let secret = password();
+    let item = session.add_login("Example", "example", &secret).unwrap();
     store.save_kdbx(vault, &mut session, None).unwrap();
     let access = store.access(vault, &session).unwrap();
     let revision = session.record(item).unwrap().summary.revision_token();
-    assert_eq!(
+    assert!(
         access
             .reveal_field(&session, item, &revision, Some("password"))
             .unwrap()
-            .as_str(),
-        "synthetic-owner-only"
+            .as_str()
+            == secret
     );
     assert!(access
         .reveal_field(&session, item, "stale", Some("password"))
@@ -381,7 +381,7 @@ fn owner_field_access_requires_a_device_receipt_and_keeps_values_out_of_history(
     for entry in fs::read_dir(&audit).unwrap() {
         assert!(!fs::read_to_string(entry.unwrap().path())
             .unwrap()
-            .contains("synthetic-owner-only"));
+            .contains(&secret));
     }
     #[cfg(windows)]
     let audit = {
@@ -392,9 +392,7 @@ fn owner_field_access_requires_a_device_receipt_and_keeps_values_out_of_history(
             page.rows.iter().filter(|e| e.operation == "read").count(),
             6
         );
-        assert!(!serde_json::to_string(&page)
-            .unwrap()
-            .contains("synthetic-owner-only"));
+        assert!(!serde_json::to_string(&page).unwrap().contains(&secret));
         let path = fs::read_dir(directory.join("Access History/KeePass"))
             .unwrap()
             .flatten()
@@ -429,7 +427,8 @@ fn exact_field_grants_stay_with_the_authenticated_device_catalog() {
     use chain_vault::kdbx::{key, Session};
     let temp = tempfile::tempdir().unwrap();
     let file = temp.path().join("synthetic.kdbx");
-    let factors = || key("synthetic-grant-test", None).unwrap();
+    let master = password();
+    let factors = || key(&master, None).unwrap();
     let mut device = Store::open(&temp.path().join("device-one")).unwrap();
     let vault = device
         .create_kdbx("Synthetic".into(), file.clone(), factors())
@@ -438,7 +437,7 @@ fn exact_field_grants_stay_with_the_authenticated_device_catalog() {
     let mut session =
         Session::open(&file, factors(), Some(&chain_vault::digest(&original))).unwrap();
     let id = session
-        .add_login("Synthetic", "synthetic-user", "synthetic-secret")
+        .add_login("Synthetic", "synthetic-user", &password())
         .unwrap();
     device.save_kdbx(vault, &mut session, None).unwrap();
     let before = fs::read(&file).unwrap();
@@ -528,9 +527,7 @@ fn exact_field_grants_stay_with_the_authenticated_device_catalog() {
         )
         .unwrap();
     let revision = session.password_revision(id).unwrap();
-    let next = session
-        .set_password(id, &revision, "synthetic-next")
-        .unwrap();
+    let next = session.set_password(id, &revision, &password()).unwrap();
     device.save_kdbx(vault, &mut session, None).unwrap();
     assert_eq!(
         device
@@ -567,9 +564,7 @@ fn exact_field_grants_stay_with_the_authenticated_device_catalog() {
         .unwrap();
     // Independent compatible editor, outside this device's permission transaction.
     let mut external = Session::open(&file, factors(), None).unwrap();
-    external
-        .add_login("Other", "other", "synthetic-other")
-        .unwrap();
+    external.add_login("Other", "other", &password()).unwrap();
     external.save_in(temp.path(), None).unwrap();
     let external = Session::open(&file, factors(), None).unwrap();
     assert!(device

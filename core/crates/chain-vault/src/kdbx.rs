@@ -1005,13 +1005,12 @@ mod fidelity {
     fn unrelated_edit_preserves_known_rich_data_and_deleted_objects() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("synthetic-rich.kdbx");
-        let mut session =
-            Session::create(&path, "Synthetic", key("synthetic-master", None).unwrap()).unwrap();
-        let edited = session
-            .add_login("Edited", "user", "synthetic-one")
-            .unwrap();
+        let master = Uuid::new_v4().to_string();
+        let first = Uuid::new_v4().to_string();
+        let mut session = Session::create(&path, "Synthetic", key(&master, None).unwrap()).unwrap();
+        let edited = session.add_login("Edited", "user", &first).unwrap();
         let deleted = session
-            .add_login("Deleted", "user", "synthetic-two")
+            .add_login("Deleted", "user", &Uuid::new_v4().to_string())
             .unwrap();
         {
             let mut login = session
@@ -1069,8 +1068,7 @@ mod fidelity {
         let (bytes, _) = encode_new(&session.database, &session.key).unwrap();
         std::fs::write(&path, bytes).unwrap();
         drop(session);
-        let mut session =
-            Session::open(&path, key("synthetic-master", None).unwrap(), None).unwrap();
+        let mut session = Session::open(&path, key(&master, None).unwrap(), None).unwrap();
         let original = session.database.clone();
         assert!(original
             .entry(EntryId::from_uuid(edited))
@@ -1081,17 +1079,12 @@ mod fidelity {
             .set_password(
                 edited,
                 &session.password_revision(edited).unwrap(),
-                "synthetic-change",
+                &Uuid::new_v4().to_string(),
             )
             .unwrap();
         let receipt = session.save_in(dir.path(), None).unwrap();
         drop(session);
-        let restored = Session::open(
-            &path,
-            key("synthetic-master", None).unwrap(),
-            Some(&receipt),
-        )
-        .unwrap();
+        let restored = Session::open(&path, key(&master, None).unwrap(), Some(&receipt)).unwrap();
         let external_login = restored.record(rich.uuid()).unwrap();
         let projected = record::presentation::copyable(&external_login, "otp", 59.0).unwrap();
         assert_eq!(projected.value.as_deref(), Some("287082"));
@@ -1106,7 +1099,7 @@ mod fidelity {
         );
         let history = current.history.as_ref().unwrap().get_entries();
         assert_eq!(history.len(), 1);
-        assert!(history[0].get_password() == Some("synthetic-one"));
+        assert!(history[0].get_password() == Some(first.as_str()));
         assert!(history[0].custom_data == previous.custom_data);
         let before = original.entry(rich).unwrap();
         let after = restored.database.entry(rich).unwrap();
