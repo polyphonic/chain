@@ -806,8 +806,8 @@ mod tests {
     #[test]
     fn unknown_protected_xml_and_binary_pool_survive_an_edit_and_factor_change() {
         let db = Database::new();
-        let key = DatabaseKey::new().with_password("synthetic-first");
-        let next = DatabaseKey::new().with_password("synthetic-next");
+        let key = DatabaseKey::new().with_password(&uuid::Uuid::new_v4().to_string());
+        let next = DatabaseKey::new().with_password(&uuid::Uuid::new_v4().to_string());
         let mut bytes = Vec::new();
         db.save(&mut bytes, key.clone()).unwrap();
         let mut doc = Portable::open(&bytes, &key).unwrap();

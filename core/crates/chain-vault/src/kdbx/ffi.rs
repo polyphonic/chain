@@ -805,7 +805,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("working-copy.kdbx");
         let path = std::ffi::CString::new(file.to_str().unwrap()).unwrap();
-        let password = "synthetic-master";
+        let password = uuid::Uuid::new_v4().to_string();
         let create = |slot| unsafe {
             chain_document_open_named(
                 path.as_ptr(),
@@ -827,7 +827,7 @@ mod tests {
         let handle = create(0);
         assert!(!handle.is_null());
         unsafe { chain_document_close(handle) };
-        let reopened = Session::open(&file, key(password, None).unwrap(), None).unwrap();
+        let reopened = Session::open(&file, key(&password, None).unwrap(), None).unwrap();
         assert_eq!(
             reopened.database.meta.database_name.as_deref(),
             Some("Test Vault")

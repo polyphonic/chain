@@ -189,14 +189,16 @@ mod tests {
                 Err(Error::InvalidInput)
             );
         }
+        let mut sample = [0; 641];
+        getrandom::fill(&mut sample).unwrap();
         for length in [0, 9, 641] {
             assert_eq!(
-                totp(&vec![0; length], 0., 30, 6, 1),
+                totp(&sample[..length], 0., 30, 6, 1),
                 Err(Error::InvalidInput)
             );
         }
         for length in [10, 640] {
-            assert!(totp(&vec![0; length], 0., 300, 8, 3).is_ok());
+            assert!(totp(&sample[..length], 0., 300, 8, 3).is_ok());
         }
     }
 

@@ -1,0 +1,59 @@
+name: Production code scanning
+on:
+  push:
+    branches: [production]
+  workflow_dispatch:
+
+permissions:
+  security-events: read
+
+jobs:
+  verify:
+    name: Verify production CodeQL results
+    if: github.ref == 'refs/heads/production'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      # GitHub's default setup uploads six analyses. Swift has its own workflow.
+      # Read metadata only. Never check out code or dismiss findings here.
+      - name: Check the merged commit and open alerts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import json, os, subprocess, time
+
+          repo = os.environ["GITHUB_REPOSITORY"]
+          sha = os.environ["GITHUB_SHA"]
+          ref = "refs/heads/production"
+          expected = {"/language:" + lang for lang in (
+              "actions", "c-cpp", "java-kotlin", "javascript-typescript", "python", "rust"
+          )}
+
+          def query(endpoint):
+              url = f"repos/{repo}/code-scanning/{endpoint}&ref={ref}&per_page=100"
+              return json.loads(subprocess.check_output(["gh", "api", url], timeout=45))
+
+          deadline = time.monotonic() + 20 * 60
+          while True:
+              # Results are newest first. Ignore PR scans and earlier pushes.
+              scans = {}
+              for row in query("analyses?tool_name=CodeQL"):
+                  if row["commit_sha"] == sha and row["ref"] == ref:
+                      scans.setdefault(row["category"], row)
+              missing = expected - scans.keys()
+              if not missing:
+                  break
+              if time.monotonic() >= deadline:
+                  raise SystemExit(f"::error::Missing CodeQL results for {sha}: {sorted(missing)}")
+              time.sleep(30)
+
+          failed = [name for name in expected if scans[name]["error"] or not scans[name]["rules_count"]]
+          if failed:
+              raise SystemExit(f"::error::Incomplete CodeQL analysis for {sha}: {sorted(failed)}")
+          alerts = query("alerts?state=open")
+          if alerts:
+              link = f"https://github.com/{repo}/security/code-scanning"
+              raise SystemExit(f"::error::Open production code scanning alerts. Review {link}")
+          print(f"All six CodeQL analyses completed for {sha}. No open production alerts.")
+          PY

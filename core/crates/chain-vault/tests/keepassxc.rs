@@ -1,4 +1,6 @@
 //! Explicit external-engine proof. Run with KEEPASSXC_CLI and --ignored.
+mod common;
+
 use chain_engine::record::{edit::Mutation, Interchange, Map};
 use chain_vault::kdbx::{key, Session};
 use std::{
@@ -13,10 +15,10 @@ fn external_engine_edits_and_reopens_a_chain_password_in_both_directions() {
         .expect("set KEEPASSXC_CLI to verified upstream executable");
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("synthetic.kdbx");
-    let password = "synthetic-master-only";
+    let password = &common::password();
     let mut session = Session::create(&path, "Synthetic", key(password, None).unwrap()).unwrap();
     let login = session
-        .add_login("Synthetic login", "synthetic-user", "synthetic-secret")
+        .add_login("Synthetic login", "synthetic-user", &common::password())
         .unwrap();
     let bank = session
         .add_record(
@@ -30,9 +32,8 @@ fn external_engine_edits_and_reopens_a_chain_password_in_both_directions() {
     drop(session);
     let mut session = Session::open(&path, key(password, None).unwrap(), Some(&first)).unwrap();
     let reviewed = session.password_revision(login).unwrap();
-    session
-        .set_password(login, &reviewed, "synthetic-edited-in-chain")
-        .unwrap();
+    let edited = common::password();
+    session.set_password(login, &reviewed, &edited).unwrap();
     let receipt = session.save_in(dir.path(), None).unwrap();
     drop(session);
     let call = |args: &[&str]| {
@@ -64,7 +65,7 @@ fn external_engine_edits_and_reopens_a_chain_password_in_both_directions() {
         path.to_str().unwrap(),
         "Synthetic login",
     ]);
-    assert!(String::from_utf8(output).unwrap().trim_end() == "synthetic-edited-in-chain");
+    assert!(String::from_utf8(output).unwrap().trim_end() == edited);
     call(&[
         "edit",
         "-t",
@@ -98,8 +99,9 @@ fn external_engine_edits_and_reopens_a_chain_password_in_both_directions() {
         )
         .unwrap();
     let expected = reopened.password_revision(login).unwrap();
+    let after_external = common::password();
     reopened
-        .set_password(login, &expected, "synthetic-after-external-edit")
+        .set_password(login, &expected, &after_external)
         .unwrap();
     reopened.save_in(dir.path(), None).unwrap();
     let output = call(&[
@@ -110,11 +112,9 @@ fn external_engine_edits_and_reopens_a_chain_password_in_both_directions() {
         path.to_str().unwrap(),
         "Renamed externally",
     ]);
-    assert!(String::from_utf8(output).unwrap().trim_end() == "synthetic-after-external-edit");
+    assert!(String::from_utf8(output).unwrap().trim_end() == after_external);
     let fresh = Session::open(&path, key(password, None).unwrap(), None).unwrap();
-    assert!(
-        fresh.record(login).unwrap().field("password") == Some("synthetic-after-external-edit")
-    );
+    assert!(fresh.record(login).unwrap().field("password") == Some(after_external.as_str()));
     let account = fresh.record(bank).unwrap();
     assert_eq!(account.field("url"), Some(website));
     assert_eq!(account.field("accountNumber"), Some("synthetic-account"));
@@ -154,7 +154,7 @@ fn external_engine_edits_and_reopens_a_chain_password_in_both_directions() {
     );
     run(
         &["add", "-p", other, "Native login"],
-        &format!("{password}\nsynthetic-xc-original\n"),
+        &format!("{password}\n{}\n", common::password()),
     );
     // The CLI creates 3.1 by default. A group tag requires 4.1 in KeePassXC.
     let mut xml = String::from_utf8(call(&["export", other])).unwrap();
@@ -186,14 +186,11 @@ fn external_engine_edits_and_reopens_a_chain_password_in_both_directions() {
         .find(|(_, title)| title == "Native login")
         .unwrap()
         .0;
+    let update = common::password();
     native
-        .set_password(
-            id,
-            &native.password_revision(id).unwrap(),
-            "synthetic-chain-update",
-        )
+        .set_password(id, &native.password_revision(id).unwrap(), &update)
         .unwrap();
     native.save_in(dir.path(), None).unwrap();
     let output = call(&["show", "-s", "-a", "Password", other, "Native login"]);
-    assert!(String::from_utf8(output).unwrap().trim_end() == "synthetic-chain-update");
+    assert!(String::from_utf8(output).unwrap().trim_end() == update);
 }
