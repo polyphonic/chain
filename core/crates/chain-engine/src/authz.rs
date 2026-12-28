@@ -706,10 +706,10 @@ impl AuditQuery {
             && self
                 .item_id
                 .as_ref()
-                .map_or(true, |i| Some(i) == row.item_id.as_ref())
+                .is_none_or(|i| Some(i) == row.item_id.as_ref())
             && self.outcome.as_ref().is_none_or_eq(&row.outcome)
-            && self.since.map_or(true, |s| row.time >= s)
-            && self.until.map_or(true, |u| row.time <= u)
+            && self.since.is_none_or(|s| row.time >= s)
+            && self.until.is_none_or(|u| row.time <= u)
     }
 }
 trait NoneOrEq {
@@ -717,7 +717,7 @@ trait NoneOrEq {
 }
 impl NoneOrEq for Option<&String> {
     fn is_none_or_eq(&self, value: &str) -> bool {
-        self.map_or(true, |v| v == value)
+        self.is_none_or(|v| v == value)
     }
 }
 
@@ -921,7 +921,7 @@ pub mod abi {
             (
                 "approval".into(),
                 editable
-                    .map_or(true, |g| g.approval == Approval::OnUse)
+                    .is_none_or(|g| g.approval == Approval::OnUse)
                     .to_string(),
             ),
             (

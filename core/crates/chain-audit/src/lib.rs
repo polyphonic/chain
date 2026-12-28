@@ -160,7 +160,7 @@ fn apple_name(first: &str, second: &str) -> String {
         .chain_update(first)
         .chain_update([0])
         .chain_update(second);
-    format!("{:x}", digest.finalize())
+    chain_engine::hex_lower(&digest.finalize())
 }
 
 pub fn apple_receipt_scope(access_group: &str, namespace: &str) -> String {

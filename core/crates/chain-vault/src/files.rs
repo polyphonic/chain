@@ -11,7 +11,7 @@ use std::{
 };
 
 pub fn digest(bytes: &[u8]) -> String {
-    format!("{:x}", Sha256::digest(bytes))
+    chain_engine::hex_lower(&Sha256::digest(bytes))
 }
 
 pub(crate) fn read(path: &Path, limit: u64) -> io::Result<Vec<u8>> {

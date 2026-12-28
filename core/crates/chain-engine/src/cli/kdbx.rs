@@ -156,9 +156,11 @@ pub enum Operation {
 fn apply(args: &mut Args) -> Result<Option<String>> {
     let token = args.option("--expected-revision")?;
     check(args.flag("--apply") == token.is_some())?;
-    check(token.as_deref().map_or(true, |s| {
-        s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit())
-    }))?;
+    check(
+        token
+            .as_deref()
+            .is_none_or(|s| s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit())),
+    )?;
     Ok(token)
 }
 

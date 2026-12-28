@@ -3,7 +3,7 @@
 use crate::{dpapi, files, quick_unlock::native::Handle};
 use aes_gcm::{
     aead::{Aead, KeyInit, Payload},
-    Aes256Gcm, Nonce,
+    Aes256Gcm,
 };
 use std::{
     fs, io,
@@ -85,7 +85,7 @@ pub fn enroll(
         let cipher = Aes256Gcm::new_from_slice(key.as_ref()).map_err(|_| unavailable())?;
         let sealed = cipher
             .encrypt(
-                Nonce::from_slice(&data[56..]),
+                data[56..HEADER].try_into().map_err(|_| unavailable())?,
                 Payload {
                     msg: password.as_bytes(),
                     aad: &aad(id, &data),
@@ -124,7 +124,7 @@ pub fn unlock(home: &Path, id: Uuid) -> io::Result<(Uuid, Zeroizing<String>)> {
     let bytes = Zeroizing::new(
         cipher
             .decrypt(
-                Nonce::from_slice(&data[56..HEADER]),
+                data[56..HEADER].try_into().map_err(|_| unavailable())?,
                 Payload {
                     msg: &data[HEADER..],
                     aad: &aad(id, &data),
