@@ -7,7 +7,10 @@ if (process.platform !== "darwin") {
 if (process.env.CHAIN_PUBLISH_APPROVED !== "1") {
   throw new Error("Publish only through the reviewed manual workflow.");
 }
-const { manifest, bundle, binary, tui } = inspectPackage();
+const { manifest, bundle, binary } = inspectPackage();
+if (manifest.cpu?.length !== 1 || manifest.cpu[0] !== "arm64") {
+  throw new Error("The Mac package must require arm64.");
+}
 const signature = command("/usr/bin/codesign", [
   "--display",
   "--verbose=4",
@@ -38,14 +41,6 @@ if (!assessment.stderr.includes("source=Notarized Developer ID")) {
   throw new Error(
     "Gatekeeper did not recognize a notarized Developer ID bundle."
   );
-}
-for (const executable of [binary, tui]) {
-  const architectures = new Set(
-    command("/usr/bin/lipo", ["-archs", executable]).stdout.trim().split(/\s+/u)
-  );
-  if (!(architectures.has("arm64") && architectures.has("x86_64"))) {
-    throw new Error("Both release executables must be universal.");
-  }
 }
 if (command(binary, ["--version"]).stdout.trim() !== manifest.version) {
   throw new Error("Native/npm versions differ.");

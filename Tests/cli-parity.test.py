@@ -4,9 +4,8 @@
 Usage: python3 Tests/cli-parity.test.py CHAIN
        python3 Tests/cli-parity.test.py --record CHAIN   # rewrite the golden; review the diff
 
-Tests/Fixtures/parity/cli.expected.json was recorded from the retired Swift
-engine, so every invocation keeps asserting the behaviour the Rust engine was
-proven to match. Re-record only for an intended grammar or message change.
+The original baseline came from the retired Swift engine. Re-record only
+for an intended grammar or message change. Check exit statuses separately.
 
 Every invocation is either a synthetic early command (help, version,
 capabilities, engine self-test, demo) or deliberately invalid, so none reaches
@@ -167,7 +166,7 @@ def main():
         sys.exit(1)
     if record:
         with open(GOLDEN, "w", encoding="utf-8") as handle:
-            json.dump({"note": "Synthetic invocations only; recorded from a Swift-engine chain before the Swift engine was retired.",
+            json.dump({"note": f"Synthetic invocations only; recorded from the {implementation} engine.",
                        "cases": results, "selfTest": receipt}, handle, indent=1, ensure_ascii=False)
             handle.write("\n")
         print(f"Recorded {len(results)} invocations from the {implementation} engine to {GOLDEN}")

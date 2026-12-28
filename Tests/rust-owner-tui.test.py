@@ -56,7 +56,7 @@ class RustOwnerTerminalTests(harness.TerminalHarness):
         environment = dict(os.environ, CARGO_TARGET_DIR=str(harness.ROOT / '.build/rust-panic'))
         environment['PATH'] = os.path.expanduser('~/.cargo/bin') + os.pathsep + environment.get('PATH', '')
         harness.subprocess.run(['cargo', 'build', '--locked', '--release', '--quiet', '--manifest-path',
-                                str(harness.ROOT / 'rust/Cargo.toml'), '-p', 'chain-tui', '--features', 'test-panic'],
+                                str(harness.ROOT / 'Cargo.toml'), '-p', 'chain-tui', '--features', 'test-panic'],
                                check=True, env=environment)
 
     def setUp(self):
@@ -976,6 +976,18 @@ class RustOwnerTerminalTests(harness.TerminalHarness):
         self.send(b'r'); self.until('synthetic-live-secret')
         self.send(b'#'); self.until('Tags for Synthetic Login'); self.send(b'\x0c'); self.until('Locked')
         self.assertNotIn('Tags for Synthetic Login', self.text()); self.helper_stopped()
+        self.finish()
+
+    def test_oversize_keychain_file_stops_before_review(self):
+        source = Path(self.directory.name) / 'oversize.bin'
+        source.write_bytes(bytes(16385))
+        self.unlock()
+        self.send(b'I'); self.until('16 KiB max')
+        self.send(b'jjjjjj\r'); self.until('Keychain up to 16 KiB')
+        self.send(str(source).encode() + b'\r')
+        self.until('Keychain files can be up to 16 KiB')
+        self.assertNotIn('Title for this file', self.text())
+        self.assertEqual(source.read_bytes(), bytes(16385))
         self.finish()
 
     @fixture_flags('--access-fixture')

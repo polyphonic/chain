@@ -5,11 +5,55 @@ from pathlib import Path
 import subprocess
 import sys
 import unittest
+from unittest.mock import patch
 
 spec = importlib.util.spec_from_file_location('chain_signing', Path(__file__).resolve().parents[1] / 'scripts/build-signed.py')
 SCRIPT = Path(__file__).resolve().parents[1] / 'scripts/build-signed.py'
 module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
+
+class RuntimeTests(unittest.TestCase):
+    def setUp(self):
+        spec = importlib.util.spec_from_file_location('verify_bundle', SCRIPT.with_name('verify-bundle.py'))
+        self.verifier = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.verifier)
+
+    def test_release_requires_only_apple_silicon(self):
+        for archs in (b'x86_64', b'arm64 x86_64', b''):
+            with self.subTest(archs=archs), patch.object(self.verifier, 'run', return_value=archs):
+                with self.assertRaisesRegex(ValueError, 'arm64'):
+                    self.verifier.verify_runtime(Path('chain-tui'))
+
+    def test_release_requires_system_libraries(self):
+        for name in ('chain', 'chain-tui'):
+            listing = f'{name}:\n\t/usr/lib/swift/libswiftCore.dylib (compatibility version 1.0.0)\n'.encode()
+            with patch.object(self.verifier, 'run', side_effect=[b'arm64\n', listing]), \
+                    patch.object(Path, 'read_bytes', return_value=b'/chain-build/cargo/registry/'):
+                self.verifier.verify_runtime(Path(name))
+            with patch.object(self.verifier, 'run', side_effect=[b'arm64\n', listing.replace(b'/usr/lib/swift/', b'@rpath/')]):
+                with self.assertRaisesRegex(ValueError, 'system libraries'):
+                    self.verifier.verify_runtime(Path(name))
+
+    def test_release_rejects_paths_from_another_build_account(self):
+        listing = b'chain:\n\t/usr/lib/libSystem.B.dylib (compatibility version 1.0.0)\n'
+        for name in ('chain', 'chain-tui'):
+            payload = b'/Users/runner/_work/opentui/opentui/\0/Users/Synthetic Builder/.cargo/registry/'
+            with patch.object(self.verifier, 'run', side_effect=[b'arm64\n', listing]), \
+                    patch.object(Path, 'read_bytes', return_value=payload):
+                with self.assertRaisesRegex(ValueError, 'local account path') as error:
+                    self.verifier.verify_runtime(Path(name))
+                self.assertNotIn('Synthetic Builder', str(error.exception))
+
+    def test_release_rejects_static_video_and_usb_components(self):
+        listing = b'chain:\n\t/usr/lib/libSystem.B.dylib (compatibility version 1.0.0)\n'
+        for name in ('chain', 'chain-tui'):
+            for marker in (b'_libusb_open', b'_avcodec_open2', b'_avformat_open_input', b'FFmpeg'):
+                with self.subTest(name=name, marker=marker), \
+                        patch.object(self.verifier, 'run', side_effect=[b'arm64\n', listing]), \
+                        patch.object(Path, 'read_bytes', return_value=marker):
+                    with self.assertRaisesRegex(ValueError, 'USB or video'):
+                        self.verifier.verify_runtime(Path(name))
+
 
 class SigningTests(unittest.TestCase):
     def test_terminal_signature_is_independent_of_the_provisioned_host(self):
@@ -76,6 +120,8 @@ class SigningTests(unittest.TestCase):
         # Finder can use the name of whichever client registered the container last.
         self.assertEqual(info['CFBundleName'], 'Chain')
         self.assertEqual(info['CFBundleDisplayName'], 'Chain')
+        # The original host published its old bundle name at build 0.1.0.
+        self.assertGreater(tuple(map(int, info['CFBundleVersion'].split('.'))), (0, 1, 0))
         self.assertTrue(info['NSUbiquitousContainers'][container]['NSUbiquitousContainerIsDocumentScopePublic'])
         self.assertEqual(authorized['com.apple.developer.icloud-services'], ['CloudDocuments'])
         profile['Entitlements']['com.apple.developer.icloud-services'] = '*'
@@ -204,7 +250,7 @@ class EverydayTargetTests(unittest.TestCase):
 
     def test_preview_only_builds_and_opens_the_synthetic_demo(self):
         plan = self.make('preview').stdout
-        self.assertIn('-p chain-tui', plan); self.assertIn('rust/target/release/chain-tui --demo', plan)
+        self.assertIn('-p chain-tui', plan); self.assertIn('target/release/chain-tui --demo', plan)
         for unwanted in ('build-signed.py', 'CHAIN_ENGINE', '--live'):
             self.assertNotIn(unwanted, plan)
 

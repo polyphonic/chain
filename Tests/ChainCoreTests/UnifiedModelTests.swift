@@ -43,6 +43,16 @@ final class UnifiedModelTests: XCTestCase {
         XCTAssertEqual(otp.item.storagePolicy, .localOnly)
         XCTAssertEqual(otp.item.summary.linkedLoginID, login.summary.id)
         XCTAssertEqual(try TOTPCredential(item: otp.item).uri, profile.uri)
+        let synced = try CredentialRecord(label: "Synced", category: .password, fields: ["password": "synthetic"]).item()
+        try owned.create(synced, caller: .human)
+        XCTAssertThrowsError(try owned.linkOTP(otp.item.summary.id, loginID: synced.summary.id, caller: .human)) {
+            XCTAssertEqual($0 as? ChainError, .conflict)
+        }
+        XCTAssertThrowsError(try owned.importOTP(uri: profile.uri, label: "Other", loginID: login.summary.id, caller: .human)) {
+            XCTAssertEqual($0 as? ChainError, .conflict)
+        }
+        XCTAssertEqual(try store.read(otp.item.summary.id).summary.linkedLoginID, login.summary.id)
+        XCTAssertEqual(try store.summaries().count, 3)
         XCTAssertThrowsError(try access.importOTP(uri: profile.uri, label: "Synthetic", loginID: UUID(), storagePolicy: .localOnly, caller: .human))
     }
 }

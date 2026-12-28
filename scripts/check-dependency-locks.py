@@ -11,6 +11,7 @@ import json
 import os
 from pathlib import Path
 import platform
+import plistlib
 import shutil
 import signal
 import subprocess
@@ -58,9 +59,20 @@ def swift(work, triple):
     for relative in ("Package.swift", "Package.resolved",
                      "Tests/Consumer/Package.swift", "Tests/Consumer/Package.resolved"):
         copy(relative, work)
-    # Resolution only reads the manifest, which requires the (generated) engine
-    # artifact to exist; an empty placeholder keeps this check source-only.
-    (work / "Artifacts/ChainRustEngine.xcframework").mkdir(parents=True, exist_ok=True)
+    # SwiftPM reads the local XCFramework metadata even during `resolve`.
+    # Keep this source-only probe independent of an Xcode or Rust build.
+    framework = work / "Artifacts/ChainRustEngine.xcframework"
+    framework.mkdir(parents=True)
+    (framework / "Info.plist").write_bytes(plistlib.dumps({
+        "CFBundlePackageType": "XFWK",
+        "XCFrameworkFormatVersion": "1.0",
+        "AvailableLibraries": [{
+            "LibraryIdentifier": "macos-arm64",
+            "LibraryPath": "libChainRustEngine.a",
+            "SupportedArchitectures": ["arm64"],
+            "SupportedPlatform": "macos",
+        }],
+    }))
     env = dict(os.environ)
     options = ["--triple", triple] if triple else []
     packages = [work]
@@ -134,10 +146,13 @@ def python(work, sdk):
 
 def rust(work):
     copy("rust-toolchain.toml", work)
-    shutil.copytree(ROOT / "rust", work / "rust", ignore=shutil.ignore_patterns("target"))
-    lock = work / "rust/Cargo.lock"
+    for name in ("Cargo.toml", "Cargo.lock"):
+        copy(name, work)
+    for directory in ("core", "apple/chain-apple-library", "terminal/chain-tui", "windows/chain-windows"):
+        shutil.copytree(ROOT / directory, work / directory, ignore=shutil.ignore_patterns("target"))
+    lock = work / "Cargo.lock"
     original = lock.read_bytes()
-    run(["cargo", "fetch", "--locked", "--manifest-path", work / "rust/Cargo.toml"], cwd=work,
+    run(["cargo", "fetch", "--locked", "--manifest-path", work / "Cargo.toml"], cwd=work,
         env=dict(os.environ, CARGO_HOME=str(work / "cargo-cache")))
     unchanged(lock, original)
     print("Rust: clean locked registry fetch, Cargo.lock unchanged", flush=True)
@@ -153,7 +168,7 @@ def main():
         parser.error("--triple applies only to Swift")
     if args.python_sdk and args.ecosystem != "python":
         parser.error("--python-sdk applies only to Python")
-    locks = [ROOT / p for p in ("Package.resolved", "Tests/Consumer/Package.resolved", "rust/Cargo.lock",
+    locks = [ROOT / p for p in ("Package.resolved", "Tests/Consumer/Package.resolved", "Cargo.lock",
                                "package-lock.json", "Tests/host/package-lock.json", "Tests/mcp-interop/package-lock.json", "Tests/requirements-tui.txt",
                                "Tests/totp-interop/requirements.txt", "Tests/host-python/requirements-macos-arm64-py312.txt")]
     before = {path: hashlib.sha256(path.read_bytes()).digest() for path in locks}

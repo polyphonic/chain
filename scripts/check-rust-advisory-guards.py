@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Prove Clippy rejects the vulnerable date format without blocking RFC 3339."""
+"""Check the owner protocol's RFC 3339-only date policy."""
 
 import pathlib
 import re
@@ -9,7 +9,7 @@ import tomllib
 
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-BUILD = ROOT / "rust" / ".build"
+BUILD = ROOT / ".build"
 
 
 def forbidden_sources(paths):
@@ -20,21 +20,23 @@ def forbidden_sources(paths):
 
 
 def main():
-    workspace = tomllib.loads((ROOT / "rust" / "Cargo.toml").read_text())
+    workspace = tomllib.loads((ROOT / "Cargo.toml").read_text())
+    engine = tomllib.loads((ROOT / "core/crates/chain-engine" / "Cargo.toml").read_text())
+    time_version = engine["dependencies"]["time"]["version"]
     sources = [path for member in workspace["workspace"]["members"]
-               for directory in (ROOT / "rust").glob(member)
+               for directory in ROOT.glob(member)
                for path in directory.rglob("*.rs")]
     rejected = forbidden_sources(sources)
     if not sources or rejected:
         raise RuntimeError(f"RFC 3339-only source guard failed: {rejected}")
     print(f"PASS: {len(sources)} workspace Rust sources exclude RFC 2822", flush=True)
     BUILD.mkdir(exist_ok=True)
-    # Put the isolated crate under rust/ so Clippy discovers the real parent
+    # Put the isolated crate under the workspace root so Clippy discovers the real parent
     # configuration. No production source or workspace lockfile is modified.
     with tempfile.TemporaryDirectory(prefix="advisory-guard-", dir=BUILD) as directory:
         root = pathlib.Path(directory)
         (root / "src").mkdir()
-        (root / "Cargo.toml").write_text('''[package]
+        (root / "Cargo.toml").write_text(f'''[package]
 name = "chain-advisory-guard-probe"
 version = "0.0.0"
 edition = "2021"
@@ -43,7 +45,7 @@ publish = false
 [workspace]
 
 [dependencies]
-time = { version = "=0.3.36", features = ["parsing"] }
+time = {{ version = "{time_version}", features = ["parsing"] }}
 ''')
         source = root / "src" / "lib.rs"
         source.write_text("")

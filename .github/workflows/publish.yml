@@ -1,4 +1,4 @@
-name: Stage the reviewed native package for npm approval
+name: Publish the Chain CLI to npm and Homebrew
 on:
   workflow_dispatch:
     inputs:
@@ -14,33 +14,88 @@ concurrency:
 
 jobs:
   verify:
-    if: github.repository == 'polyphonic/chain' && github.ref == 'refs/heads/main' && github.ref_protected
+    if: github.repository == 'polyphonic/chain' && github.ref == 'refs/heads/production' && github.ref_protected
     runs-on: macos-15
-    timeout-minutes: 15
+    timeout-minutes: 20
     permissions:
       contents: read
     outputs:
       artifact: ${{ steps.upload.outputs.artifact-id }}
+      version: ${{ steps.formula.outputs.version }}
+      formula: ${{ steps.formula.outputs.formula }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
           package-manager-cache: false
-      - name: Download and verify the native release
+      - name: Require the designated release operator
         env:
+          RELEASE_OPERATOR: ${{ vars.RELEASE_OPERATOR }}
+        run: |
+          [[ -n "$RELEASE_OPERATOR" && "$GITHUB_ACTOR" == "$RELEASE_OPERATOR" && "$GITHUB_TRIGGERING_ACTOR" == "$RELEASE_OPERATOR" ]] || exit 1
+      - run: npm ci --prefix site --ignore-scripts --no-audit --no-fund
+      - name: Verify the reviewed SHA-256, OpenPGP and ML-DSA-87 signatures
+        env:
+          RELEASE_OPERATOR: ${{ vars.RELEASE_OPERATOR }}
+          RELEASE_GIT_FINGERPRINT: ${{ vars.RELEASE_GIT_FINGERPRINT }}
           GH_TOKEN: ${{ github.token }}
           EXPECTED: ${{ inputs.sha256 }}
         run: |
-          [[ "$EXPECTED" =~ ^[0-9a-f]{64}$ ]]
+          [[ "$EXPECTED" =~ ^[0-9a-f]{64}$ ]] || exit 1
           version=$(node -p 'require("./package.json").version')
-          archive="$RUNNER_TEMP/reviewed.tgz"
-          gh release download "v$version" --pattern "chain-$version.tgz" --output "$archive"
-          echo "$EXPECTED  $archive" | shasum -a 256 --check
-          python3 scripts/verify-npm-tarball.py "$archive"
+          [[ "$version" =~ ^(0\.5\.0-beta\.[1-9][0-9]*|1\.0\.1)$ ]] || exit 1
+          [[ "$(node -p 'require("./package.json").publishConfig.tag')" == latest ]] || exit 1
+          tag=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v$version" --jq 'select(.object.type == "tag") | .object.sha')
+          [[ "$tag" =~ ^[0-9a-f]{40}$ ]] || exit 1
+          bash scripts/verify-release-git.sh "$tag" "$GITHUB_SHA"
+          gh api "repos/$GITHUB_REPOSITORY/git/tags/$tag" > "$RUNNER_TEMP/tag.json"
+          jq -e --arg ref "v$version" --arg sha "$GITHUB_SHA" \
+            '.tag == $ref and .verification.verified == true and .object.type == "commit" and .object.sha == $sha' "$RUNNER_TEMP/tag.json"
+          jq -er '.verification.payload | split("\n\n")[1:] | join("\n\n")' "$RUNNER_TEMP/tag.json" > "$RUNNER_TEMP/tag.txt"
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/v$version" > "$RUNNER_TEMP/release.json"
+          assets="$RUNNER_TEMP/chain-release"
+          mkdir "$assets"
+          gh release download "v$version" --dir "$assets" --pattern "chain-$version.tgz" \
+            --pattern "chain-$version-source.tar.gz" --pattern SHA256SUMS --pattern SHA256SUMS.asc --pattern SHA256SUMS.ml-dsa-87
+          unset GH_TOKEN
+          echo "$EXPECTED  $assets/chain-$version.tgz" | shasum -a 256 --check
+          node scripts/release-signatures.mjs verify "$assets"
+          tar -xOzf "$assets/chain-$version-source.tar.gz" "chain-$version-source/SOURCE_COMMIT" | grep -Fx "$GITHUB_SHA"
+          (cd site && RELEASE_OPERATOR="$GITHUB_ACTOR" node scripts/review.mjs check "$assets" \
+            "$RUNNER_TEMP/release.json" "$RUNNER_TEMP/tag.txt") >> "$GITHUB_STEP_SUMMARY"
+          mv "$assets/chain-$version.tgz" "$RUNNER_TEMP/reviewed.tgz"
+      - name: Check the package contents and Apple signatures
+        run: |
+          python3 scripts/verify-npm-tarball.py "$RUNNER_TEMP/reviewed.tgz"
           CHAIN_PUBLISH_APPROVED=1 node scripts/check-release.mjs
+      - name: Prepare the CLI formula from the same reviewed tarball
+        id: formula
+        env:
+          EXPECTED: ${{ inputs.sha256 }}
+        run: |
+          version=$(node -p 'require("./package.json").version')
+          node scripts/generate-homebrew.mjs "$version" "$EXPECTED" "$RUNNER_TEMP/tap.rb"
+          ruby -c "$RUNNER_TEMP/tap.rb"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "formula=$(base64 < "$RUNNER_TEMP/tap.rb" | tr -d '\n')" >> "$GITHUB_OUTPUT"
+      - name: Test the formula before staging npm
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: '1'
+          HOMEBREW_NO_ANALYTICS: '1'
+        run: |
+          # This version isn't public yet. Point only the runner's copy at the reviewed bytes.
+          tap="$(brew --repository)/Library/Taps/polyphonic/homebrew-chain"
+          mkdir -p "$tap/Formula"
+          sed "s|^  url .*|  url \"file://$RUNNER_TEMP/reviewed.tgz\"|" "$RUNNER_TEMP/tap.rb" > "$tap/Formula/tap.rb"
+          brew install polyphonic/chain/tap
+          installed="$(brew --prefix polyphonic/chain/tap)/libexec/Chain.app"
+          diff -qr dist/Chain.app "$installed"
+          codesign --verify --strict "$installed"
+          brew test polyphonic/chain/tap
       - id: upload
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
@@ -51,6 +106,7 @@ jobs:
 
   stage:
     needs: verify
+    if: github.actor == vars.RELEASE_OPERATOR && github.triggering_actor == vars.RELEASE_OPERATOR
     environment: npm
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -72,9 +128,74 @@ jobs:
           EXPECTED: ${{ inputs.sha256 }}
           REPOSITORY_PRIVATE: ${{ github.event.repository.private }}
         run: |
-          [[ "$EXPECTED" =~ ^[0-9a-f]{64}$ ]]
+          [[ "$EXPECTED" =~ ^[0-9a-f]{64}$ ]] || exit 1
           echo "$EXPECTED  reviewed.tgz" | sha256sum --check
+          if ! npm stage publish --help > /dev/null; then
+            echo "::error::Use a Node.js installation with npm 11.15.0 or later for staged publishing."
+            exit 1
+          fi
           # npm provenance requires public source. Override the manifest only for private repos.
           provenance=--provenance
           if [[ "$REPOSITORY_PRIVATE" == true ]]; then provenance=--no-provenance; fi
-          npm stage publish ./reviewed.tgz --access public --tag next --ignore-scripts "$provenance" --registry=https://registry.npmjs.org/
+          npm stage publish ./reviewed.tgz --access public --tag latest --ignore-scripts "$provenance" --registry=https://registry.npmjs.org/
+          echo 'Check the staged version and digest on npm. Approval with 2FA makes this build the default install, including during the beta.' >> "$GITHUB_STEP_SUMMARY"
+
+  homebrew:
+    needs: [verify, stage]
+    if: github.actor == vars.RELEASE_OPERATOR && github.triggering_actor == vars.RELEASE_OPERATOR
+    environment: homebrew
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    permissions: {}
+    env:
+      VERSION: ${{ needs.verify.outputs.version }}
+    steps:
+      - name: Wait for npm approval and verify the public archive
+        env:
+          EXPECTED: ${{ inputs.sha256 }}
+        run: |
+          set -euo pipefail
+          [[ "$EXPECTED" =~ ^[0-9a-f]{64}$ ]] || exit 1
+          url="https://registry.npmjs.org/chain/-/chain-$VERSION.tgz"
+          for attempt in {1..60}; do
+            status=$(curl -sS --max-time 15 -o latest.json -w '%{http_code}' https://registry.npmjs.org/chain/latest)
+            if [[ "$status" == 200 ]] && jq -e --arg v "$VERSION" --arg url "$url" \
+              '.name == "chain" and .version == $v and .dist.tarball == $url' latest.json > /dev/null; then
+              curl -fsS --retry 3 --max-time 90 "$url" -o published.tgz
+              echo "$EXPECTED  published.tgz" | sha256sum --check
+              exit 0
+            fi
+            echo "Waiting for chain@$VERSION on latest ($attempt/60)"
+            sleep 30
+          done
+          echo "::error::After npm approval, re-run failed jobs to finish Homebrew."
+          exit 1
+      - name: Update polyphonic/chain/tap
+        env:
+          GH_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          FORMULA: ${{ needs.verify.outputs.formula }}
+        run: |
+          set -euo pipefail
+          : "${GH_TOKEN:?Configure HOMEBREW_TAP_TOKEN in the homebrew environment}"
+          : "${FORMULA:?Missing verified formula}"
+          # GitHub signs the commit and rejects it if main changed after our read.
+          tap=$(gh api graphql -f query='query {
+            repository(owner: "polyphonic", name: "homebrew-chain") {
+              ref(qualifiedName: "refs/heads/main") { target { oid } }
+              object(expression: "main:Formula/tap.rb") { ... on Blob { text } }
+            }
+          }' --jq '.data.repository')
+          if [[ "$(jq -j '.object.text // ""' <<< "$tap" | base64 | tr -d '\n')" == "$FORMULA" ]]; then
+            echo "Formula already matches chain@$VERSION."
+            exit 0
+          fi
+          head=$(jq -er '.ref.target.oid' <<< "$tap")
+          gh api graphql -f query='mutation($head: GitObjectID!, $message: String!, $formula: Base64String!) {
+            createCommitOnBranch(input: {
+              branch: { repositoryNameWithOwner: "polyphonic/homebrew-chain", branchName: "main" }
+              expectedHeadOid: $head
+              message: { headline: $message }
+              fileChanges: { additions: [{ path: "Formula/tap.rb", contents: $formula }] }
+            }) { commit { url } }
+          }' -f head="$head" -f message="build(formula): update chain to $VERSION" \
+            -f formula="$FORMULA" --jq '.data.createCommitOnBranch.commit.url'

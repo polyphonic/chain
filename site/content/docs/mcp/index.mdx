@@ -1,0 +1,120 @@
+---
+title: Connect an MCP client
+description: Choose a local Model Context Protocol connection for one vault and one named agent.
+---
+
+The host starts a local process and exchanges JSON-RPC over stdio. There is no remote vault endpoint on this website. The launcher selects the vault. A tool call cannot switch vaults.
+
+| What the agent needs | Connection | What the host receives |
+| --- | --- | --- |
+| Check an AWS profile, HTTPS login or project | [Chainpass](/docs/mcp/chainpass) with `chain pass mcp` | An account number or a success flag |
+| Request a signed commit | [Git](/docs/mcp/git) with `chain git mcp` | The commit ID |
+| Read an exact field | [Field access](/docs/mcp/grants) with `chain mcp` | The field value in plaintext |
+
+Chainpass and Git each need a separate connection to a Chain Keychain vault and Mac approval for every request. Neither offers field reads. Use the field connection only with a host you trust to keep the value. It can log the secret or send it to a model.
+
+## Before connecting
+
+Start with synthetic data. For a field read, use [a narrow, expiring grant](/docs/mcp/grants) and remove it after testing.
+
+Choose a launcher name of 1 to 64 ASCII characters. Start with a letter or digit. Subsequent characters can also include `.`, `_` and `-`. For a named field grant, the name must match exactly. Keep control of the launcher configuration: the name is a label, not verified identity.
+
+## Check access on Mac
+
+The signed CLI works with the Mac app closed. New vaults start with agent access off. Run `chain vault list --json` and find the entry for the vault you intend to share. Check the Mac first, then run the status command for your vault type:
+
+```sh
+chain agent access status --device
+```
+
+| Vault | Owner command |
+| --- | --- |
+| Apple Keychain | `chain agent access status --vault UUID` |
+| KeePass | `chain agent access status --db UUID` |
+
+For KeePass, use the terminal registration's `id`. If the entry has `nativeOnly: true`, open the file in [Vault Manager](/docs/tui/keepass#register-a-file) first and check the list again. The file path belongs in `chain db` commands.
+
+The vault response reports `deviceEnabled`, `vaultEnabled` and `active`. Both settings must be on for `active` to be true. A read still requires a matching grant. KeePass also requires an open sharing window.
+
+Only the owner should change these settings. Review existing grants first: enabling a vault makes any unexpired grants eligible again. Use `chain agent access enable --vault UUID` for Keychain or `chain agent access enable --db UUID` for KeePass. macOS asks you to authenticate each change. Enabling one vault leaves a device pause in place.
+
+To stop further reads on open connections, use `chain agent access disable --vault UUID` or `chain agent access disable --db UUID`. `chain agent access pause --device` stops reads across this Mac. `chain agent access resume --device` restores access for **all previously enabled vaults**. These actions preserve grants. [Revoke a grant](/docs/mcp/grants#review-and-revoke) to remove it.
+
+In the Mac app beta, **Settings → Agents** can pause access even while the app is locked. Quitting the app doesn't disable the CLI. Check the launcher name, item and field before approving a read.
+
+## Preview a field connection
+
+The signed Mac CLI can print the settings for your client. `chain agent instructions` explains how to use the connection. For OpenCode, choose the command that matches your vault:
+
+```sh
+chain agent config --client opencode --agent build --vault UUID
+chain agent config --client opencode --agent build --db UUID
+```
+
+Use `--vault` with a Keychain UUID or `--db` with a KeePass registration UUID. You can also use a local alias from `chain vault list` for either selector. The generated configuration keeps the resolved UUID, so an alias change won’t redirect the connection. Other client names are `hermes`, `claude` (Claude Desktop), `cursor` and `vscode`. Review the executable and arguments before adding the entry to your client. The preview writes no configuration files and grants no access.
+
+## Apple Keychain
+
+In the signed Mac build, check `chain doctor` and `chain vault list`. Both this Mac and the selected vault must allow agent access. Replace `UUID` with the vault ID. Set the executable to your verified absolute path.
+
+```sh
+chain --vault UUID mcp --agent build
+```
+
+For clients that read an `mcpServers` map, use this shape. Use the client's own settings for other formats.
+
+```json
+{
+  "mcpServers": {
+    "chain-build": {
+      "command": "/absolute/path/to/chain",
+      "args": ["--vault", "UUID", "mcp", "--agent", "build"]
+    }
+  }
+}
+```
+
+## KeePass
+
+Open the registered database and follow [Share one field](/docs/tui/keepass#share-one-field). The sharing window displays the command for that file. Use its registered UUID, never the file password or key file path.
+
+```sh
+chain mcp --db UUID --agent build
+```
+
+For the JSON configuration above, replace the entire argument list with `["mcp", "--db", "UUID", "--agent", "build"]`. If the Mac app supplied `CHAIN_HOME` for sharing, set it in the server environment too. Keep the sharing window active. It locks on focus loss or timeout. Add `--no-prompt` to either server command to deny requests that require owner approval.
+
+## Pass a field reference
+
+On Mac, use a reference to identify the exact field without reading it. Replace `ID` and `UUID` with the item and vault IDs. Pass the returned `reference` as `URI` in the second command:
+
+```sh
+chain agent reference ID --field value --vault UUID
+chain agent resolve URI --vault UUID
+```
+
+For a KeePass file, use `--db UUID` on both commands. The reference starts with `chain://db/` for KeePass or `chain://keychain/` for Keychain. It contains the vault ID, item ID and field name. Resolve it against the connection's known vault. If the backend or vault differs, stop. Resolution returns `chain_read` arguments. The server still checks the grant on every read.
+
+## Verify the connection
+
+Restart the client and inspect `tools/list`. The default field server offers [three tools](/docs/mcp/tools). Test discovery with a synthetic item before reading. Clients that negotiate [scoped read](/docs/mcp/protocol#scoped-read) get only `chain_read`. A scoped read still sends plaintext. When you finish, remove the grant and stop the client process. Never point an agent at `chain serve --stdio`, which belongs to the owner interface.
+
+## Install the optional Chain skill
+
+The [Chain skill](https://github.com/polyphonic/chain/tree/production/skills/chain) explains checks, reads and signed commits to an agent. It starts no server and changes no permissions. Choose the clients you want when prompted:
+
+```sh
+npx skills add polyphonic/chain --skill chain
+```
+
+To install the bundled skill instead, replace `polyphonic/chain` in the Skills CLI command with `"$(brew --prefix polyphonic/chain/tap)/share/chain"` for Homebrew or `"$(npm root -g)/chain"` for npm.
+
+For Claude Code, use `/plugin marketplace add polyphonic/chain`, then `/plugin install chain@polyphonic-chain`. Start a new session and use `/chain:chain`.
+
+From a reviewed repository checkout with `chain` on your `PATH`, you can preview a field connection and its destination file:
+
+```sh
+node skills/chain/scripts/setup.mjs --client opencode --agent build --vault UUID
+```
+
+Review the path and configuration. Add `--write` to create a new private file. If it already exists, merge the entry yourself.

@@ -10,7 +10,7 @@ final class MetadataSearchTests: XCTestCase {
         for query in ["synthetic account", "PERSON", "login.example", "shared work"] {
             XCTAssertEqual(try access.searchMetadata(query, caller: .human).map(\.id), [item.summary.id])
         }
-        for query in ["hidden-password", "hidden-path", "hidden-query", "hidden-note"] {
+        for query in ["hidden-password", "hidden-path", "hidden-query", "hidden-note", "\u{0301}"] {
             XCTAssertTrue(try access.searchMetadata(query, caller: .human).isEmpty)
         }
         let encoded = try Codec.encode(access.searchMetadata("person", caller: .human))

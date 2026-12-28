@@ -1,0 +1,15 @@
+{
+  "title": "Guides",
+  "root": true,
+  "pages": [
+    "index",
+    "mac",
+    "keepass",
+    "keys",
+    "security",
+    "recovery",
+    "releases",
+    "privacy",
+    "contributing"
+  ]
+}

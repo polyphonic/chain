@@ -1,16 +1,19 @@
 {
   "name": "chain",
-  "version": "0.1.0-alpha.1",
-  "description": "macOS Keychain CLI and scoped MCP access for humans and agents",
+  "version": "0.5.0-beta.2",
+  "description": "Open-source password manager for humans and agents. Open KeePass files or iCloud Keychain vaults from your Mac terminal and choose which fields an agent can read.",
   "keywords": [
     "macos",
     "keychain",
+    "keepass",
+    "kdbx",
+    "tui",
     "password-manager",
     "mcp",
     "secrets",
     "agents"
   ],
-  "homepage": "https://github.com/polyphonic/chain#readme",
+  "homepage": "https://chainpass.dev/",
   "bugs": {
     "url": "https://github.com/polyphonic/chain/issues"
   },
@@ -21,16 +24,23 @@
   "license": "GPL-3.0-only",
   "type": "module",
   "bin": {
-    "chain": "bin/chain.mjs"
+    "chain": "packaging/bin/chain.mjs"
   },
   "files": [
-    "bin/chain.mjs",
+    "packaging/bin/chain.mjs",
     "dist/Chain.app",
     "README.md",
     "LICENSE",
     "NOTICE",
     "THIRD_PARTY_NOTICES.txt",
-    "rust/THIRD_PARTY_NOTICES.md"
+    "core/THIRD_PARTY_NOTICES.md",
+    "skills/chain/SKILL.md",
+    "skills/chain/scripts/setup.mjs",
+    ".claude-plugin/marketplace.json",
+    ".claude-plugin/plugin.json",
+    ".cursor-plugin/plugin.json",
+    "packaging/brand/assets/chain-mark-flat-gold.svg",
+    "packaging/brand/README.md"
   ],
   "scripts": {
     "brand:build": "make brand-build",
@@ -39,11 +49,10 @@
     "brand:prepare-deploy": "make brand-prepare-deploy",
     "brand:serve": "make brand-serve",
     "build": "node scripts/build-native.mjs",
-    "build:universal": "node scripts/build-native.mjs --universal",
     "env:check": "sh .husky/check-env",
     "prepack": "node scripts/check-package.mjs",
     "precommit": "lint-staged && git diff --cached --check",
-    "prepare": "node --input-type=module -e \"if (process.env.NODE_ENV !== 'production') (await import('husky')).default()\"",
+    "prepare": "node --input-type=module -e \"if (process.env.NODE_ENV !== 'production') { try { (await import('husky')).default() } catch {} }\"",
     "prepublishOnly": "node scripts/check-release.mjs",
     "test": "swift test --force-resolved-versions",
     "test:install": "node --test Tests/install.test.mjs",
@@ -60,12 +69,12 @@
     "*.{js,cjs,mjs,jsx,ts,tsx,json,jsonc,css,scss,md,mdx}": "biome check --write --no-errors-on-unmatched"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.10",
+    "@biomejs/biome": "2.6.12",
     "@commitlint/cli": "21.3.0",
     "@commitlint/config-conventional": "21.3.0",
     "husky": "9.1.7",
-    "lint-staged": "17.7.0",
-    "ultracite": "8.3.2"
+    "lint-staged": "17.7.1",
+    "ultracite": "8.4.1"
   },
   "engines": {
     "node": ">=22"
@@ -74,12 +83,11 @@
     "darwin"
   ],
   "cpu": [
-    "arm64",
-    "x64"
+    "arm64"
   ],
   "publishConfig": {
     "access": "public",
     "provenance": true,
-    "tag": "next"
+    "tag": "latest"
   }
 }

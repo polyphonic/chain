@@ -5,19 +5,46 @@ import os
 import re
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import time
 import unittest
 import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
-BINARY = Path(os.environ.get("CHAIN_KDBX_BINARY", ROOT / "rust/target/release/chain-tui"))
+BINARY = Path(os.environ.get("CHAIN_KDBX_BINARY", ROOT / "target/release/chain-tui"))
 SIGNED = os.environ.get("CHAIN_EXPECT_ENCRYPTED_HISTORY") == "1"
 MASTER = "synthetic-master-terminal-only"
 LOGIN = "synthetic-login-secret"
 
 
 class KeePassCommands(unittest.TestCase):
+    def assert_private_export(self, path):
+        if os.name != "nt":
+            self.assertEqual(path.stat().st_mode & 0o077, 0)
+            return
+        self.assertEqual(path.stat().st_nlink, 1)
+        self.assertFalse(path.lstat().st_file_attributes & 0x400)  # FILE_ATTRIBUTE_REPARSE_POINT
+        # Compare SIDs so this also works on localized editions of Windows.
+        check = r"""
+        $ErrorActionPreference = 'Stop'
+        $acl = Get-Acl -LiteralPath $env:CHAIN_TEST_EXPORT
+        $sid = [Security.Principal.SecurityIdentifier]
+        $user = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+        if ($acl.GetOwner($sid).Value -ne $user) { throw 'Wrong export owner' }
+        $allowed = @($user, 'S-1-5-18', 'S-1-5-32-544', 'S-1-3-0', 'S-1-3-4')
+        $rules = $acl.GetAccessRules($true, $true, $sid)
+        if (!$rules.Count) { throw 'Missing export DACL' }
+        foreach ($ace in $rules) {
+            if ($ace.AccessControlType -eq 'Allow' -and $ace.IdentityReference.Value -notin $allowed) {
+                throw 'Overly broad export DACL'
+            }
+        }
+        """
+        powershell = Path(os.environ["SystemRoot"]) / "System32/WindowsPowerShell/v1.0/powershell.exe"
+        subprocess.run([powershell, "-NoProfile", "-NonInteractive", "-Command", check],
+                       env=dict(os.environ, CHAIN_TEST_EXPORT=str(path)), check=True, timeout=15)
+
     def setUp(self):
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
         self.file = self.root / "Synthetic.kdbx"
@@ -40,6 +67,195 @@ class KeePassCommands(unittest.TestCase):
             self.assertNotIn(LOGIN, result.stdout)
         self.assertEqual(result.returncode, 0, result.stderr)
         return json.loads(result.stdout)
+
+    @unittest.skipIf(SIGNED, "Standalone catalog. The signed helper uses the app group.")
+    def test_command_aliases_are_local_and_do_not_change_ciphertext(self):
+        files = [self.root / name for name in ('My Company.kdbx', 'My-Company.kdbx')]
+        ids = [self.command("create", path=file)["vault"] for file in files]
+        before = [file.read_bytes() for file in files]
+        def vault(*args):
+            return subprocess.run([BINARY, "vault", *args], capture_output=True, text=True,
+                                  env=dict(os.environ, CHAIN_HOME=str(self.home)), timeout=10)
+        def rows():
+            result = vault("list", "--json")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            return json.loads(result.stdout)
+        self.assertEqual([r["alias"] for r in rows()], ["my-company", "my-company-2"])
+        self.assertNotEqual(vault("alias", "--db", ids[1], "--name", "my-company").returncode, 0)
+        self.assertEqual(vault("alias", "--db", "my-company", "--name", "work").returncode, 0)
+        self.assertNotEqual(vault("alias", "--db", "my-company", "--name", "oops").returncode, 0)
+        self.assertEqual([r["id"] for r in rows()], ids)
+        self.assertEqual([r["alias"] for r in rows()], ["work", "my-company-2"])
+        registry = self.home / "Vault Aliases" / "aliases-v1.json"
+        registry.write_text("corrupt")
+        self.assertEqual([r["id"] for r in rows()], ids)
+        self.assertTrue(all(not row.get("alias") for row in rows()))
+        self.assertNotEqual(vault("alias", "--db", "work", "--name", "new").returncode, 0)
+        self.assertEqual(registry.read_text(), "corrupt")
+        self.assertEqual([file.read_bytes() for file in files], before)
+
+    def test_key_backup_is_explicit_redacted_and_bound_to_the_reviewed_image(self):
+        self.command("create")
+        source = self.root / "synthetic-private-source.data"
+        packet = base64.b64encode(b"\xc5\x06\x04\0\0\0\0\x01")
+        data = b"-----BEGIN PGP PRIVATE KEY BLOCK-----\r\n\r\n" + packet + b"\r\n-----END PGP PRIVATE KEY BLOCK-----\r\n"
+
+        def key(*args, reject=False):
+            result = subprocess.run([BINARY, "key", *args, "--file", self.file, "--stdin-json"],
+                                    input=json.dumps({"masterPassword": MASTER}), capture_output=True, text=True,
+                                    env=dict(os.environ, CHAIN_HOME=str(self.home)), timeout=30)
+            for value in (MASTER, packet.decode(), base64.b64encode(data).decode(), source.name, "keySourceV1"):
+                self.assertNotIn(value, result.stdout + result.stderr)
+            if reject:
+                self.assertNotEqual(result.returncode, 0)
+                self.assertFalse(result.stdout)
+                return
+            self.assertEqual(result.returncode, 0, result.stderr)
+            return json.loads(result.stdout)
+
+        for invalid in (b"", b"synthetic", data + data, bytes(8193)):
+            source.write_bytes(invalid)
+            source.chmod(0o600)
+            key("import", source, "--label", "Backup", reject=True)
+        source.write_bytes(data)
+        if os.name == "posix":
+            source.chmod(0o644)
+            key("import", source, "--label", "Backup", reject=True)
+            source.chmod(0o600)
+        if os.name == "nt":
+            shared = self.root / "inherited access"
+            shared.mkdir()
+            icacls = Path(os.environ["SystemRoot"]) / "System32/icacls.exe"
+            subprocess.run([icacls, shared, "/grant", "*S-1-1-0:(OI)(CI)R"],
+                           capture_output=True, check=True, timeout=10)
+            exposed = shared / "fixture.asc"
+            exposed.write_bytes(data)
+            key("import", exposed, "--label", "Backup", reject=True)
+        link = self.root / "link.asc"
+        link.symlink_to(source)
+        key("import", link, "--label", "Backup", reject=True)
+        link.unlink()
+        os.link(source, link)
+        key("import", source, "--label", "Backup", reject=True)
+        link.unlink()
+        if sys.platform == "darwin":
+            subprocess.run(["/bin/chmod", "+a", "everyone allow read", source], check=True)
+            key("import", source, "--label", "Backup", reject=True)
+            subprocess.run(["/bin/chmod", "-N", source], check=True)
+        self.assertEqual(key("list", "--json"), [])
+        ident = key("import", source, "--label", "Backup")["id"]
+        key("import", source, "--label", "Backup", reject=True)
+        first, = key("list", "--files", "--json")
+        self.assertEqual(first, {"id": ident, "label": "Backup", "revision": first["revision"]})
+        other = self.command("add", record={"version": 1, "label": "Note", "category": "secure-note",
+                                            "fields": {"value": "synthetic"}})["id"]
+        destination = self.root / "private-export"
+        export = ("export", ident, "--output", destination, "--expected-revision")
+        key(*export, first["revision"], "--reveal", reject=True)
+        key("export", other, "--output", destination, "--expected-revision",
+            self.command("inspect", other)["revision"], "--reveal", reject=True)
+        row, = key("list")
+        key(*export, row["revision"], reject=True)
+        self.assertFalse(destination.exists())
+        self.assertEqual(key(*export, row["revision"], "--reveal"), {"exported": True})
+        self.assertEqual(destination.read_bytes(), data)
+        self.assert_private_export(destination)
+        if os.name == "nt":
+            target = shared / "export.asc"
+            key("export", ident, "--output", target, "--expected-revision", row["revision"], "--reveal", reject=True)
+            self.assertFalse(target.exists())
+        destination.write_bytes(b"keep")
+        key(*export, row["revision"], "--reveal", reject=True)
+        self.assertEqual(destination.read_bytes(), b"keep")
+        self.assertEqual(source.read_bytes(), data)
+        companion = self.root / "unbound.txt"
+        companion.write_bytes(b"another attachment")
+        self.command("attachment-import", ident, companion, "--expected-revision", row["revision"])
+        row, = key("list")
+        partial = self.root / "partial"
+        key("export", ident, "--output", partial, "--expected-revision", row["revision"], "--reveal", reject=True)
+        self.assertFalse(partial.exists())
+        self.command("attachment-rm", ident, companion.name, "--expected-revision", row["revision"], "--yes")
+        row, = key("list")
+        self.command("delete", ident, "--expected-revision", row["revision"], "--yes")
+        self.assertEqual(key("list"), [])
+
+    def test_file_and_key_size_boundaries(self):
+        self.command("create")
+        maximum = 16 * 1024 * 1024
+        for size in [0, 8192, 8193, 16384, 16385, maximum, maximum + 1]:
+            for kind in ["file", "key"]:
+                with self.subTest(size=size, kind=kind):
+                    source = self.root / ("sample.pdf" if kind == "file" else "boundary.gpg")
+                    # Synthetic signatures for format recognition only.
+                    header = b"%PDF-1.7\n" if kind == "file" else b"\xc5\x06\x04\0\0\0\0\x01"
+                    source.write_bytes(header + bytes(size - len(header)) if size else b"")
+                    source.chmod(0o600)
+                    label = f"{kind}-{size}"
+                    verb = "import-file" if kind == "file" else "key-import"
+                    if size > maximum or (kind == "key" and not size):
+                        before = self.file.read_bytes()
+                        self.command(verb, source, "--label", label, reject=True)
+                        self.assertEqual(self.file.read_bytes(), before)
+                        self.assertEqual(source.stat().st_size, size)
+                        continue
+                    ident = self.command(verb, source, "--label", label)["id"]
+                    row = self.command("inspect", ident)
+                    self.assertEqual(row["attachments"], [{"name": source.name, "bytes": size}])
+                    dest = self.root / label
+                    args = ("key-export", ident) if kind == "key" else ("attachment-export", ident, source.name)
+                    self.command(*args, "--output", dest, "--expected-revision", row["revision"], "--reveal")
+                    self.assertTrue(dest.read_bytes() == source.read_bytes())
+                    if size <= 16385:
+                        raw = self.command("attachment", ident, "--field", "attachment", "--reveal")
+                        self.assertTrue(base64.b64decode(raw["data"]) == source.read_bytes())
+
+    @unittest.skipUnless(os.environ.get("CHAIN_KEEPASSXC_CLI"), "Set CHAIN_KEEPASSXC_CLI for external editor proof")
+    def test_keepassxc_document_only_entry_and_large_binaries(self):
+        self.command("create")
+        def xc(verb, *args):
+            result = subprocess.run([os.environ["CHAIN_KEEPASSXC_CLI"], verb, "-q", self.file, *args],
+                                    input=MASTER + "\n", capture_output=True, text=True, timeout=60)
+            self.assertEqual(result.returncode, 0, "KeePassXC rejected " + verb)
+            return result.stdout
+        xc("add", "External")
+        external = self.root / "large.bin"
+        external.write_bytes(bytes(range(256)) * 65537)
+        xc("attachment-import", "External", external.name, external)
+        row, = self.command("list")
+        self.assertEqual(row["category"], "secure-note")
+        self.command("attachment-export", row["id"], external.name, "--output", self.root / "from-xc",
+                     "--expected-revision", row["revision"], "--reveal")
+        self.assertTrue((self.root / "from-xc").read_bytes() == external.read_bytes())
+        extra = self.root / "extra.txt"
+        extra.write_bytes(b"sample\r\n" * 3000)
+        self.command("attachment-import", row["id"], extra, "--expected-revision", row["revision"])
+        self.assertEqual(xc("show", "-a", "Notes", "External").strip(), "")
+        xc("attachment-export", "External", extra.name, self.root / "to-xc")
+        self.assertEqual((self.root / "to-xc").read_bytes(), extra.read_bytes())
+        xc("attachment-export", "External", external.name, self.root / "retained")
+        self.assertTrue((self.root / "retained").read_bytes() == external.read_bytes())
+        self.command("import-file", extra, "--label", "Standalone")
+        xc("attachment-export", "Standalone", extra.name, self.root / "standalone")
+        self.assertEqual((self.root / "standalone").read_bytes(), extra.read_bytes())
+
+        # An editor can replace an older inline-sized binary without updating
+        # Chain's descriptor. The old review must not release the replacement.
+        small = self.root / "small.bin"
+        small.write_bytes(b"original")
+        item = self.command("import-file", small, "--label", "Replaced")["id"]
+        old = self.command("inspect", item)["revision"]
+        subprocess.run([os.environ["CHAIN_KEEPASSXC_CLI"], "attachment-import", "-q", "-f",
+                        self.file, "Replaced", small.name, external], input=MASTER + "\n", text=True,
+                       capture_output=True, check=True, timeout=60)
+        new = self.command("inspect", item)["revision"]
+        self.assertNotEqual(new, old)
+        output = self.root / "updated"
+        export = ("attachment-export", item, small.name, "--output", output, "--expected-revision")
+        self.command(*export, old, "--reveal", reject=True)
+        self.assertFalse(output.exists())
+        self.command(*export, new, "--reveal")
+        self.assertTrue(output.read_bytes() == external.read_bytes())
 
     def test_shared_file_scope_and_reviewed_favorites(self):
         self.command("create")
@@ -104,6 +320,11 @@ class KeePassCommands(unittest.TestCase):
         trash = composite("trash", "list")
         self.assertEqual([row["id"] for row in trash], [entry])
         self.assertEqual(composite("trash", "list", scoped=True), trash)
+        if os.name == "nt":
+            self.assertEqual(composite("recycle-bin", "list"), trash)
+            self.assertEqual(composite("recycle-bin", "list", scoped=True), trash)
+            self.assertEqual(self.command("list", "--recycle-bin"), trash)
+            self.command("list", "--trash", "--recycle-bin", reject=True)
         composite("trash", "restore", entry, "--expected-revision", trash[0]["revision"])
         self.assertEqual(composite("trash", "list"), [])
 
@@ -149,7 +370,17 @@ class KeePassCommands(unittest.TestCase):
         trash = self.command("delete", item, "--expected-revision", live, "--yes")["revision"]
         self.command("purge", item, "--expected-revision", trash, "--yes")
         self.assertEqual(self.command("list", "--trash"), [])
-        self.assertTrue(list(self.root.glob("Synthetic.*.backup.kdbx")))
+        self.assertFalse(list(self.root.glob("Synthetic.*.backup.kdbx")))
+        versions = self.command("status")["localBackups"]
+        self.assertTrue(versions)
+        self.assertTrue(all(Path(p).parent.name == "KeePass" for p in versions))
+        source = Path(versions[0])
+        target = self.root / "From inventory.kdbx"
+        self.command("recover", target, path=source, password="synthetic-wrong", reject=True)
+        self.assertFalse(target.exists())
+        self.command("recover", target, path=source)
+        self.assertEqual(self.command("list", "--trash", path=target)[0]["id"], item)
+        self.assertEqual(self.command("list", "--trash"), [])
         for file in self.root.rglob("*"):
             if file.is_file():
                 data = file.read_bytes()
@@ -169,6 +400,22 @@ class KeePassCommands(unittest.TestCase):
         self.command("list", password="bad", reject=True)
         self.assertFalse((self.home / "vault-catalog.json").exists())
         self.assertEqual(self.command("list"), [])
+
+    def test_reject_linked_lock_file_before_edit(self):
+        self.command("create")
+        original = self.file.read_bytes()
+        lock = Path(str(self.file) + ".chainlock")
+        lock.unlink(missing_ok=True)
+        unrelated = self.root / "unrelated"
+        unrelated.write_bytes(b"preserve")
+        record = {"version": 1, "category": "password", "label": "Fixture", "fields": {"password": LOGIN}}
+        for create in (lock.hardlink_to, lock.symlink_to):
+            create(unrelated)
+            self.command("add", record=record, reject=True)
+            self.assertEqual(self.file.read_bytes(), original)
+            self.assertEqual(unrelated.read_bytes(), b"preserve")
+            lock.unlink()
+        self.command("add", record=record)
 
     def test_review_covers_file_and_title_collisions(self):
         self.command("create")
@@ -191,6 +438,43 @@ class KeePassCommands(unittest.TestCase):
         self.assertEqual(self.file.read_bytes(), current)
         self.assertEqual(len(self.command("list")), 2)
         self.assertNotEqual(self.command("inspect", item)["revision"], row["revision"])
+
+    @unittest.skipUnless(os.environ.get("CHAIN_KEEPASSXC_CLI"), "Set CHAIN_KEEPASSXC_CLI for external editor proof")
+    def test_keepassxc_recycle_bin_does_not_break_the_active_library(self):
+        self.command("create")
+        def add(label):
+            return self.command("add", record={"version": 1, "category": "password",
+                                                "label": label, "fields": {"password": LOGIN}})["id"]
+        active = add("Current")
+        removed = add("Previous")
+        self.command("favorite-add", active, "--expected-revision", self.command("inspect", active)["revision"])
+        subprocess.run([os.environ["CHAIN_KEEPASSXC_CLI"], "rm", "-q", self.file, "Previous"],
+                       input=MASTER + "\n", text=True, capture_output=True, check=True, timeout=30)
+        original = self.file.read_bytes()
+        self.assertEqual([f["item"]["id"] for f in self.command("favorites")], [active])
+        self.assertEqual([r["id"] for r in self.command("list")], [active])
+        self.assertEqual(self.command("info")["unsupported"], 0)
+        self.assertEqual(self.command("list", "--trash"), [])
+        self.command("favorite-get", removed, reject=True)
+        self.command("get", removed, "--field", "password", "--reveal", reject=True)
+        self.assertEqual(self.file.read_bytes(), original)
+        self.assertNotEqual(add("Previous"), removed)
+
+    @unittest.skipUnless(os.environ.get("CHAIN_KEEPASSXC_CLI"), "Set CHAIN_KEEPASSXC_CLI for external editor proof")
+    def test_unsupported_keepassxc_entry_does_not_block_reviewed_favorites(self):
+        self.command("create")
+        active = self.command("add", record={"version": 1, "category": "password",
+                                             "label": "Current", "fields": {"password": LOGIN}})["id"]
+        self.command("favorite-add", active, "--expected-revision", self.command("inspect", active)["revision"])
+        subprocess.run([os.environ["CHAIN_KEEPASSXC_CLI"], "add", "-q", self.file, "Empty"],
+                       input=MASTER + "\n", text=True, capture_output=True, check=True, timeout=30)
+        original = self.file.read_bytes()
+        unsupported, = [row for row in self.command("list") if row.get("unsupported")]
+        self.assertEqual(self.command("info")["unsupported"], 1)
+        self.command("favorite-get", unsupported["id"], reject=True)
+        favorite, = self.command("favorites")
+        self.assertEqual(favorite, self.command("favorite-get", active))
+        self.assertEqual(self.file.read_bytes(), original)
 
     @unittest.skipUnless(os.environ.get("CHAIN_KEEPASSXC_CLI"), "Set CHAIN_KEEPASSXC_CLI for external editor proof")
     def test_keepassxc_roundtrip_and_conflict(self):
@@ -395,7 +679,7 @@ class KeePassCommands(unittest.TestCase):
                                     "fields": {"password": LOGIN}})
         self.command("list")
         current = self.command("status")["history"]
-        if SIGNED:
+        if SIGNED or os.name == "nt":
             for snapshot in (initial, current):
                 self.assertIsNone(snapshot["accessSlotsRemaining"])
                 self.assertIsNone(snapshot["editSlotsRemaining"])
@@ -446,8 +730,43 @@ class KeePassCommands(unittest.TestCase):
                 self.assertEqual(self.command("get", item, "--field", key, "--reveal")["value"], fields[key])
                 self.assertEqual(self.command("inspect", item)["category"], category)
         self.assertEqual(len(self.command("search", "fixture")), 4)
+        self.assertEqual(len(self.command("search", "resume")), 4)
+        self.assertEqual(self.command("search", "\u0301"), [])
         self.assertEqual(self.command("search", LOGIN), [])
         self.assertEqual(self.command("search", "424242"), [])
+
+    @unittest.skipUnless(os.name == "nt", "Windows command catalog")
+    def test_reviewed_tag_edit_and_exact_filters(self):
+        self.command("create")
+        item = self.command("add", record={"version": 2, "label": "Synthetic", "category": "password",
+                                           "fields": {"password": LOGIN}, "tags": ["Example"]})["id"]
+        self.assertNotIn("tags", self.command("inspect", item))
+        old = self.command("inspect", item, "--tags")
+        self.assertEqual(old["tags"], ["Example"])
+        edit = (item, "--tags", "--expected-revision", old["revision"])
+        tags = ["Café", "Team"]
+        payload = json.dumps(dict(masterPassword=MASTER, tags=tags))
+        before = self.file.read_bytes()
+        for bad in [None, "Team", [123], [""], ["a"] * 33, ["bad\nline"]]:
+            self.command("edit", *edit, reject=True, raw=json.dumps(dict(masterPassword=MASTER, tags=bad)))
+        self.command("edit", *edit, "--field", "password", raw=payload, reject=True)
+        self.command("edit", *edit, raw=json.dumps(dict(masterPassword=MASTER, tags=tags, value="x")), reject=True)
+        self.command("edit", item, "--expected-revision", old["revision"], raw=payload, reject=True)
+        self.assertTrue(self.file.read_bytes() == before)
+        saved = self.command("edit", *edit, raw=payload)
+        self.command("edit", *edit, raw=payload, reject=True)
+        self.assertEqual(self.command("inspect", item, "--tags")["tags"], tags)
+        self.assertEqual(self.command("list", "--tag", "Teamwork"), [])
+        self.assertEqual(self.command("list", "--tag", "Tea"), [])
+        self.assertEqual(self.command("list", "--tag", "team"), [])
+        self.command("list", "--tag", "Team", "--recycle-bin", reject=True)
+        row, = self.command("search", "cafe", "--tag", "Team", "--folder", old["groupID"])
+        self.assertEqual(row["id"], item)
+        self.assertEqual(row["revision"], saved["revision"])
+        self.command("edit", item, "--tags", "--expected-revision", row["revision"],
+                     raw=json.dumps(dict(masterPassword=MASTER, tags=[])))
+        self.assertEqual(self.command("inspect", item, "--tags")["tags"], [])
+        self.assertTrue(self.command("get", item, "--field", "password", "--reveal")["value"] == LOGIN)
 
     def test_field_edit_preserves_unselected_values_and_rejects_stale_or_mixed_input(self):
         self.command("create")
@@ -490,7 +809,7 @@ class KeePassCommands(unittest.TestCase):
         source = self.root / file["name"]
         source.write_bytes(base64.b64decode(file["data"]))
         item = self.command("import-file", source, "--label", "Synthetic environment")["id"]
-        source.write_bytes(b"x" * 8193)
+        source.write_bytes(b"x" * (16 * 1024 * 1024 + 1))
         self.command("import-file", source, "--label", "Too large", reject=True)
         source.unlink()
         read = (item, "--field", "attachment")
@@ -534,7 +853,7 @@ class KeePassCommands(unittest.TestCase):
         self.assertFalse(report["breachChecked"])
         self.assertEqual(set(report["reuseGroups"][0]), set(ids))
         self.assertEqual({row["itemID"] for row in report["findings"]}, set(ids))
-        if SIGNED:
+        if SIGNED or os.name == "nt":
             self.assertIsNone(slots)
             self.assertIsNone(self.command("status")["history"]["accessSlotsRemaining"])
         else:
@@ -610,7 +929,7 @@ class KeePassCommands(unittest.TestCase):
         self.assertFalse(source.exists())
         self.command(*export, row["revision"], "--reveal")
         self.assertEqual(source.read_bytes(), data)
-        self.assertEqual(source.stat().st_mode & 0o077, 0)
+        self.assert_private_export(source)
         source.write_bytes(b"preserve")
         self.command(*export, row["revision"], "--reveal", reject=True)
         self.assertEqual(source.read_bytes(), b"preserve")
@@ -635,7 +954,8 @@ class KeePassCommands(unittest.TestCase):
         self.command("list", reject=True)
         self.command("list", password=new["masterPassword"], reject=True)
         self.assertEqual(self.command("list", raw=json.dumps(new)), [])
-        self.assertEqual(self.command("list", path=next(self.root.glob("Synthetic.*.backup.kdbx"))), [])
+        previous, = self.command("status", raw=json.dumps(new))["localBackups"]
+        self.assertEqual(self.command("list", path=Path(previous)), [])
         revert = json.dumps(dict(new, newFactors={"masterPassword": MASTER}))
         self.command(*args, "--yes", raw=revert, reject=True)
         self.command("db-edit", "--expected-revision", self.command("db-info", raw=json.dumps(new))["revision"], "--yes", raw=revert)

@@ -1,97 +1,67 @@
-# Chain
+<p align="center">
+  <img
+    src="https://raw.githubusercontent.com/polyphonic/chain/dbd908765466c00b33b2ce51146aa6e31d13819e/brand/assets/banners/veil/LinkedIn-Profile-1584x396.png"
+    alt="Chain"
+    width="100%"
+  >
+</p>
 
-Chain opens Chain-owned Apple Keychain vaults on macOS and KeePass `.kdbx` files in the terminal. An owner can grant an agent access to one field without granting access to the rest of the record. A granted read discloses the value to the calling host.
+<p align="center">
+  <strong>Open-source password manager for humans and agents.</strong>
+</p>
 
-## Try it locally
+Find a login, copy a verification code or manage your SSH keys without leaving the terminal. Open the KeePass `.kdbx` file you already use or start a Chain vault in iCloud Keychain. You choose exactly which fields your agents can read.
 
-Install Rust 1.89 with rustup. On macOS, install Xcode and its command-line tools. `make preview` opens an in-memory demo. In the library, `/` searches, Enter opens a result, F2 opens the owner tools, and Ctrl-L locks. See [terminal controls](rust/chain-tui/README.md).
+<p align="center">
+  <a href="https://chainpasswords.com/beta">
+    <img
+      src="https://testflight.apple.com/images/tf-web-ios-512-light.png"
+      width="48"
+      height="48"
+      alt=""
+    ><br><br>
+    <strong>Join the TestFlight</strong>
+  </a>
+</p>
 
-```sh
-make preview
-rust/target/release/chain-tui /absolute/path/to/Personal.kdbx
-```
+[Architecture](ARCHITECTURE.md) · [Apple](apple/ARCHITECTURE.md) · [Windows](windows/ARCHITECTURE.md) · [Linux](linux/ARCHITECTURE.md) · [Terminal](terminal/chain-tui/README.md)
 
-For a real Keychain vault, follow the [signed Mac build](docs/apple-signing.md). An ordinary development executable cannot access the provisioned group. The npm package is not a substitute for a signed source build until a native release has been published.
+## Install Chain
 
-The Chain Mac app includes a free menu for saved verification codes.
+The CLI beta is open to everyone on Apple silicon Macs running macOS 15 or later. Windows and Linux support is coming soon.
 
-## Find a command
+Choose one installer. Both include the same signed CLI and terminal UI.
 
-Run `chain` to open the vault manager. Select a vault and press `d` to go straight to its unlock prompt on future launches. `chain tui` always opens the manager, where you can press `d` again to clear the default. Press `r` to remove a vault from the list and keep its contents.
-
-Use `chain menu` to search commands from your shell. Type a few words, move with Up and Down, then press Enter to print the selected command's help. Esc closes the menu. Browsing commands never opens a vault or runs the selection.
-
-```sh
-chain --help              # Everyday commands
-chain help --all          # Full index for this build
-chain help db attachment  # File attachment commands
-chain tui --demo          # Try the library with sample data
-```
-
-Run `chain vault list` on Mac to see Keychain vaults and known KeePass files. Use `chain --vault UUID` for Apple Keychain or `chain --vault /absolute/path/to/file.kdbx` for a file. Both accept `ls`, `search`, `show`, `clip`, `add`, `edit`, `rm` and `analyze`. A file command asks for the master password and any required key file.
-
-The [command index](docs/commands.md) groups related actions. For example, `favorite add` marks an item, `favorite rm` unmarks it and `trash restore` brings a deleted item back. Run `chain help favorite add` for Keychain syntax or `chain help db favorite add` for file syntax.
-
-Folders organize entries. Categories show matching entries across folders. For example, an API key in the Work folder also appears in Secrets. Environment files appear in Files. A file vault stores folders as native groups. Keychain uses a flat folder index.
-
-For scripts, `chain help --json` prints a versioned catalog. Narrow it to a group or action with `chain help item --json` or `chain help item inspect --json`. Use `chain capabilities --json` on Mac to check backend support. The catalog describes command syntax, not permissions.
-
-Commands marked `[--json]` show a readable summary in an interactive terminal and write JSON when piped. Use `--json` to request JSON in a terminal, `--json-errors` for structured errors on stderr, or `NO_COLOR=1` for plain help. Piping `chain menu` prints the index. Agents use the [MCP server](docs/mcp.md) for granted reads.
-
-## Read one field on Mac
-
-Pass the UUID from the Apple Keychain section on each command. The startup preference affects only bare `chain`. Apple commands without `--vault` still use the original default Keychain vault.
+**npm** (arm64 Node.js 22 or later)
 
 ```sh
-chain --vault UUID list
-chain --vault UUID inspect ID
-chain --vault UUID clip ID --field password
-chain --vault UUID get ID --field password --reveal
+npm install -g chain
 ```
 
-Replace `UUID` with the vault ID and `ID` with an item ID from the list. `inspect` shows field names without values. Use `password` for a login or the field shown for your API key, usually `value`. `get` is short for `item get`. After authentication, it prints the secret to stdout as `{"value":"synthetic-example"}`.
-
-`clip` returns only `{"copied":true}`. The Mac clipboard clears after 30 seconds or when the code expires, whichever comes first. A later copy stays intact. Use `ls --codes` to find authenticators and logins with a code, then `clip ID --totp` to copy the current code. Other apps can read the clipboard before it clears.
-
-`chain generate --reveal` prints a generated password as JSON. Use `--kind pin` or `--kind passphrase` for other formats. The standalone Rust executable supports the same three choices.
-
-With iCloud Keychain enabled, Apple syncs ordinary Chain credentials automatically between approved devices on the same Apple Account. Device-only items, permissions and access history stay on the Mac. Chain vaults are separate from the Apple Passwords library.
-
-Both vault types support `ls`, `show` and `analyze`. For example, `chain --vault UUID show ID` inspects an item. Add `--field username --reveal` to read one field or use `--totp --reveal` with an authenticator ID. `analyze` checks for weak and reused passwords locally.
-
-To update a Keychain field, pipe the new value to `chain --vault UUID edit ID --field password --stdin --expected-revision TOKEN`. Copy `TOKEN` from the top-level `revision` in `show`. If the item changed since you inspected it, Chain refuses the update. For a file, use [edit with --field](docs/keepass-vaults.md#edit-one-field).
-
-`get` and `show` return the current code for an authenticator field. For attachments, use the attachment commands. For a recovery code, use `recovery-code use` on Mac or **Consume recovery code** in the KeePass library.
-
-## Use a KeePass file
-
-In the signed Mac library, choose **Create in iCloud Drive**. Confirm the filename in the Chain folder or choose another location. Each command unlocks the file separately.
+**Homebrew** (no Node.js required)
 
 ```sh
-chain db create "$HOME/Example.kdbx"
-chain db info "$HOME/Example.kdbx"
-chain --vault "$HOME/Example.kdbx" ls
-chain --vault "$HOME/Example.kdbx" show ID
-chain --vault "$HOME/Example.kdbx" clip ID --field password
+brew install polyphonic/chain/tap
 ```
 
-Use F2 to add a login interactively. `chain help db` lists file operations. Existing `kdbx` commands still work. The [file vault guide](docs/keepass-vaults.md) covers private input, editing, backups and conflicts.
+Chain’s first native npm release was `0.5.0-beta.1`. Versions through `0.4.2` and `1.0.0` belong to a different project.
 
-## Store a small file
-
-In an Apple Keychain vault, open **Import and recovery** (`I`) and choose **Import a small file** for iCloud Keychain or this Mac only. Enter the absolute path and a title. Check the size and storage choice before typing `IMPORT`. In a KeePass vault, press F2 and choose **Import a small file**.
+## Try the demo
 
 ```sh
-chain --vault UUID attachment import /absolute/path/.env --label Example
-chain --vault /absolute/path/Example.kdbx attachment import /absolute/path/.env --label Example
+chain tui --demo
 ```
 
-Add `--local-only` to the Apple command to exclude the record from iCloud Keychain. Both commands preserve the filename and up to 8 KiB of data. The original file stays on disk. Chain treats `.env` as a file without interpreting or encrypting individual variables.
+Press `/` to search the sample logins, Enter to open one and Ctrl-L to lock. When you’re ready, run `chain tui` to open your own vault.
 
-[Vault files](docs/keepass-vaults.md) · [Agent access](docs/mcp.md) · [Backup and restore](docs/recovery.md) · [Security boundaries](docs/threat-model.md) · [Contributing](CONTRIBUTING.md) · [Design guide](brand/GUIDE.md)
+## Let an agent use a credential
 
-## License
+An agent can ask which AWS account a profile belongs to. With Chainpass, you choose the profile and approve the check on your Mac. The AWS CLI gets the credential. The agent gets the account number. You can review the request in Chain’s activity history.
 
-Chain core is available under the [GNU GPL version 3 only](LICENSE). If you distribute a modified version under this license, your recipients get the same GPL rights. For binaries, you must also provide access to the corresponding source under the GPL. You can keep private changes private.
+A [scoped MCP read](https://chainpass.dev/docs/mcp) works differently: the requesting host receives the field you grant in plain text. [Choose the right connection](https://github.com/polyphonic/chain/blob/production/docs/mcp.md).
 
-Contact Polyphonic for separate commercial licensing. See [NOTICE](NOTICE) for the licenses included with binaries.
+[Terminal guide](https://chainpass.dev/docs/tui) · [CLI reference](https://chainpass.dev/docs/cli) · [Release notes](https://chainpass.dev/docs/guide/releases) · [Support](https://support.chainpasswords.com/)
+
+Chain core is [open source](https://github.com/polyphonic/chain/blob/production/LICENSE) under GPL-3.0-only. We welcome pull requests. Changes to sensitive code require maintainer verification. Read the [contribution guide](https://github.com/polyphonic/chain/blob/production/CONTRIBUTING.md) or [report a security issue privately](https://github.com/polyphonic/chain/blob/production/SECURITY.md).
+
+[Signed downloads and corresponding source](https://github.com/polyphonic/chain/releases) · [Build and usage guide](https://github.com/polyphonic/chain/blob/production/docs/terminal-guide.md) · [Notices](https://github.com/polyphonic/chain/blob/production/NOTICE)

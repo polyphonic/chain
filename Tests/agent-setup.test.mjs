@@ -6,6 +6,7 @@ import {
   rmSync,
   statSync,
   symlinkSync,
+  writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -24,6 +25,162 @@ const clients = {
   cursor: ["mcpServers", ".cursor/mcp.json"],
   vscode: ["servers", "Library/Application Support/Code/User/mcp.json"],
 };
+
+test("local aliases pin MCP launchers and references to the KeePass UUID", () => {
+  const home = mkdtempSync(join(tmpdir(), "chain-alias-"));
+  const run = (...args) =>
+    spawnSync(binary, args, {
+      encoding: "utf8",
+      env: { ...process.env, CHAIN_HOME: home },
+      timeout: 5000,
+    });
+  try {
+    const file = join(home, "vault-catalog.json");
+    const catalog = {
+      version: 1,
+      entries: [id, item].map((uuid) => ({
+        id: uuid,
+        name: "My Company",
+        location: { backend: "kdbx", path: join(home, `${uuid}.kdbx`) },
+      })),
+    };
+    const write = () =>
+      writeFileSync(file, JSON.stringify(catalog), { mode: 0o600 });
+    write();
+    const config = [
+      "agent",
+      "config",
+      "--client",
+      "opencode",
+      "--agent",
+      "build",
+      "--db",
+    ];
+    const original = run(...config, id);
+    assert.equal(original.status, 0);
+    assert.equal(run(...config, "my-company").stdout, original.stdout);
+    assert.equal(
+      run(...config, "my-company-2").stdout,
+      run(...config, item).stdout
+    );
+    const reference = JSON.parse(
+      run("agent", "reference", item, "--field", "value", "--db", "my-company")
+        .stdout
+    );
+    assert.equal(reference.reference, `chain://db/${id}/${item}/value`);
+    const resolveRef = (alias) =>
+      run("agent", "resolve", reference.reference, "--db", alias);
+    assert.equal(resolveRef("my-company").status, 0);
+    assert.notEqual(resolveRef("my-company-2").status, 0);
+    catalog.entries[0].name = "Renamed";
+    write();
+    assert.equal(run(...config, "my-company").stdout, original.stdout);
+    const edit = (alias, name) =>
+      run("vault", "alias", "--db", alias, "--name", name);
+    for (const invalid of ["my-company-2", "Mixed Case", "a--b", id]) {
+      assert.notEqual(edit(id, invalid).status, 0);
+    }
+    const change = edit("my-company", "work");
+    assert.equal(change.status, 0, change.stderr);
+    assert.equal(JSON.parse(change.stdout).alias, "work");
+    assert.equal(run(...config, "work").stdout, original.stdout);
+    assert.notEqual(run(...config, "my-company").status, 0);
+    assert.notEqual(edit(item, "my-company").status, 0);
+    assert.notEqual(
+      run(
+        "agent",
+        "config",
+        "--agent",
+        "build",
+        "--client",
+        "opencode",
+        "--vault",
+        "work"
+      ).status,
+      0
+    );
+    assert.notEqual(
+      run("vault", "alias", "--vault", id, "--db", item, "--name", "oops")
+        .status,
+      0
+    );
+    assert.deepEqual(JSON.parse(readFileSync(file)), catalog);
+    catalog.entries.shift();
+    write();
+    const error = run(...config, "work", "--json-errors");
+    assert.notEqual(error.status, 0);
+    assert.ok(
+      JSON.parse(error.stderr).error.message.includes("chain vault list")
+    );
+    assert.equal(error.stdout, "");
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("help and UUIDs bypass alias storage; invalid selectors never reassign a vault", () => {
+  const home = mkdtempSync(join(tmpdir(), "chain-alias-offline-"));
+  try {
+    const run = (...args) =>
+      spawnSync(binary, args, {
+        env: { ...process.env, CHAIN_HOME: home },
+        encoding: "utf8",
+        timeout: 5000,
+      });
+    writeFileSync(
+      join(home, "vault-catalog.json"),
+      JSON.stringify({
+        version: 1,
+        entries: [
+          {
+            id,
+            name: "Work",
+            location: { backend: "kdbx", path: join(home, "Work.kdbx") },
+          },
+        ],
+      }),
+      { mode: 0o600 }
+    );
+    for (const words of [
+      ["help", "list"],
+      ["list", "--help"],
+      ["list", "-h"],
+    ]) {
+      const page = run("--vault", "missing", ...words);
+      assert.equal(page.status, 0, page.stderr);
+      assert.equal(page.stdout, run(...words).stdout);
+    }
+    const config = [
+      "agent",
+      "config",
+      "--client",
+      "opencode",
+      "--agent",
+      "build",
+      "--db",
+    ];
+    for (const words of [
+      ["work", "--db", "work"],
+      ["work", "--vault", id],
+      ["work", "--namespace", "test"],
+      ["bad--name"],
+    ]) {
+      assert.equal(run(...config, ...words).status, 1);
+    }
+    const dir = join(home, "Vault Aliases");
+    assert.throws(() => statSync(dir), { code: "ENOENT" });
+    assert.equal(run(...config, "work").status, 0);
+    const file = join(dir, "aliases-v1.json");
+    writeFileSync(file, "corrupt");
+    assert.equal(run(...config, id).status, 0);
+    const rejected = run(...config, "work", "--json-errors");
+    assert.equal(JSON.parse(rejected.stderr).error.code, "storageFailure");
+    assert.equal(rejected.stdout, "");
+    assert.equal(readFileSync(file, "utf8"), "corrupt");
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
 
 test("references bind both the vault and backend and never open storage", () => {
   const home = mkdtempSync(join(tmpdir(), "chain-ref-"));

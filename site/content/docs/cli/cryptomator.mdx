@@ -1,0 +1,50 @@
+---
+title: Cryptomator
+description: Register a Cryptomator directory and unlock it with an external engine on Mac.
+---
+
+For a KeePass database, use [chain db](./db) instead. For Cryptomator, `files add` stores the directory and password in the selected Chain Keychain vault. Registration checks local marker files. The external engine validates the vault on unlock.
+
+Use a trusted engine: it receives the password on stdin. Choose a provider from `files mounters`. For WebDAV, omit `--mount` and use `org.cryptomator.frontend.webdav.mount.FallbackMounter`.
+
+## chain files inspect
+
+Check the file vault format.
+
+```text
+chain files inspect PATH
+```
+
+## chain files add
+
+Register a file vault using stdin.
+
+```text
+chain files add PATH --label NAME --stdin
+```
+
+## chain files list
+
+List registered file vaults.
+
+```text
+chain files list [--json]
+```
+
+## chain files mounters
+
+List providers from the selected file vault engine.
+
+```text
+chain files mounters --engine PATH
+```
+
+## chain files unlock
+
+Unlock a registered file vault.
+
+```text
+chain files unlock ID --engine PATH --mounter PROVIDER [--mount PATH]
+```
+
+Use absolute paths. Filesystem providers require an empty mount directory. Omit --mount for WebDAV FallbackMounter.

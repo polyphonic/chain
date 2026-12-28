@@ -1,0 +1,178 @@
+---
+title: Agents and audit
+description: Preview a field grant, start a local server and review receipts.
+---
+
+Check [device and vault access](/docs/mcp#check-access-on-mac) before connecting a client. For a field read, give one agent a [short-lived grant](/docs/mcp/grants). A successful read sends the field value to the host. To check a credential without giving it to the host, use [Chainpass](/docs/mcp/chainpass).
+
+The `grant` and `audit` commands below apply to Keychain. For KeePass, use [Agent permissions](/docs/tui/keepass#share-one-field) and `chain db audit FILE`.
+
+## chain grant list
+
+Review existing grants.
+
+```text
+chain grant list [--agent NAME] [--json]
+```
+
+Filtering by agent also shows grants shared with all agents.
+
+```sh
+chain grant list --agent build
+```
+
+## chain grant preview
+
+Check access before granting it.
+
+```text
+chain grant preview (--agent NAME | --any-agent) --items IDS --fields FIELDS (--ttl SECONDS [--long-lived] | --until-revoked) [--approve-on-use]
+```
+
+Separate item IDs and field names with commas. A grant covers every listed field on every listed item. Use --long-lived for more than a day and --approve-on-use for approval on each read. The MCP host receives any values it reads.
+
+```sh
+chain grant preview --agent build --items ID --fields value --ttl 900
+```
+
+## chain grant add
+
+Grant access to specific fields.
+
+```text
+chain grant add (--agent NAME | --any-agent) --items IDS --fields FIELDS (--ttl SECONDS [--long-lived] | --until-revoked) [--approve-on-use]
+```
+
+Separate item IDs and field names with commas. A grant covers every listed field on every listed item. Use --long-lived for more than a day and --approve-on-use for approval on each read. The MCP host receives any values it reads.
+
+## chain grant revoke
+
+Revoke one grant.
+
+```text
+chain grant revoke ID
+```
+
+## chain grant revoke-agent
+
+Preview or revoke an agent's grants.
+
+```text
+chain grant revoke-agent --agent NAME [--expected-revision TOKEN --yes [--include-any-agent]]
+```
+
+Preview first. Use the returned revision with --yes to revoke. Removing shared grants affects every agent.
+
+## chain agent instructions
+
+Print safe instructions for a Chain MCP client.
+
+```text
+chain agent instructions
+```
+
+## chain agent access
+
+Manage agent access for a vault or this Mac.
+
+```text
+chain agent access ((status|enable|disable) (--vault UUID|ALIAS | --db UUID|ALIAS) | (status|pause|resume) --device)
+```
+
+Use --vault for Keychain or --db for a KeePass registration. Changes require Mac authentication. Existing grants still apply. To check or pause all vaults, use chain agent access status|pause|resume --device.
+
+```sh
+chain agent access enable --vault UUID
+```
+
+## chain agent config
+
+Print a scoped MCP configuration.
+
+```text
+chain agent config (--vault UUID|ALIAS | --db UUID|ALIAS) --agent NAME --client CLIENT [--no-prompt]
+```
+
+Clients: opencode, hermes, claude, cursor, vscode. Aliases resolve to fixed UUIDs. Review the JSON before installing. Configuring a server grants no access.
+
+## chain agent reference
+
+Make a vault-scoped reference without reading a value.
+
+```text
+chain agent reference ID --field FIELD (--vault UUID|ALIAS | --db UUID|ALIAS)
+```
+
+## chain agent resolve
+
+Validate a reference and print chain_read arguments.
+
+```text
+chain agent resolve URI (--vault UUID|ALIAS | --db UUID|ALIAS)
+```
+
+Only accepts references for the specified vault. The agent still needs permission for this field.
+
+## chain agent monitor
+
+Show recent Keychain receipts for one agent.
+
+```text
+chain agent monitor --vault UUID|ALIAS --agent NAME [--limit N] [--details]
+```
+
+Use --details to include the Chainpass tool or granted field on each receipt. Returns one snapshot. For a KeePass file use chain db audit FILE.
+
+## chain mcp
+
+Start an MCP server over stdio.
+
+```text
+chain mcp [--vault UUID|ALIAS | --db UUID|ALIAS | --kdbx-vault UUID|ALIAS] --agent NAME [--no-prompt]
+```
+
+Start one server per vault. Use a UUID or local alias from chain vault list. For KeePass, use --db with an open sharing window. Both the Mac and the vault must allow agent access. The agent can find granted fields with chain_list, read one with chain_read and check receipts with chain_audit. --no-prompt denies reads that need approval.
+
+```sh
+chain --vault UUID mcp --agent build
+```
+
+## chain audit
+
+Show recent activity.
+
+```text
+chain audit [--actor human|agent:NAME] [--item ID] [--outcome OUTCOME] [--since ISO_DATE] [--until ISO_DATE] [--limit N]
+```
+
+```sh
+chain audit --outcome denied --limit 10
+```
+
+## chain audit verify
+
+Scan the history for requests missing a final receipt.
+
+```text
+chain audit verify
+```
+
+## chain audit capacity
+
+Check or raise the local Keychain vault history limit.
+
+```text
+chain audit capacity [--increase-mib 1024|2048|4096|8192]
+```
+
+Increasing the limit requires Mac authentication. Reopen existing sessions to use the new allowance.
+
+## chain audit rotate
+
+Checkpoint the encrypted history and keep all receipts.
+
+```text
+chain audit rotate
+```
+
+Flush the journal into the database. This does not archive receipts or reset the database size limit.

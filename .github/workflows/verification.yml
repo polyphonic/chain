@@ -1,0 +1,76 @@
+name: Core verification
+on:
+  pull_request_target:
+    types: [opened, reopened, synchronize, ready_for_review]
+permissions:
+  pull-requests: write
+concurrency:
+  group: verification-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  advise:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      # Metadata only. Never check out a fork or run code from the pull request.
+      - name: Identify paths requiring maintainer verification
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          python3 - <<'PY'
+          import json, os, subprocess
+
+          def api(path, body=None):
+              args = ['gh', 'api', 'repos/' + os.environ['GITHUB_REPOSITORY'] + '/' + path]
+              if body is not None:
+                  args += ['--method', 'PATCH' if path.startswith('issues/comments/') else 'POST', '--input', '-']
+              return json.loads(subprocess.check_output(args, input=json.dumps({'body': body}).encode() if body else None))
+
+          def pages(path):
+              for page in range(1, 31):
+                  rows = api(f'{path}?per_page=100&page={page}')
+                  yield from rows
+                  if len(rows) < 100:
+                      return
+
+          # List only trusted path prefixes in the public comment. Filenames are untrusted.
+          sensitive = (
+              'core/', 'apple/Sources/', 'apple/chain-apple-library/', 'windows/chain-windows/',
+              'integrations/ChainTransport/', 'terminal/chain-tui/src/vaults',
+              'terminal/chain-tui/src/live', 'linux/build.sh', 'Tests/Signing/',
+              '.github/workflows/', '.github/CODEOWNERS', '.husky/', '.cargo/', 'scripts/',
+              'packaging/', 'ops/', 'Makefile', 'rust-toolchain.toml', 'SECURITY.md',
+          )
+          manifests = {'Cargo.toml', 'Cargo.lock', 'build.rs', 'Package.swift', 'Package.resolved',
+                       'package.json', 'package-lock.json', 'pnpm-lock.yaml', 'bun.lock'}
+          number = int(os.environ['PR'])
+          files = list(pages(f'pulls/{number}/files'))
+          groups = set()
+          for row in files:
+              for name in (row['filename'], row.get('previous_filename', '')):
+                  groups.update(prefix for prefix in sensitive if name.startswith(prefix))
+                  if name.rsplit('/', 1)[-1] in manifests:
+                      groups.add('build or dependency manifest')
+          if len(files) >= 3000:
+              groups.add('large diff: review all paths manually')
+          marker = '<!-- chain-core-verification -->'
+          thread = f'issues/{number}/comments'
+          prior = next((c for c in pages(thread) if c['user']['login'] == 'github-actions[bot]'
+                        and c['body'].startswith(marker)), None)
+          if groups:
+              message = ('**Maintainer verification required**\n\nAffected areas: ' +
+                         ', '.join(f'`{g}`' for g in sorted(groups)) +
+                         '.\n\nPlease revert unrelated files or split them into a separate PR. '
+                         'For intentional changes, describe why they are needed and how you tested them. '
+                         'See [CONTRIBUTING.md](https://github.com/polyphonic/chain/blob/production/CONTRIBUTING.md) '
+                         'to arrange verification. Keep security reports private.')
+              print('::warning::Maintainer verification required for ' + ', '.join(sorted(groups)))
+          elif prior:
+              message = 'The latest diff no longer touches the flagged paths. Normal review still applies.'
+          else:
+              raise SystemExit
+          text = marker + '\n' + message
+          if not prior or prior['body'] != text:
+              api(f"issues/comments/{prior['id']}" if prior else thread, text)
+          PY

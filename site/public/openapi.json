@@ -1,0 +1,27 @@
+{
+  "openapi": "3.1.0",
+  "info": { "title": "Chain documentation search", "version": "1.0.0" },
+  "paths": {
+    "/.well-known/search": {
+      "get": {
+        "operationId": "searchChainDocs",
+        "summary": "Search public documentation. Never send secrets.",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "schema": { "type": "string", "maxLength": 200 }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Matching pages and excerpts",
+            "content": { "text/markdown": { "schema": { "type": "string" } } }
+          },
+          "400": { "description": "Query too long" }
+        }
+      }
+    }
+  }
+}

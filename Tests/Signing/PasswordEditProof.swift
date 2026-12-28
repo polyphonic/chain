@@ -28,6 +28,15 @@ func proof() throws {
         let record = try CredentialRecord(label: contract.label, category: .password,
             fields: ["username": contract.username, "password": contract.original], tags: ["synthetic"], storagePolicy: policy)
         let id = UUID()
+        if policy == .localOnly {
+            do {
+                _ = try vault.access.createRecord(record, id: id, allowDuplicate: true, caller: .human)
+                throw ChainError.storageFailure
+            } catch ChainError.localCustodyUnsupported {}
+            guard try store.summary(id) == nil else { throw ChainError.storageFailure }
+            print("PASS rejected device-only credential")
+            continue
+        }
         _ = try vault.access.createRecord(record, id: id, allowDuplicate: true, caller: .human)
         var entryExists = true
         defer { if entryExists { try? store.delete(id) } }

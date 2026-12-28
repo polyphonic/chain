@@ -1,0 +1,32 @@
+---
+title: Diagnostics and integration
+description: Check support locally and distinguish owner sessions from MCP.
+---
+
+Compare `capabilities` with `help --json` before scripting. Capabilities describe the backend; help describes the parser. A successful self-test uses sample data and says nothing about device entitlements. Never give an agent access to the owner session.
+
+## chain capabilities
+
+Report backend features and limits as JSON.
+
+```text
+chain capabilities [--json]
+```
+
+## chain engine self-test
+
+Test the engine with sample data.
+
+```text
+chain engine self-test [--require-rust]
+```
+
+## chain serve
+
+Start a locked owner session over JSON-RPC.
+
+```text
+chain serve --stdio [--exit-on-lock] [--mac-password]
+```
+
+For Chain's owner interface. Use chain mcp for agents.

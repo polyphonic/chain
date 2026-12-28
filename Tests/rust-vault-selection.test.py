@@ -18,19 +18,22 @@ import time
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-BINARY = Path(os.environ.get('CHAIN_TERMINAL_BINARY', ROOT / 'rust/target/release/chain-tui'))
+BINARY = Path(os.environ.get('CHAIN_TERMINAL_BINARY', ROOT / 'target/release/chain-tui'))
 SIGNED = os.environ.get('CHAIN_EXPECT_ENCRYPTED_HISTORY') == '1'
 FILE_VAULT = 'Synthetic KeePass'
 PASSWORD = b'synthetic-master-terminal-only'
 SECRET = b'synthetic-entry-terminal-only'
+FILE_MARKER = b'synthetic-file-contents'
 
 
 class Terminal:
     def __init__(self, directory, *args, binary=None):
-        # CHAIN_HOME isolates the catalog, but a packaged terminal can still
-        # discover its bundled helper. Only the signed fixture tests need that.
-        if sys.platform == 'darwin' and not args and binary is None:
-            args = ('--vaults', '--helper', ROOT / 'Tests/empty-vault-list.sh')
+        # Open the manager even when a startup vault is set. Startup tests
+        # pass --startup explicitly. Keep Mac helper discovery isolated.
+        if not args and binary is None:
+            args = ('--vaults',)
+            if sys.platform == 'darwin':
+                args += ('--helper', ROOT / 'Tests/empty-vault-list.sh')
         self.master, slave = pty.openpty()
         fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', 30, 100, 0, 0))
         self.buffer = b''
@@ -132,6 +135,7 @@ class Terminal:
         os.close(self.master)
         # Never include captured terminal output in failures.
         assert PASSWORD not in self.output and SECRET not in self.output, 'Secret was echoed'
+        assert FILE_MARKER not in self.output, 'Attachment contents were echoed'
 
 
 class VaultSelection(unittest.TestCase):
@@ -235,7 +239,7 @@ class VaultSelection(unittest.TestCase):
                     if include_key:
                         t.answer('Key file path', os.fsencode(root / 'extra-fac') + b'\t')
                         if sys.platform == 'darwin':
-                            t.answer('Use Touch ID for later unlocks', b'n')
+                            t.answer('Use quick unlock for the rest of this session?', b'n')
                         t.expect('Item details')
                         os.write(t.master, b'\x0c')
                         t.expect('Enter Unlock')
@@ -293,15 +297,79 @@ class VaultSelection(unittest.TestCase):
             finally:
                 t.close()
 
-            rows[1].update(name='Renamed sample', nativeOnly=False, id=added['id'])
+            rows[1].update(name='Renamed sample', nativeOnly=False, id=added['id'], macDefault=True)
             (root / 'descriptors.json').write_text(json.dumps(rows))
             t = Terminal(home, '--vaults', '--helper', helper)
             try:
                 t.expect('Renamed sample')
+                t.expect('Mac default')
                 refreshed = json.loads(catalog.read_text())
                 after['entries'][1]['name'] = 'Renamed sample'
                 self.assertEqual(refreshed, after)
                 self.assertEqual(file.read_bytes(), original)
+                os.write(t.master, b'q')
+                self.assertEqual(t.wait_exit(), 0)
+            finally:
+                t.close()
+
+            t = Terminal(home, '--startup', '--helper', helper)
+            try:
+                t.expect('Master password (hidden):')
+                self.assertEqual(json.loads(catalog.read_text()), after)
+                self.assertEqual(file.read_bytes(), original)
+            finally:
+                t.close()
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'Mac signing links')
+    def test_review_an_openpgp_signer(self):
+        with tempfile.TemporaryDirectory(prefix='chain-openpgp-') as tmp:
+            root = Path(tmp)
+            helper = root / 'helper'
+            vault = '00000000-0000-4000-8000-000000000123'
+            fp = 'ABCDEF01' * 5
+            row = {'id': vault, 'name': 'Synthetic vault', 'createdAt': '2026-11-25T12:00:00Z', 'schemaVersion': 1}
+            source = {'provider': 'macgpg', 'program': '/usr/local/MacGPG2/bin/gpg', 'home': '/synthetic/ring'}
+            inventory = {'source': source, 'keys': [{'identity': 'Synthetic signer', 'fingerprint': fp, 'primary': 'A' * 40, 'status': 'signer'}]}
+            links = [{'id': '00000000-0000-4000-8000-000000000045', 'link': {'name': 'work', 'fingerprint': fp, 'source': source}}]
+            helper.write_text(f'''#!/bin/sh
+case "$*" in
+  "vault list") echo '{json.dumps([row])}' ;;
+  "key discover --json") echo '{json.dumps(inventory)}' ;;
+  "key link work --fingerprint {fp} --provider macgpg --home /synthetic/ring --vault {vault}")
+    echo linked > "$CHAIN_HOME/link-proof"
+    echo '{{}}' ;;
+  "key list --vault {vault} --json") echo '{json.dumps(links)}' ;;
+  "git commit --key work -m test message --vault {vault}")
+    echo committed > "$CHAIN_HOME/commit-proof"
+    echo '{{"commit":"{'b' * 40}"}}' ;;
+  *) exit 3 ;;
+esac
+''')
+            helper.chmod(0o700)
+            t = Terminal(root / 'catalog', '--vaults', '--helper', helper)
+            try:
+                t.menu('OpenPGP signing')
+                t.menu('Synthetic vault')
+                t.menu('Find a signer')
+                t.menu('Synthetic signer')
+                t.expect('Review OpenPGP link')
+                t.expect(fp)
+                self.assertFalse((root / 'catalog/link-proof').exists())
+                t.answer('Enter Continue')
+                t.answer('Signer name', 'work')
+                t.notice('Signer linked')
+                self.assertTrue((root / 'catalog/link-proof').exists())
+                t.menu('OpenPGP signing')
+                t.menu('Synthetic vault')
+                t.menu('Linked signers')
+                t.menu('work')
+                t.notice('OpenPGP signer')
+                self.assertFalse((root / 'catalog/commit-proof').exists())
+                t.menu('Commit staged changes')
+                t.answer('Commit message', 'test message')
+                t.notice('Signed commit')
+                self.assertTrue((root / 'catalog/commit-proof').exists())
+                t.expect('registered')
                 os.write(t.master, b'q')
                 self.assertEqual(t.wait_exit(), 0)
             finally:
@@ -389,7 +457,7 @@ exec {fixture} --tui-fixture {flags} "$@"
             try:
                 t.expect('Select   Enter Open')
                 os.write(t.master,b',')
-                t.expect('General')
+                t.expect('Appearance')
                 os.write(t.master,b'\x1b[B\r')
                 t.expect('Enter Save')
                 os.write(t.master,b'\t\x1b[D\x1b[D\r')
@@ -517,7 +585,10 @@ exec {fixture} --tui-fixture {flags} "$@"
             finally:
                 t.close()
             source, backup = root / '.env', root / 'copy.kdbx'
-            source.write_bytes(b'TOKEN=' + SECRET + b'\r\n')
+            source.write_bytes(b'EXAMPLE=' + FILE_MARKER + b'\r\n' + b'# test\r\n' * 4096)
+            key = root / 'sample.gpg'
+            key.write_bytes(b'\xc5\x06\x04\0\0\0\0\x01' + bytes(32768))
+            key.chmod(0o600)
             exported = root / 'export.env'
 
             def export(terminal, confirmation):
@@ -532,11 +603,14 @@ exec {fixture} --tui-fixture {flags} "$@"
             t = Terminal(home, '--kdbx', path)
             try:
                 t.tools()
-                t.menu('Import a small file'); t.factors()
-                t.answer('File to store', str(source))
+                t.menu('Import a file'); t.factors()
+                t.answer('File path to store (up to 16 MiB, original stays in place)', str(source))
                 t.answer('Title:', 'Synthetic environment')
-                t.notice('Entry ')
-                t.notice('Saved locally;')
+                t.notice('Original file retained')
+                t.menu('Import a private key backup'); t.factors()
+                t.answer('Private OpenPGP or OpenSSH file', str(key))
+                t.answer('Title:', 'Synthetic key')
+                t.notice('Original file retained')
                 export(t, 'cancel')
                 t.expect('Select   Enter Open')
                 self.assertFalse(exported.exists())
@@ -550,7 +624,7 @@ exec {fixture} --tui-fixture {flags} "$@"
                 t.answer('File path', str(backup))
                 t.notice('Encrypted backup saved')
                 t.menu('Check history capacity'); t.factors()
-                t.notice('Encrypted history on this Mac' if SIGNED else 'receipt slots left in this vault')
+                t.notice('Encrypted history on this device' if SIGNED else 'receipt slots left in this vault')
                 t.exit_tools(catalog=False)
                 self.assertEqual(t.wait_exit(), 0)
             finally:
@@ -635,7 +709,7 @@ exec {fixture} --tui-fixture {flags} "$@"
             try:
                 t.answer('Enter Unlock'); t.factors()
                 if sys.platform == 'darwin':
-                    t.answer('Use Touch ID for later unlocks', 'n')
+                    t.answer('Use quick unlock for the rest of this session?', 'n')
                 t.expect('Synthetic login'); os.write(t.master,b'q')
                 self.assertEqual(t.wait_exit(), 0)
             finally:
@@ -684,6 +758,11 @@ exec {fixture} --tui-fixture {flags} "$@"
         ]
         data = ''.join(json.dumps(frame) + '\n' for frame in frames).encode()
         with tempfile.TemporaryDirectory(prefix='chain-file-mcp-') as tmp:
+            catalog = Path(tmp) / 'vault-catalog.json'
+            catalog.write_text(json.dumps(dict(version=1, entries=[
+                dict(id=vault, name='My Company', location=dict(backend='kdbx', path=str(Path(tmp) / 'Fixture.kdbx')))
+            ])))
+            catalog.chmod(0o600)
             def run(*flags):
                 return subprocess.run([BINARY, 'mcp', *flags, '--agent', 'fixture-agent', '--no-prompt'],
                                       input=data, capture_output=True, timeout=8,
@@ -695,6 +774,9 @@ exec {fixture} --tui-fixture {flags} "$@"
                 self.assertEqual(init['result']['protocolVersion'], '2025-11-25')
                 self.assertEqual({tool['name'] for tool in tools['result']['tools']},
                                  {'chain_list', 'chain_read', 'chain_audit'})
+                alias = run(option, 'my-company')
+                self.assertEqual(alias.returncode, 0, alias.stderr)
+                self.assertEqual(alias.stdout, result.stdout)
             for flags in [('--db', vault, '--kdbx-vault', vault), ('--kdbx-vault', vault, '--db', vault),
                           ('--db', vault, '--db', vault), ('--db', 'invalid')]:
                 result = run(*flags)
@@ -733,12 +815,16 @@ exec {fixture} --tui-fixture {flags} "$@"
                 vault = json.loads((home / 'vault-catalog.json').read_text())['selected']
                 owner.menu('Agent permissions'); owner.factors()
                 owner.menu('Grant one field')
-                owner.expect('Agent launcher name: '); owner.line('fixture-agent')
                 owner.menu('Synthetic login')
                 owner.menu('username')
+                owner.answer('Agent launcher name: ', 'fixture-agent')
                 owner.expect('(1–1440): '); owner.line('10')
                 owner.menu('Automatic')
-                owner.notice('Allow fixture-agent')
+                owner.expect('Launcher (unverified): fixture-agent')
+                owner.expect('Field: username')
+                owner.expect('Record: Synthetic login')
+                owner.expect('Duration: 10 minutes')
+                owner.notice('Approval: Automatic')
                 owner.expect('Type GRANT to confirm: '); owner.line('GRANT')
                 owner.notice('Granted ')
                 owner.menu('Open agent sharing window'); owner.factors()
@@ -801,6 +887,32 @@ exec {fixture} --tui-fixture {flags} "$@"
                 self.assertEqual(bad.read_bytes(), b'synthetic wrong format')
             finally:
                 t.close()
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'Apple Keychain catalog')
+    def test_live_helper_resolves_only_keychain_aliases(self):
+        with tempfile.TemporaryDirectory(prefix='chain-live-alias-') as tmp:
+            root = Path(tmp)
+            helper = root / 'fixture'
+            helper.write_text('#!/bin/sh\n[ "$1" = vault ] && [ "$2" = list ] || exit 3\n'
+                              'exec /bin/cat "${0%/*}/descriptors.json"\n')
+            helper.chmod(0o700)
+            rows = [{"name": "Synthetic", "id": "00000000-0000-4000-8000-000000000123",
+                     "alias": "work", "backend": "keychain"}]
+            descriptors = root / 'descriptors.json'
+            for backend in ['keychain', 'keepass']:
+                rows[0]['backend'] = backend
+                descriptors.write_text(json.dumps(rows))
+                t = Terminal(root / 'catalog', '--live', '--helper', str(helper), '--vault', 'work')
+                try:
+                    if backend == 'keychain':
+                        t.expect('Apple Keychain vault')
+                        os.write(t.master, b'q')
+                        self.assertEqual(t.wait_exit(), 0)
+                    else:
+                        t.expect('chain vault list')
+                        self.assertNotEqual(t.wait_exit(), 0)
+                finally:
+                    t.close()
 
     @unittest.skipUnless(sys.platform == 'darwin', 'Apple Keychain catalog')
     def test_discovery_is_account_scoped_and_preserves_selection_on_refresh_or_failure(self):

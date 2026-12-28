@@ -4,6 +4,20 @@ import XCTest
 @testable import ChainCore
 
 final class ConsoleTests: XCTestCase {
+    func testVaultListDiagnosticsIdentifyTheStageWithoutPathsOrUnderlyingErrors() throws {
+        let privateError = NSError(domain: "fixture", code: 1, userInfo: [NSLocalizedDescriptionKey: "/private/fixture.kdbx"])
+        for stage in [Vaults.InventoryFailure.Stage.keychain, .catalog, .history] {
+            let failure = Vaults.InventoryFailure(stage, privateError)
+            let line = String(decoding: try XCTUnwrap(RustCLI.errorLine(failure)), as: UTF8.self)
+            XCTAssertTrue(line.contains(stage.rawValue))
+            XCTAssertFalse(line.contains("fixture"))
+            XCTAssertFalse(failure.problem.mayHaveCommitted)
+        }
+        let history = Vaults.InventoryFailure(.history, AuditUnavailable())
+        XCTAssertEqual(history.problem.code, "auditFailure")
+        XCTAssertFalse(history.problem.mayHaveCommitted)
+    }
+
     func testTerminalIdlePreferenceIsBoundedAndPrivate() throws {
         let manager = FileManager.default
         let root = manager.temporaryDirectory.appending(path: UUID().uuidString)
@@ -32,7 +46,7 @@ final class ConsoleTests: XCTestCase {
         let root = URL(filePath: "/Synthetic/Group", directoryHint: .isDirectory)
         let local = UUID(), external = UUID()
         let data = Data("""
-        {"version":1,"vaults":[
+        {"version":1,"defaultOpenID":"\(external)","defaultSaveID":"\(local)","vaults":[
           {"id":"\(UUID())","storage":"keychain","name":"Personal"},
           {"id":"\(local)","storage":"keepass","name":"Local","localFilename":"Local.kdbx"},
           {"id":"\(external)","storage":"keepass","name":"Work","bookmark":"invalid","originalPath":"/Synthetic/Work.kdbx"},
@@ -49,10 +63,64 @@ final class ConsoleTests: XCTestCase {
         let terminal = try TerminalVaultIndex.nativeFiles(Data("""
         {"version":1,"vaults":[{"id":"\(terminalID)","storage":"keepass","name":"Old","originalPath":"/Synthetic/Work.kdbx"}]}
         """.utf8), root: root)
-        let combined = Vaults.listedFiles(terminal, native: files)
+        let inventory = try TerminalVaultIndex.nativeInventory(data, root: root)
+        XCTAssertEqual(inventory.defaultOpenID, external)
+        let combined = Vaults.listedFiles(terminal, native: files, defaultOpenID: inventory.defaultOpenID)
+        XCTAssertEqual(combined.filter { $0.macDefault == true }.map(\.id), [terminalID])
+        XCTAssertTrue(Vaults.listedFiles(terminal, native: []).allSatisfy { $0.macDefault == nil })
         XCTAssertEqual(combined.map(\.id), [terminalID, local])
         XCTAssertEqual(combined.map(\.name), ["Work", "Local"])
         XCTAssertEqual(combined.map(\.nativeOnly), [false, true])
+    }
+
+    func testAliasesShareOneNamespaceButNeverConflateBackends() throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let registry = VaultAliases(directory: root)
+        let id = UUID()
+        let apple = VaultAliases.Entry(id: id, name: "My Company", keepass: false)
+        let db = VaultAliases.Entry(id: id, name: "My Company", keepass: true)
+        let names = try registry.names(for: [apple, db])
+        XCTAssertEqual(names[apple.key], "my-company")
+        XCTAssertEqual(names[db.key], "my-company-2")
+        XCTAssertThrowsError(try registry.names(for: [db], changing: (db, "my-company")))
+        XCTAssertEqual(try registry.names(for: [apple], changing: (apple, "work"))[apple.key], "work")
+        let renamed = VaultAliases.Entry(id: id, name: "New name", keepass: false)
+        XCTAssertEqual(try registry.names(for: [renamed])[apple.key], "work")
+        XCTAssertEqual(try registry.names(for: [db])[db.key], "my-company-2")
+        XCTAssertThrowsError(try registry.names(for: [db], changing: (db, "my-company")))
+    }
+
+    func testKeychainAliasResolvesOnlyAtTheVaultSelector() throws {
+        var apple = ListedVault(try VaultDescriptor(name: "My Company"))
+        apple.alias = "my-company"
+        let id = apple.id.uuidString
+        let item = UUID().uuidString
+        let console = Console(interactive: false, columns: 80, color: false)
+        func resolve(_ words: [String]) throws -> [String] {
+            try Vaults.resolve(words) { files in files ? [] : [apple] }
+        }
+        for words in [
+            ["--vault", "my-company", "list"],
+            ["tui", "--vault", "my-company"],
+            ["key", "list", "--vault", "my-company"],
+            ["git", "mcp", "--agent", "build", "--key", item, "--repo", "/Synthetic", "--vault", "my-company"],
+            ["pass", "config", "--client", "hermes", "--agent", "build", "--item", item, "--vault", "my-company",
+             "--operation", "aws-identity", "--target", "work"],
+            ["pass", "mcp", "--agent", "build", "--item", item, "--vault", "my-company",
+             "--operation", "https-basic", "--target", "example.org"],
+            ["agent", "config", "--client", "opencode", "--agent", "build", "--vault", "my-company"],
+            ["--vault", "my-company", "mcp", "--agent", "build"],
+            ["vault", "alias", "--vault", "my-company", "--name", "work"]
+        ] {
+            let resolved = try resolve(words)
+            XCTAssertEqual(resolved, words.map { $0 == "my-company" ? id : $0 })
+            XCTAssertEqual(try RustCLI.plan(resolved, console: console).kind, "command")
+        }
+        XCTAssertThrowsError(try resolve(["mcp", "--db", "my-company", "--agent", "build"]))
+        let untouched = ["--vault", "/Synthetic/File.kdbx", "search", "my-company"]
+        XCTAssertEqual(try resolve(untouched), untouched)
+        XCTAssertEqual(try resolve(["--vault", id, "get", "my-company"]), ["--vault", id, "get", "my-company"])
     }
 
     func testFileVaultInventoryIgnoresAppleRegistrationIDsAndRejectsUnsafeCatalogs() throws {
@@ -143,8 +211,8 @@ final class ConsoleTests: XCTestCase {
         let other = try VaultDescriptor(id: VaultDefaults.defaultID, name: "Example")
         let console = Console(interactive: true, columns: 80, color: false, selectedVault: vault.id)
         let catalog = console.vaults([vault, other].map(ListedVault.init))
-        XCTAssertTrue(catalog.contains("Example (default)"))
-        XCTAssertFalse(catalog.contains("Synthetic (default)"))
+        XCTAssertTrue(catalog.contains("Example (CLI without --vault)"))
+        XCTAssertFalse(catalog.contains("Synthetic (CLI without --vault)"))
         let item = try SecretItem(label: "Synthetic", category: .apiKey, fields: ["value": "synthetic-private"])
         for (text, route) in [
             (console.items([item.summary]), "item inspect"),

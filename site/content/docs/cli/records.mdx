@@ -1,0 +1,94 @@
+---
+title: Fields and records
+description: Choose between a single field change and a whole record replacement.
+---
+
+To change one Keychain field, pipe the new value into `chain --vault UUID edit ID --field password --stdin --expected-revision TOKEN`. Use the revision from `show ID`. Leave off the trailing newline when sending a single value. For a whole record, pipe JSON from a trusted process into `chain item create --stdin-json` or `chain record add --stdin-json`. For example:
+
+```json
+{"version":1,"label":"Sandbox","category":"api-key","fields":{"value":"synthetic-example"}}
+```
+
+Replacement can discard omitted fields. Review the complete object and its revision first. `record get` reveals every value, so keep stdout out of shell logs and agent transcripts.
+
+## chain secret add
+
+Add a field value from stdin.
+
+```text
+chain secret add --label NAME --category CATEGORY --stdin [--field FIELD]
+```
+
+## chain secret update
+
+Update a field from stdin.
+
+```text
+chain secret update ID --field FIELD --stdin [--label NAME] [--expected-revision TOKEN]
+```
+
+Pass the item's revision from show to refuse the edit if another writer changed the record.
+
+## chain secret list
+
+List item metadata.
+
+```text
+chain secret list [--search TEXT] [--category CATEGORY | --codes] [--json]
+```
+
+Shortcut: `chain ls`.
+
+Use --codes to unlock and list authenticator entries and logins with codes. Use clip ID --totp to copy a current code.
+
+## chain secret get
+
+Reveal a single field.
+
+```text
+chain secret get ID --field FIELD --reveal
+```
+
+## chain secret delete
+
+Trash an item or delete it permanently.
+
+```text
+chain secret delete ID --yes [--permanent]
+```
+
+## chain record add
+
+Add a complete record.
+
+```text
+chain record add --stdin-json [--id UUID] [--allow-duplicate]
+```
+
+Send one JSON object on stdin with version 1, label, category and a fields object. Run chain capabilities --json for categories. Keep secret values out of arguments.
+
+## chain record replace
+
+Replace a complete record.
+
+```text
+chain record replace ID --stdin-json [--expected-revision TOKEN] [--allow-category-change] [--allow-storage-policy-change]
+```
+
+Send one JSON object on stdin with version 1, label, category and a fields object. Run chain capabilities --json for categories. Keep secret values out of arguments.
+
+## chain record inspect
+
+Inspect record metadata.
+
+```text
+chain record inspect ID [--json]
+```
+
+## chain record get
+
+Reveal a whole record and its revision.
+
+```text
+chain record get ID --reveal
+```

@@ -102,10 +102,10 @@ def vault(tmp_path, request, monkeypatch):
         pytest.skip("Use an isolated Linux PTY for sharing. A fresh Mac vault denies agent access.")
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
-    monkeypatch.delenv("CHAIN_HOME", raising=False)
+    home = tmp_path / "chain"
+    monkeypatch.setenv("CHAIN_HOME", str(home))
     proof = load("chain_owner_terminal_test", ROOT / "Tests/rust-vault-selection.test.py")
     proof.VaultSelection.setUpClass()
-    home = tmp_path / "chain"
     owner = proof.Terminal(home)
 
     def enter(prompt, answer=""):
@@ -124,12 +124,15 @@ def vault(tmp_path, request, monkeypatch):
             owner.menu("Agent permissions")
             owner.factors()
             owner.menu("Grant one field")
-            enter("Agent launcher name: ", label)
             owner.menu("Synthetic login")
             owner.menu(field)
+            enter("Agent launcher name: ", label)
             enter("(1–1440): ", getattr(request, "param", "10"))
-            owner.menu("Automatic" if approval == "1" else "Ask on each read")
-            owner.notice("Allow " + label)
+            mode = "Automatic" if approval == "1" else "Ask on each read"
+            owner.menu(mode)
+            owner.expect("Launcher (unverified): " + label)
+            owner.expect("Field: " + field)
+            owner.notice("Approval: " + mode)
             enter("Type GRANT to confirm: ", "GRANT")
             owner.notice("Granted ")
 

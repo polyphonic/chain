@@ -36,7 +36,8 @@ func proof() throws {
         guard try db.events().isEmpty else { throw ChainError.storageFailure }
         _ = try AccessController(store: MemoryStore(), audit: db).list(.human)
         let rows = try attributes(catalog)
-        guard rows.count == 1, rows.first?[kSecAttrLabel as String] as? String == "Chain Access History (This Device)",
+        guard rows.count == 1, rows.first?[kSecAttrLabel as String] as? String == "Chain • This Device • Access History",
+              rows.first?[kSecAttrComment as String] as? String == "category:audit-key",
               rows.first?[kSecAttrDescription as String] as? String == "Chain Audit Key",
               rows.first?[kSecAttrAccessible as String] as? String == kSecAttrAccessibleWhenUnlockedThisDeviceOnly as String
         else { throw ChainError.storageFailure }

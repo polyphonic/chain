@@ -1,0 +1,54 @@
+---
+title: Backup and restore
+description: Move to another Mac, save an encrypted copy or preview a restore.
+---
+
+## Moving to another Mac
+
+For a Chain vault in Apple Keychain, turn on iCloud Keychain on both Macs with the same Apple Account. Check `chain vault list` on the new Mac. In Vault Manager, choose **Settings → Vaults → Refresh Apple vaults** to find hidden registrations. Verify the items and attachments you need before retiring the old Mac. A local save doesn't confirm delivery.
+
+For KeePass, transfer the encrypted `.kdbx` file and bring its original password and any key file separately. [Register the file](/docs/tui/keepass#register-a-file) on the new Mac. Check your [signing links](/docs/guide/keys) and review agent permissions separately. They don't travel with the file or sync through iCloud Keychain.
+
+## Apple Keychain
+
+Stop other writers. The CLI reads one record at a time. Choose an unused path in a private directory and replace `UUID` with the vault ID from `chain vault list`.
+
+```sh
+chain --vault UUID backup --output /absolute/path/records.aea
+```
+
+Choose a separate recovery password of 16 to 512 UTF-8 bytes at the private prompts. Keep it somewhere you can reach without this Mac. After Mac authentication, Chain creates an Apple Encrypted Archive and reads it back to verify it.
+
+A manual archive includes local-only records, fields, tags, IDs, timestamps and inline attachments from the selected vault. It excludes grants and audit history. Back up other vaults, external files and the GnuPG keyring separately.
+
+## Preview a restore
+
+Select the destination vault. Review and [revoke existing grants](/docs/mcp/grants#review-and-revoke), including expired ones, before restoring. Keep the original archive.
+
+```sh
+chain --vault UUID restore --file /absolute/path/records.aea
+```
+
+Chain skips identical records and refuses to overwrite conflicting IDs. If you see `localCustodyUnsupported`, keep the archive and source device. Chain can't recreate an older device-only credential and won't silently sync it instead.
+
+When the preview matches what you expect, repeat the command with `--apply`. Chain inserts one record at a time. An interruption can leave some records in place. Check `error.restoreProgress` on stderr if available, then preview again. Even an incomplete attempt may have written the record. Verify the restored items before granting access again.
+
+## KeePass
+
+```sh
+chain db backup FILE BACKUP
+chain db status FILE
+chain db recover BACKUP NEW_FILE
+```
+
+Use absolute paths. `backup` verifies an encrypted copy at a new `.kdbx` path. Keep a copy off the device. `recover` verifies and registers the restored file at another unused path. You can also choose **Settings → Import → Restore an encrypted copy** in Vault Manager.
+
+Before an edit, Chain verifies an encrypted copy in `Backups/KeePass`. It keeps ten pre-edit versions per database root and path. Signed Mac clients share that folder. The standalone terminal uses its local catalog. To recover an earlier version, use a path from `localBackups` in `chain db status FILE` as `BACKUP`.
+
+Each copy needs the unlock factors it had when you made it. Old copies can still contain deleted entries and attachments. A copy opened at a new path starts a separate [local history](/docs/guide/security#local-history). If a sync provider reports a conflict, preserve both files before [comparing or merging them](/docs/guide/keepass#preview-an-import-or-merge).
+
+## App beta backups
+
+If you have the [app beta](/docs/guide/mac), open **Settings → Vaults**, then choose a vault. **Back Up Now** checks for changes. The app keeps up to seven changed KeePass snapshots separately from the terminal’s pre-edit copies. Automatic Keychain snapshots use a device-only key and omit device-only records and agent permissions.
+
+For recovery after losing a device, turn on **Back up changed vault daily** and save the recovery code independently. **Sync access history** is a separate opt-in. Both use private iCloud storage. Check the last verified date for each before relying on it.

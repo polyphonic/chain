@@ -64,7 +64,7 @@ On Linux, build the terminal and run the real owner-window cases, including a on
 
 ```sh
 export OPENTUI_LIB_DIR="$(sh scripts/opentui-native.sh)"
-cargo +1.89.0 build --release --locked --manifest-path rust/Cargo.toml -p chain-tui
+cargo +1.89.0 build --release --locked -p chain-tui
 HERMES_HOME="$(mktemp -d)" CHAIN_TEST_GRANT_EXPIRY=1 PYTHONPATH="$HERMES_CHECKOUT" \
   "$HERMES_CHECKOUT/venv/bin/python" -m pytest -q Tests/test_hermes_chain.py \
   -k 'not test_startup_against_chain_stdio'

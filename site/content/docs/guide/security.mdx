@@ -1,0 +1,56 @@
+---
+title: Security model
+description: Understand what the owner, the MCP host and the device can each see.
+---
+
+## Where do passwords live?
+
+On Mac, Chain can access only its own Keychain groups. It cannot search arbitrary Keychain entries or read Apple Passwords. macOS authenticates sensitive owner actions. Apps that embed the library must authenticate the user before calling owner APIs.
+
+KeePass files use the database's master factors. Keep a copy of the original key file separately if the database requires one. A device catalog stores the database location and a fingerprint. Moving the database does not transfer agent permissions.
+
+Chain saves new Keychain credentials and attachments with sync enabled. Apple controls delivery between approved devices on the same Apple Account with iCloud Keychain enabled. Older device-only items, OpenPGP links and agent permissions stay on the Mac. iCloud Drive syncs an encrypted KeePass file separately from Keychain. Neither syncs access history by default.
+
+## Password health
+
+`chain --vault UUID analyze` checks for weak or reused passwords locally. Use an absolute KeePass path in place of `UUID` for a file. The optional Keychain command `chain --vault UUID security check --breaches` sends five-character hash prefixes to a breach lookup service. Leave off `--breaches` for a local check.
+
+## What does an agent receive?
+
+Opening a vault grants no agent access. A trusted launcher chooses the vault and agent name for a local process. A launcher label alone does not prove who started it. Protect the launcher, its configuration and the account running it.
+
+Choose the connection based on what the host needs. A [Chainpass check](/docs/mcp/chainpass) returns an AWS account number or a success flag. The trusted CLI and its helper handle the credential. The destination can retain what it receives. A [Git connection](/docs/mcp/git) returns a commit ID. Git hooks can run code as you even if you later decline to sign.
+
+With [a field grant](/docs/mcp/grants), the host can discover permitted metadata and request a specific field. A successful read sends plaintext to the host. The host may log it or include it in a model prompt. Avoid real credentials when testing. Choose a short-lived provider token with the fewest privileges possible.
+
+No MCP tool can edit permissions, run arbitrary shell commands, read recovery material or extract OTP seeds. A compromised process running as you may still inspect memory or replace the launcher. Do not give the same client an unrestricted owner shell.
+
+## Local history
+
+Chain records a start receipt before a sensitive operation and a completion receipt before returning the result. If either receipt fails, Chain withholds the value. A write may already have changed a record when its final receipt fails. Reopen the record and compare revisions before retrying.
+
+The [signed Mac clients](/docs/guide/mac) keep device-local history in encrypted SQLCipher databases. For KeePass, the authenticated root UUID and canonical file path together identify the history. Moving a file or opening a copy at another path starts a separate history. Replacing it at the same path with a copy that has the same root reuses that history. Each registration keeps its own grants and write approvals.
+
+`CHAIN_HOME` changes the terminal catalog. It cannot redirect the signed clients' encrypted history or shared backups. If a signed client loses access to history, it stops returning sensitive values.
+
+In the app beta, **Sync access history** uploads encrypted batches while the vault is unlocked. This is separate from [vault backups](/docs/guide/recovery). A recovered history stays separate from local receipts. Check coverage for each device. Recent events may still be on the original device.
+
+The portable terminal stores unencrypted JSON receipts in private directories. Protect those directories when backing up or moving a device. The KeePass file itself contains neither those receipts nor Chain's grants.
+
+## Check capacity
+
+On Mac, each encrypted receipt database starts with a 512 MiB growth limit. For a Keychain vault, `chain audit capacity --vault UUID` checks space without adding a receipt. To raise the limit, choose a larger value in MiB (1024, 2048, 4096 or 8192), authenticate and reopen running clients. For example:
+
+```sh
+chain audit capacity --vault UUID --increase-mib 1024
+```
+
+`chain audit rotate --vault UUID` checkpoints the journal. It keeps all receipts and leaves the limit in place. `chain audit verify --vault UUID` finds starts without a final receipt. It can’t detect a missing pair.
+
+For KeePass, `chain db status FILE` or F2 → **Check history capacity** shows usage without writing a receipt. The Keychain increase command doesn’t apply. Portable builds report remaining slots, with 16,384 entries for access per vault and 16,384 for edits per catalog. A normal read needs two slots.
+
+Full history can block even an activity query. If a writer is busy, close other sessions. If the disk is full, free unrelated space. Preserve the history and device keys. Never move or delete an enrolled SQLCipher database or its journal. Chain does not automatically discard old receipts.
+
+## Respond to a disclosure
+
+Receipts record operations and metadata. They cannot tell you how the recipient used a value. Keep secrets out of paths, titles, command arguments and labels. If a value leaked, revoke the grant, rotate the credential at its provider and review [activity](/docs/cli/grants). Keep any report private using the [security policy](https://github.com/polyphonic/chain/blob/production/SECURITY.md).

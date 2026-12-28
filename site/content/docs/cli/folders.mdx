@@ -1,0 +1,56 @@
+---
+title: Folders
+description: Group Keychain records without changing their permissions.
+---
+
+Use the catalog revision from `folder list` to rename or delete a folder. Use the item's revision for `folder assign`. Removing a folder leaves the items in your vault. KeePass uses [nested folders](./db#chain-db-folder-list) and requires an empty folder before removal.
+
+## chain folder list
+
+Show names, IDs and the catalog revision.
+
+```text
+chain folder list
+```
+
+## chain folder create
+
+Create a folder.
+
+```text
+chain folder create --name NAME
+```
+
+## chain folder rename
+
+Rename a folder.
+
+```text
+chain folder rename ID --name NAME --expected-revision TOKEN
+```
+
+## chain folder assign
+
+Move an item into or out of a folder.
+
+```text
+chain folder assign ITEM_ID (--folder FOLDER_ID | --clear) --expected-revision TOKEN
+```
+
+## chain folder rm
+
+Delete a folder and keep its items.
+
+```text
+chain folder rm ID --expected-revision TOKEN --yes
+```
+
+Shortcut: `chain folder delete`.
+
+## chain folder repair
+
+Repair the folder catalog.
+
+```text
+chain folder repair --expected-revision TOKEN --preserve-as UUID --yes
+```

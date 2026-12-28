@@ -1,0 +1,53 @@
+---
+title: Chainpass checks
+description: Let an agent check one account, login or project without giving the MCP host the credential.
+---
+
+For example, an agent can ask which AWS account a profile uses. You approve the check on your Mac. The AWS CLI receives the credential and calls STS. The MCP host gets the account number, which may itself identify a customer.
+
+## Prepare a Keychain item
+
+Use the signed Mac CLI and a dedicated credential with the least access the provider allows. Check [device and vault access](/docs/mcp#check-access-on-mac). Both must be on. Chainpass doesn't use a field grant. It refuses a check if a read grant covers the credential fields, even if that grant has expired. Review [existing grants](/docs/mcp/grants#review-and-revoke) before connecting.
+
+| Operation | `--target` | What to store |
+| --- | --- | --- |
+| `aws-identity` | Exact profile name | A [small file item](/docs/guide/keys#save-a-key-file) with static AWS credentials. Install Amazon’s signed CLI at `/usr/local/aws-cli/aws`. |
+| `https-basic` | Lowercase hostname, no path or port | A login with username, password and `https://HOST/` as its URL. |
+| `vercel-project` | Project ID | An API key with a bearer token in `value` and `https://api.vercel.com/v9/projects/ID` in `url`. |
+| `neon-project` | Project ID | An API key with a bearer token in `value` and `https://console.neon.tech/api/v2/projects/ID` in `url`. |
+| `gcp-project` | Numeric project number | An API key with an OAuth access token in `value` and `https://cloudresourcemanager.googleapis.com/v3/projects/NUMBER` in `url`. |
+
+For a project check, enter the token and URL in the terminal editor or pipe just the token from a trusted owner process to [chain pass adopt](/docs/cli/keys#chain-pass-adopt). Verify the vault and destination in the Mac prompt. Adoption saves a token in iCloud Keychain. It doesn't validate, narrow or refresh the token. Keep tokens out of arguments and chat.
+
+## Preview a connection
+
+For an AWS profile named `work`, use the Keychain vault UUID and the file item's ID:
+
+```sh
+chain pass config --client opencode --agent build --vault UUID \
+  --item ID --operation aws-identity --target work
+```
+
+Use `--client hermes` for Hermes. Review the executable, vault, item, operation and target before adding the entry to the client's private configuration. The preview writes no files and grants no access. Keep the original credential file out of the agent’s reach.
+
+## Approve one check
+
+The client launches `chain pass mcp` with those settings. `tools/list` offers one [Chainpass tool](/docs/mcp/tools#chainpass-checks). For each explicit request use a fresh request ID and empty arguments. For example, send these `tools/call` parameters:
+
+```json
+{"name":"chainpass_aws_identity","arguments":{}}
+```
+
+Verify the item, destination and requested result before approving with Touch ID or your Mac password. The launcher name is unverified. Decline unexpected or truncated requests. AWS returns a result such as `{"account":"123456789012"}`. The other checks return `{"verified":true}` on success.
+
+Chain and its helper handle plaintext. The Basic check sends a password to the chosen site after a `401 Basic` challenge and expects `200` on `HEAD /`. The site can keep that password. Project checks send a token to a fixed API endpoint and verify the returned identifier. The host receives no provider response body, cookie or browser session.
+
+## Review a request
+
+A connection allows five approval requests per minute and up to 512 distinct calls. The 60-second deadline includes queue time. Restart the connection after changing the item. After a timeout or failure, the provider may already have received a request. Never retry automatically or fall back to a field read.
+
+```sh
+chain agent monitor --vault UUID --agent build --details --limit 20
+```
+
+Authenticate on the Mac. Match `started` and final events by `requestID`. Look for `authentication` and the tool name in `fields`. A missing final event leaves the outcome unknown. A later denial or failure for the same ID supersedes an earlier success. A success records that Chain verified the result, not whether the agent received it.
