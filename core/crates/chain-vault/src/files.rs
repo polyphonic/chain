@@ -11,7 +11,7 @@ use std::{
 };
 
 pub fn digest(bytes: &[u8]) -> String {
-    format!("{:x}", Sha256::digest(bytes))
+    chain_engine::hex_lower(&Sha256::digest(bytes))
 }
 
 pub(crate) fn read(path: &Path, limit: u64) -> io::Result<Vec<u8>> {
@@ -222,6 +222,12 @@ fn open_lock(path: &Path, create: bool) -> io::Result<File> {
     }
     let mut options = OpenOptions::new();
     options.read(true).write(true).create(create).truncate(false);
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        use windows_sys::Win32::Storage::FileSystem::FILE_FLAG_OPEN_REPARSE_POINT;
+        options.custom_flags(FILE_FLAG_OPEN_REPARSE_POINT);
+    }
     #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt;
@@ -233,6 +239,8 @@ fn open_lock(path: &Path, create: bool) -> io::Result<File> {
     if !meta.is_file() {
         return Err(invalid("Unsafe lock file"));
     }
+    #[cfg(windows)]
+    require_private(&file)?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::MetadataExt;

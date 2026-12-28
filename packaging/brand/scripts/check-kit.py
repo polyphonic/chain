@@ -41,7 +41,7 @@ for p in [ROOT/'index.html',ROOT/'geometry/index.html',ROOT/'site/src/content.ht
         if not parsed.path:
             if parsed.fragment and p.name=='index.html' and p.parent.name=='geometry':assert parsed.fragment in parser.ids,(p,link)
         else:
-            target=(ROOT if '/site/src/' in str(p) else p.parent)/unquote(parsed.path)
+            target=(ROOT if p.parent == ROOT/'site/src' else p.parent)/unquote(parsed.path)
             if target.is_dir():target=target/'index.html'
             assert target.is_file(),(p,link)
 for p in [ROOT/'guide.css',ROOT/'tokens.css']:

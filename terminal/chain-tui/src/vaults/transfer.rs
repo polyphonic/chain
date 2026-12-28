@@ -63,19 +63,26 @@ impl Open {
             }
         }
     }
-    fn passwords(&mut self) -> io::Result<Vec<(Uuid, String)>> {
+    fn passwords(&mut self, _store: &Store, _source: Uuid) -> io::Result<Vec<(Uuid, String)>> {
         match self {
-            Self::File(s) => Ok(s
-                .entries()
-                .into_iter()
-                .filter(|(id, _)| {
-                    s.record(*id).is_ok_and(|item| {
-                        item.summary.category == Category::Password
-                            && item.storage_policy() != StoragePolicy::LocalOnly
-                            && chain_engine::record::require_user_record(&item).is_ok()
-                    })
-                })
-                .collect()),
+            Self::File(s) => {
+                let list = || {
+                    Ok(s.entries()
+                        .into_iter()
+                        .filter(|(id, _)| {
+                            s.record(*id).is_ok_and(|item| {
+                                item.summary.category == Category::Password
+                                    && item.storage_policy() != StoragePolicy::LocalOnly
+                                    && chain_engine::record::require_user_record(&item).is_ok()
+                            })
+                        })
+                        .collect())
+                };
+                #[cfg(windows)]
+                return _store.access(_source, s)?.owner_metadata(s, None, list);
+                #[cfg(not(windows))]
+                list()
+            }
             #[cfg(target_os = "macos")]
             Self::Apple(conn) => conn
                 .passwords()
@@ -85,8 +92,16 @@ impl Open {
                 .collect(),
         }
     }
-    fn export(&mut self, id: Uuid) -> io::Result<(String, Interchange)> {
+    fn export(
+        &mut self,
+        _store: &Store,
+        _source: Uuid,
+        id: Uuid,
+    ) -> io::Result<(String, Interchange)> {
         match self {
+            #[cfg(windows)]
+            Self::File(s) => _store.access(_source, s)?.transfer_password(s, id),
+            #[cfg(not(windows))]
             Self::File(s) => Ok((s.password_revision(id)?, s.export_password(id)?)),
             #[cfg(target_os = "macos")]
             Self::Apple(conn) => conn.export(&id.to_string()).map_err(native),
@@ -127,7 +142,7 @@ pub(super) fn run(store: &mut Store, helper: Option<&Path>) -> io::Result<()> {
     }
     notice!("Unlock {} at {}.", source.label(), source.location_label());
     let mut source_session = Open::unlock(&source, helper)?;
-    let rows = source_session.passwords()?;
+    let rows = source_session.passwords(store, source.id)?;
     if rows.is_empty() {
         notice!("This vault has no portable password records.");
         return Ok(());
@@ -140,7 +155,7 @@ pub(super) fn run(store: &mut Store, helper: Option<&Path>) -> io::Result<()> {
         return Ok(());
     };
     let id = rows[i].0;
-    let (revision, reviewed) = source_session.export(id)?;
+    let (revision, reviewed) = source_session.export(store, source.id, id)?;
     notice!(
         "Copy {} ({id}) from {} to {} at {}.",
         display(&reviewed.label),
@@ -155,7 +170,7 @@ pub(super) fn run(store: &mut Store, helper: Option<&Path>) -> io::Result<()> {
     }
     notice!("Unlock the destination vault.");
     let destination = Open::unlock(&target, helper)?;
-    let (current_revision, current) = source_session.export(id)?;
+    let (current_revision, current) = source_session.export(store, source.id, id)?;
     if current_revision != revision || current != reviewed {
         return Err(io::Error::other(
             "The source changed. Review the record again",

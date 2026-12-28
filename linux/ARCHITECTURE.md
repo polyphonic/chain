@@ -36,4 +36,4 @@ The [terminal host](../terminal/chain-tui/src/main.rs) runs the CLI, OpenTUI and
 
 The catalog defaults to `$XDG_DATA_HOME/chain`, or `$HOME/.local/share/chain` when the XDG setting is empty, missing or relative. `CHAIN_HOME` overrides the whole path and must be absolute. Use a private directory (mode `0700`) outside sync. The `.kdbx` file stays where you put it. Local registration, grant and [receipt metadata](../docs/threat-model.md) live outside the encrypted vault in private files. Linux receipts are unencrypted.
 
-The Linux build has no Secret Service backend, desktop clipboard lease, Apple Keychain helper or native signing integration. The GUI and desktop secret store are planned together.
+The terminal and planned Linux desktop app use KeePass files exclusively. The terminal has no Secret Service backend, desktop clipboard lease, Apple Keychain helper or native signing integration. Keep Linux session integration in this directory.

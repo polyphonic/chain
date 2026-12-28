@@ -239,7 +239,7 @@ class VaultSelection(unittest.TestCase):
                     if include_key:
                         t.answer('Key file path', os.fsencode(root / 'extra-fac') + b'\t')
                         if sys.platform == 'darwin':
-                            t.answer('Use Touch ID for later unlocks', b'n')
+                            t.answer('Use quick unlock for the rest of this session?', b'n')
                         t.expect('Item details')
                         os.write(t.master, b'\x0c')
                         t.expect('Enter Unlock')
@@ -457,8 +457,10 @@ exec {fixture} --tui-fixture {flags} "$@"
             try:
                 t.expect('Select   Enter Open')
                 os.write(t.master,b',')
-                t.expect('Appearance')
+                # The settings list may repaint only changed cells in the second row.
+                t.expect('General')
                 os.write(t.master,b'\x1b[B\r')
+                t.expect('Appearance')
                 t.expect('Enter Save')
                 os.write(t.master,b'\t\x1b[D\x1b[D\r')
                 t.expect('Select   Enter Open')
@@ -604,7 +606,7 @@ exec {fixture} --tui-fixture {flags} "$@"
             try:
                 t.tools()
                 t.menu('Import a file'); t.factors()
-                t.answer('File to store (up to 16 MiB)', str(source))
+                t.answer('File path to store (up to 16 MiB, original stays in place)', str(source))
                 t.answer('Title:', 'Synthetic environment')
                 t.notice('Original file retained')
                 t.menu('Import a private key backup'); t.factors()
@@ -624,7 +626,7 @@ exec {fixture} --tui-fixture {flags} "$@"
                 t.answer('File path', str(backup))
                 t.notice('Encrypted backup saved')
                 t.menu('Check history capacity'); t.factors()
-                t.notice('Encrypted history on this Mac' if SIGNED else 'receipt slots left in this vault')
+                t.notice('Encrypted history on this device' if SIGNED else 'receipt slots left in this vault')
                 t.exit_tools(catalog=False)
                 self.assertEqual(t.wait_exit(), 0)
             finally:
@@ -709,7 +711,7 @@ exec {fixture} --tui-fixture {flags} "$@"
             try:
                 t.answer('Enter Unlock'); t.factors()
                 if sys.platform == 'darwin':
-                    t.answer('Use Touch ID for later unlocks', 'n')
+                    t.answer('Use quick unlock for the rest of this session?', 'n')
                 t.expect('Synthetic login'); os.write(t.master,b'q')
                 self.assertEqual(t.wait_exit(), 0)
             finally:
@@ -815,12 +817,16 @@ exec {fixture} --tui-fixture {flags} "$@"
                 vault = json.loads((home / 'vault-catalog.json').read_text())['selected']
                 owner.menu('Agent permissions'); owner.factors()
                 owner.menu('Grant one field')
-                owner.expect('Agent launcher name: '); owner.line('fixture-agent')
                 owner.menu('Synthetic login')
                 owner.menu('username')
+                owner.answer('Agent launcher name: ', 'fixture-agent')
                 owner.expect('(1–1440): '); owner.line('10')
                 owner.menu('Automatic')
-                owner.notice('Allow fixture-agent')
+                owner.expect('Launcher (unverified): fixture-agent')
+                owner.expect('Field: username')
+                owner.expect('Record: Synthetic login')
+                owner.expect('Duration: 10 minutes')
+                owner.notice('Approval: Automatic')
                 owner.expect('Type GRANT to confirm: '); owner.line('GRANT')
                 owner.notice('Granted ')
                 owner.menu('Open agent sharing window'); owner.factors()

@@ -1,6 +1,16 @@
 # Contributing
 
-Chain is open source, but we don’t accept outside code contributions. For security reasons, maintainers review and implement changes to the code that handles vaults, signing and distribution. You can inspect, modify and redistribute the core under the [GPL-3.0-only license](LICENSE).
+We welcome pull requests for documentation, examples, client integrations, tests and interface improvements. Open an issue first if you want feedback on a larger change. Chain core uses the [GPL-3.0-only license](LICENSE).
+
+## When to request verification
+
+Changes to vault storage, authentication, agent permissions, signing or distribution require maintainer verification before merge. The same applies to build scripts, dependencies and automation that can change what ships. You can propose a change to any of these areas.
+
+Before starting, contact [Chain support](mailto:support@chainpasswords.com?subject=Chain%20core%20verification) with your GitHub handle, the paths you expect to change and a short explanation of how you will test it. A maintainer will agree on the scope with you and independently check the change against a disposable vault or build. Use the [private security reporting form](https://github.com/polyphonic/chain/security/advisories/new) for vulnerabilities.
+
+The [verification workflow](.github/workflows/verification.yml) flags sensitive paths on a pull request. If it flags an unrelated file, revert that file or split the changes into separate pull requests. If the change needs that file, explain why and link the public discussion if there is one. The warning is advisory. Maintainers verify the final diff, including changes outside the flagged paths.
+
+## Testing
 
 [Report a bug](https://github.com/polyphonic/chain/issues) with a reproducible example, or ask about the project on Discord. For build instructions and terminal examples, see the [terminal guide](docs/terminal-guide.md). [Test a candidate beside Homebrew](docs/try-cli.md) without replacing your installed CLI.
 

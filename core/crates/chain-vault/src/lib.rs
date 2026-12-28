@@ -1,5 +1,7 @@
 //! Device-local selection and owner-only KDBX custody. No agent API.
 pub mod access;
+#[cfg(windows)]
+pub mod activity;
 pub mod aliases;
 mod backups;
 pub mod catalog;
@@ -24,6 +26,12 @@ pub fn display(value: &str) -> String {
         .collect()
 }
 
+#[cfg(windows)]
+pub mod clipboard;
 #[cfg(target_vendor = "apple")]
 mod document_audit;
+#[cfg(windows)]
+mod dpapi;
+#[cfg(windows)]
+pub mod hello;
 pub mod quick_unlock;

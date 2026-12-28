@@ -6,6 +6,88 @@ use chain_engine::{
 };
 use chain_vault::{access::Access, display, kdbx::Session};
 use std::io;
+use uuid::Uuid;
+
+pub(super) fn grantable(item: &record::Item) -> bool {
+    item.summary.category.agent_readable()
+        && record::require_user_record(item).is_ok()
+        && item
+            .fields
+            .0
+            .iter()
+            .any(|(name, _)| item.field_type(name).agent_readable())
+}
+
+pub(super) fn grant(
+    access: &Access,
+    session: &Session,
+    id: Uuid,
+    revision: &str,
+) -> io::Result<()> {
+    let item = session.record(id)?;
+    if item.summary.revision_token() != revision || !grantable(&item) {
+        return Err(io::Error::other(
+            "Review a shareable item before granting access",
+        ));
+    }
+    let fields = item
+        .fields
+        .0
+        .iter()
+        .filter(|(name, _)| item.field_type(name).agent_readable())
+        .map(|(name, _)| {
+            (
+                name.clone(),
+                record::field_type_name(item.field_type(name)).into(),
+            )
+        })
+        .collect::<Vec<_>>();
+    let Some(index) = crate::workspace::menu("Choose one field to share", &fields, 0)? else {
+        return Ok(());
+    };
+    let field = &fields[index].0;
+    let agent = prompt("Agent launcher name: ")?;
+    if !valid_agent(agent.as_bytes()) {
+        return Err(io::Error::other("Invalid agent name"));
+    }
+    let minutes = prompt("Duration in minutes (1–1440): ")?
+        .parse::<u16>()
+        .ok()
+        .filter(|n| (1..=1440).contains(n))
+        .ok_or_else(|| io::Error::other("Choose 1 to 1440 minutes"))?;
+    let modes = [
+        (
+            "Ask on each read".into(),
+            if cfg!(target_os = "linux") {
+                "Requires biometric FIDO2 quick unlock"
+            } else {
+                "Requires device quick unlock in this session"
+            }
+            .into(),
+        ),
+        (
+            "Automatic".into(),
+            "No further prompts during sharing".into(),
+        ),
+    ];
+    let (mode, approval) = match crate::workspace::menu("Approval", &modes, 0)? {
+        Some(1) => (1, Approval::Automatic),
+        Some(0) => (0, Approval::OnUse),
+        _ => return Ok(()),
+    };
+    notice!(
+        "Launcher (unverified): {agent}\nField: {}\nRecord: {} ({id})\nDuration: {minutes} minutes\nApproval: {}\n\nThe launcher can keep a copy of any value it receives.",
+        display(field), display(&item.summary.label), modes[mode].0
+    );
+    if prompt("Type GRANT to confirm: ")? == "GRANT" {
+        let grant = access.issue(session, &item, &agent, field, minutes, approval)?;
+        notice!(
+            "Granted {}. Use F2 → Open agent sharing window to allow reads.",
+            grant.id
+        );
+    }
+    Ok(())
+}
 
 pub(super) fn manage(access: &Access, session: &Session) -> io::Result<()> {
     let grants = access.list(session)?;
@@ -46,47 +128,10 @@ pub(super) fn manage(access: &Access, session: &Session) -> io::Result<()> {
             );
         }
         Some(0) => {
-            let agent = prompt("Agent launcher name: ")?;
-            if !valid_agent(agent.as_bytes()) {
-                return Err(io::Error::other("Invalid agent name"));
-            }
-            let Some((id, _)) =
-                super::records::pick(access, session, "l", None, "Choose a record")?
-            else {
-                return Ok(());
-            };
-            let item = session.record(id)?;
-            let field = super::records::field(&item)?;
-            let minutes = prompt("Duration in minutes (1–1440): ")?
-                .parse()
-                .map_err(|_| io::Error::other("Enter a duration in minutes"))?;
-            let modes = [
-                #[cfg(target_os = "linux")]
-                (
-                    "Ask on each read".into(),
-                    "Requires biometric FIDO2 quick unlock".into(),
-                ),
-                #[cfg(not(target_os = "linux"))]
-                ("Ask on each read".into(), String::new()),
-                ("Automatic".into(), String::new()),
-            ];
-            let approval = match crate::workspace::menu("Approval", &modes, 0)? {
-                Some(1) => Approval::Automatic,
-                Some(0) => Approval::OnUse,
-                _ => return Ok(()),
-            };
-            notice!(
-                "Allow {} to read {} from {} ({}) for {} minutes on this device. Approval: {:?}.",
-                display(&agent),
-                display(&field),
-                display(&item.summary.label),
-                id,
-                minutes,
-                approval
-            );
-            if prompt("Type GRANT to confirm: ")? == "GRANT" {
-                let grant = access.issue(session, &item, &agent, &field, minutes, approval)?;
-                notice!("Granted {}.", grant.id);
+            if let Some((id, revision)) =
+                super::records::pick(access, session, "grant", None, "Choose a shareable record")?
+            {
+                grant(access, session, id, &revision)?;
             }
         }
         Some(3) => {

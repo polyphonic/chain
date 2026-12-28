@@ -8,11 +8,21 @@ pub mod record;
 #[cfg(feature = "wire")]
 pub mod wire;
 // Shared credential operations; native custody stays in the host.
-use hmac::{Hmac, Mac};
+use hmac::{Hmac, KeyInit, Mac};
 use sha1::Sha1;
 use sha2::{Sha256, Sha512};
 
 pub const ABI_VERSION: u32 = 1;
+
+/// Keep leading zeroes in persisted identifiers and file digests.
+pub fn hex_lower(bytes: &[u8]) -> String {
+    use std::fmt::Write;
+    let mut text = String::with_capacity(bytes.len() * 2);
+    for byte in bytes {
+        write!(text, "{byte:02x}").expect("writing to a String cannot fail");
+    }
+    text
+}
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Error {
@@ -142,6 +152,13 @@ pub fn self_test() -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn range_plan_preserves_uppercase_and_zero_padding() {
+        let id = "00000000-0000-0000-0000-000000000021";
+        let plan = record::health::range_plan([(id, "synthetic password")]).unwrap();
+        assert_eq!(plan["2B961"]["8D861A339CE6C893E5A00B5798B3370DC6F"], [id]);
+    }
 
     #[test]
     fn rfc6238_all_algorithms() {

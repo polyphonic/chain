@@ -23,6 +23,27 @@ fn check(status: KeyCredentialStatus) -> io::Result<()> {
     }
 }
 impl Handle {
+    pub(crate) fn desktop(vault: Uuid, challenge: [u8; 32]) -> Self {
+        Self {
+            name: HSTRING::from(format!("chain.desktop.v1.{vault}")),
+            challenge,
+        }
+    }
+
+    pub(crate) fn replace(&self) -> io::Result<()> {
+        let result =
+            Manager::RequestCreateAsync(&self.name, KeyCredentialCreationOption::ReplaceExisting)
+                .and_then(|a| a.join())
+                .map_err(|_| unavailable())?;
+        check(result.Status().map_err(|_| unavailable())?)
+    }
+
+    pub(crate) fn delete(&self) -> io::Result<()> {
+        Manager::DeleteAsync(&self.name)
+            .and_then(|a| a.join())
+            .map_err(|_| unavailable())
+    }
+
     pub fn new(vault: Uuid, _: Option<&std::path::Path>) -> io::Result<Self> {
         let supported = Manager::IsSupportedAsync()
             .and_then(|a| a.join())

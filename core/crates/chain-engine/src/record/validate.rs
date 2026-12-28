@@ -293,7 +293,7 @@ pub fn validate_website(website: &str) -> Result<()> {
         .as_deref()
         .is_some_and(|s| ["http", "https"].contains(&s.to_lowercase().as_str()));
     if !scheme_ok
-        || !parts.host.as_deref().is_some_and(|h| !h.is_empty())
+        || parts.host.as_deref().is_none_or(|h| h.is_empty())
         || parts.user.is_some()
         || parts.password.is_some()
         || website
@@ -364,7 +364,7 @@ fn wallet(item: &Item) -> Result<()> {
     }
     let phrase = item.field("recoveryPhrase").or(item.field("value"));
     let key = item.field("privateKey");
-    if !phrase.is_some_and(|p| !p.is_empty()) && !key.is_some_and(|k| !k.is_empty()) {
+    if phrase.is_none_or(|p| p.is_empty()) && key.is_none_or(|k| k.is_empty()) {
         return Err(Code::InvalidInput);
     }
     if let Some(format) = item.field("phraseFormat") {
@@ -380,7 +380,7 @@ fn wallet(item: &Item) -> Result<()> {
             return Err(Code::InvalidInput);
         }
     }
-    if item.fields.contains("mnemonicPassphrase") && !phrase.is_some_and(|p| !p.is_empty()) {
+    if item.fields.contains("mnemonicPassphrase") && phrase.is_none_or(|p| p.is_empty()) {
         return Err(Code::InvalidInput);
     }
     if let Some(key) = key {

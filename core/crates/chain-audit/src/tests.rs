@@ -12,8 +12,19 @@ const ID: Uuid = Uuid::from_u128(11);
 const VAULT: Uuid = Uuid::from_u128(19);
 const REV: &str = "00000000-0000-0000-0000-000000000021";
 
+#[test]
+fn apple_receipt_scope_preserves_existing_names() {
+    assert_eq!(
+        apple_receipt_scope("example.group", "example.namespace"),
+        "c4786de77151002781b13a897eca43561ea274ecfa68e8a516ac554e87a829c7"
+    );
+}
+
 fn root() -> tempfile::TempDir {
+    #[cfg(unix)]
     let mut b = tempfile::Builder::new();
+    #[cfg(not(unix))]
+    let b = tempfile::Builder::new();
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
@@ -406,6 +417,15 @@ fn missing_replaced_damaged_and_unsafe_locations_fail_closed() {
         Err(Error::Missing)
     ));
     assert!(!path.exists());
+    #[cfg(windows)]
+    {
+        fs::hard_link(&moved, &path).unwrap();
+        assert!(matches!(
+            AuditStore::open(root, VAULT, &KEY),
+            Err(Error::UnsafeLocation)
+        ));
+        fs::remove_file(&path).unwrap();
+    }
     #[cfg(unix)]
     {
         use std::os::unix::fs::{symlink, PermissionsExt};

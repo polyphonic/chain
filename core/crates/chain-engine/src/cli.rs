@@ -120,6 +120,41 @@ fn item_id(value: &str) -> Result<String> {
     Ok(id)
 }
 
+fn audit_query(args: &mut Args) -> Result<authz::AuditQuery> {
+    let actor = args.option("--actor")?;
+    let item_id = args.option("--item")?.map(|i| uuid(&i)).transpose()?;
+    let outcome = args.option("--outcome")?;
+    let since = args
+        .option("--since")?
+        .map(|d| date::parse(&d))
+        .transpose()?;
+    let until = args
+        .option("--until")?
+        .map(|d| date::parse(&d))
+        .transpose()?;
+    let limit = swift_int(&args.option("--limit")?.unwrap_or_else(|| "100".into()))
+        .ok_or(Code::InvalidInput)?;
+    check(outcome.as_ref().is_none_or_outcome())?;
+    args.finish()?;
+    let query = authz::AuditQuery {
+        actor,
+        item_id,
+        outcome,
+        since,
+        until,
+        limit,
+    };
+    query.validate()?;
+    Ok(query)
+}
+
+#[cfg(windows)]
+pub fn windows_audit(values: Vec<String>) -> Result<(authz::AuditQuery, bool)> {
+    let mut args = Args { values };
+    let details = args.flag("--details");
+    Ok((audit_query(&mut args)?, details))
+}
+
 fn signing_name(value: &str) -> Result<()> {
     check(
         value.len() <= 48
@@ -153,7 +188,7 @@ fn show(args: &mut Args) -> Result<Show> {
     let id = item_id(&args.positional()?)?;
     let result = if args.flag("--reveal") {
         let field = args.option("--field")?;
-        check(field.is_some() != args.flag("--totp") && field.as_deref().map_or(true, field_name))?;
+        check(field.is_some() != args.flag("--totp") && field.as_deref().is_none_or(field_name))?;
         Show::Read(id, field)
     } else {
         Show::Inspect(id)
@@ -165,7 +200,7 @@ fn show(args: &mut Args) -> Result<Show> {
 fn clip(args: &mut Args) -> Result<(String, Option<String>)> {
     let id = item_id(&args.positional()?)?;
     let field = args.option("--field")?;
-    check(field.is_some() != args.flag("--totp") && field.as_deref().map_or(true, field_name))?;
+    check(field.is_some() != args.flag("--totp") && field.as_deref().is_none_or(field_name))?;
     args.finish()?;
     Ok((id, field))
 }
@@ -287,6 +322,87 @@ pub fn swift_double(value: &str) -> Option<f64> {
     body.parse::<f64>().ok().map(|v| sign * v)
 }
 
+#[cfg(windows)]
+pub struct WindowsAgent {
+    pub selector: String,
+    verb: String,
+    args: Args,
+}
+
+#[cfg(windows)]
+impl WindowsAgent {
+    pub fn parse(values: Vec<String>) -> Result<Self> {
+        let mut args = Args { values };
+        let verb = args.positional()?;
+        let selector = args.require("--db")?;
+        Ok(Self {
+            selector,
+            verb,
+            args,
+        })
+    }
+
+    /// Aliases are resolved by the host. Bind the URI to the registered UUID.
+    pub fn preview(mut self, id: &str) -> Result<AgentPreview> {
+        let prefix = format!("chain://db/{}/", uuid(id)?.to_ascii_lowercase());
+        let preview = agent_preview(&mut self.args, &self.verb, &prefix)?;
+        self.args.finish()?;
+        Ok(preview)
+    }
+}
+
+pub enum AgentPreview {
+    Config {
+        name: String,
+        client: String,
+        no_prompt: bool,
+    },
+    Reference {
+        uri: String,
+        item: String,
+        field: String,
+    },
+}
+
+fn agent_preview(args: &mut Args, verb: &str, scope: &str) -> Result<AgentPreview> {
+    let (item, field) = match verb {
+        "config" => {
+            let name = args.require("--agent")?;
+            check(valid_agent(name.as_bytes()))?;
+            let client = args.require("--client")?;
+            launcher::Client::parse(&client)?;
+            return Ok(AgentPreview::Config {
+                name,
+                client,
+                no_prompt: args.flag("--no-prompt"),
+            });
+        }
+        "reference" => (item_id(&args.positional()?)?, args.require("--field")?),
+        "resolve" => {
+            let uri = args.positional()?;
+            let (id, field) = uri
+                .strip_prefix(scope)
+                .and_then(|s| s.split_once('/'))
+                .ok_or(Code::InvalidInput)?;
+            (item_id(id)?, field.to_owned())
+        }
+        _ => return Err(Code::InvalidInput),
+    };
+    check(
+        (1..=64).contains(&field.len())
+            && !matches!(field.as_str(), "." | "..")
+            && field
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b)),
+    )?;
+    let item = item.to_ascii_lowercase();
+    Ok(AgentPreview::Reference {
+        uri: format!("{scope}{item}/{field}"),
+        item,
+        field,
+    })
+}
+
 fn agent(args: &mut Args, vault: Option<&str>) -> Result<Stage> {
     let verb = args.positional()?;
     let db = args.option("--db")?.map(|s| uuid(&s)).transpose()?;
@@ -312,39 +428,14 @@ fn agent(args: &mut Args, vault: Option<&str>) -> Result<Stage> {
         }
         _ => return Err(Code::InvalidInput),
     };
-    let field_ok = |s: &str| {
-        (1..=64).contains(&s.len())
-            && !matches!(s, "." | "..")
-            && s.bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
-    };
-    match verb.as_str() {
-        "config" => {
-            check(valid_agent(args.require("--agent")?.as_bytes()))?;
-            launcher::Client::parse(&args.require("--client")?)?;
-            args.flag("--no-prompt");
+    if verb == "monitor" {
+        check(vault.is_some() && valid_agent(args.require("--agent")?.as_bytes()))?;
+        args.flag("--details");
+        if let Some(limit) = args.option("--limit")? {
+            check(limit.parse::<u32>().is_ok_and(|n| (1..=100).contains(&n)))?;
         }
-        "reference" => {
-            item_id(&args.positional()?)?;
-            check(field_ok(&args.require("--field")?))?;
-        }
-        "resolve" => {
-            let uri = args.positional()?;
-            let (id, field) = uri
-                .strip_prefix(&scope)
-                .and_then(|s| s.split_once('/'))
-                .ok_or(Code::InvalidInput)?;
-            item_id(id)?;
-            check(field_ok(field))?;
-        }
-        "monitor" => {
-            check(vault.is_some() && valid_agent(args.require("--agent")?.as_bytes()))?;
-            args.flag("--details");
-            if let Some(limit) = args.option("--limit")? {
-                check(limit.parse::<u32>().is_ok_and(|n| (1..=100).contains(&n)))?;
-            }
-        }
-        _ => return Err(Code::InvalidInput),
+    } else {
+        agent_preview(args, &verb, &scope)?;
     }
     args.finish()?;
     Ok(Stage::Early)
@@ -852,7 +943,7 @@ fn command(name: &str, args: &mut Args) -> Result<Stage> {
                 let expected = args.option("--expected-revision")?;
                 let apply = args.flag("--yes");
                 let shared = args.flag("--include-any-agent");
-                let hex = expected.as_ref().map_or(true, |r| {
+                let hex = expected.as_ref().is_none_or(|r| {
                     text::character_count(r) == 64
                         && r.len() == 64
                         && r.bytes().all(|b| b.is_ascii_hexdigit())
@@ -952,30 +1043,7 @@ fn command(name: &str, args: &mut Args) -> Result<Stage> {
             if args.values == ["verify"] || args.values == ["rotate"] {
                 return Ok(Stage::Command);
             }
-            let actor = args.option("--actor")?;
-            let item = args.option("--item")?.map(|i| uuid(&i)).transpose()?;
-            let outcome = args.option("--outcome")?;
-            let since = args
-                .option("--since")?
-                .map(|d| date::parse(&d))
-                .transpose()?;
-            let until = args
-                .option("--until")?
-                .map(|d| date::parse(&d))
-                .transpose()?;
-            let limit = swift_int(&args.option("--limit")?.unwrap_or_else(|| "100".into()))
-                .ok_or(Code::InvalidInput)?;
-            check(outcome.as_ref().is_none_or_outcome())?;
-            args.finish()?;
-            authz::AuditQuery {
-                actor,
-                item_id: item,
-                outcome,
-                since,
-                until,
-                limit,
-            }
-            .validate()?;
+            audit_query(args)?;
         }
         "mcp" => {
             let agent = args.require("--agent")?;
@@ -1033,28 +1101,25 @@ trait OptionalChecks {
 }
 impl OptionalChecks for Option<String> {
     fn is_none_or_valid(&self) -> bool {
-        self.as_deref().map_or(true, |c| parse_category(c).is_ok())
+        self.as_deref().is_none_or(|c| parse_category(c).is_ok())
     }
     fn is_none_or_agent(&self) -> bool {
-        self.as_deref().map_or(true, |a| valid_agent(a.as_bytes()))
+        self.as_deref().is_none_or(|a| valid_agent(a.as_bytes()))
     }
     fn is_none_or_outcome(&self) -> bool {
-        self.as_deref().map_or(true, |o| {
-            ["started", "succeeded", "denied", "failed"].contains(&o)
-        })
+        self.as_deref()
+            .is_none_or(|o| ["started", "succeeded", "denied", "failed"].contains(&o))
     }
 }
 impl OptionalChecks for Option<&String> {
     fn is_none_or_valid(&self) -> bool {
-        self.map_or(true, |c| parse_category(c).is_ok())
+        self.is_none_or(|c| parse_category(c).is_ok())
     }
     fn is_none_or_agent(&self) -> bool {
-        self.map_or(true, |a| valid_agent(a.as_bytes()))
+        self.is_none_or(|a| valid_agent(a.as_bytes()))
     }
     fn is_none_or_outcome(&self) -> bool {
-        self.map_or(true, |o| {
-            ["started", "succeeded", "denied", "failed"].contains(&o.as_str())
-        })
+        self.is_none_or(|o| ["started", "succeeded", "denied", "failed"].contains(&o.as_str()))
     }
 }
 
@@ -1541,7 +1606,11 @@ mod tests {
     #[test]
     fn key_backups_are_explicit_and_export_requires_a_store_specific_review() {
         let id = "6f9619ff-8b86-d011-b42d-00c04fc964ff";
-        let dir = if cfg!(windows) { "C:/fixture" } else { "/fixture" };
+        let dir = if cfg!(windows) {
+            "C:/fixture"
+        } else {
+            "/fixture"
+        };
         let file = format!("{dir}/vault.kdbx");
         let import = format!("key import {dir}/backup.asc --label Fixture");
         let export = format!("key export {id} --output {dir}/new.asc --expected-revision");
@@ -1552,13 +1621,19 @@ mod tests {
             format!("key list --file {file}"),
             format!("{export} {review} --reveal --file {file}"),
         ] {
-            assert!(matches!(p(&line), Plan::Command { path, vault: None, .. } if path == "db"), "{line}");
+            assert!(
+                matches!(p(&line), Plan::Command { path, vault: None, .. } if path == "db"),
+                "{line}"
+            );
         }
         for line in [
             format!("{import} --vault {id}"),
             format!("{export} {id} --reveal --vault {id}"),
         ] {
-            assert!(matches!(p(&line), Plan::Command { path, vault: Some(_), .. } if path == "key"), "{line}");
+            assert!(
+                matches!(p(&line), Plan::Command { path, vault: Some(_), .. } if path == "key"),
+                "{line}"
+            );
         }
         for line in [
             import.clone(),
@@ -1878,6 +1953,13 @@ mod tests {
 
     #[test]
     fn file_scope_cannot_fall_through_to_keychain() {
+        let absolute = |line: &str| {
+            if cfg!(windows) {
+                line.replace("/tmp/", "C:/tmp/")
+            } else {
+                line.to_owned()
+            }
+        };
         for line in [
             "--vault /tmp/Test.kdbx ls --stdin-json",
             "--vault /tmp/Test.kdbx folder list",
@@ -1886,7 +1968,7 @@ mod tests {
             "kdbx db-info /tmp/Test.kdbx",
         ] {
             assert!(
-                matches!(p(line), Plan::Command { path, vault: None, .. } if path == "db"),
+                matches!(p(&absolute(line)), Plan::Command { path, vault: None, .. } if path == "db"),
                 "{line}"
             );
         }
@@ -1897,7 +1979,7 @@ mod tests {
             "--vault relative.kdbx ls",
             "db info /tmp/Test.kdbx --vault 00000000-0000-0000-0000-000000000002",
         ] {
-            assert!(rejected(&p(line)).is_some(), "{line}");
+            assert!(rejected(&p(&absolute(line))).is_some(), "{line}");
         }
         for (line, route) in [
             ("add --stdin-json", "item create"),

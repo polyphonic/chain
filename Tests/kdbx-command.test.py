@@ -19,6 +19,32 @@ LOGIN = "synthetic-login-secret"
 
 
 class KeePassCommands(unittest.TestCase):
+    def assert_private_export(self, path):
+        if os.name != "nt":
+            self.assertEqual(path.stat().st_mode & 0o077, 0)
+            return
+        self.assertEqual(path.stat().st_nlink, 1)
+        self.assertFalse(path.lstat().st_file_attributes & 0x400)  # FILE_ATTRIBUTE_REPARSE_POINT
+        # Compare SIDs so this also works on localized editions of Windows.
+        check = r"""
+        $ErrorActionPreference = 'Stop'
+        $acl = Get-Acl -LiteralPath $env:CHAIN_TEST_EXPORT
+        $sid = [Security.Principal.SecurityIdentifier]
+        $user = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+        if ($acl.GetOwner($sid).Value -ne $user) { throw 'Wrong export owner' }
+        $allowed = @($user, 'S-1-5-18', 'S-1-5-32-544', 'S-1-3-0', 'S-1-3-4')
+        $rules = $acl.GetAccessRules($true, $true, $sid)
+        if (!$rules.Count) { throw 'Missing export DACL' }
+        foreach ($ace in $rules) {
+            if ($ace.AccessControlType -eq 'Allow' -and $ace.IdentityReference.Value -notin $allowed) {
+                throw 'Overly broad export DACL'
+            }
+        }
+        """
+        powershell = Path(os.environ["SystemRoot"]) / "System32/WindowsPowerShell/v1.0/powershell.exe"
+        subprocess.run([powershell, "-NoProfile", "-NonInteractive", "-Command", check],
+                       env=dict(os.environ, CHAIN_TEST_EXPORT=str(path)), check=True, timeout=15)
+
     def setUp(self):
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
         self.file = self.root / "Synthetic.kdbx"
@@ -122,13 +148,22 @@ class KeePassCommands(unittest.TestCase):
             source.chmod(0o644)
             key("import", source, "--label", "Backup", reject=True)
             source.chmod(0o600)
-            link = self.root / "link.asc"
-            link.symlink_to(source)
-            key("import", link, "--label", "Backup", reject=True)
-            link.unlink()
-            os.link(source, link)
-            key("import", source, "--label", "Backup", reject=True)
-            link.unlink()
+        if os.name == "nt":
+            shared = self.root / "inherited access"
+            shared.mkdir()
+            icacls = Path(os.environ["SystemRoot"]) / "System32/icacls.exe"
+            subprocess.run([icacls, shared, "/grant", "*S-1-1-0:(OI)(CI)R"],
+                           capture_output=True, check=True, timeout=10)
+            exposed = shared / "fixture.asc"
+            exposed.write_bytes(data)
+            key("import", exposed, "--label", "Backup", reject=True)
+        link = self.root / "link.asc"
+        link.symlink_to(source)
+        key("import", link, "--label", "Backup", reject=True)
+        link.unlink()
+        os.link(source, link)
+        key("import", source, "--label", "Backup", reject=True)
+        link.unlink()
         if sys.platform == "darwin":
             subprocess.run(["/bin/chmod", "+a", "everyone allow read", source], check=True)
             key("import", source, "--label", "Backup", reject=True)
@@ -150,8 +185,11 @@ class KeePassCommands(unittest.TestCase):
         self.assertFalse(destination.exists())
         self.assertEqual(key(*export, row["revision"], "--reveal"), {"exported": True})
         self.assertEqual(destination.read_bytes(), data)
-        if os.name == "posix":
-            self.assertEqual(destination.stat().st_mode & 0o077, 0)
+        self.assert_private_export(destination)
+        if os.name == "nt":
+            target = shared / "export.asc"
+            key("export", ident, "--output", target, "--expected-revision", row["revision"], "--reveal", reject=True)
+            self.assertFalse(target.exists())
         destination.write_bytes(b"keep")
         key(*export, row["revision"], "--reveal", reject=True)
         self.assertEqual(destination.read_bytes(), b"keep")
@@ -308,6 +346,11 @@ class KeePassCommands(unittest.TestCase):
         trash = composite("trash", "list")
         self.assertEqual([row["id"] for row in trash], [entry])
         self.assertEqual(composite("trash", "list", scoped=True), trash)
+        if os.name == "nt":
+            self.assertEqual(composite("recycle-bin", "list"), trash)
+            self.assertEqual(composite("recycle-bin", "list", scoped=True), trash)
+            self.assertEqual(self.command("list", "--recycle-bin"), trash)
+            self.command("list", "--trash", "--recycle-bin", reject=True)
         composite("trash", "restore", entry, "--expected-revision", trash[0]["revision"])
         self.assertEqual(composite("trash", "list"), [])
 
@@ -383,6 +426,22 @@ class KeePassCommands(unittest.TestCase):
         self.command("list", password="bad", reject=True)
         self.assertFalse((self.home / "vault-catalog.json").exists())
         self.assertEqual(self.command("list"), [])
+
+    def test_reject_linked_lock_file_before_edit(self):
+        self.command("create")
+        original = self.file.read_bytes()
+        lock = Path(str(self.file) + ".chainlock")
+        lock.unlink(missing_ok=True)
+        unrelated = self.root / "unrelated"
+        unrelated.write_bytes(b"preserve")
+        record = {"version": 1, "category": "password", "label": "Fixture", "fields": {"password": LOGIN}}
+        for create in (lock.hardlink_to, lock.symlink_to):
+            create(unrelated)
+            self.command("add", record=record, reject=True)
+            self.assertEqual(self.file.read_bytes(), original)
+            self.assertEqual(unrelated.read_bytes(), b"preserve")
+            lock.unlink()
+        self.command("add", record=record)
 
     def test_review_covers_file_and_title_collisions(self):
         self.command("create")
@@ -646,7 +705,7 @@ class KeePassCommands(unittest.TestCase):
                                     "fields": {"password": LOGIN}})
         self.command("list")
         current = self.command("status")["history"]
-        if SIGNED:
+        if SIGNED or os.name == "nt":
             for snapshot in (initial, current):
                 self.assertIsNone(snapshot["accessSlotsRemaining"])
                 self.assertIsNone(snapshot["editSlotsRemaining"])
@@ -701,6 +760,39 @@ class KeePassCommands(unittest.TestCase):
         self.assertEqual(self.command("search", "\u0301"), [])
         self.assertEqual(self.command("search", LOGIN), [])
         self.assertEqual(self.command("search", "424242"), [])
+
+    @unittest.skipUnless(os.name == "nt", "Windows command catalog")
+    def test_reviewed_tag_edit_and_exact_filters(self):
+        self.command("create")
+        item = self.command("add", record={"version": 2, "label": "Synthetic", "category": "password",
+                                           "fields": {"password": LOGIN}, "tags": ["Example"]})["id"]
+        self.assertNotIn("tags", self.command("inspect", item))
+        old = self.command("inspect", item, "--tags")
+        self.assertEqual(old["tags"], ["Example"])
+        edit = (item, "--tags", "--expected-revision", old["revision"])
+        tags = ["Café", "Team"]
+        payload = json.dumps(dict(masterPassword=MASTER, tags=tags))
+        before = self.file.read_bytes()
+        for bad in [None, "Team", [123], [""], ["a"] * 33, ["bad\nline"]]:
+            self.command("edit", *edit, reject=True, raw=json.dumps(dict(masterPassword=MASTER, tags=bad)))
+        self.command("edit", *edit, "--field", "password", raw=payload, reject=True)
+        self.command("edit", *edit, raw=json.dumps(dict(masterPassword=MASTER, tags=tags, value="x")), reject=True)
+        self.command("edit", item, "--expected-revision", old["revision"], raw=payload, reject=True)
+        self.assertTrue(self.file.read_bytes() == before)
+        saved = self.command("edit", *edit, raw=payload)
+        self.command("edit", *edit, raw=payload, reject=True)
+        self.assertEqual(self.command("inspect", item, "--tags")["tags"], tags)
+        self.assertEqual(self.command("list", "--tag", "Teamwork"), [])
+        self.assertEqual(self.command("list", "--tag", "Tea"), [])
+        self.assertEqual(self.command("list", "--tag", "team"), [])
+        self.command("list", "--tag", "Team", "--recycle-bin", reject=True)
+        row, = self.command("search", "cafe", "--tag", "Team", "--folder", old["groupID"])
+        self.assertEqual(row["id"], item)
+        self.assertEqual(row["revision"], saved["revision"])
+        self.command("edit", item, "--tags", "--expected-revision", row["revision"],
+                     raw=json.dumps(dict(masterPassword=MASTER, tags=[])))
+        self.assertEqual(self.command("inspect", item, "--tags")["tags"], [])
+        self.assertTrue(self.command("get", item, "--field", "password", "--reveal")["value"] == LOGIN)
 
     def test_field_edit_preserves_unselected_values_and_rejects_stale_or_mixed_input(self):
         self.command("create")
@@ -787,7 +879,7 @@ class KeePassCommands(unittest.TestCase):
         self.assertFalse(report["breachChecked"])
         self.assertEqual(set(report["reuseGroups"][0]), set(ids))
         self.assertEqual({row["itemID"] for row in report["findings"]}, set(ids))
-        if SIGNED:
+        if SIGNED or os.name == "nt":
             self.assertIsNone(slots)
             self.assertIsNone(self.command("status")["history"]["accessSlotsRemaining"])
         else:
@@ -863,7 +955,7 @@ class KeePassCommands(unittest.TestCase):
         self.assertFalse(source.exists())
         self.command(*export, row["revision"], "--reveal")
         self.assertEqual(source.read_bytes(), data)
-        self.assertEqual(source.stat().st_mode & 0o077, 0)
+        self.assert_private_export(source)
         source.write_bytes(b"preserve")
         self.command(*export, row["revision"], "--reveal", reject=True)
         self.assertEqual(source.read_bytes(), b"preserve")

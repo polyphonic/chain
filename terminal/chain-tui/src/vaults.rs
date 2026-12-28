@@ -4,6 +4,10 @@ macro_rules! notice {
         crate::workspace::dialog::message("Vault", &format!($($arg)*), false)?
     };
 }
+#[cfg(windows)]
+mod activity;
+#[cfg(windows)]
+pub(crate) mod agent;
 pub(crate) mod aliases;
 mod breach;
 pub(crate) mod command;
@@ -65,7 +69,7 @@ pub fn run(args: &[OsString]) -> io::Result<Option<Vec<OsString>>> {
     } else {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
-            "Usage: chain tui or chain /path/file.kdbx",
+            "Usage: chain tui or chain FILE.kdbx",
         ));
     };
     let directory = catalog::default_directory()?;
@@ -611,7 +615,7 @@ fn cloud_filename(name: &str) -> io::Result<String> {
 
 type Quick = Option<chain_vault::quick_unlock::QuickUnlock>;
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", windows))]
 fn clipboard_expiry(expires_at: Option<f64>) -> io::Result<(f64, std::time::Duration)> {
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -661,6 +665,12 @@ fn create_record(
     store.create_record(id, session, record, duplicate)
 }
 
+#[cfg(windows)]
+fn activity(access: &chain_vault::access::Access, session: &kdbx::Session) -> io::Result<()> {
+    activity::browse(|before| access.activity_page(session, before))
+}
+
+#[cfg(not(windows))]
 fn activity(access: &chain_vault::access::Access, session: &kdbx::Session) -> io::Result<()> {
     let rows = access.recent_activity(session)?;
     let report = rows
@@ -670,7 +680,13 @@ fn activity(access: &chain_vault::access::Access, session: &kdbx::Session) -> io
                 "{}  {}  {}  {}  {}",
                 chain_engine::record::date::encode(row.time),
                 chain_vault::display(&row.actor),
-                row.operation,
+                match row.operation.as_str() {
+                    "trash.move" | "record.delete" if cfg!(windows) => "Move to Recycle Bin",
+                    "trash.restore" if cfg!(windows) => "Restore from Recycle Bin",
+                    "trash.purge" if cfg!(windows) => "Delete permanently",
+                    "trash.expire" if cfg!(windows) => "Remove expired items from Recycle Bin",
+                    other => other,
+                },
                 row.outcome,
                 row.item_id.as_deref().unwrap_or("")
             )
@@ -722,10 +738,17 @@ fn tools(store: &mut Store, id: Uuid, quick: &mut Quick) -> io::Result<()> {
             ("A", "Export attachment"),
             ("*", "Favorite"),
             ("-", "Remove favorite"),
-            ("d", "Move to trash"),
-            ("t", "List trash"),
-            ("u", "Restore trashed item"),
-            ("D", "Purge trashed item"),
+            ("d", crate::browser::MOVE_TO_BIN),
+            (
+                "t",
+                if cfg!(windows) {
+                    "Open Recycle Bin"
+                } else {
+                    "List trash"
+                },
+            ),
+            ("u", "Restore deleted item"),
+            ("D", "Delete permanently"),
             ("x", "Consume recovery code"),
             ("k", "Link authenticator"),
             ("g", "Show code"),
@@ -736,10 +759,16 @@ fn tools(store: &mut Store, id: Uuid, quick: &mut Quick) -> io::Result<()> {
             ("j", "Open agent sharing window"),
             ("audit", "Recent access activity"),
             ("space", "Check history capacity"),
-            #[cfg(target_os = "linux")]
-            ("b", "Enable biometric FIDO2 quick unlock"),
-            #[cfg(not(target_os = "linux"))]
-            ("b", "Enable device quick unlock"),
+            (
+                "b",
+                if cfg!(windows) {
+                    "Enable quick unlock with Windows Hello"
+                } else if cfg!(target_os = "linux") {
+                    "Enable biometric FIDO2 quick unlock"
+                } else {
+                    "Enable device quick unlock"
+                },
+            ),
             ("z", "Forget quick unlock"),
             ("f", "Change master password or key file"),
             ("q", "Back"),
@@ -797,7 +826,7 @@ fn tools(store: &mut Store, id: Uuid, quick: &mut Quick) -> io::Result<()> {
                     continue;
                 }
             }
-            "O" => record = Some(records::enroll_otp()?),
+            "O" => record = Some(draft::NewItem::Record(records::enroll_otp()?)),
             "f" => {
                 notice!("Choose new factors. Old backups require their original factors.");
                 new_key = Some(factors(true)?);
@@ -844,7 +873,7 @@ fn tools(store: &mut Store, id: Uuid, quick: &mut Quick) -> io::Result<()> {
                     "Access: {access} receipt slots left in this vault\nEdits: {edits} receipt slots left in this catalog\nA read needs two receipts. Chain keeps existing history when full."
                 );
             } else if let Some(used) = space.capacity_percent {
-                notice!("Encrypted history on this Mac: {used}% used.\nAccess and edits share this limit.");
+                notice!("Encrypted history on this device: {used}% used.\nAccess and edits share this limit.");
             }
             continue;
         }
@@ -855,13 +884,7 @@ fn tools(store: &mut Store, id: Uuid, quick: &mut Quick) -> io::Result<()> {
             continue;
         }
         if action == "file" || action == "key" {
-            let source = prompt(if action == "key" {
-                "Private OpenPGP or OpenSSH file (up to 16 MiB, original stays in place): "
-            } else { "File to store (up to 16 MiB): " })?;
-            let label = prompt("Title: ")?;
-            let file = if action == "key" { kdbx::key_record(&source, &label)? }
-                else { kdbx::file_record(Path::new(&source), &label)? };
-            let added = store.create_file(id, session, file)?;
+            let added = draft::NewItem::import(action == "key")?.save(store, id, session)?;
             notice!("Saved entry {added} locally. Original file retained. Locked.");
             continue;
         }
@@ -977,21 +1000,19 @@ fn tools(store: &mut Store, id: Uuid, quick: &mut Quick) -> io::Result<()> {
                 }
                 _ => {}
             }
-            if action == "D"
-                && prompt(&format!(
-                    "Type PURGE {id} to delete this item and its history from the file: "
-                ))? != format!("PURGE {id}")
-            {
+            let change = records::Change::prompt(&action, &access, &session, &item)?;
+            if !change.confirm(id)? {
                 continue;
             }
-            let change = records::Change::prompt(&action, &access, &session, &item)?;
             change.save(store, entry.id, session, id, &revision)?;
         } else {
             if let Some((title, user, password)) = login {
-                record = Some(kdbx::Session::login_record(&title, &user, &password)?);
+                record = Some(draft::NewItem::Record(kdbx::Session::login_record(
+                    &title, &user, &password,
+                )?));
             }
             if let Some(record) = record {
-                let added = create_record(store, id, session, &record)?;
+                let added = record.save(store, id, session)?;
                 notice!("Entry {added}");
             } else {
                 store.change_factors(

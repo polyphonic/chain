@@ -458,7 +458,7 @@ class KeePassWorkspaceTests(Harness):
         self.send(b"\r")
         self.factors()
         if sys.platform == "darwin" and not getattr(self, "declined_touch_id", False):
-            self.answer("Use Touch ID for later unlocks", b"n")
+            self.answer("Use quick unlock for the rest of this session?", b"n")
             self.declined_touch_id = True
         self.until("Item details")
 
@@ -562,10 +562,15 @@ class KeePassWorkspaceTests(Harness):
     test_secrets_contains_wifi_and_codes_only_reveals_inline_code.inline_login = True
 
     @terminal_test
-    def test_files_filter_text_binary_and_leave_markdown_in_notes(self):
+    def test_files_filter_attachments_binary_and_text_and_keep_markdown_in_notes(self):
         self.unlock()
         self.send(b"\x1b[D" + b"\x1b[B" * 5)
-        self.until("Files · 2")
+        # KeePass stores the Markdown note as an attachment on its own entry.
+        self.until("Files · 3")
+        self.send(b"]")
+        self.until("Attachments · 1")
+        self.assertIn("Test markdown", self.text())
+        self.assertIn("fixture.md", self.text())
         self.send(b"]")
         self.until("Binary · 1")
         self.assertIn("Test binary", self.text())
@@ -577,7 +582,7 @@ class KeePassWorkspaceTests(Harness):
         self.assertIn("Test markdown", self.text())
         self.assertNotIn(b"private-payload", self.output)
         self.finish()
-    test_files_filter_text_binary_and_leave_markdown_in_notes.files = [
+    test_files_filter_attachments_binary_and_text_and_keep_markdown_in_notes.files = [
         (".env.dev.md", "Test environment", b"KEY=private-payload"),
         ("fixture.bin", "Test binary", b"\xffprivate-payload"),
         ("fixture.md", "Test markdown", b"# private-payload"),

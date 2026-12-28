@@ -72,7 +72,7 @@ fn tiles(store: &Store, apple: bool, mac_default: Option<uuid::Uuid>) -> Vec<Til
         "Register an existing .kdbx",
         "Choose a vault on this device or in a synced folder. Chain remembers its location.",
     );
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", windows))]
     add(2, "general", "General", "Security  ·  Clipboard", "Choose when an idle library locks. Copied secrets clear after 30 seconds or sooner when a code expires.");
     #[cfg(all(unix, not(target_os = "macos")))]
     add(2, "general", "General", "Security", "Choose when an idle library locks.");
@@ -155,7 +155,7 @@ fn tiles(store: &Store, apple: bool, mac_default: Option<uuid::Uuid>) -> Vec<Til
 
 pub(super) fn preferences(action: String, apple: bool) -> io::Result<Option<String>> {
     let (title, choices) = match action.as_str() {
-        #[cfg(unix)]
+        #[cfg(any(unix, windows))]
         "general" => {
             let times = crate::theme::IDLE_CHOICES;
             let current = crate::theme::idle_timeout().as_secs();
@@ -298,7 +298,14 @@ pub(super) fn choose(
         .child(&main)
         .child(&hint)
         .child(&Text::new(&app, "↑↓ Select   Enter Open   Tab Switch   Esc Back").height(1));
-    let small = Text::new(&app, "Resize to 50 × 12   ·   Q Quit");
+    let small = Text::new(
+        &app,
+        if cfg!(windows) {
+            "Resize to 50 × 12   ·   Q Exit"
+        } else {
+            "Resize to 50 × 12   ·   Q Quit"
+        },
+    );
     app.root().add(&page).add(&small);
     let resize_list = list.clone();
     let layout = move |w, h| {

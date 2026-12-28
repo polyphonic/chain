@@ -449,7 +449,7 @@ impl Session {
 
     pub fn record(&self, id: Uuid) -> io::Result<Item> {
         self.library_record(id)?.ok_or_else(|| {
-            invalid("This entry is in the recycle bin. Restore it in the original editor.")
+            invalid("This entry is in the Recycle Bin. Restore it in the original editor.")
         })
     }
 

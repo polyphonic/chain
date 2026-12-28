@@ -2,7 +2,7 @@
 //! by the platform. The sealed password never reaches the catalog or an agent.
 use aes_gcm::{
     aead::{Aead, KeyInit, Payload},
-    Aes256Gcm, Nonce,
+    Aes256Gcm,
 };
 use sha2::{Digest, Sha256};
 use std::{
@@ -17,7 +17,7 @@ use zeroize::Zeroizing;
 mod native;
 #[cfg(target_os = "windows")]
 #[path = "quick_unlock/windows.rs"]
-mod native;
+pub(crate) mod native;
 #[cfg(target_os = "linux")]
 #[path = "quick_unlock/linux.rs"]
 mod native;
@@ -58,7 +58,7 @@ impl QuickUnlock {
         let cipher = Aes256Gcm::new_from_slice(key.as_ref()).map_err(|_| unavailable())?;
         let sealed = cipher
             .encrypt(
-                Nonce::from_slice(&nonce),
+                (&nonce).into(),
                 Payload {
                     msg: password.as_bytes(),
                     aad: vault.as_bytes(),
@@ -107,7 +107,7 @@ impl QuickUnlock {
         let clear = Zeroizing::new(
             cipher
                 .decrypt(
-                    Nonce::from_slice(&self.nonce),
+                    (&self.nonce).into(),
                     Payload {
                         msg: &self.sealed,
                         aad: vault.as_bytes(),

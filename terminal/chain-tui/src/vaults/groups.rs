@@ -7,6 +7,62 @@ use chain_vault::{
 use std::io;
 use uuid::Uuid;
 
+pub(super) fn move_item(
+    store: &mut Store,
+    vault: Uuid,
+    session: Session,
+    entry: Uuid,
+    expected: String,
+) -> io::Result<()> {
+    let (title, destinations) =
+        store
+            .access(vault, &session)?
+            .owner_metadata(&session, Some(entry), || {
+                let item = session.record(entry)?;
+                if item.summary.revision_token() != expected {
+                    return Err(io::Error::other("Item changed. Review it before moving."));
+                }
+                let current = session.entry_group(entry);
+                let destinations = session
+                    .groups()
+                    .into_iter()
+                    .filter(|g| Some(g.id) != current)
+                    .collect::<Vec<_>>();
+                Ok((item.summary.label, destinations))
+            })?;
+    if destinations.is_empty() {
+        notice!("Create another folder under Manage folders first.");
+        return Ok(());
+    }
+    let choices = destinations
+        .iter()
+        .map(|g| (g.path.clone(), g.id.to_string()))
+        .collect::<Vec<_>>();
+    let Some(index) = crate::workspace::menu("Destination folder", &choices, 0)? else {
+        return Ok(());
+    };
+    let target = &destinations[index];
+    notice!(
+        "Move {} ({entry}) to {} ({})?",
+        display(&title),
+        display(&target.path),
+        target.id
+    );
+    if prompt("Type MOVE to confirm: ")? == "MOVE" {
+        store.update_group(
+            vault,
+            session,
+            GroupChange::Assign {
+                entry,
+                expected,
+                to: target.id,
+            },
+        )?;
+        notice!("Saved locally. Provider sync is unconfirmed.");
+    }
+    Ok(())
+}
+
 pub(super) fn manage(store: &mut Store, vault: Uuid, session: Session) -> io::Result<()> {
     let groups = store
         .access(vault, &session)?
@@ -46,25 +102,7 @@ pub(super) fn manage(store: &mut Store, vault: Uuid, session: Session) -> io::Re
             else {
                 return Ok(());
             };
-            let item = session.record(entry)?;
-            let to = select("Destination folder")?;
-            if prompt(&format!(
-                "Move {} to {}? [y/N] ",
-                display(&item.summary.label),
-                groups
-                    .iter()
-                    .find(|g| g.id == to)
-                    .map(|g| display(&g.path))
-                    .unwrap_or_default()
-            ))? != "y"
-            {
-                return Ok(());
-            }
-            GroupChange::Assign {
-                entry,
-                expected,
-                to,
-            }
+            return move_item(store, vault, session, entry, expected);
         }
         Some(3) => {
             let id = select("Delete empty folder")?;

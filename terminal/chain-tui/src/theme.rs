@@ -1,3 +1,5 @@
+#[cfg(windows)]
+use chain_vault::catalog::TerminalPreference;
 use opentui::style::{Attributes, Color, Style};
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub struct Theme {
@@ -209,7 +211,6 @@ fn write_preference(path: &std::path::Path, body: &str) -> bool {
         });
     written.is_ok() && std::fs::rename(&temporary, path).is_ok()
 }
-#[cfg(unix)]
 pub const IDLE_CHOICES: &[u64] = if cfg!(any(debug_assertions, feature = "development")) {
     &[60, 120, 300, 600, 900, 1800, 3600]
 } else {
@@ -217,6 +218,15 @@ pub const IDLE_CHOICES: &[u64] = if cfg!(any(debug_assertions, feature = "develo
 };
 
 pub fn idle_timeout() -> std::time::Duration {
+    #[cfg(windows)]
+    if let Ok(bytes) = TerminalPreference::Idle.read() {
+        if let Some(&seconds) = IDLE_CHOICES
+            .iter()
+            .find(|n| n.to_string().as_bytes() == bytes)
+        {
+            return std::time::Duration::from_secs(seconds);
+        }
+    }
     #[cfg(unix)]
     if let Some(path) = preference_file("terminal-idle.json") {
         use std::io::Read;
@@ -255,6 +265,14 @@ pub fn set_idle_timeout(seconds: u64) -> bool {
             .is_some_and(|p| write_preference(&p, &seconds.to_string()))
 }
 
+#[cfg(windows)]
+pub fn set_idle_timeout(seconds: u64) -> bool {
+    IDLE_CHOICES.contains(&seconds)
+        && TerminalPreference::Idle
+            .save(seconds.to_string().as_bytes())
+            .is_ok()
+}
+
 /// The last vault opened in the terminal: its UUID only, no name.
 #[cfg(unix)]
 pub fn saved_vault() -> Option<String> {
@@ -281,7 +299,7 @@ pub fn remember_vault(id: &str) -> bool {
         )
     })
 }
-#[cfg(not(unix))]
+#[cfg(not(any(unix, windows)))]
 fn appearance_file() -> Option<std::path::PathBuf> {
     None
 }
@@ -290,11 +308,24 @@ impl Theme {
     /// The saved accent and mode, or the defaults. Never fails startup.
     pub fn load() -> Self {
         let mut theme = Self::new();
-        let saved = appearance_file()
+        #[cfg(not(windows))]
+        let bytes = appearance_file()
             .and_then(|path| std::fs::read(path).ok())
-            .filter(|bytes| bytes.len() <= 1024)
-            .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok());
+            .filter(|bytes| bytes.len() <= 1024);
+        #[cfg(windows)]
+        let bytes = TerminalPreference::Appearance.read().ok();
+        let saved =
+            bytes.and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok());
         if let Some(saved) = saved {
+            #[cfg(windows)]
+            if saved["version"].as_u64() != Some(1)
+                || !matches!(saved["accent"].as_str(), Some("18K" | "999" | "Silver"))
+                || !saved
+                    .get("light")
+                    .is_some_and(|v| v.is_boolean() || v.is_null())
+            {
+                return theme;
+            }
             theme.preset = usize::from(matches!(saved["accent"].as_str(), Some("999" | "Silver")));
             if let Some(light) = saved.get("light").and_then(|l| l.as_bool()) {
                 theme.system = false;
@@ -304,15 +335,15 @@ impl Theme {
         theme
     }
     /// Persist the accent and mode atomically with owner-only permissions.
-    #[cfg(unix)]
+    #[cfg(any(unix, windows))]
     pub fn save(self) -> bool {
-        let Some(path) = appearance_file() else {
-            return false;
-        };
         let body = serde_json::json!({"version": 1, "accent": PRESETS[self.preset].0, "light": (!self.system).then_some(self.light)}).to_string();
-        write_preference(&path, &body)
+        #[cfg(windows)]
+        return TerminalPreference::Appearance.save(body.as_bytes()).is_ok();
+        #[cfg(unix)]
+        appearance_file().is_some_and(|path| write_preference(&path, &body))
     }
-    #[cfg(not(unix))]
+    #[cfg(not(any(unix, windows)))]
     pub fn save(self) -> bool {
         false
     }

@@ -21,6 +21,11 @@ use std::{error, fmt};
 pub use store::{AuditStore, Cursor, Page, Row};
 use uuid::Uuid;
 
+#[cfg(windows)]
+mod edits;
+#[cfg(windows)]
+pub use edits::Edit;
+
 /// Classified errors only. Never return database contents, SQL parameters or keys.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Error {
@@ -56,10 +61,12 @@ pub enum Action {
     AgentList,
     AgentRead,
     AgentAudit,
+    #[cfg(windows)]
+    Edit(Edit),
 }
 
 impl Action {
-    fn name(self) -> &'static str {
+    pub fn name(self) -> &'static str {
         match self {
             Self::Operation => "operation",
             Self::LiveCode => "liveCode",
@@ -68,10 +75,16 @@ impl Action {
             Self::AgentList => "chain_list",
             Self::AgentRead => "chain_read",
             Self::AgentAudit => "chain_audit",
+            #[cfg(windows)]
+            Self::Edit(edit) => edit.name(),
         }
     }
 
     fn decode(name: &str) -> Result<Self, Error> {
+        #[cfg(windows)]
+        if let Some(edit) = Edit::parse(name) {
+            return Ok(Self::Edit(edit));
+        }
         [
             Self::Operation,
             Self::LiveCode,
@@ -147,7 +160,7 @@ fn apple_name(first: &str, second: &str) -> String {
         .chain_update(first)
         .chain_update([0])
         .chain_update(second);
-    format!("{:x}", digest.finalize())
+    chain_engine::hex_lower(&digest.finalize())
 }
 
 pub fn apple_receipt_scope(access_group: &str, namespace: &str) -> String {
@@ -184,6 +197,14 @@ fn validate(event: &AuditEvent, details: &Details) -> Result<(), Error> {
         Action::AgentList => event.actor != "human" && event.operation == "list",
         Action::AgentAudit => event.actor != "human" && event.operation == "audit",
         Action::AgentRead => event.actor != "human" && event.operation == "read",
+        #[cfg(windows)]
+        Action::Edit(edit) => {
+            event.actor == "human"
+                && event.operation == edit.operation()
+                && event.item_id.is_some()
+                && details.grant.is_none()
+                && details.fields.is_empty()
+        }
     };
     if !consistent {
         return Err(Error::Invalid);

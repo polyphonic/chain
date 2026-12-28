@@ -15,7 +15,7 @@ brand-prepare-deploy: brand-build brand-check
 #   make preview                      Rust terminal app on synthetic data; no signing.
 #   make production                   Local Polyphonic CLI and terminal.
 RUST_TUI = target/release/chain-tui
-# keepass needs Rust 1.89. The engine alone supports 1.81, or 1.88 with wire.
+# keepass needs Rust 1.89. The standalone engine supports 1.88.
 RUST_CARGO = cargo +1.89.0
 preview demo-rust-tui test-rust test-tui test-tui-performance test-key-use: export OPENTUI_LIB_DIR = $(shell sh scripts/opentui-native.sh)
 ifneq ($(filter production signed signed-dry-run run-rust,$(MAKECMDGOALS)),)
