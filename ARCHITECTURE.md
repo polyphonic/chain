@@ -8,7 +8,7 @@ Chain has two command hosts. The Mac `chain` executable runs Swift and links the
 | [apple](apple/ARCHITECTURE.md)              | Swift libraries, Mac CLI, Keychain and the Rust bridge                |
 | [terminal](terminal/chain-tui/README.md)    | Rust terminal UI and portable file commands                           |
 | [windows](windows/ARCHITECTURE.md)          | Windows storage adapter                                               |
-| [linux](linux/ARCHITECTURE.md)              | Linux build instructions and planned desktop integration              |
+| [linux](linux/ARCHITECTURE.md)              | Build and install the Rust host as `chain` on Linux                   |
 | [integrations](integrations/ChainTransport) | Swift transport for the [MCP server](docs/mcp.md)                     |
 | [packaging](packaging)                      | npm launcher, Homebrew template, public verification keys and artwork |
 
@@ -23,6 +23,7 @@ For an agent request, start with the [MCP access rules](docs/mcp.md). The transp
 Run commands from the checkout root. `Cargo.toml` lists the workspace members. `Package.swift` declares the Swift libraries and executables. The native apps consume those libraries from a separate checkout.
 
 - `make preview` opens the terminal with synthetic data.
+- `make linux` builds the KeePass CLI, terminal UI and stdio server in `dist/linux/chain`.
 - `make test-rust` runs the workspace tests, Clippy and the audit ABI check on Mac and Linux.
 - `make test-tui` exercises the terminal and portable commands.
 - `make test` builds the Apple framework and runs Swift tests on Mac.

@@ -410,7 +410,9 @@ const PORTABLE: &[Section] = &[KDBX,
     "Commands",
     &[
         GENERATE,
-        TUI,
+        cmd("tui", "[--demo | --kdbx FILE | --db UUID|ALIAS]", "Open the KeePass vault manager")
+            .note("Run chain vault list for registered files. Press d on a vault to change the default for bare chain. Use --demo for sample data.")
+            .example("chain tui --db work"),
         MENU,
         cmd("key import", "SOURCE --label NAME --file PATH [--stdin-json]", KEY_IMPORT).note(KEY_INPUT),
         cmd("key list", "--file PATH [--files] [--stdin-json]", "List stored key files").readable()
@@ -422,6 +424,10 @@ const PORTABLE: &[Section] = &[KDBX,
         cmd("vault alias", "--db UUID|ALIAS --name NEW", "Change a local alias without renaming the vault")
             .note("Use 1 to 64 lowercase ASCII letters, digits and single hyphens. Old aliases stay reserved for that vault.")
             .example("chain vault alias --db my-company --name work"),
+        #[cfg(not(windows))]
+        cmd("agent config", "--db UUID|ALIAS --agent NAME --client CLIENT [--no-prompt]", "Print a scoped KeePass MCP configuration")
+            .note("Choose opencode, hermes, claude, cursor or vscode. The preview uses the registered UUID and absolute executable path. Set permissions and open a sharing window in the terminal.")
+            .example("chain agent config --db work --agent build --client opencode"),
         #[cfg(windows)]
         cmd("agent config", "--db UUID|ALIAS --agent NAME --client CLIENT [--no-prompt]", "Print an MCP server configuration")
             .note("Clients: opencode, hermes, claude, cursor, vscode. The preview uses the vault UUID. It grants no access and never edits client settings."),
@@ -452,6 +458,7 @@ impl Edition {
         sections
             .iter()
             .flat_map(|&(group, rows)| rows.iter().map(move |row| (group, row)))
+            .filter(move |(_, cmd)| cfg!(windows) || self == Self::Mac || cmd.name != "db clip")
     }
 
     pub fn find(self, name: &str) -> Option<&'static Command> {

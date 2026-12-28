@@ -3,7 +3,7 @@ title: Portable CLI
 description: Check the smaller command set for the standalone terminal build.
 ---
 
-Use `chain /absolute/path/Personal.kdbx` for the library or [chain db](./db) for individual file operations. The portable build supports password generation and a local KeePass MCP server. Keychain access and clipboard copies require the signed Mac build. The [package installers](/docs/guide) target macOS.
+On x86-64 or ARM64 Linux with glibc, run `make linux` from the source checkout to build `dist/linux/chain`. Use `chain /absolute/path/Personal.kdbx` for the library or [chain db](./db) for individual file operations. `chain agent config` prints client settings for a registered KeePass vault. Keychain access and clipboard copies require the signed Mac build. The [package installers](/docs/guide) target macOS.
 
 ## chain generate
 
@@ -21,16 +21,16 @@ chain generate --kind passphrase --words 6 --reveal
 
 ## chain tui
 
-Open Vault Manager.
+Open the KeePass vault manager.
 
 ```text
-chain tui [--demo | --kdbx FILE]
+chain tui [--demo | --kdbx FILE | --db UUID|ALIAS]
 ```
 
-Press d on a vault to set or clear the default for bare chain. Use --demo for sample data. To open a file directly, run chain /path/to/vault.kdbx.
+Run chain vault list for registered files. Press d on a vault to change the default for bare chain. Use --demo for sample data.
 
 ```sh
-chain tui --demo
+chain tui --db work
 ```
 
 ## chain menu
@@ -93,6 +93,20 @@ Use 1 to 64 lowercase ASCII letters, digits and single hyphens. Old aliases stay
 
 ```sh
 chain vault alias --db my-company --name work
+```
+
+## chain agent config
+
+Print a scoped KeePass MCP configuration.
+
+```text
+chain agent config --db UUID|ALIAS --agent NAME --client CLIENT [--no-prompt]
+```
+
+Choose opencode, hermes, claude, cursor or vscode. The preview uses the registered UUID and absolute executable path. Set permissions and open a sharing window in the terminal.
+
+```sh
+chain agent config --db work --agent build --client opencode
 ```
 
 ## chain mcp

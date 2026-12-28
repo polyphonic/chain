@@ -45,22 +45,36 @@ class Terminal:
                                       stdin=slave, stdout=slave, stderr=slave, env=env)
         os.close(slave)
 
-    def expect(self, needle, timeout=15):
-        needle = needle.encode()
-        until = time.monotonic() + timeout
-        while needle not in self.buffer:
-            if time.monotonic() >= until:
-                raise AssertionError('Missing expected terminal state: ' + needle.decode())
+    def read_output(self, label, until):
+        while time.monotonic() < until:
             if select.select([self.master], [], [], 0.1)[0]:
                 try:
                     data = os.read(self.master, 65536)
                 except OSError:
                     data = b''
                 if not data:
-                    raise AssertionError('Terminal exited before expected state: ' + needle.decode())
+                    raise AssertionError('Terminal exited before expected state: ' + label)
                 self.buffer += data
                 self.output += data
-        self.buffer = self.buffer.split(needle, 1)[1]
+                return data
+        raise AssertionError('Missing expected terminal state: ' + label)
+
+    def expect(self, needle, timeout=15):
+        until = time.monotonic() + timeout
+        while needle.encode() not in self.buffer:
+            self.read_output(needle, until)
+        self.buffer = self.buffer.split(needle.encode(), 1)[1]
+
+    def expect_screen(self, *labels, timeout=15):
+        # OpenTUI repaints changed cells, so a visible label can span multiple writes.
+        import pyte
+        screen = pyte.Screen(100, 30)
+        stream = pyte.ByteStream(screen)
+        stream.feed(self.output)
+        until = time.monotonic() + timeout
+        while not all(label in '\n'.join(screen.display) for label in labels):
+            stream.feed(self.read_output(', '.join(labels), until))
+        self.buffer = b''
 
     def line(self, value=b''):
         if isinstance(value, str):
@@ -457,8 +471,9 @@ exec {fixture} --tui-fixture {flags} "$@"
             try:
                 t.expect('Select   Enter Open')
                 os.write(t.master,b',')
-                t.expect('Appearance')
+                t.expect_screen('General', 'Appearance')
                 os.write(t.master,b'\x1b[B\r')
+                t.expect('Appearance')
                 t.expect('Enter Save')
                 os.write(t.master,b'\t\x1b[D\x1b[D\r')
                 t.expect('Select   Enter Open')

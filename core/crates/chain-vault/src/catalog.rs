@@ -840,17 +840,44 @@ pub fn default_directory() -> io::Result<PathBuf> {
     )
     .join("Chain");
     #[cfg(all(unix, not(target_os = "macos")))]
-    let path = std::env::var_os("XDG_DATA_HOME")
-        .map(PathBuf::from)
-        .unwrap_or(
-            PathBuf::from(
-                std::env::var_os("HOME").ok_or_else(|| invalid("Missing home directory"))?,
-            )
-            .join(".local/share"),
-        )
-        .join("chain");
+    let path = xdg_directory(std::env::var_os("XDG_DATA_HOME"), std::env::var_os("HOME"))?;
     if !path.is_absolute() {
         return Err(invalid("Catalog directory must be absolute"));
     }
     Ok(path)
+}
+
+#[cfg(all(unix, any(test, not(target_os = "macos"))))]
+fn xdg_directory(
+    data: Option<std::ffi::OsString>,
+    home: Option<std::ffi::OsString>,
+) -> io::Result<PathBuf> {
+    // Headless launchers can provide XDG_DATA_HOME without a login HOME.
+    // XDG requires ignoring empty and relative base directories.
+    let base = data
+        .map(PathBuf::from)
+        .filter(|path| path.is_absolute())
+        .or_else(|| {
+            home.map(PathBuf::from)
+                .filter(|path| path.is_absolute())
+                .map(|path| path.join(".local/share"))
+        })
+        .ok_or_else(|| invalid("Set an absolute XDG_DATA_HOME or HOME"))?;
+    Ok(base.join("chain"))
+}
+
+#[cfg(all(test, unix))]
+#[test]
+fn xdg_catalog_is_independent_of_the_working_directory() {
+    assert_eq!(
+        xdg_directory(Some("/data".into()), None).unwrap(),
+        Path::new("/data/chain")
+    );
+    for data in [None, Some("".into()), Some("relative".into())] {
+        assert_eq!(
+            xdg_directory(data, Some("/home/test".into())).unwrap(),
+            Path::new("/home/test/.local/share/chain")
+        );
+    }
+    assert!(xdg_directory(None, Some("relative".into())).is_err());
 }

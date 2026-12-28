@@ -4,7 +4,6 @@ mod output;
 mod stdio;
 #[cfg(all(test, windows))]
 mod windows_tests;
-pub(crate) use stdio::serve_stdio;
 
 use chain_engine::mcp::{self, Step};
 use chain_vault::{
@@ -25,6 +24,25 @@ use uuid::Uuid;
 use zeroize::Zeroizing;
 
 const TICK: Duration = Duration::from_millis(12);
+
+pub(crate) fn launch(args: &[std::ffi::OsString]) -> io::Result<()> {
+    let invalid = || io::Error::other("Use chain help mcp or chain help agent config.");
+    let words = args
+        .iter()
+        .map(|arg| arg.to_str().map(str::to_owned))
+        .collect::<Option<Vec<_>>>()
+        .ok_or_else(invalid)?;
+    let request = chain_engine::cli::launcher::FileLauncher::parse(words).map_err(|_| invalid())?;
+    let vault = super::aliases::resolve(&request.selector, request.client.is_some())?;
+    if request.client.is_none() {
+        return stdio::serve_stdio(vault, &request.agent, request.no_prompt);
+    }
+    let executable = std::env::current_exe()?;
+    let config = request
+        .config(executable.to_str().ok_or_else(invalid)?, &vault.to_string())
+        .map_err(|_| invalid())?;
+    writeln!(io::stdout().lock(), "{config:#}")
+}
 
 #[cfg(target_os = "macos")]
 pub(super) fn agent_policy() -> io::Result<chain_vault::access::MacAgentPolicy> {

@@ -58,7 +58,12 @@ pub(super) fn grant(
     let modes = [
         (
             "Ask on each read".into(),
-            "Requires device quick unlock in this session".into(),
+            if cfg!(target_os = "linux") {
+                "Requires biometric FIDO2 quick unlock"
+            } else {
+                "Requires device quick unlock in this session"
+            }
+            .into(),
         ),
         (
             "Automatic".into(),

@@ -81,25 +81,27 @@ fn forward(args: &[OsString]) -> io::Result<()> {
     Ok(())
 }
 
-pub(crate) fn resolve(selector: &str) -> io::Result<Uuid> {
-    if let Ok(id) = Uuid::parse_str(selector) {
-        return Ok(id);
+pub(super) fn registered_id(store: &Store, selector: &str) -> io::Result<Uuid> {
+    // A damaged alias index must not prevent a direct UUID selection.
+    let names = if Uuid::parse_str(selector).is_ok() {
+        Names::new()
+    } else {
+        display(store)?
+    };
+    Ok(find(store, &names, selector)?.id)
+}
+
+pub(super) fn resolve(selector: &str, require_registration: bool) -> io::Result<Uuid> {
+    // A saved stdio launcher can start before an owner opens the catalog.
+    if !require_registration {
+        if let Ok(id) = Uuid::parse_str(selector) {
+            return Ok(id);
+        }
     }
     #[cfg(target_os = "macos")]
     forward(&std::env::args_os().skip(1).collect::<Vec<_>>())?;
     let store = Store::open(&default_directory()?)?;
-    Ok(find(&store, &local(&store, None)?, selector)?.id)
-}
-
-#[cfg(windows)]
-pub(super) fn registered_id(selector: &str) -> io::Result<Uuid> {
-    let store = Store::open(&default_directory()?)?;
-    let names = if Uuid::parse_str(selector).is_ok() {
-        Names::new()
-    } else {
-        local(&store, None)?
-    };
-    Ok(find(&store, &names, selector)?.id)
+    registered_id(&store, selector)
 }
 
 #[cfg(target_os = "macos")]

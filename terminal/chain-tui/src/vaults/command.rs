@@ -316,6 +316,13 @@ fn saved(store: &Store, vault: Uuid, revision: &str) -> io::Result<Value> {
 
 fn execute(request: Request) -> io::Result<Value> {
     use Operation::*;
+    #[cfg(not(any(target_os = "macos", windows)))]
+    if matches!(request.operation, Clip(..)) {
+        return Err(io::Error::new(
+            io::ErrorKind::Unsupported,
+            "Clipboard leases require the signed Mac CLI.",
+        ));
+    }
     let file = if matches!(request.operation, Recover(_)) {
         let source = Path::new(&request.file);
         if !source.is_absolute()
@@ -423,7 +430,7 @@ fn execute(request: Request) -> io::Result<Value> {
             Ok(json!({"copied":true}))
         }
         #[cfg(not(any(target_os = "macos", windows)))]
-        Clip(..) => Err(io::Error::other("Clipboard leases require the signed Mac CLI.")),
+        Clip(..) => unreachable!("unsupported clipboard request rejected before unlock"),
         RemoveAttachment(id, token, name) => {
             let revision = reviewed(&token, &session)?;
             super::records::Change::RemoveAttachment(name).save(&mut store, vault, session, uuid(&id)?, &revision)?;

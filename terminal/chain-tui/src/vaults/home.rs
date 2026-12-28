@@ -72,8 +72,10 @@ fn tiles(store: &Store, apple: bool, mac_default: Option<uuid::Uuid>) -> Vec<Til
         "Register an existing .kdbx",
         "Choose a vault on this device or in a synced folder. Chain remembers its location.",
     );
-    #[cfg(any(unix, windows))]
+    #[cfg(any(target_os = "macos", windows))]
     add(2, "general", "General", "Security  ·  Clipboard", "Choose when an idle library locks. Copied secrets clear after 30 seconds or sooner when a code expires.");
+    #[cfg(all(unix, not(target_os = "macos")))]
+    add(2, "general", "General", "Security", "Choose when an idle library locks.");
     add(
         2,
         "appearance",
@@ -207,7 +209,7 @@ pub(super) fn preferences(action: String, apple: bool) -> io::Result<Option<Stri
             return Ok(None);
         }
         "agents" => {
-            workspace::dialog::message("Agents", "Open a vault, then press F2 for access and sharing. Each grant applies to specific fields in that vault. Locking closes the session.", false)?;
+            workspace::dialog::message("Agents", "Run chain vault list to find the alias. Use chain agent config --db ALIAS --agent NAME --client CLIENT to preview the MCP settings. Open the vault and press F2 for Agent permissions and Open agent sharing window. Locking closes the session.", false)?;
             return Ok(None);
         }
         _ => return Ok(Some(action)),

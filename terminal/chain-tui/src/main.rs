@@ -66,6 +66,12 @@ fn run() -> io::Result<()> {
     if args.first().is_some_and(|word| word == "vault") {
         return vaults::aliases::command(&args);
     }
+    if args
+        .first()
+        .is_some_and(|word| word == "agent" || word == "mcp")
+    {
+        return vaults::sharing::launch(&args);
+    }
     if let Some(file) = args
         .iter()
         .map(|arg| arg.to_str().map(String::from))
@@ -99,29 +105,16 @@ fn run() -> io::Result<()> {
     let startup = args.is_empty() || args.first().is_some_and(|s| s == "--startup");
     if args.first().is_some_and(|s| s == "tui") {
         args.remove(0);
-    }
-    let no_prompt =
-        args.first().is_some_and(|s| s == "mcp") && args.last().is_some_and(|s| s == "--no-prompt");
-    if no_prompt {
-        args.pop();
-    }
-    if let [command, vault_flag, vault, agent_flag, agent] = args.as_slice() {
-        if command == "mcp"
-            && (vault_flag == "--db" || vault_flag == "--kdbx-vault")
-            && agent_flag == "--agent"
-        {
-            let vault = vaults::aliases::resolve(
-                vault
-                    .to_str()
-                    .ok_or_else(|| io::Error::other("Use a vault UUID or alias"))?,
-            )?;
-            return vaults::sharing::serve_stdio(
-                vault,
-                agent
-                    .to_str()
-                    .ok_or_else(|| io::Error::other("Invalid agent"))?,
-                no_prompt,
-            );
+        if args.first().is_some_and(|s| s == "--db") {
+            let selector = args
+                .get(1)
+                .filter(|_| args.len() == 2)
+                .and_then(|s| s.to_str())
+                .ok_or_else(|| io::Error::other("Usage: chain tui --db UUID|ALIAS"))?;
+            if !file_workspace(|| vaults::registered(selector))? {
+                return Ok(());
+            }
+            args = vec!["--vaults".into()];
         }
     }
     if args.first().is_some_and(|a| a == "--kdbx") && args.len() == 2 {
@@ -358,6 +351,8 @@ fn configuration(args: &[std::ffi::OsString]) -> io::Result<Mode> {
             io::ErrorKind::InvalidInput,
             if cfg!(windows) {
                 "Usage: chain-tui.exe tui [--demo | --kdbx FILE]. See chain-tui.exe help --all."
+            } else if cfg!(target_os = "linux") {
+                "Unknown command. Try chain help --all or chain tui --demo."
             } else {
                 "Usage: chain-tui --demo OR --live --helper /absolute/path/to/signed/chain [--vault UUID|ALIAS]"
             },
@@ -366,7 +361,11 @@ fn configuration(args: &[std::ffi::OsString]) -> io::Result<Mode> {
     if args.len() == 1 && args[0] == "--demo" {
         return Ok(Mode::Demo);
     }
-    if !matches!(args.len(), 3 | 5 | 7) || args[0] != "--live" || args[1] != "--helper" {
+    if cfg!(target_os = "linux")
+        || !matches!(args.len(), 3 | 5 | 7)
+        || args[0] != "--live"
+        || args[1] != "--helper"
+    {
         return Err(invalid());
     }
     #[cfg(not(unix))]

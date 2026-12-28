@@ -94,6 +94,32 @@ class KeePassCommands(unittest.TestCase):
         self.assertEqual(registry.read_text(), "corrupt")
         self.assertEqual([file.read_bytes() for file in files], before)
 
+    @unittest.skipIf(SIGNED, "Uses the standalone portable catalog")
+    def test_portable_agent_config_pins_a_registration_without_unlocking(self):
+        registration = self.command("create")["vault"]
+        self.file.unlink()  # A launcher only needs the registration.
+        env = dict(os.environ, CHAIN_HOME=str(self.home))
+
+        def config(selector, *extra):
+            return subprocess.run(
+                [BINARY, "agent", "config", "--agent", "fixture", "--client", "hermes",
+                 "--db", selector, *extra], stdin=subprocess.DEVNULL,
+                capture_output=True, text=True, env=env, timeout=10)
+
+        key = f"chain-db-{registration}-fixture"
+        for selector in ("synthetic", registration):
+            result = config(selector)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            server = json.loads(result.stdout)["mcp_servers"][key]
+            self.assertEqual(Path(server["command"]), BINARY.resolve())
+            self.assertEqual(server["args"], ["mcp", "--db", registration, "--agent", "fixture"])
+        for invalid in [("unknown",), ("00000000-0000-4000-8000-000000000042",),
+                        (str(self.file),), ("synthetic", "--db", registration)]:
+            result = config(*invalid)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertFalse(result.stdout)
+        self.assertFalse(self.file.exists())
+
     def test_key_backup_is_explicit_redacted_and_bound_to_the_reviewed_image(self):
         self.command("create")
         source = self.root / "synthetic-private-source.data"

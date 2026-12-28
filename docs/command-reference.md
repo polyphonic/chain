@@ -13,11 +13,13 @@ Use `chain help --json` to check your installed edition. For help with a single 
 - On both editions, `chain --vault /absolute/file.kdbx ACTION …` selects a file for supported actions. Put the selector first. A registration UUID for MCP goes after `mcp --db`; a file path goes after `db ACTION`. Never pass a password as a command argument.
 - Bare `chain` opens the startup vault or picker. `chain tui` opens the picker. `chain /absolute/file.kdbx`, `chain --kdbx FILE` and `chain tui --kdbx FILE` open a file. On Mac, `chain tui --vault UUID|ALIAS` opens a Keychain vault. Use `chain tui --demo` alone for sample data. In the terminal, `/` searches, Enter opens, F2 shows owner tools and Ctrl-L locks. See [terminal controls](../terminal/chain-tui/README.md).
 
+On portable builds, `chain tui --db UUID|ALIAS` opens a registered KeePass vault. Find its alias with `chain vault list`.
+
 ## Commands and arguments
 
 <!-- catalog:start -->
 
-The Mac catalog has 141 commands. The portable catalog has 47, including 36 database commands. These counts exclude aliases and startup shortcuts.
+The Mac catalog has 141 commands. The portable catalog has 47, including 35 database commands. These counts exclude aliases and startup shortcuts.
 
 ### MCP arguments
 
@@ -41,7 +43,8 @@ Entries marked **Both** accept the same syntax on Mac and portable builds. Unmar
 
 #### Getting started
 
-- **Both** `chain tui [--demo | --kdbx FILE]`: Open the vault manager.
+- `chain tui [--demo | --kdbx FILE]`: Open the vault manager.
+- **Portable** `chain tui [--demo | --kdbx FILE | --db UUID|ALIAS]`: Open the KeePass vault manager.
 - **Both** `chain menu [--all] [--json]`: Find a command by typing a few words.
 - `chain setup [--name NAME] [--login LABEL [--url URL]]`: Set up a Chain vault in Apple Keychain.
 - `chain doctor [--json]`: Check the Mac installation and dependencies.
@@ -55,7 +58,7 @@ Entries marked **Both** accept the same syntax on Mac and portable builds. Unmar
 - **Both** `chain db change-key FILE --expected-revision TOKEN --yes [--stdin-json]`: Replace the master password and optional key file.
 - **Both** `chain db import FILE SOURCE --format FORMAT [--apply --expected-revision TOKEN] [--stdin-json]`: Preview a CSV or import the reviewed rows.
 - **Both** `chain db merge FILE OTHER --base ANCESTOR --output NEW_FILE [--apply --expected-revision TOKEN] [--stdin-json]`: Preview or save independent edits from two copies.
-- **Both** `chain db clip FILE ID (--field FIELD | --totp) [--stdin-json]`: Copy one field or code on Mac.
+- `chain db clip FILE ID (--field FIELD | --totp) [--stdin-json]`: Copy one field or code on Mac.
 - **Both** `chain db analyze FILE [--stdin-json]`: Check for weak and reused passwords locally.
 - **Both** `chain db status FILE [--stdin-json]`: Check cloud upload and local history capacity.
 - **Both** `chain db audit FILE [--stdin-json]`: Show recent access receipts on this device.
@@ -159,6 +162,7 @@ Entries marked **Both** accept the same syntax on Mac and portable builds. Unmar
 - `chain agent instructions`: Print safe instructions for a Chain MCP client.
 - `chain agent access ((status|enable|disable) (--vault UUID|ALIAS | --db UUID|ALIAS) | (status|pause|resume) --device)`: Manage agent access for a vault or this Mac.
 - `chain agent config (--vault UUID|ALIAS | --db UUID|ALIAS) --agent NAME --client CLIENT [--no-prompt]`: Print a scoped MCP configuration.
+- **Portable** `chain agent config --db UUID|ALIAS --agent NAME --client CLIENT [--no-prompt]`: Print a scoped KeePass MCP configuration.
 - `chain agent reference ID --field FIELD (--vault UUID|ALIAS | --db UUID|ALIAS)`: Make a vault-scoped reference without reading a value.
 - `chain agent resolve URI (--vault UUID|ALIAS | --db UUID|ALIAS)`: Validate a reference and print chain_read arguments.
 - `chain agent monitor --vault UUID|ALIAS --agent NAME [--limit N] [--details]`: Show recent Keychain receipts for one agent.
@@ -347,7 +351,7 @@ The SSH and AWS commands use adopted files. Choose one Keychain UUID or KeePass 
 
 ## MCP calls
 
-Start one server per scope. Ordinary Keychain MCP defaults to the original vault if `--vault` is omitted. For KeePass, open a sharing window and use its registration UUID or alias. On portable builds, keep `mcp --db UUID|ALIAS --agent NAME [--no-prompt]` in that order. `--kdbx-vault` is the legacy spelling. `--no-prompt` denies reads that require approval.
+Start one server per scope. Ordinary Keychain MCP defaults to the original vault if `--vault` is omitted. For KeePass, open a sharing window and use its registration UUID or alias. On portable builds, run `chain agent config --db ALIAS --agent NAME --client CLIENT` to print the launcher with a fixed UUID. `--kdbx-vault` is the legacy spelling for `mcp --db`. `--no-prompt` denies reads that require approval.
 
 ```sh
 chain mcp --vault "$VAULT_ID" --agent build

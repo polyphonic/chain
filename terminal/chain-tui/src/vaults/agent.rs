@@ -17,7 +17,7 @@ pub(crate) fn command(args: &[OsString]) -> io::Result<()> {
         .map(|arg| arg.to_str().map(str::to_owned).ok_or_else(invalid))
         .collect::<io::Result<_>>()?;
     let request = WindowsAgent::parse(words).map_err(|_| invalid())?;
-    let id = super::aliases::registered_id(&request.selector)?.to_string();
+    let id = super::aliases::resolve(&request.selector, true)?.to_string();
     let output = match request.preview(&id).map_err(|_| invalid())? {
         AgentPreview::Config {
             name,
