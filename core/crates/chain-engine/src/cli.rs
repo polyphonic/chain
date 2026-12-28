@@ -187,7 +187,7 @@ fn show(args: &mut Args) -> Result<Show> {
     let id = item_id(&args.positional()?)?;
     let result = if args.flag("--reveal") {
         let field = args.option("--field")?;
-        check(field.is_some() != args.flag("--totp") && field.as_deref().map_or(true, field_name))?;
+        check(field.is_some() != args.flag("--totp") && field.as_deref().is_none_or(field_name))?;
         Show::Read(id, field)
     } else {
         Show::Inspect(id)
@@ -199,7 +199,7 @@ fn show(args: &mut Args) -> Result<Show> {
 fn clip(args: &mut Args) -> Result<(String, Option<String>)> {
     let id = item_id(&args.positional()?)?;
     let field = args.option("--field")?;
-    check(field.is_some() != args.flag("--totp") && field.as_deref().map_or(true, field_name))?;
+    check(field.is_some() != args.flag("--totp") && field.as_deref().is_none_or(field_name))?;
     args.finish()?;
     Ok((id, field))
 }
@@ -945,7 +945,7 @@ fn command(name: &str, args: &mut Args) -> Result<Stage> {
                 let expected = args.option("--expected-revision")?;
                 let apply = args.flag("--yes");
                 let shared = args.flag("--include-any-agent");
-                let hex = expected.as_ref().map_or(true, |r| {
+                let hex = expected.as_ref().is_none_or(|r| {
                     text::character_count(r) == 64
                         && r.len() == 64
                         && r.bytes().all(|b| b.is_ascii_hexdigit())
@@ -1103,28 +1103,25 @@ trait OptionalChecks {
 }
 impl OptionalChecks for Option<String> {
     fn is_none_or_valid(&self) -> bool {
-        self.as_deref().map_or(true, |c| parse_category(c).is_ok())
+        self.as_deref().is_none_or(|c| parse_category(c).is_ok())
     }
     fn is_none_or_agent(&self) -> bool {
-        self.as_deref().map_or(true, |a| valid_agent(a.as_bytes()))
+        self.as_deref().is_none_or(|a| valid_agent(a.as_bytes()))
     }
     fn is_none_or_outcome(&self) -> bool {
-        self.as_deref().map_or(true, |o| {
-            ["started", "succeeded", "denied", "failed"].contains(&o)
-        })
+        self.as_deref()
+            .is_none_or(|o| ["started", "succeeded", "denied", "failed"].contains(&o))
     }
 }
 impl OptionalChecks for Option<&String> {
     fn is_none_or_valid(&self) -> bool {
-        self.map_or(true, |c| parse_category(c).is_ok())
+        self.is_none_or(|c| parse_category(c).is_ok())
     }
     fn is_none_or_agent(&self) -> bool {
-        self.map_or(true, |a| valid_agent(a.as_bytes()))
+        self.is_none_or(|a| valid_agent(a.as_bytes()))
     }
     fn is_none_or_outcome(&self) -> bool {
-        self.map_or(true, |o| {
-            ["started", "succeeded", "denied", "failed"].contains(&o.as_str())
-        })
+        self.is_none_or(|o| ["started", "succeeded", "denied", "failed"].contains(&o.as_str()))
     }
 }
 

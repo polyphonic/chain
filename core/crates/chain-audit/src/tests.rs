@@ -12,6 +12,14 @@ const ID: Uuid = Uuid::from_u128(11);
 const VAULT: Uuid = Uuid::from_u128(19);
 const REV: &str = "00000000-0000-0000-0000-000000000021";
 
+#[test]
+fn apple_receipt_scope_preserves_existing_names() {
+    assert_eq!(
+        apple_receipt_scope("example.group", "example.namespace"),
+        "c4786de77151002781b13a897eca43561ea274ecfa68e8a516ac554e87a829c7"
+    );
+}
+
 fn root() -> tempfile::TempDir {
     #[cfg(unix)]
     let mut b = tempfile::Builder::new();

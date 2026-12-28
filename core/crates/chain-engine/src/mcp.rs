@@ -1006,7 +1006,7 @@ trait NoneOrElse<T> {
 }
 impl<T> NoneOrElse<T> for Option<&T> {
     fn is_none_or_else(&self, f: impl FnOnce(&T) -> bool) -> bool {
-        self.map_or(true, f)
+        self.is_none_or(f)
     }
 }
 /// Finish `chain_read`: the permission snapshot must cover this exact field.

@@ -177,7 +177,8 @@ pub fn range_plan<'a>(
         if ids.len() >= 10_000 || !ids.insert(id.clone()) {
             return Err(Code::InvalidInput);
         }
-        let hash = format!("{:X}", Sha1::digest(password.as_bytes()));
+        let mut hash = crate::hex_lower(&Sha1::digest(password.as_bytes()));
+        hash.make_ascii_uppercase();
         let (prefix, suffix) = hash.split_at(5);
         plan.entry(prefix.to_owned())
             .or_default()
