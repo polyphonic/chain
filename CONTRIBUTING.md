@@ -8,7 +8,7 @@ Changes to vault storage, authentication, agent permissions, signing or distribu
 
 Before starting, contact [Chain support](mailto:support@chainpasswords.com?subject=Chain%20core%20verification) with your GitHub handle, the paths you expect to change and a short explanation of how you will test it. A maintainer will agree on the scope with you and independently check the change against a disposable vault or build. Use the [private security reporting form](https://github.com/polyphonic/chain/security/advisories/new) for vulnerabilities.
 
-The [verification workflow](.github/workflows/verification.yml) flags sensitive paths on a pull request. If it flags an unrelated file, revert that file or split the changes into separate pull requests. If the change needs that file, explain why and link the public discussion if there is one. The warning is advisory. Maintainers verify the final diff, including changes outside the flagged paths.
+The [Core verification check](.github/workflows/verification.yml) lists sensitive areas in its run summary. For pull requests from forks and Dependabot, look there for the warning. On other pull requests, the bot also updates a comment. If the check flags an unrelated file, revert that file or split the changes into separate pull requests. If the change needs that file, explain why and link the public discussion if there is one. The warning is advisory. Maintainers verify the final diff, including changes outside the flagged paths.
 
 ## Testing
 

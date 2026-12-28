@@ -1,9 +1,9 @@
 name: Core verification
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, reopened, synchronize, ready_for_review]
 permissions:
-  pull-requests: write
+  pull-requests: read
 concurrency:
   group: verification-${{ github.event.pull_request.number }}
   cancel-in-progress: true
@@ -11,9 +11,12 @@ jobs:
   advise:
     runs-on: ubuntu-latest
     timeout-minutes: 4
+    outputs:
+      areas: ${{ steps.paths.outputs.areas }}
     steps:
-      # Metadata only. Never check out a fork or run code from the pull request.
+      # Metadata only. Neither job checks out the pull request.
       - name: Identify paths requiring maintainer verification
+        id: paths
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
@@ -21,20 +24,7 @@ jobs:
           python3 - <<'PY'
           import json, os, subprocess
 
-          def api(path, body=None):
-              args = ['gh', 'api', 'repos/' + os.environ['GITHUB_REPOSITORY'] + '/' + path]
-              if body is not None:
-                  args += ['--method', 'PATCH' if path.startswith('issues/comments/') else 'POST', '--input', '-']
-              return json.loads(subprocess.check_output(args, input=json.dumps({'body': body}).encode() if body else None))
-
-          def pages(path):
-              for page in range(1, 31):
-                  rows = api(f'{path}?per_page=100&page={page}')
-                  yield from rows
-                  if len(rows) < 100:
-                      return
-
-          # List only trusted path prefixes in the public comment. Filenames are untrusted.
+          # Only fixed labels may reach the summary, annotations and job outputs.
           sensitive = (
               'core/', 'apple/Sources/', 'apple/chain-apple-library/', 'windows/chain-windows/',
               'integrations/ChainTransport/', 'terminal/chain-tui/src/vaults',
@@ -45,32 +35,74 @@ jobs:
           manifests = {'Cargo.toml', 'Cargo.lock', 'build.rs', 'Package.swift', 'Package.resolved',
                        'package.json', 'package-lock.json', 'pnpm-lock.yaml', 'bun.lock'}
           number = int(os.environ['PR'])
-          files = list(pages(f'pulls/{number}/files'))
+          files = subprocess.check_output([
+              'gh', 'api', '--paginate', f"repos/{os.environ['GITHUB_REPOSITORY']}/pulls/{number}/files?per_page=100",
+              '--jq', '.[] | {filename, previous_filename}',
+          ]).splitlines()
           groups = set()
-          for row in files:
-              for name in (row['filename'], row.get('previous_filename', '')):
+          for line in files:
+              row = json.loads(line)
+              for name in (row['filename'], row['previous_filename'] or ''):
                   groups.update(prefix for prefix in sensitive if name.startswith(prefix))
                   if name.rsplit('/', 1)[-1] in manifests:
                       groups.add('build or dependency manifest')
           if len(files) >= 3000:
               groups.add('large diff: review all paths manually')
-          marker = '<!-- chain-core-verification -->'
-          thread = f'issues/{number}/comments'
-          prior = next((c for c in pages(thread) if c['user']['login'] == 'github-actions[bot]'
-                        and c['body'].startswith(marker)), None)
+          areas = ', '.join(f'`{g}`' for g in sorted(groups))
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
+              print('areas=' + areas, file=output)
           if groups:
-              message = ('**Maintainer verification required**\n\nAffected areas: ' +
-                         ', '.join(f'`{g}`' for g in sorted(groups)) +
+              print('::warning::Maintainer verification required for ' + ', '.join(sorted(groups)))
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as summary:
+              if groups:
+                  print('**Maintainer verification required**\n\nAffected areas: ' + areas, file=summary)
+                  print('\nSee [CONTRIBUTING.md](https://github.com/polyphonic/chain/blob/production/CONTRIBUTING.md) '
+                        'to arrange verification.', file=summary)
+              else:
+                  print('No sensitive paths flagged. Normal review still applies.', file=summary)
+          PY
+  comment:
+    needs: advise
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.user.login != 'dependabot[bot]' &&
+      github.actor != 'dependabot[bot]'
+    permissions:
+      pull-requests: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: Update the maintainer notice
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          AREAS: ${{ needs.advise.outputs.areas }}
+        run: |
+          python3 - <<'PY'
+          import json, os, subprocess
+
+          repo = 'repos/' + os.environ['GITHUB_REPOSITORY']
+          thread = f"{repo}/issues/{int(os.environ['PR'])}/comments"
+          marker = '<!-- chain-core-verification -->'
+          comments = subprocess.check_output([
+              'gh', 'api', '--paginate', thread + '?per_page=100',
+              '--jq', '.[] | select(.user.login == "github-actions[bot]") | {id, body}',
+          ]).splitlines()
+          prior = next((c for c in map(json.loads, comments) if c['body'].startswith(marker)), None)
+          areas = os.environ['AREAS']
+          if areas:
+              message = ('**Maintainer verification required**\n\nAffected areas: ' + areas +
                          '.\n\nPlease revert unrelated files or split them into a separate PR. '
                          'For intentional changes, describe why they are needed and how you tested them. '
                          'See [CONTRIBUTING.md](https://github.com/polyphonic/chain/blob/production/CONTRIBUTING.md) '
                          'to arrange verification. Keep security reports private.')
-              print('::warning::Maintainer verification required for ' + ', '.join(sorted(groups)))
           elif prior:
               message = 'The latest diff no longer touches the flagged paths. Normal review still applies.'
           else:
               raise SystemExit
           text = marker + '\n' + message
           if not prior or prior['body'] != text:
-              api(f"issues/comments/{prior['id']}" if prior else thread, text)
+              path = f"{repo}/issues/comments/{prior['id']}" if prior else thread
+              subprocess.run(['gh', 'api', '--silent', '--method', 'PATCH' if prior else 'POST',
+                              path, '--input', '-'], input=json.dumps({'body': text}).encode(), check=True)
           PY
