@@ -103,7 +103,7 @@ fn snapshot(session: &kdbx::Session) -> io::Result<(Vec<Row>, Vec<Option<Reviewe
                 collection: None,
                 favorite: false,
                 deleted: false,
-                details: "This entry cannot be edited in Chain.".into(),
+                details: format!("Read-only KeePass entry. Inspect the original in KeePass.\nEntry UUID: {id}"),
             });
             reviewed.push(None);
             continue;
@@ -465,7 +465,10 @@ fn browse(
     offer_quick: &mut bool,
     automatic: bool,
 ) -> io::Result<Command> {
-    let session = unlock(store, vault, quick, offer_quick, automatic.then_some(title))?;
+    let mut session = unlock(store, vault, quick, offer_quick, automatic.then_some(title))?;
+    if session.prepare_library()? {
+        store.save_kdbx(vault, &mut session, None)?;
+    }
     let fingerprint = session.fingerprint();
     let (rows, reviewed) = store
         .access(vault, &session)?

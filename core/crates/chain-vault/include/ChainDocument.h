@@ -48,6 +48,8 @@ bool chain_document_authorized_read_for(const ChainDocumentBinding *, const Chai
 // the registered provider image. Serialize reads, coordinate and close once.
 ChainCodes *chain_document_codes(const ChainDocumentBinding *, const ChainDocument *, void *, ChainReceiveJSON);
 bool chain_document_codes_current(const ChainCodes *, const char *id, void *, ChainReceiveJSON);
+bool chain_document_native_code(const ChainDocumentBinding *, const ChainDocument *, const char *id,
+                                void *, ChainReceiveJSON);
 void chain_document_codes_close(ChainCodes *);
 bool chain_document_replace_grants(const ChainDocumentBinding *, const ChainDocument *, const char *id, const char *revision,
                                    const uint8_t *review, size_t length);
@@ -113,6 +115,9 @@ bool chain_document_fields(const char *category, void *context, void (*receive)(
 // Unsubmitted fields, their types, tags and metadata are retained. Save after success.
 bool chain_document_write_fields(ChainDocument *, const char *id, const char *revision, const char *category,
                                  const char *title, const uint8_t *fields, size_t length);
+// Stage missing native groups and Chain metadata for an authenticated owner.
+// Persist only if changed, with the same source checks as any other edit.
+bool chain_document_prepare_library(ChainDocument *, bool *changed);
 bool chain_document_save(ChainDocument *);
 // Three authenticated images of one database. Never overwrites an input.
 ChainDocument *chain_document_merge(const ChainDocument *, const char *base,

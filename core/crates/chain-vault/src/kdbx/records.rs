@@ -12,6 +12,9 @@ use serde_json::Value as Json;
 use std::{collections::BTreeMap, io};
 
 pub(super) const DESCRIPTOR: &str = "chain.v1.keepass.record";
+// A native entry may only have attachments, or no usable credential at all.
+// Never invent field bindings for it. An owner edit can assign a concrete type.
+pub(super) const NATIVE: &str = r#"{"schemaVersion":1,"nativeEntry":true,"fields":{}}"#;
 // This property travels with the Keychain record and wire format only.
 // KDBX has one authoritative pair: Times/Expires and Times/ExpiryTime.
 pub(super) const ENTRY_EXPIRY: &str = "entryExpiryV1";
@@ -238,10 +241,10 @@ fn invalid_descriptor() -> io::Error {
 }
 
 pub(super) fn is_managed(entry: &EntryRef<'_>) -> bool {
-    entry.fields.contains_key(DESCRIPTOR) || future_descriptor(entry)
+    (entry.fields.contains_key(DESCRIPTOR) && entry.get(DESCRIPTOR) != Some(NATIVE)) || future_descriptor(entry)
 }
 
-fn future_descriptor(entry: &EntryRef<'_>) -> bool {
+pub(super) fn future_descriptor(entry: &EntryRef<'_>) -> bool {
     entry.fields.keys().any(|name| {
         name != DESCRIPTOR && name.strip_prefix("chain.v")
             .and_then(|suffix| suffix.strip_suffix(".keepass.record"))
@@ -250,12 +253,25 @@ fn future_descriptor(entry: &EntryRef<'_>) -> bool {
 }
 
 pub(super) fn read(entry: &EntryRef<'_>) -> io::Result<Item> {
+    read_with_revision(entry, super::revision_of(entry)?)
+}
+
+pub(super) fn read_for_setup(entry: &EntryRef<'_>) -> io::Result<Item> {
+    read_with_revision(entry, &entry.id().uuid().to_string())
+}
+
+fn read_with_revision(entry: &EntryRef<'_>, revision: &str) -> io::Result<Item> {
     if future_descriptor(entry) {
         return Err(invalid("Open this entry with a compatible version of Chain"));
     }
     let mut body: Json =
         serde_json::from_str(entry.get(DESCRIPTOR).ok_or_else(invalid_descriptor)?)
             .map_err(|_| invalid_descriptor())?;
+    if !body["summary"].is_object()
+        || ["metadata", "fieldTypes"].iter().any(|key| body.get(key).is_some_and(|v| !v.is_object()))
+    {
+        return Err(invalid_descriptor());
+    }
     let bindings: BTreeMap<String, Binding> = serde_json::from_value(
         body.get_mut("fields")
             .ok_or_else(invalid_descriptor)?
@@ -344,7 +360,7 @@ pub(super) fn read(entry: &EntryRef<'_>) -> io::Result<Item> {
     let modified = entry.times.last_modification.unwrap_or(created);
     body["summary"]["label"] = entry.get_title().ok_or_else(invalid_descriptor)?.into();
     body["summary"]["id"] = entry.id().uuid().to_string().into();
-    body["summary"]["revision"] = super::revision_of(entry)?.into();
+    body["summary"]["revision"] = revision.into();
     body["summary"]["createdAt"] =
         record::date::encode(created.and_utc().timestamp() as f64).into();
     body["summary"]["updatedAt"] =

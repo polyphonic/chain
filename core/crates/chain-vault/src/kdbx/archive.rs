@@ -4,7 +4,7 @@ use super::*;
 use keepass::db::GroupId;
 use record::lifecycle::{archive_marker, prepare};
 
-const ARCHIVE_GROUP: &str = "chain.v1.archive-group";
+pub(super) const ARCHIVE_GROUP: &str = "chain.v1.archive-group";
 
 pub(super) fn initialize(db: &mut Database) {
     let mut add = |name: &str| {
@@ -38,11 +38,14 @@ pub(super) fn group(db: &Database) -> io::Result<Option<GroupId>> {
         return Err(bad());
     };
     let id = GroupId::from_uuid(Uuid::parse_str(raw).map_err(|_| bad())?);
-    let folder = db.group(id).ok_or_else(bad)?;
-    if folder.parent().map(|g| g.id()) != Some(db.root().id())
-        || db.meta.recyclebin_uuid == Some(id.uuid())
-    {
-        return Err(bad());
+    if id == db.root().id() { return Err(bad()); }
+    // A different editor can move Archive into the bin or delete it outright.
+    // Preserve an ordinary move or rename by following the UUID.
+    if db.group(id).is_none() { return Ok(None); }
+    let mut current = Some(id);
+    while let Some(group) = current {
+        if db.meta.recyclebin_uuid == Some(group.uuid()) { return Ok(None); }
+        current = db.group(group).and_then(|g| g.parent().map(|p| p.id()));
     }
     Ok(Some(id))
 }
@@ -104,7 +107,7 @@ impl Session {
         Ok(rows)
     }
 
-    fn in_recycle_bin(&self, parent: GroupId) -> bool {
+    pub(super) fn in_recycle_bin(&self, parent: GroupId) -> bool {
         let Some(bin) = self.database.recycle_bin() else { return false };
         let mut current = Some(parent);
         while let Some(id) = current {

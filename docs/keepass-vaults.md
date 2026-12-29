@@ -6,7 +6,17 @@ In `chain tui`, choose **Add vault** and then **Create in iCloud Drive**. Confir
 
 With iCloud Drive enabled, macOS syncs the encrypted file automatically. On another device, open that file with its master password and any required key file.
 
-New master passwords must be at least 12 UTF-8 bytes long. Store the password and any key file separately from the vault. The first password unlock in the Mac library offers Touch ID for the rest of the session. Quick unlock still requires any key file. Leaving the vault ends enrollment. After seven days or a clock rollback the password is due again.
+New master passwords must be at least 12 UTF-8 bytes long. Store the password and any key file separately from the vault. On Apple devices, choose Touch ID or Face ID in the vault’s Unlock Options. Chain keeps enrollment on that device. You still need any required key file. By default Chain asks for the master password again after 14 days. You can choose 7 days, 30 days or every unlock.
+
+## What changes when you open the library
+
+When you unlock a file in the library, Chain adds a protected `chain.v1.keepass.record` string and a `chain.v1.revision` entry in CustomData where needed. This happens even with agent access off. A login mapping points to KeePass fields such as `UserName` and `Password`. The password stays in its original field. Chain leaves entry UUIDs, groups, timestamps, history and attachments in place.
+
+If you remove the mapping in another editor, Chain adds it again on the next library open. It can’t recover every app-specific choice from the native fields. Entries without a clear mapping get a generic descriptor. Chain preserves damaged and newer descriptors and lists unrecognized active entries as read-only. Check their titles, groups and UUIDs in All Items, then inspect the originals in KeePass.
+
+Chain identifies Archive and the Recycle Bin by UUID. It recreates a missing Archive as an empty group, even if the old one went into the Recycle Bin. A missing enabled Recycle Bin also comes back empty. Chain respects a disabled Recycle Bin. An ordinary group with the same name keeps its contents.
+
+Chain keeps an encrypted copy before saving these changes. Opening an already prepared file leaves its bytes alone. AutoFill, agent requests, backup inspection and one-off list and search commands skip this setup. Agent grants live on the device and require a separate decision. After another editor saves the database, review and grant access again.
 
 ## Why a `.chainlock` file appears
 

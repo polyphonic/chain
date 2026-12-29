@@ -230,6 +230,7 @@ unsafe extern "C" fn chain_document_list(
                     .and_then(|r| r.field(name));
                 Some(serde_json::json!({
                     "id": id, "title": title, "groupID": group,
+                    "nativeCodePeriod": if item.is_none() { codes::native_period(session, id) } else { None },
                     "loginAttachments": attachments,
                     // Older clients use this value to enable password editing.
                     "revision": revision.as_ref().filter(|_| category == Some(Category::Login)),
@@ -774,6 +775,15 @@ unsafe extern "C" fn chain_document_write_fields(
         Ok(())
     })
     .is_some()
+}
+
+#[no_mangle]
+extern "C" fn chain_document_prepare_library(session: &mut Session, changed: &mut bool) -> bool {
+    *changed = false;
+    call(|| {
+        *changed = session.prepare_library()?;
+        Ok(())
+    }).is_some()
 }
 
 #[no_mangle]

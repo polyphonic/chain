@@ -586,7 +586,9 @@ fn execute(request: Request) -> io::Result<Value> {
                         rows.push(json!({"id":id.to_string(), "label":label, "category":record::category_name(item.summary.category),
                                           "groupID":parent, "revision":format!("{}@{image}",item.summary.revision_token())}));
                     }
-                    Err(_) if !trash && !codes && search.is_none() && category.is_none() && tag.is_none() => rows.push(json!({"id":id.to_string(),"label":label,"unsupported":true})),
+                    Err(_) if !trash && !codes && category.is_none() && tag.is_none()
+                        && search.as_ref().is_none_or(|q| label.to_lowercase().contains(&q.to_lowercase())) =>
+                        rows.push(json!({"id":id.to_string(),"label":label,"groupID":parent,"unsupported":true})),
                     _ => {}
                 }
             }

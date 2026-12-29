@@ -4,6 +4,7 @@ mod archive;
 mod ffi;
 mod groups;
 mod import;
+mod maintenance;
 pub use groups::{GroupChange, GroupInfo};
 pub use archive::ArchivedEntry;
 pub use import::ImportPlan;
@@ -334,7 +335,7 @@ impl Session {
             .map(|e| {
                 (
                     e.id().uuid(),
-                    e.get_title().unwrap_or("Untitled").to_owned(),
+                    e.get_title().filter(|s| !s.trim().is_empty()).unwrap_or("Untitled").to_owned(),
                 )
             })
             .collect();
@@ -472,9 +473,9 @@ impl Session {
             while let Some(id) = group {
                 if id == bin.id() {
                     if entry.parent().id() == bin.id() && records::is_managed(&entry) {
-                        let archived = records::read(&entry)?;
+                        let Ok(archived) = records::read(&entry) else { return Ok(None) };
                         if archived.summary.category == Category::Deleted {
-                            record::trash_marker(&archived).map_err(edit_error)?;
+                            if record::trash_marker(&archived).is_err() { return Ok(None); }
                             return Ok(Some(archived));
                         }
                     }
@@ -503,8 +504,17 @@ impl Session {
             .unwrap_or("Untitled");
         // KeePassXC also supports entries containing only a document.
         let password = entry.get_password();
+        // A removed Chain descriptor can leave an API key or recovery code
+        // in Password. Don't turn that value into a grantable login.
+        if revision_of(entry).is_ok() && password.is_some_and(|v| !v.is_empty())
+            && !["UserName", "URL"].iter().any(|key| entry.get(key).is_some_and(|s| !s.is_empty()))
+        {
+            return Err(invalid("This KeePass entry has no verified login mapping"));
+        }
         let document = password.is_none_or(str::is_empty)
-            && (entry.attachments_named().next().is_some() || revision_of(entry).is_ok());
+            && (entry.attachments_named().next().is_some()
+                || entry.get("Notes").is_some_and(|v| !v.is_empty())
+                || (revision_of(entry).is_ok() && entry.get(records::DESCRIPTOR) != Some(records::NATIVE)));
         let mut values = if document {
             Map(vec![("value".into(), entry.get("Notes").filter(|v| !v.is_empty()).unwrap_or(title).to_owned())])
         } else {

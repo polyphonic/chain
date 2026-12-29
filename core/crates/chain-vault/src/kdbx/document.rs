@@ -284,6 +284,35 @@ impl Portable {
         self.xml = apply(&self.xml, vec![(node.range(), String::new())])?;
         Ok(())
     }
+    /// Append only the missing Chain properties. A library open is not an
+    /// entry edit: preserve timestamps, history, binaries and native values.
+    pub(super) fn add_bindings(&mut self, bindings: &[super::maintenance::Binding]) -> io::Result<()> {
+        let doc = parse(&self.xml)?;
+        let entries = versions::nodes(&doc, "Entry")?;
+        let mut edits = Vec::new();
+        for binding in bindings {
+            let entry = *entries.get(&binding.id).ok_or_else(structure)?;
+            let mut additions = String::new();
+            if let Some(descriptor) = &binding.descriptor {
+                if keyed(entry, "String", records::DESCRIPTOR)?.is_some() { return Err(structure()); }
+                set_string(None, records::DESCRIPTOR, descriptor, true, &mut edits, &mut additions)?;
+            }
+            if let Some(revision) = binding.revision {
+                let key = super::REVISION_KEY;
+                let item = format!("<Item><Key>{key}</Key><Value>{revision}</Value></Item>");
+                if let Some(data) = child(entry, "CustomData")? {
+                    if keyed(data, "Item", key)?.is_some() { return Err(structure()); }
+                    edits.push((data.range(), append(data, &item)?));
+                } else {
+                    additions.push_str(&format!("<CustomData>{item}</CustomData>"));
+                }
+            }
+            if !additions.is_empty() { edits.push(insert_at_end(entry, additions)?); }
+        }
+        self.xml = apply(&self.xml, edits)?;
+        Ok(())
+    }
+
     pub(super) fn change(&mut self, id: Uuid, previous: &Item, next: &Item) -> io::Result<()> {
         let mut old = Image::new(previous)?;
         let mut new = Image::new(next)?;
@@ -293,7 +322,9 @@ impl Portable {
         let mut additions = String::new();
         let mut pool = Vec::new();
         let descriptor = keyed(entry, "String", records::DESCRIPTOR)?;
-        let external = descriptor.is_none();
+        let external = descriptor.is_none() || descriptor.and_then(|field| child(field, "Value").ok().flatten())
+            .is_some_and(|v| v.text() == Some(STANDARD.encode(records::NATIVE).as_str())
+                && v.attribute("Protected").is_some_and(|s| s.eq_ignore_ascii_case("true")));
         if let Some(field) = descriptor.filter(|_| old.wallet && new.wallet) {
             let node = required(field, "Value")?;
             let raw = node.text().ok_or_else(structure)?;
