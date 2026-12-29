@@ -73,9 +73,12 @@ public struct PasswordImportDraft: Decodable, Sendable {
     public let title, website, username, password, notes, otp: String
     public let favorite: Bool?
     public let tags: String?
+    public let secureNote: Bool?
+    public let group, custom: String?
 
     public struct Review: Decodable, Sendable {
         public let drafts: [PasswordImportDraft]
+        public let format: String
         public let skipped, ignored: Int
     }
 
