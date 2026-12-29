@@ -1,5 +1,23 @@
 import Foundation
 
+public enum TrashRetention: Int, Codable, CaseIterable, Sendable {
+    case thirty = 30, sixty = 60, ninety = 90, year = 365, never = 0
+
+    public var suffix: String {
+        switch self {
+        case .thirty: ""
+        case .never: "Never"
+        default: String(rawValue)
+        }
+    }
+}
+
+public struct ArchiveDetails: Codable, Sendable {
+    public let category: Category
+    public let tags: [String]
+    public let folder: UUID?
+}
+
 public struct DeletedRecord: Codable, Sendable {
     public let item: ItemSummary
     public let originalCategory: Category
@@ -19,6 +37,23 @@ enum TrashRecord {
 }
 
 public extension AccessController {
+    func inspectArchive(_ id: UUID, expectedRevision: String, caller: Caller) throws -> ArchiveDetails {
+        var observed: ItemSummary?
+        return try perform(caller, .read, item: id, validateReturn: {
+            guard let observed else { throw ChainError.conflict }
+            try self.requireCurrentRecord(observed)
+        }) {
+            guard case .human = caller else { throw ChainError.denied }
+            let item = try store.read(id)
+            guard item.summary.category == .archived, try RecordRevision.matches(item.summary, expected: expectedRevision),
+                  let raw = item.metadata["chain.archive"]?.object?["category"]?.string,
+                  let category = Category(rawValue: raw), category.isActive else { throw ChainError.conflict }
+            observed = item.summary
+            return ArchiveDetails(category: category, tags: item.tags,
+                                  folder: item.metadata[FolderCatalog.itemMetadataKey]?.string.flatMap(UUID.init(uuidString:)))
+        }
+    }
+
     func archivedSummaries(caller: Caller) throws -> [ItemSummary] {
         var before: [ItemSummary] = []
         return try perform(caller, .list, validateReturn: {
@@ -158,13 +193,13 @@ public extension AccessController {
         return rows.sorted { $0.id.uuidString < $1.id.uuidString }
     }
     @discardableResult
-    func moveToTrash(_ id: UUID, expectedRevision: String, caller: Caller) throws -> DeletedRecord {
+    func moveToTrash(_ id: UUID, expectedRevision: String, retention: TrashRetention = .thirty, caller: Caller) throws -> DeletedRecord {
         var saved: SecretItem?
         return try perform(caller, .delete, item: id, validateReturn: { try self.requireStoredRecord(saved) }) {
             guard case .human = caller else { throw ChainError.denied }
             let previous = try store.read(id)
             let time = now()
-            let item = try RustRecord.transition("trash", previous, expected: expectedRevision, now: time)
+            let item = try RustRecord.transition("trash" + retention.suffix, previous, expected: expectedRevision, now: time)
             guard let conditional = store as? any ConditionalSecretStore, conditional.supportsConditionalWrites else { throw ChainError.unsupported }
             try revokeGrantsReferencing(id, caller: caller)
             try unlinkOTPsReferencing(id, caller: caller)

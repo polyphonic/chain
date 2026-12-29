@@ -8,6 +8,7 @@ pub enum Action {
     Archive,
     Unarchive,
     Trash,
+    TrashFor(u16),
     Restore,
     ConsumeRecoveryCode,
     LinkOtp(Option<String>),
@@ -120,11 +121,15 @@ pub fn prepare(
             validate::field_types(&next)?;
             unarchived(&next, &revision)?;
         }
-        Action::Trash => {
-            next.metadata.insert(
-                TRASH_KEY,
-                trash_marker_value(previous.summary.category, updated.floor()),
-            );
+        Action::Trash | Action::TrashFor(_) => {
+            let deleted = updated.floor();
+            let expiry = match action {
+                Action::Trash => deleted + TRASH_RETENTION,
+                Action::TrashFor(0) => TRASH_NEVER,
+                Action::TrashFor(days @ (60 | 90 | 365)) => deleted + f64::from(days) * 86400.0,
+                _ => return Err(Code::InvalidInput),
+            };
+            next.metadata.insert(TRASH_KEY, marker_with_expiry(previous.summary.category, deleted, expiry));
             next.schema_version = next.schema_version.max(3);
             next.summary.linked_login_id = None;
             next.summary.category = Category::Deleted;
@@ -205,6 +210,10 @@ pub(crate) fn run(request: &Json) -> Result<String> {
             request.only_keys(&arguments)?;
             match action {
                 "trash" => Action::Trash,
+                "trash60" => Action::TrashFor(60),
+                "trash90" => Action::TrashFor(90),
+                "trash365" => Action::TrashFor(365),
+                "trashNever" => Action::TrashFor(0),
                 "archive" => Action::Archive,
                 "unarchive" => Action::Unarchive,
                 "restore" => Action::Restore,

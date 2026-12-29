@@ -128,6 +128,12 @@ final class EverydayCredentialTests: XCTestCase {
         XCTAssertTrue(try access.recentlyDeleted(caller: .human).isEmpty)
         XCTAssertTrue(try access.grants(caller: .human).isEmpty)
         XCTAssertThrowsError(try access.archivedSummaries(caller: .agent("synthetic")))
+        let token = try RecordRevision.token(archived.item)
+        XCTAssertThrowsError(try access.inspectArchive(id, expectedRevision: token, caller: .agent("synthetic")))
+        XCTAssertThrowsError(try access.inspectArchive(id, expectedRevision: rev, caller: .human))
+        let details = try access.inspectArchive(id, expectedRevision: token, caller: .human)
+        XCTAssertEqual(details.category, .login)
+        XCTAssertEqual(details.tags, ["work"])
         XCTAssertThrowsError(try access.read(id, field: "password", caller: .human))
         XCTAssertThrowsError(try access.totp(otp.item.summary.id, caller: .human))
         XCTAssertThrowsError(try access.changeArchive(id, expectedRevision: rev, restoring: true, caller: .human))
@@ -163,6 +169,29 @@ final class EverydayCredentialTests: XCTestCase {
         XCTAssertNil(try access.editableRecord(row.id, caller: .human).summary.linkedLoginID)
         XCTAssertEqual(try access.editableRecord(row.id, caller: .human).fields, code.fields)
         XCTAssertTrue(try access.archivedSummaries(caller: .human).isEmpty)
+    }
+
+    func testRetentionTravelsWithDeletionAndControlsRestore() throws {
+        for option in TrashRetention.allCases {
+            var time = Date()
+            let access = AccessController(store: MemoryStore(), audit: MemoryAudit(), now: { time })
+            let item = try CredentialRecord(label: "Synthetic", category: .login, fields: ["password": "synthetic"]).item()
+            try access.create(item, caller: .human)
+            let id = item.summary.id
+            let removed = try access.moveToTrash(id, expectedRevision: RecordRevision.token(item.summary), retention: option, caller: .human)
+            if option == .never {
+                time = time.addingTimeInterval(100 * 365 * 86400)
+                XCTAssertTrue(try access.inspectDeleted(id, expectedRevision: removed.revision, caller: .human).canRestore)
+                try access.restoreDeleted(id, expectedRevision: removed.revision, caller: .human)
+            } else {
+                XCTAssertEqual(removed.expiresAt.timeIntervalSince(removed.deletedAt), Double(option.rawValue) * 86400)
+                time = removed.expiresAt.addingTimeInterval(-1)
+                XCTAssertTrue(try access.inspectDeleted(id, expectedRevision: removed.revision, caller: .human).canRestore)
+                time = removed.expiresAt
+                XCTAssertThrowsError(try access.restoreDeleted(id, expectedRevision: removed.revision, caller: .human))
+                try access.purgeDeleted(id, expectedRevision: removed.revision, caller: .human)
+            }
+        }
     }
 
     func testTrashRestorePreservesFieldsAndNeverRestoresGrantsOrOTPLinks() throws {

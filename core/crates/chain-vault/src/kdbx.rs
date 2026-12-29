@@ -801,9 +801,9 @@ impl Session {
             }
         }
         let previous = self.record(id)?;
-        let invalidate = matches!(action, Action::Trash | Action::Restore);
+        let invalidate = matches!(action, Action::Trash | Action::TrashFor(_) | Action::Restore);
         let unlink =
-            matches!(action, Action::Trash) && previous.summary.category == Category::Login;
+            matches!(action, Action::Trash | Action::TrashFor(_)) && previous.summary.category == Category::Login;
         let next = record::lifecycle::prepare(
             &previous,
             expected,

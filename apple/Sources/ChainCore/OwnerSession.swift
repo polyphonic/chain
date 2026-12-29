@@ -499,6 +499,9 @@ private actor OwnerSessionBackend {
             try access.delete(itemID, expectedRevision: text(params, "expectedRevision"), caller: .human)
             return .object(["deleted": .string(itemID.uuidString.lowercased())])
         case "archive.summaries": try keys(params, []); return try result(access.archivedSummaries(caller: .human))
+        case "archive.inspect":
+            try keys(params, ["id", "expectedRevision"])
+            return try result(access.inspectArchive(id(params), expectedRevision: text(params, "expectedRevision"), caller: .human))
         case "archive.move", "archive.restore":
             try keys(params, ["id", "expectedRevision"])
             return try result(access.changeArchive(id(params), expectedRevision: text(params, "expectedRevision"),
@@ -509,8 +512,9 @@ private actor OwnerSessionBackend {
             try keys(params, ["id", "expectedRevision"])
             return try result(access.inspectDeleted(id(params), expectedRevision: text(params, "expectedRevision"), caller: .human))
         case "trash.move":
-            try keys(params, ["id", "expectedRevision"])
-            return try result(access.moveToTrash(id(params), expectedRevision: text(params, "expectedRevision"), caller: .human))
+            try keys(params, ["id", "expectedRevision", "retentionDays"])
+            guard let retention = TrashRetention(rawValue: try integer(params, "retentionDays", default: 30)) else { throw ChainError.invalidInput }
+            return try result(access.moveToTrash(id(params), expectedRevision: text(params, "expectedRevision"), retention: retention, caller: .human))
         case "trash.restore":
             try keys(params, ["id", "expectedRevision"])
             return try result(access.restoreDeleted(id(params), expectedRevision: text(params, "expectedRevision"), caller: .human))

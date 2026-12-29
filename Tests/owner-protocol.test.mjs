@@ -1158,8 +1158,8 @@ test("interrupted import returns redacted progress and retry reconciles saved re
   assert.deepEqual(
     progress.attempts.map((a) => [a.row, a.category, a.completed]),
     [
-      [2, "password", true],
-      [3, "password", false],
+      [2, "login", true],
+      [3, "login", false],
     ]
   );
   assert.equal(progress.unattemptedCount, 1);
