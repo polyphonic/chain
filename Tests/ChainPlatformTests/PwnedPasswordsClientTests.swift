@@ -32,8 +32,8 @@ final class PwnedPasswordsClientTests: XCTestCase {
     func testAuditedOwnerRangeLookupAndLocalReportStayDistinct() throws {
         let store = MemoryStore(), audit = MemoryAudit()
         let access = AccessController(store: store, audit: audit)
-        let positive = try SecretItem(label: "A", category: .password, fields: ["password": "synthetic-breached-password"])
-        let padded = try SecretItem(label: "B", category: .password, fields: ["password": "synthetic-unseen-password"])
+        let positive = try SecretItem(label: "A", category: .login, fields: ["password": "synthetic-breached-password"])
+        let padded = try SecretItem(label: "B", category: .login, fields: ["password": "synthetic-unseen-password"])
         try store.insert(positive)
         try store.insert(padded)
         let local = try access.passwordHealth(caller: .human)

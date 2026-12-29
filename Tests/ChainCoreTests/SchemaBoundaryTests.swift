@@ -18,7 +18,7 @@ final class SchemaBoundaryTests: XCTestCase {
         }
     }
     func testUnknownBackupRecordAndSummaryFieldsAreNotSilentlyDiscarded() throws {
-        let item = try SecretItem(label: "Synthetic", category: .password, fields: ["password": "synthetic"])
+        let item = try SecretItem(label: "Synthetic", category: .login, fields: ["password": "synthetic"])
         let bundle = try RecoveryBundle(items: [item])
         var root = try object(bundle); root["grants"] = ["synthetic-unsupported-authority"]
         XCTAssertThrowsError(try Codec.decode(RecoveryBundle.self, data(root)))
@@ -45,10 +45,10 @@ final class SchemaBoundaryTests: XCTestCase {
         let epoch = Date(timeIntervalSince1970: 1_800_000_000)
         let metadata: [String: JSONValue] = ["app.extension": .object(["unknown-to-core": .string("synthetic"), "requiresOwnerApproval": .bool(true)])]
         let items = try [
-            SecretItem(label: "Synthetic v1", category: .password, fields: ["password": " e\u{301} synthetic "], now: epoch),
-            SecretItem(label: "Synthetic v2", category: .password, fields: ["password": "synthetic", "username": "hidden"], now: epoch, fieldTypes: ["username": .password]),
-            SecretItem(label: "Synthetic v3", category: .password, fields: ["password": "synthetic"], now: epoch, metadata: metadata),
-            SecretItem(label: "Synthetic v4", category: .password, fields: ["password": "synthetic"], now: epoch, metadata: metadata, storagePolicy: .localOnly),
+            SecretItem(label: "Synthetic v1", category: .login, fields: ["password": " e\u{301} synthetic "], now: epoch),
+            SecretItem(label: "Synthetic v2", category: .login, fields: ["password": "synthetic", "username": "hidden"], now: epoch, fieldTypes: ["username": .password]),
+            SecretItem(label: "Synthetic v3", category: .login, fields: ["password": "synthetic"], now: epoch, metadata: metadata),
+            SecretItem(label: "Synthetic v4", category: .login, fields: ["password": "synthetic"], now: epoch, metadata: metadata, storagePolicy: .localOnly),
         ]
         XCTAssertEqual(items.map(\.schemaVersion), [1, 2, 3, 4])
         let bundle = try RecoveryBundle(items: items, now: epoch), bytes = try Codec.encode(bundle)

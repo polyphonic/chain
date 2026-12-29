@@ -14,7 +14,7 @@ final class MutationReceiptTests: XCTestCase {
         func events() throws -> [AuditEvent] { try base.events() }
     }
     private func record() throws -> CredentialRecord {
-        try CredentialRecord(label: "Synthetic mutation", category: .password, fields: ["password": "synthetic-only"])
+        try CredentialRecord(label: "Synthetic mutation", category: .login, fields: ["password": "synthetic-only"])
     }
     func testCreateRoutesRejectChangedRecordDuringTheirCompletion() throws {
         for route in ["record", "generic", "otp"] {

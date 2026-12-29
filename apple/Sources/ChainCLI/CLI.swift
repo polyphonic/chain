@@ -438,6 +438,20 @@ struct Arguments {
                 try output(["code": controller.consumeRecoveryCode(id, expectedRevision: revision, caller: .human), "state": "used"])
             default: throw ChainError.invalidInput
             }
+        case "archive":
+            let action = try args.command()
+            if action == "list" {
+                try args.finish()
+                try await authenticate(controller)
+                try console.write(controller.archivedSummaries(caller: .human), human: human, format: console.items)
+            } else {
+                let id = try uuid(args.positional())
+                guard ["move", "restore"].contains(action), args.flag("--yes"),
+                      let revision = try args.option("--expected-revision") else { throw ChainError.invalidInput }
+                try args.finish()
+                try await authenticate(controller)
+                try output(controller.changeArchive(id, expectedRevision: revision, restoring: action == "restore", caller: .human).item)
+            }
         case "trash":
             let command = try TrashCommand(&args)
             try await authenticate(controller)
@@ -562,7 +576,7 @@ struct Arguments {
                 try await authenticate(controller)
                 try output(controller.createLogin(login, label: label, caller: .human))
             case "list":
-                try args.finish(); try console.write(controller.list(.human).filter { $0.category == .password }, human: human, format: console.items)
+                try args.finish(); try console.write(controller.list(.human).filter { $0.category == .login }, human: human, format: console.items)
             case "verify":
                 let id = try uuid(args.positional()); try args.finish(); try await authenticate(controller)
                 try output(controller.verifyLogin(id, caller: .human))
@@ -608,7 +622,7 @@ struct Arguments {
             case "add":
                 let label = try args.require("--label")
                 guard let category = Category(rawValue: try args.require("--category")), args.flag("--stdin") else { throw ChainError.invalidInput }
-                let field = try args.option("--field") ?? (category == .password ? "password" : "value")
+                let field = try args.option("--field") ?? (category == .login ? "password" : "value")
                 try args.finish()
                 let secret = try stdinSecret()
                 let item = try CredentialFieldDiagnosis.attributing(record: .object(["version": .integer(1), "label": .string(label), "category": .string(category.rawValue),
@@ -787,7 +801,7 @@ struct Arguments {
                 try await authenticate(controller)
                 var item = try credential.item(label: label)
                 if let linked {
-                    guard try controller.list(.human).contains(where: { $0.id == linked && $0.category == .password })
+                    guard try controller.list(.human).contains(where: { $0.id == linked && $0.category == .login })
                     else { throw ChainError.invalidInput }
                     item.summary.linkedLoginID = linked
                 }

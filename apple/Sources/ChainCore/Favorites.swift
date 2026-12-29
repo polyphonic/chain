@@ -48,7 +48,7 @@ struct LibraryRow: Encodable {
         favorite = try FavoriteMetadata.isFavorite(record)
         if item.category == .secureNote {
             collection = try record.noteCollection
-        } else if item.category == .apiKey && record.metadata["chain"]?.object?["kind"]?.string == "secret" {
+        } else if item.category == .secret {
             collection = "secret"
         } else if item.category == .recoveryCode, record.fields["sourceFile"] != nil {
             collection = "recoveryFile"
@@ -107,7 +107,7 @@ public extension AccessController {
         guard case .human = caller else { throw ChainError.denied }
         func summaries() throws -> [ItemSummary] {
             try checkOperation()
-            let rows = try store.summaries().filter { $0.id != FolderCatalog.recordID && $0.category != .deleted }
+            let rows = try store.summaries().filter { $0.id != FolderCatalog.recordID && $0.category.isActive }
             guard rows.count <= 10_000, Set(rows.map(\.id)).count == rows.count else { throw ChainError.invalidInput }
             return rows.sorted { $0.id.uuidString < $1.id.uuidString }
         }

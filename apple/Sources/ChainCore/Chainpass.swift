@@ -11,7 +11,7 @@ package struct Chainpass {
         var category: Category {
             switch self {
             case .aws: .secureNote
-            case .basic: .password
+            case .basic: .login
             default: .apiKey
             }
         }

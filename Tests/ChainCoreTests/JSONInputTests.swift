@@ -41,7 +41,7 @@ final class JSONInputTests: XCTestCase {
         XCTAssertThrowsError(try JSONInput.preflight(data, maximumBytes: data.count - 1))
     }
     func testUnknownRecordKeysAreNotSilentlyDiscarded() throws {
-        let record = try CredentialRecord(label: "Synthetic", category: .password, fields: ["password": "synthetic"])
+        let record = try CredentialRecord(label: "Synthetic", category: .login, fields: ["password": "synthetic"])
         var json = try XCTUnwrap(JSONValue.encoded(record).object)
         json["pasword"] = .string("synthetic-typo")
         XCTAssertThrowsError(try JSONValue.object(json).decoded(CredentialRecord.self))

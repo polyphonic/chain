@@ -4,14 +4,14 @@ import XCTest
 final class MutationSecurityTests: XCTestCase {
     func testGenericWritesUseStructuredValidationWithoutChangingInvalidUpdates() throws {
         let store = MemoryStore(), access = AccessController(store: store, audit: MemoryAudit())
-        for (category, fields) in [(Category.password, ["value": "synthetic"]),
-                                   (.password, ["password": ""]), (.totp, ["value": "invalid!"]),
-                                   (.creditCard, ["number": "123", "expiryMonth": "99", "expiryYear": "2026"]),
+        for (category, fields) in [(Category.login, ["value": "synthetic"]),
+                                   (.login, ["login": ""]), (.totp, ["value": "invalid!"]),
+                                   (.card, ["number": "123", "expiry": "99/2026"]),
                                    (.apiKey, ["value": "synthetic", "custom": "unclassified"])] {
             XCTAssertThrowsError(try access.create(SecretItem(label: "Synthetic", category: category, fields: fields), caller: .human))
         }
         XCTAssertTrue(try store.summaries().isEmpty)
-        let login = try SecretItem(label: "Synthetic", category: .password, fields: ["password": "synthetic-password"])
+        let login = try SecretItem(label: "Synthetic", category: .login, fields: ["password": "synthetic-password"])
         try access.create(login, caller: .human)
         XCTAssertThrowsError(try access.update(login.summary.id, fields: ["password": ""], caller: .human))
         XCTAssertEqual(try store.read(login.summary.id), login)
@@ -19,13 +19,13 @@ final class MutationSecurityTests: XCTestCase {
     }
 
     func testLegacyPasswordIsConcealedAndExplicitlyRecoverableAndConvertible() throws {
-        let legacy = try SecretItem(label: "Legacy synthetic", category: .password, fields: ["value": "synthetic-old"], fieldTypes: ["value": .plaintext])
+        let legacy = try SecretItem(label: "Legacy synthetic", category: .login, fields: ["value": "synthetic-old"], fieldTypes: ["value": .plaintext])
         let access = AccessController(store: MemoryStore(), audit: MemoryAudit())
         _ = try access.restore(RecoveryBundle(items: [legacy]), caller: .human)
         XCTAssertNil(try access.presentation(legacy.summary.id, caller: .human).fields.first?.value)
         XCTAssertEqual(try access.recoveryBundle(caller: .human).items.first, legacy)
         XCTAssertThrowsError(try access.update(legacy.summary.id, fields: ["value": "synthetic-new"], caller: .human))
-        let converted = try CredentialRecord(label: legacy.summary.label, category: .password, fields: ["password": legacy.fields["value"]!])
+        let converted = try CredentialRecord(label: legacy.summary.label, category: .login, fields: ["password": legacy.fields["value"]!])
         _ = try access.replaceRecord(legacy.summary.id, record: converted, expectedRevision: RecordRevision.token(legacy.summary), caller: .human)
         XCTAssertEqual(try access.record(legacy.summary.id, caller: .human).item.fields["password"], "synthetic-old")
     }

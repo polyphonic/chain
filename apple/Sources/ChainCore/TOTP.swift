@@ -2,7 +2,7 @@ import Foundation
 
 extension SecretItem {
     var hasInlineCode: Bool {
-        summary.category == .password && fields["otp"] != nil && fieldType("otp") == .mfa
+        summary.category == .login && fields["otp"] != nil && fieldType("otp") == .mfa
     }
     func codeProfile() throws -> TOTPCredential {
         if hasInlineCode, let value = fields["otp"] {

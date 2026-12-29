@@ -32,7 +32,7 @@ import XCTest
         defer { session.close(); probe.release.signal() }
         try await session.unlock()
         let ids = [UUID(), UUID(), UUID()]
-        let record = try JSONValue.encoded(CredentialRecord(label: "Synthetic", category: .password, fields: ["password": "synthetic-only"]))
+        let record = try JSONValue.encoded(CredentialRecord(label: "Synthetic", category: .login, fields: ["password": "synthetic-only"]))
         let task = Task {
             if batch {
                 return try await session.request("record.batchCreate", params: ["records": .array(ids.map { .object(["id": .string($0.uuidString), "record": record, "allowDuplicate": .bool(true)]) })])
@@ -64,7 +64,7 @@ import XCTest
             let records = try await session.records()
             XCTAssertEqual(records.count, phase == .started ? 0 : 1)
             // A new operation gets a fresh gate, not the cancelled one's state.
-            let next = try CredentialRecord(label: "Synthetic next", category: .password, fields: ["password": "synthetic-next"])
+            let next = try CredentialRecord(label: "Synthetic next", category: .login, fields: ["password": "synthetic-next"])
             _ = try await session.create(next, id: UUID())
         }
     }

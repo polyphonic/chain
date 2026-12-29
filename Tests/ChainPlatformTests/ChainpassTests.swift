@@ -207,7 +207,7 @@ final class ChainpassTests: XCTestCase {
     func testBasicRejectsConcealedUsernamesAndAmbiguousSeparators() throws {
         for (name, kind) in [("synthetic-user", CredentialFieldType.password), ("JBSWY3DPEHPK3PXP", .mfa),
                              ("synthetic:\u{301}user", .plaintext)] {
-            let item = try SecretItem(id: login, label: "Synthetic", category: .password,
+            let item = try SecretItem(id: login, label: "Synthetic", category: .login,
                                       fields: ["username": name, "password": "synthetic-private", "url": request.destination],
                                       fieldTypes: ["username": kind])
             XCTAssertThrowsError(try ChainpassProvider.perform(request, item, check: {}) { _, _ in

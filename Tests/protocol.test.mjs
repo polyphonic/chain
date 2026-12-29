@@ -272,7 +272,7 @@ test("invalid collected input fails before native authentication or storage", ()
           "--label",
           "Synthetic",
           "--category",
-          "password",
+          "login",
           "--stdin",
         ],
         "",
@@ -408,21 +408,20 @@ test("CLI validation errors name the field without echoing its value", () => {
     const card = {
       version: 1,
       label: "Synthetic card",
-      category: "credit-card",
+      category: "card",
       fields: {
         number: "4111111111111111",
-        expiryMonth: "13\u001b]52;c;c3ludGhldGlj\u0007",
-        expiryYear: "2030",
+        expiry: "13\u001b]52;c;c3ludGhldGlj\u0007",
       },
     };
     const long = "synthetic-long-".repeat(4000);
     for (const [args, input, field] of [
-      [["record", "add", "--stdin-json"], JSON.stringify(card), "expiryMonth"],
+      [["record", "add", "--stdin-json"], JSON.stringify(card), "expiry"],
       [
         ["record", "add", "--stdin-json"],
         JSON.stringify({
           ...card,
-          fields: { ...card.fields, expiryMonth: "12", number: long },
+          fields: { ...card.fields, expiry: "12/2030", number: long },
         }),
         "number",
       ],
@@ -430,7 +429,7 @@ test("CLI validation errors name the field without echoing its value", () => {
         ["record", "add", "--stdin-json"],
         JSON.stringify({
           ...card,
-          fields: { ...card.fields, expiryMonth: "12", "x\u202esecret": "v" },
+          fields: { ...card.fields, expiry: "12/2030", "x\u202esecret": "v" },
         }),
         "fields",
       ],
@@ -456,7 +455,7 @@ test("CLI validation errors name the field without echoing its value", () => {
           "--label",
           "Synthetic",
           "--category",
-          "password",
+          "login",
           "--field",
           "url",
           "--stdin",

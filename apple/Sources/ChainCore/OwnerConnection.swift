@@ -31,6 +31,14 @@ public extension OwnerConnection {
         _ = try await request("record.delete", params: ["id": .string(id.uuidString), "expectedRevision": .string(expectedRevision)])
     }
     func records() async throws -> [ItemSummary] { try await request("record.list").decoded([ItemSummary].self) }
+    func archivedSummaries() async throws -> [ItemSummary] {
+        try await request("archive.summaries").decoded([ItemSummary].self)
+    }
+    func changeArchive(_ id: UUID, expectedRevision: String, restoring: Bool) async throws -> RecordReceipt {
+        try await request(restoring ? "archive.restore" : "archive.move", params: [
+            "id": .string(id.uuidString), "expectedRevision": .string(expectedRevision)
+        ]).decoded(RecordReceipt.self)
+    }
     func recentlyDeleted() async throws -> [DeletedRecord] { try await request("trash.list").decoded([DeletedRecord].self) }
     func recentlyDeletedSummaries() async throws -> [ItemSummary] { try await request("trash.summaries").decoded([ItemSummary].self) }
     func inspectDeleted(_ id: UUID, expectedRevision: String) async throws -> DeletedRecord {

@@ -19,7 +19,7 @@ final class RecordExportTests: XCTestCase {
         let store = MemoryStore(), access = AccessController(store: store, audit: MemoryAudit())
         let folder = try VaultFolder(name: "Synthetic folder")
         _ = try access.replaceFolders([folder], expectedRevision: nil, caller: .human)
-        let login = try SecretItem(label: "Synthetic login", category: .password,
+        let login = try SecretItem(label: "Synthetic login", category: .login,
             fields: ["password": "synthetic-secret-e\u{301}", "username": "", "notes": "  synthetic line\r\nsecond\n"], now: Date(timeIntervalSince1970: 100),
             fieldTypes: ["notes": .password], metadata: ["chain": .object(["folderID": .string(folder.id.uuidString)])], storagePolicy: .localOnly)
         var otp = try TOTPCredential(uri: "otpauth://totp/Synthetic:test?secret=JBSWY3DPEHPK3PXP").item(label: "Synthetic OTP")

@@ -151,7 +151,7 @@ final class ConsoleTests: XCTestCase {
 
     func testShowRevisionWorksForCurrentAndLegacyFieldEdits() throws {
         for legacy in [false, true] {
-            var item = try SecretItem(label: "Synthetic", category: .password,
+            var item = try SecretItem(label: "Synthetic", category: .login,
                                       fields: ["username": "owner", "password": "synthetic-private"])
             if legacy { item.summary.revision = nil }
             let store = MemoryStore(), controller = AccessController(store: store, audit: MemoryAudit())

@@ -498,6 +498,11 @@ private actor OwnerSessionBackend {
             try keys(params, ["id", "expectedRevision"]); let itemID = try id(params)
             try access.delete(itemID, expectedRevision: text(params, "expectedRevision"), caller: .human)
             return .object(["deleted": .string(itemID.uuidString.lowercased())])
+        case "archive.summaries": try keys(params, []); return try result(access.archivedSummaries(caller: .human))
+        case "archive.move", "archive.restore":
+            try keys(params, ["id", "expectedRevision"])
+            return try result(access.changeArchive(id(params), expectedRevision: text(params, "expectedRevision"),
+                                                  restoring: method == "archive.restore", caller: .human))
         case "trash.list": try keys(params, []); return try result(access.recentlyDeleted(caller: .human))
         case "trash.summaries": try keys(params, []); return try result(access.recentlyDeletedSummaries(caller: .human))
         case "trash.inspect":

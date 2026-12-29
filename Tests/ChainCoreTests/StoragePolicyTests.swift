@@ -4,7 +4,7 @@ import XCTest
 final class StoragePolicyTests: XCTestCase {
     func testLocalOnlyIsExplicitVersionedAndPreservedAcrossEditsAndRecovery() throws {
         let store = MemoryStore(), access = AccessController(store: store, audit: MemoryAudit())
-        let record = try CredentialRecord(label: "Synthetic local", category: .password, fields: ["password": "synthetic"], storagePolicy: .localOnly)
+        let record = try CredentialRecord(label: "Synthetic local", category: .login, fields: ["password": "synthetic"], storagePolicy: .localOnly)
         XCTAssertEqual(record.version, 4)
         let id = try access.createRecord(record, caller: .human).item.id
         var original = try access.record(id, caller: .human)
@@ -13,7 +13,7 @@ final class StoragePolicyTests: XCTestCase {
         _ = try access.update(id, fields: ["password": "synthetic-2"], caller: .human)
         original = try access.record(id, caller: .human)
         XCTAssertEqual(original.item.storagePolicy, .localOnly)
-        let sync = try CredentialRecord(label: "Synthetic synced", category: .password, fields: ["password": "synthetic-2"])
+        let sync = try CredentialRecord(label: "Synthetic synced", category: .login, fields: ["password": "synthetic-2"])
         XCTAssertThrowsError(try access.replaceRecord(id, record: sync, caller: .human))
         _ = try access.replaceRecord(id, record: sync, expectedRevision: original.revision, allowStoragePolicyChange: true, caller: .human)
         XCTAssertEqual(try access.record(id, caller: .human).item.storagePolicy, .iCloud)

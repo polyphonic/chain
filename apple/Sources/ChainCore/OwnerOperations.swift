@@ -7,7 +7,7 @@ public extension AccessController {
     internal func validateOTPLink(_ loginID: UUID, policy: RecordStoragePolicy) throws {
         try FolderCatalog.requireUserID(loginID)
         let login = try store.read(loginID)
-        guard login.summary.category == .password else { throw ChainError.invalidInput }
+        guard login.summary.category == .login else { throw ChainError.invalidInput }
         guard login.storagePolicy == policy else { throw ChainError.conflict }
     }
 
@@ -78,7 +78,7 @@ public extension AccessController {
         }) {
             before = try snapshotSummaries()
             var records: [RecordEnvelope] = [], bytes = 0
-            for summary in before where summary.id != FolderCatalog.recordID && summary.category != .deleted {
+            for summary in before where summary.id != FolderCatalog.recordID && summary.category.isActive {
                 try checkOperation()
                 let value = try collectedRecord(summary, caller: caller)
                 bytes += try Codec.encode(value).count
@@ -94,7 +94,7 @@ public extension AccessController {
         try perform(caller, .delete, item: id, validateReturn: { try self.requireRecordAbsent(id) }) {
             guard case .human = caller else { throw ChainError.denied }
             try FolderCatalog.requireUserID(id)
-            let previous = try store.read(id)
+            let previous = try activeRecord(id)
             guard try RecordRevision.matches(previous.summary, expected: expectedRevision) else { throw ChainError.conflict }
             guard let conditional = store as? any ConditionalSecretStore, conditional.supportsConditionalWrites else { throw ChainError.unsupported }
             try revokeGrantsReferencing(id, caller: caller)
@@ -128,7 +128,7 @@ public final class AutoFillReader {
             guard before == (try self.access.changeToken(caller: .human)) else { throw ChainError.conflict }
         }) {
             before = try access.changeToken(caller: .human)
-            let summaries = try access.list(.human).filter { $0.category == .password }
+            let summaries = try access.list(.human).filter { $0.category == .login }
                 .sorted { $0.id.uuidString < $1.id.uuidString }
             guard summaries.count <= 10_000 else { throw ChainError.invalidInput }
             var identities: [AutoFillIdentity] = [], bytes = 0

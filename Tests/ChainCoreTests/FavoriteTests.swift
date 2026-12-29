@@ -93,7 +93,7 @@ final class FavoriteTests: XCTestCase {
             XCTAssertEqual(try store.read(item.summary.id), item)
         }
         let store = MemoryStore(), access = AccessController(store: store, audit: MemoryAudit())
-        var legacy = try SecretItem(label: "Legacy", category: .password, fields: ["value": "synthetic-old-password"])
+        var legacy = try SecretItem(label: "Legacy", category: .login, fields: ["value": "synthetic-old-password"])
         legacy.summary.revision = nil; try store.insert(legacy)
         let token = try RecordRevision.token(legacy.summary)
         XCTAssertTrue(token.hasPrefix("legacy-"))

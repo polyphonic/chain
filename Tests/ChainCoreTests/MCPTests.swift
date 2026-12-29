@@ -39,7 +39,7 @@ final class MCPTests: XCTestCase {
             XCTAssertEqual((reply?["error"] as? [String: Any])?["code"] as? Int, code)
         }
         XCTAssertEqual((try request(server, "tools/call", ["name": "chain_read" + long, "arguments": [:]])?["error"] as? [String: Any])?["code"] as? Int, -32602)
-        let reply = try request(server, "tools/call", ["name": "chain_list", "arguments": ["category": "password" + long]])
+        let reply = try request(server, "tools/call", ["name": "chain_list", "arguments": ["category": "login" + long]])
         XCTAssertEqual((reply?["result"] as? [String: Any])?["isError"] as? Bool, true)
         XCTAssertTrue(try audit.events().isEmpty)
     }
@@ -100,7 +100,7 @@ final class MCPTests: XCTestCase {
                 let item = try SecretItem(label: "Synthetic", category: category, fields: ["custom": value], fieldTypes: ["custom": type])
                 try store.insert(item)
                 let grant = try Grant(agent: "synthetic", itemIDs: [item.summary.id], fields: ["custom"], expiresAt: Date().addingTimeInterval(60))
-                let allowed = [.password, .apiKey, .secureNote, .wifi].contains(category) && [.plaintext, .password, .number].contains(type)
+                let allowed = [.login, .secret, .apiKey, .secureNote, .wifi].contains(category) && [.plaintext, .password, .number].contains(type)
                 if allowed { XCTAssertNoThrow(try access.grantPreview(grant, caller: .human)) }
                 else { XCTAssertThrowsError(try access.grantPreview(grant, caller: .human)) }
                 // A malformed/foreign writer cannot turn a forbidden stored scope into authority.

@@ -81,8 +81,8 @@ final class ImportTitleClashTests: XCTestCase {
     }
 
     func testOlderConsumersStillDecodeRowsWithoutATitle() throws {
-        let plain = try Codec.encode(ImportRow(row: 2, status: "insert", category: .password))
-        XCTAssertEqual(String(decoding: plain, as: UTF8.self), #"{"category":"password","row":2,"status":"insert"}"#)
+        let plain = try Codec.encode(ImportRow(row: 2, status: "insert", category: .login))
+        XCTAssertEqual(String(decoding: plain, as: UTF8.self), #"{"category":"login","row":2,"status":"insert"}"#)
         XCTAssertNil(try Codec.decode(ImportRow.self, plain).label)
     }
 }

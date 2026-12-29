@@ -35,7 +35,7 @@ final class RecordDisclosureTests: XCTestCase {
         func events() throws -> [AuditEvent] { try base.events() }
     }
     private func login(_ number: Int = 0) throws -> SecretItem {
-        try SecretItem(label: "Synthetic \(number)", category: .password, fields: ["username": "synthetic-user", "password": "synthetic-secret"])
+        try SecretItem(label: "Synthetic \(number)", category: .login, fields: ["username": "synthetic-user", "password": "synthetic-secret"])
     }
     private func disclose(_ route: String, id: UUID, access: AccessController, caller: Caller = .human) throws {
         switch route {
@@ -120,7 +120,7 @@ final class RecordDisclosureTests: XCTestCase {
                 guard event.outcome == .succeeded else { return }
                 if event.operation == .list { listCompletions += 1 }
                 if autoFill ? listCompletions == 3 : event.operation == .read && event.itemID == nil {
-                    let replacement = try SecretItem(id: item.summary.id, label: item.summary.label, category: .password,
+                    let replacement = try SecretItem(id: item.summary.id, label: item.summary.label, category: .login,
                         fields: item.fields, now: item.summary.createdAt, fieldTypes: ["username": .password])
                     try store.update(replacement)
                 }

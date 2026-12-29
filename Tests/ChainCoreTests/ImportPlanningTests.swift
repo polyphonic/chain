@@ -102,7 +102,7 @@ final class ImportPlanningTests: XCTestCase {
         for mode in ["duplicate", "oversized", "full", "mismatch"] {
             let store = Store(); try store.base.insert(item)
             if mode == "full" {
-                store.reported = (0..<10_000).map { ItemSummary(id: UUID(), label: "Other \($0)", category: .password, createdAt: item.summary.createdAt, updatedAt: item.summary.updatedAt) }
+                store.reported = (0..<10_000).map { ItemSummary(id: UUID(), label: "Other \($0)", category: .login, createdAt: item.summary.createdAt, updatedAt: item.summary.updatedAt) }
             } else if mode == "mismatch" {
                 var summary = item.summary; summary.revision = UUID(); store.reported = [summary]
             } else { store.reported = Array(repeating: item.summary, count: mode == "duplicate" ? 2 : 10_001) }
@@ -114,7 +114,7 @@ final class ImportPlanningTests: XCTestCase {
         let store = Store()
         var fields = Dictionary(uniqueKeysWithValues: (0..<31).map { ("field\($0)", String(repeating: "x", count: 16_384)) })
         fields["password"] = "synthetic"
-        for number in 0..<100 { try store.base.insert(SecretItem(label: "Synthetic \(number)", category: .password, fields: fields)) }
+        for number in 0..<100 { try store.base.insert(SecretItem(label: "Synthetic \(number)", category: .login, fields: fields)) }
         let input = try input((0..<100).map { "Synthetic \($0),synthetic\n" }.joined())
         try failWithoutWrites(input, store: store, code: .invalidInput)
         XCTAssertLessThan(store.reads, 72); XCTAssertGreaterThan(store.reads, 60)
@@ -139,7 +139,7 @@ final class ImportPlanningTests: XCTestCase {
             let store = Store(), audit = Audit(), input = try input("Synthetic,synthetic\n")
             audit.onEvent = { event in
                 if event.operation == (apply ? .credentialImport : .importPreview) && event.outcome == .succeeded {
-                    try store.base.insert(SecretItem(label: "Concurrent synthetic", category: .password, fields: ["password": "synthetic"]))
+                    try store.base.insert(SecretItem(label: "Concurrent synthetic", category: .login, fields: ["password": "synthetic"]))
                 }
             }
             XCTAssertThrowsError(try AccessController(store: store, audit: audit).importCredentials(input, apply: apply, caller: .human)) {

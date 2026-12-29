@@ -148,7 +148,7 @@ final class AuditTests: XCTestCase {
     }
     func testCompletedWriteAfterDeadlineCannotAuthorizeCredentialDisclosure() throws {
         let root = try directory(), store = MemoryStore()
-        let item = try SecretItem(label: "Synthetic", category: .password, fields: ["password": "synthetic"])
+        let item = try SecretItem(label: "Synthetic", category: .login, fields: ["password": "synthetic"])
         try store.insert(item)
         var clock = 0.0, calls = 0
         let bounded = try FileAudit(directory: root, rotationBytes: 4096, limits: .init(scanSeconds: 1),
@@ -207,7 +207,7 @@ final class AuditTests: XCTestCase {
             XCTAssertThrowsError(try audit.events()) { XCTAssertEqual($0 as? ChainError, .auditFailure) }
             XCTAssertThrowsError(try audit.append(event(1))) { XCTAssertEqual($0 as? ChainError, .auditFailure) }
             XCTAssertEqual(try Data(contentsOf: file), tampered)
-            let store = MemoryStore(), item = try SecretItem(label: "Synthetic", category: .password, fields: ["password": "synthetic"])
+            let store = MemoryStore(), item = try SecretItem(label: "Synthetic", category: .login, fields: ["password": "synthetic"])
             try store.insert(item)
             XCTAssertThrowsError(try AccessController(store: store, audit: audit).read(item.summary.id, field: "password", caller: .human))
         }

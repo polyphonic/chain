@@ -31,7 +31,7 @@ final class FieldTypeTests: XCTestCase {
     func testClipboardSelectsOneFieldAndGeneratesOTPWithoutReturningItsSeed() throws {
         let now = Date(timeIntervalSince1970: 59)
         let store = MemoryStore(), access = AccessController(store: store, audit: MemoryAudit(), now: { now })
-        let record = try CredentialRecord(label: "Synthetic", category: .password,
+        let record = try CredentialRecord(label: "Synthetic", category: .login,
             fields: ["password": " synthetic e\u{301} ", "otp": "JBSWY3DPEHPK3PXP",
                      "file": CredentialAttachment(name: "synthetic.txt", data: Data("synthetic".utf8)).value()],
             fieldTypes: ["otp": .mfa, "file": .attachment])
@@ -49,7 +49,7 @@ final class FieldTypeTests: XCTestCase {
     }
     func testVersionedRoundTripPresentationAndRecovery() throws {
         let attachment = try CredentialAttachment(name: "codes.txt", data: Data("synthetic file".utf8))
-        let record = try CredentialRecord(label: "Typed login", category: .password,
+        let record = try CredentialRecord(label: "Typed login", category: .login,
             fields: ["username": "visible-user", "password": "hidden-password", "backup": "hidden-backup",
                      "otp": "JBSWY3DPEHPK3PXP", "count": "12", "file": attachment.value()],
             fieldTypes: ["username": .plaintext, "password": .password, "backup": .password,

@@ -4,10 +4,10 @@ import ChainRustEngine
 extension Category {
     var rustID: UInt32 {
         switch self {
-        case .password: 1
+        case .login: 1
         case .apiKey: 2
         case .secureNote: 3
-        case .creditCard: 4
+        case .card: 4
         case .walletRecovery: 5
         case .totp: 6
         case .environmentKey: 7
@@ -15,8 +15,9 @@ extension Category {
         case .wifi: 9
         case .recoveryCode: 10
         case .deleted: 11
+        case .archived: 22
         case .passkey: 12
-        case .debitCard: 13
+
         case .loyaltyCard: 14
         case .driversLicense: 15
         case .identityDocument: 16
@@ -25,6 +26,7 @@ extension Category {
         case .serverConnection: 19
         case .databaseConnection: 20
         case .softwareLicense: 21
+        case .secret: 23
         }
     }
 }

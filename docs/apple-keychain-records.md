@@ -2,13 +2,13 @@
 
 An example login in Keychain Access:
 
-| Field | Example |
-| --- | --- |
-| Name | `Chain • Personal • Login • Example Mail` |
-| Kind | `Chain Login` |
-| Account | `bbbbbbbb-1234-4000-8000-000000000002` |
-| Where | `chain.v1.keychain.aaaaaaaa-1234-4000-8000-000000000001.record` |
-| Comments | `category:password schema:1` |
+| Field    | Example                                                         |
+| -------- | --------------------------------------------------------------- |
+| Name     | `Chain • Personal • Login • Example Mail`                       |
+| Kind     | `Chain Login`                                                   |
+| Account  | `bbbbbbbb-1234-4000-8000-000000000002`                          |
+| Where    | `chain.v1.keychain.aaaaaaaa-1234-4000-8000-000000000001.record` |
+| Comments | `category:login schema:1`                                       |
 
 Use a title you are comfortable seeing in Keychain Access. Chain puts the vault name, type and item title in the searchable label. It never builds a label from a password, code, attachment contents or private key. Kind lets people sort by type. Comments give the category and, when known, the payload version. Chain never uses comments to find or decode a record.
 
@@ -16,11 +16,11 @@ Use a title you are comfortable seeing in Keychain Access. Chain puts the vault 
 
 Within the configured access group, Chain stores generic passwords at these addresses:
 
-| Entry | Service (Where) | Account | Storage |
-| --- | --- | --- | --- |
-| Vault | `chain.v1.keychain` | Vault UUID | iCloud Keychain |
+| Entry                  | Service (Where)                         | Account     | Storage                        |
+| ---------------------- | --------------------------------------- | ----------- | ------------------------------ |
+| Vault                  | `chain.v1.keychain`                     | Vault UUID  | iCloud Keychain                |
 | Item or folder catalog | `chain.v1.keychain.<vault UUID>.record` | Record UUID | iCloud Keychain or device only |
-| Agent permission | `chain.v1.keychain.<vault UUID>.grant` | Grant UUID | Device only |
+| Agent permission       | `chain.v1.keychain.<vault UUID>.grant`  | Grant UUID  | Device only                    |
 
 Use lowercase, hyphenated UUIDs in these addresses and when displaying IDs. A rename changes the label and leaves the address intact. Two logins can have the same title. Preserve the exact account spelling for older services with their own lookup rules.
 

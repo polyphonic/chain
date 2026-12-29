@@ -248,7 +248,7 @@ final class DisclosureBoundaryTests: XCTestCase {
     func testFieldDiscoveryUsesOnlyActiveGrantScopesWithoutReadingRecordsOrPrompting() throws {
         let store = Store(), audit = Audit()
         var now = Date(timeIntervalSince1970: 1_800_000_000), reads = 0, approvals = 0
-        let item = try SecretItem(label: "Synthetic", category: .password, fields: ["value": "synthetic-secret", "username": "synthetic-private-name", "café": "synthetic-other-value"])
+        let item = try SecretItem(label: "Synthetic", category: .login, fields: ["value": "synthetic-secret", "username": "synthetic-private-name", "café": "synthetic-other-value"])
         try store.insert(item)
         let onUse = try Grant(agent: "test", audience: .exact, approval: .onUse, itemIDs: [item.summary.id], fields: ["value", "cafe\u{0301}"], expiresAt: now.addingTimeInterval(60), now: now)
         let automatic = try Grant(agent: "test", itemIDs: [item.summary.id], fields: ["value"], expiresAt: now.addingTimeInterval(30), now: now)
@@ -277,7 +277,7 @@ final class DisclosureBoundaryTests: XCTestCase {
         let refreshed = try XCTUnwrap(try page().first?["fieldScopes"] as? [[String: Any]])
         XCTAssertEqual(refreshed.compactMap { $0["approval"] as? String }, ["onUse", "onUse"])
         // A descriptor describes the grant's wire scope, never bypasses a changed field type.
-        let changed = try SecretItem(id: item.summary.id, label: "Synthetic", category: .password,
+        let changed = try SecretItem(id: item.summary.id, label: "Synthetic", category: .login,
                                      fields: ["value": "JBSWY3DPEHPK3PXP"], fieldTypes: ["value": .mfa])
         try store.update(changed)
         let denied = try XCTUnwrap(try call(server, "tools/call", ["name": "chain_read", "arguments": ["id": item.summary.id.uuidString, "field": "value"]])?["result"] as? [String: Any])

@@ -46,7 +46,7 @@ final class HardeningTests: XCTestCase {
             func revokeGrant(_ id: UUID) throws { try base.revokeGrant(id) }
         }
         let store = RacingStore(), audit = MemoryAudit(), access = AccessController(store: store, audit: audit)
-        let item = try SecretItem(label: "Synthetic", category: .password, fields: ["password": "synthetic-never-output"])
+        let item = try SecretItem(label: "Synthetic", category: .login, fields: ["password": "synthetic-never-output"])
         try access.create(item, caller: .human)
         let grant = try Grant(agent: "a", itemIDs: [item.summary.id], fields: ["password"], expiresAt: Date().addingTimeInterval(60))
         try access.grant(grant, caller: .human)
@@ -88,7 +88,7 @@ final class HardeningTests: XCTestCase {
     }
     func testGrantPreviewIsNonMutatingAndRejectsAbsentFields() throws {
         let store = MemoryStore(), access = AccessController(store: store, audit: MemoryAudit())
-        let item = try SecretItem(label: "Synthetic", category: .password, fields: ["username": "synthetic", "password": "synthetic-secret"])
+        let item = try SecretItem(label: "Synthetic", category: .login, fields: ["username": "synthetic", "password": "synthetic-secret"])
         try access.create(item, caller: .human)
         let grant = try Grant(agent: "a", itemIDs: [item.summary.id], fields: ["username"], expiresAt: Date().addingTimeInterval(60))
         let preview = try access.grantPreview(grant, caller: .human)
@@ -110,15 +110,15 @@ final class HardeningTests: XCTestCase {
     }
     func testStructuredRecordsAndDuplicatePolicyPreserveBytes() throws {
         let store = MemoryStore(), access = AccessController(store: store, audit: MemoryAudit())
-        let record = try CredentialRecord(label: "Synthetic GitHub", category: .password,
+        let record = try CredentialRecord(label: "Synthetic GitHub", category: .login,
             fields: ["username": "synthetic", "password": "e\u{301}-synthetic"], tags: ["work"])
         let receipt = try access.createRecord(record, caller: .human)
         XCTAssertThrowsError(try access.createRecord(record, caller: .human)) { XCTAssertEqual($0 as? ChainError, .conflict) }
-        let next = try CredentialRecord(label: "Renamed", category: .password, fields: ["username": "synthetic", "password": "replacement"], tags: ["new"])
+        let next = try CredentialRecord(label: "Renamed", category: .login, fields: ["username": "synthetic", "password": "replacement"], tags: ["new"])
         XCTAssertEqual(try access.replaceRecord(receipt.item.id, record: next, caller: .human).tags, ["new"])
         XCTAssertEqual(try store.read(receipt.item.id).fields["password"], "replacement")
         XCTAssertThrowsError(try access.replaceRecord(receipt.item.id, record: next, caller: .agent("a")))
-        XCTAssertThrowsError(try CredentialRecord(label: "Card", category: .creditCard, fields: ["number": "invalid"]))
+        XCTAssertThrowsError(try CredentialRecord(label: "Card", category: .card, fields: ["number": "invalid"]))
         XCTAssertThrowsError(try CredentialRecord(label: "Key", category: .apiKey, fields: ["value": "synthetic", "typo": "x"]))
     }
     func testPasswordGenerationUsesBoundedASCIIAlphabet() throws {

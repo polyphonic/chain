@@ -33,7 +33,7 @@ final class RestorePlanningTests: XCTestCase {
         func events() throws -> [AuditEvent] { try base.events() }
     }
     private func item(_ label: String = "Synthetic") throws -> SecretItem {
-        try SecretItem(label: label, category: .password, fields: ["password": "synthetic-secret"])
+        try SecretItem(label: label, category: .login, fields: ["password": "synthetic-secret"])
     }
     private func invoke(_ route: String, _ bundle: RecoveryBundle, access: AccessController, apply: Bool) throws -> RestorePlan {
         switch route {
@@ -46,7 +46,7 @@ final class RestorePlanningTests: XCTestCase {
         for mode in ["duplicate", "oversized", "full", "mismatch", "duplicateGrants", "oversizedGrants"] {
             let store = Store(); try store.base.insert(item)
             if mode == "full" {
-                store.reported = (0..<10_000).map { ItemSummary(id: UUID(), label: "Other \($0)", category: .password, createdAt: item.summary.createdAt, updatedAt: item.summary.updatedAt) }
+                store.reported = (0..<10_000).map { ItemSummary(id: UUID(), label: "Other \($0)", category: .login, createdAt: item.summary.createdAt, updatedAt: item.summary.updatedAt) }
             } else if mode == "mismatch" {
                 var summary = item.summary; summary.revision = UUID(); store.reported = [summary]
             } else if mode.hasSuffix("Grants") {
