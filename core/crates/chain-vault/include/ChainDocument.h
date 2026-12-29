@@ -81,6 +81,9 @@ bool chain_document_list(const ChainDocument *, void *context,
 // must consume the bytes synchronously. The metadata list above never includes secrets.
 bool chain_document_wallet_read(const ChainDocument *, const char *id, const char *revision,
                                 void *context, void (*receive)(void *, const uint8_t *, size_t));
+// Inside an authorized owner read. Only unbound custom strings from extraNames.
+bool chain_document_extra_value(const ChainDocument *, const char *id, const char *revision,
+                                const char *name, void *context, ChainReceiveJSON);
 bool chain_document_login_attachment(const ChainDocument *, const char *id, const char *revision,
                                      const char *name, void *context, ChainReceiveJSON);
 // Borrow one binary separately from its bounded record. Neither call saves to disk.

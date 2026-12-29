@@ -244,6 +244,25 @@ pub(super) fn is_managed(entry: &EntryRef<'_>) -> bool {
     (entry.fields.contains_key(DESCRIPTOR) && entry.get(DESCRIPTOR) != Some(NATIVE)) || future_descriptor(entry)
 }
 
+/// Only for records already validated by the owner library. External attributes
+/// are not record fields: a name alone cannot give them a type or grant scope.
+pub(super) fn extra_names(entry: &EntryRef<'_>) -> io::Result<Vec<String>> {
+    let mut names = entry.fields.keys().filter(|key| {
+        let name = key.trim();
+        !name.is_empty() && name == key.as_str() && name.len() <= 256
+            && !name.chars().any(char::is_control) && safe_name(name) == name
+    }).cloned().collect::<std::collections::BTreeSet<_>>();
+    if !names.is_empty() && is_managed(entry) {
+        let body: Json = serde_json::from_str(entry.get(DESCRIPTOR).ok_or_else(invalid_descriptor)?)?;
+        for binding in body["fields"].as_object().ok_or_else(invalid_descriptor)?.values() {
+            if let Some(key) = binding["Text"].as_str() {
+                names.remove(key);
+            }
+        }
+    }
+    Ok(names.into_iter().collect())
+}
+
 pub(super) fn future_descriptor(entry: &EntryRef<'_>) -> bool {
     entry.fields.keys().any(|name| {
         name != DESCRIPTOR && name.strip_prefix("chain.v")
