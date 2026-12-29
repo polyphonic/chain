@@ -426,6 +426,7 @@ fn typed_records_use_native_fields_binaries_and_shared_lifecycle() {
     let rows = s.archived_entries().unwrap();
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0].id, id);
+    assert_eq!(rows[0].destination, folder);
     let rev = s.transition(id, &rows[0].revision, Action::Unarchive).unwrap();
     assert!(s.archived_entries().unwrap().is_empty());
     assert_eq!(s.entry_group(id), Some(folder));

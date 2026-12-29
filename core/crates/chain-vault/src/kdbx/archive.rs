@@ -62,15 +62,27 @@ pub(super) fn contains(db: &Database, parent: GroupId) -> io::Result<bool> {
     Ok(false)
 }
 
-/// Only display metadata leaves the archive. No field values, tags or grants.
+/// Only display metadata leaves the archive. No field values or grants.
 pub struct ArchivedEntry {
     pub id: Uuid,
     pub title: String,
     pub revision: String,
     pub category: Category,
+    pub tags: Vec<String>,
+    pub destination: Uuid,
 }
 
 impl Session {
+    fn restore_destination(&self, id: Uuid) -> Uuid {
+        self.database.entry(EntryId::from_uuid(id))
+            .and_then(|e| {
+                let current = e.parent().id().uuid();
+                if self.group_path(current).is_ok() { Some(current) }
+                else { e.previous_parent().map(|g| g.id().uuid()) }
+            })
+            .filter(|g| self.group_path(*g).is_ok()).unwrap_or_else(|| self.root_id())
+    }
+
     fn archived_record(&self, id: Uuid) -> io::Result<Item> {
         let entry = self.database.entry(EntryId::from_uuid(id))
             .ok_or_else(|| invalid("Archived entry missing"))?;
@@ -102,6 +114,8 @@ impl Session {
                 revision: item.summary.revision_token(),
                 title: item.summary.label,
                 category,
+                tags: item.tags,
+                destination: self.restore_destination(entry.id().uuid()),
             });
         }
         Ok(rows)
@@ -175,13 +189,7 @@ impl Session {
         let mut destinations = Vec::new();
         for (id, old, new) in &changes {
             let to = if restoring {
-                self.database.entry(EntryId::from_uuid(*id))
-                    .and_then(|e| {
-                        let current = e.parent().id().uuid();
-                        if self.group_path(current).is_ok() { Some(current) }
-                        else { e.previous_parent().map(|g| g.id().uuid()) }
-                    })
-                    .filter(|g| self.group_path(*g).is_ok()).unwrap_or_else(|| self.root_id())
+                self.restore_destination(*id)
             } else { archive };
             candidate.change(*id, old, new)?;
             if self.entry_group(*id) != Some(to) { candidate.move_entry(*id, to)?; }

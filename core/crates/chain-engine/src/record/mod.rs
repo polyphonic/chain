@@ -62,6 +62,13 @@ pub const FOLDER_CATALOG_ID: &str = "00000000-0000-0000-0000-000000000003";
 pub const TRASH_KEY: &str = "chain.trash";
 pub const ARCHIVE_KEY: &str = "chain.archive";
 pub const TRASH_RETENTION: f64 = 30.0 * 24.0 * 60.0 * 60.0;
+/// Last second supported by the four-digit ISO 8601 receipt format.
+pub const TRASH_NEVER: f64 = 253_402_300_799.0;
+
+pub fn valid_retention(deleted: f64, expires: f64) -> bool {
+    expires > deleted && (expires == TRASH_NEVER
+        || [30, 60, 90, 365].iter().any(|days| expires - deleted == f64::from(*days) * 86400.0))
+}
 
 pub fn category_name(category: Category) -> &'static str {
     use Category::*;
@@ -784,10 +791,11 @@ pub fn trash_marker(item: &Item) -> Result<TrashMarker> {
     let category = parse_category(field("category")?.str()?)?;
     let deleted_at = date::parse(field("deletedAt")?.str()?)?;
     let expires_at = date::parse(field("expiresAt")?.str()?)?;
-    if version != 1
+    if !matches!(version, 1 | 2)
         || matches!(category, Category::Deleted | Category::Archived)
         || deleted_at < item.summary.created_at.floor()
-        || expires_at - deleted_at != TRASH_RETENTION
+        || !valid_retention(deleted_at, expires_at)
+        || (version == 1) != (expires_at - deleted_at == TRASH_RETENTION)
     {
         return Err(Code::InvalidInput);
     }
@@ -798,8 +806,11 @@ pub fn trash_marker(item: &Item) -> Result<TrashMarker> {
     })
 }
 pub fn trash_marker_value(category: Category, at: f64) -> Value {
+    marker_with_expiry(category, at, at + TRASH_RETENTION)
+}
+fn marker_with_expiry(category: Category, at: f64, expiry: f64) -> Value {
     Value::Object(Map(vec![
-        ("version".into(), Value::Integer(1)),
+        ("version".into(), Value::Integer(if expiry - at == TRASH_RETENTION { 1 } else { 2 })),
         (
             "category".into(),
             Value::String(category_name(category).into()),
@@ -807,7 +818,7 @@ pub fn trash_marker_value(category: Category, at: f64) -> Value {
         ("deletedAt".into(), Value::String(date::encode(at))),
         (
             "expiresAt".into(),
-            Value::String(date::encode(at + TRASH_RETENTION)),
+            Value::String(date::encode(expiry)),
         ),
     ]))
 }
@@ -988,12 +999,7 @@ impl Interchange {
 /// The validated tombstone marker as canonical JSON.
 pub fn trash_marker_value_of(item: &Item) -> Result<String> {
     let marker = trash_marker(item)?;
-    Ok(trash_marker_value(marker.category, marker.deleted_at)
-        .encode()
-        .replace(
-            &encode_string(&date::encode(marker.deleted_at + TRASH_RETENTION)),
-            &encode_string(&date::encode(marker.expires_at)),
-        ))
+    Ok(marker_with_expiry(marker.category, marker.deleted_at, marker.expires_at).encode())
 }
 
 impl Interchange {

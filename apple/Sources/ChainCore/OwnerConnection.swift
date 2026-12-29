@@ -34,6 +34,9 @@ public extension OwnerConnection {
     func archivedSummaries() async throws -> [ItemSummary] {
         try await request("archive.summaries").decoded([ItemSummary].self)
     }
+    func inspectArchive(_ id: UUID, expectedRevision: String) async throws -> ArchiveDetails {
+        try await request("archive.inspect", params: ["id": .string(id.uuidString), "expectedRevision": .string(expectedRevision)]).decoded(ArchiveDetails.self)
+    }
     func changeArchive(_ id: UUID, expectedRevision: String, restoring: Bool) async throws -> RecordReceipt {
         try await request(restoring ? "archive.restore" : "archive.move", params: [
             "id": .string(id.uuidString), "expectedRevision": .string(expectedRevision)
@@ -44,8 +47,10 @@ public extension OwnerConnection {
     func inspectDeleted(_ id: UUID, expectedRevision: String) async throws -> DeletedRecord {
         try await request("trash.inspect", params: ["id": .string(id.uuidString), "expectedRevision": .string(expectedRevision)]).decoded(DeletedRecord.self)
     }
-    func moveToTrash(_ id: UUID, expectedRevision: String) async throws -> DeletedRecord {
-        try await request("trash.move", params: ["id": .string(id.uuidString), "expectedRevision": .string(expectedRevision)]).decoded(DeletedRecord.self)
+    func moveToTrash(_ id: UUID, expectedRevision: String, retention: TrashRetention = .thirty) async throws -> DeletedRecord {
+        var params: [String: JSONValue] = ["id": .string(id.uuidString), "expectedRevision": .string(expectedRevision)]
+        if retention != .thirty { params["retentionDays"] = .integer(Int64(retention.rawValue)) }
+        return try await request("trash.move", params: params).decoded(DeletedRecord.self)
     }
     func restoreDeleted(_ id: UUID, expectedRevision: String) async throws -> RecordReceipt {
         try await request("trash.restore", params: ["id": .string(id.uuidString), "expectedRevision": .string(expectedRevision)]).decoded(RecordReceipt.self)

@@ -717,7 +717,7 @@ impl Deleted {
             || result.original_category == Category::Deleted
             || !result.item.id.eq_ignore_ascii_case(&expected.id)
             || !valid_revision(&result.item, &result.revision)
-            || timestamp(&result.expires_at)? - timestamp(&result.deleted_at)? != 30. * 24. * 3600.
+            || !crate::record::valid_retention(timestamp(&result.deleted_at)?, timestamp(&result.expires_at)?)
             || timestamp(&result.deleted_at)? < timestamp(&result.item.created_at)?
         {
             return Err(Invalid::Malformed);

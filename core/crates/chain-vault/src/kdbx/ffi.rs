@@ -290,6 +290,7 @@ unsafe extern "C" fn chain_document_list(
             .collect();
         rows.extend(session.archived_entries()?.into_iter().map(|row| serde_json::json!({
             "id": row.id, "title": row.title, "category": "archived", "favorite": false,
+            "tags": row.tags, "groupID": row.destination,
             "recordRevision": row.revision, "originalCategory": record::category_name(row.category)
         })));
         let bytes = serde_json::to_vec(&rows)?;
@@ -750,7 +751,7 @@ unsafe extern "C" fn chain_document_transition(
             "trash.expire" => {
                 let marker = record::trash_marker(&session.record(id)?).map_err(edit_error)?;
                 let now = keepass::db::Times::now().and_utc().timestamp() as f64;
-                if now < marker.expires_at {
+                if marker.expires_at == record::TRASH_NEVER || now < marker.expires_at {
                     return Err(invalid("Record still recoverable"));
                 }
                 session.purge(id, unsafe { text(revision)? })?;
@@ -765,6 +766,14 @@ unsafe extern "C" fn chain_document_transition(
             "archive.move" => Action::Archive,
             "archive.restore" => Action::Unarchive,
             "trash.move" => Action::Trash,
+            "trash.move60" => Action::TrashFor(60),
+            "trash.move90" => Action::TrashFor(90),
+            "trash.move365" => Action::TrashFor(365),
+            "trash.moveNever" => Action::TrashFor(0),
+            raw if raw.starts_with("tags.replace:") => {
+                let tags: Vec<String> = serde_json::from_str(&raw["tags.replace:".len()..])?;
+                return session.edit(id, unsafe { text(revision)? }, Mutation::Tags(&tags));
+            }
             "trash.restore" => Action::Restore,
             "recovery.consume" => Action::ConsumeRecoveryCode,
             _ => return Err(invalid("Unsupported record operation")),
