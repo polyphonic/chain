@@ -134,6 +134,14 @@ fn rows(data: &[u8], drafts: bool) -> Result<Vec<Vec<String>>> {
 
 /// Project an explicitly selected password CSV into editable app drafts.
 pub fn password_drafts(data: &[u8]) -> Result<String> {
+    password_projection(data, false)
+}
+
+pub fn password_review(data: &[u8]) -> Result<String> {
+    password_projection(data, true)
+}
+
+fn password_projection(data: &[u8], review: bool) -> Result<String> {
     use super::json::{encode_array, encode_object, encode_string};
     let mut rows = rows(data, true)?
         .into_iter()
@@ -148,7 +156,7 @@ pub fn password_drafts(data: &[u8]) -> Result<String> {
             .iter()
             .find_map(|name| columns.iter().position(|h| h == name))
     };
-    let password = index(&["password"]).ok_or(Code::Unsupported)?;
+    let password = index(&["password", "login_password"]).ok_or(Code::Unsupported)?;
     let username = index(&["username", "login", "login_username", "email"]);
     let fields = [
         ("title", index(&["title", "name"])),
@@ -156,20 +164,43 @@ pub fn password_drafts(data: &[u8]) -> Result<String> {
         ("username", username),
         ("password", Some(password)),
         ("notes", index(&["notes", "note", "extra"])),
-        ("otp", index(&["otpauth", "otp", "totp"])),
+        ("otp", index(&["otpauth", "otp", "totp", "login_totp", "one-time password"])),
     ];
-    Ok(encode_array(rows.filter_map(|row| {
+    let archived = index(&["archived"]);
+    let favorite = index(&["favorite", "fav"]);
+    let kind = index(&["type"]);
+    let tags = index(&["tags"]);
+    let mut skipped = 0usize;
+    let mut ignored = 0usize;
+    let drafts = encode_array(rows.filter_map(|row| {
         let value = |i: Option<usize>| i.and_then(|n| row.get(n)).map_or("", String::as_str);
-        if value(username).is_empty() && value(Some(password)).is_empty() {
+        let inactive = !matches!(value(archived).trim().to_ascii_lowercase().as_str(), "" | "false" | "no" | "0");
+        let non_login = columns[password] == "login_password"
+            && !matches!(value(kind).trim().to_ascii_lowercase().as_str(), "" | "login");
+        if (value(username).is_empty() && value(Some(password)).is_empty()) || inactive || non_login {
+            skipped += 1;
             return None;
         }
-        Some(encode_object(
-            fields
-                .iter()
-                .map(|(name, i)| ((*name).to_owned(), encode_string(value(*i))))
-                .collect(),
-        ))
-    })))
+        let mut out: Vec<_> = fields.iter()
+            .map(|(name, i)| ((*name).to_owned(), encode_string(value(*i))))
+            .collect();
+        if review {
+            let starred = matches!(value(favorite).trim().to_ascii_lowercase().as_str(), "true" | "yes" | "1");
+            out.push(("favorite".into(), starred.to_string()));
+            out.push(("tags".into(), encode_string(value(tags))));
+            ignored += row.iter().enumerate().filter(|(i, v)| {
+                !v.is_empty() && ![favorite, archived, tags, kind].contains(&Some(*i))
+                    && !fields.iter().any(|(_, field)| *field == Some(*i))
+            }).count();
+        }
+        Some(encode_object(out))
+    }));
+    if !review { return Ok(drafts); }
+    Ok(encode_object(vec![
+        ("drafts".into(), drafts),
+        ("skipped".into(), skipped.to_string()),
+        ("ignored".into(), ignored.to_string()),
+    ]))
 }
 
 /// `CredentialImport(data:format:)`.

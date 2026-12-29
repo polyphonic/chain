@@ -97,6 +97,7 @@ pub fn run(operation: u32, input: &[u8]) -> Result<Option<String>, Code> {
         }
         89 => return super::autofill::selection(&json::parse(input)?).map(Some),
         85 => return super::csv::password_drafts(input).map(Some),
+        101 => return super::csv::password_review(input).map(Some),
         86 => {
             let row = json::parse(input)?;
             let field = |name| row.get(name).ok_or(Code::InvalidInput)?.str();
