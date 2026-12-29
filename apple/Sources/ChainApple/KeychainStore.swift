@@ -139,6 +139,90 @@ public final class KeychainStore: VaultStore, VaultCatalog, ConditionalSecretSto
         try itemRows().map(\.summary).sorted { $0.createdAt < $1.createdAt }
     }
 
+    static func storedSummary(_ data: Data) throws -> ItemSummary {
+        do { return try Codec.decode(ItemSummary.self, data) }
+        catch {
+            var header = try Codec.decode([String: JSONValue].self, data)
+            guard let old = header["category"]?.string, let current = legacyCategory(old),
+                  try Codec.encode(header) == data else { throw error }
+            header["category"] = .string(current.rawValue)
+            let summary = try JSONValue.object(header).decoded(ItemSummary.self)
+            guard try JSONValue.encoded(summary) == .object(header) else { throw ChainError.storageFailure }
+            return summary
+        }
+    }
+
+    // Only the Keychain adapter reads pre-login category names. New records,
+    // imports, agent requests and the wire protocol keep the current schema.
+    private static func legacyCategory(_ name: String) -> ChainCore.Category? {
+        switch name {
+        case "password": .login
+        case "credit-card", "debit-card": .card
+        default: nil
+        }
+    }
+
+    static func storedRecord(_ data: Data, header: Data) throws -> SecretItem {
+        if let item = try? Codec.decode(SecretItem.self, data) {
+            guard try Codec.encode(item.summary) == header else { throw ChainError.storageFailure }
+            if item.summary.category != .deleted ||
+                legacyCategory(item.metadata["chain.trash"]?.object?["category"]?.string ?? "") == nil { return item }
+        }
+        let reviewed = try storedSummary(header)
+        var body = try Codec.decode([String: JSONValue].self, data)
+        guard var summary = body["summary"]?.object, try Codec.encode(summary) == header,
+              var old = summary["category"]?.string else { throw ChainError.storageFailure }
+        if reviewed.category == .deleted {
+            guard var metadata = body["metadata"]?.object, var marker = metadata["chain.trash"]?.object,
+                  let name = marker["category"]?.string, let kind = legacyCategory(name) else { throw ChainError.invalidInput }
+            old = name
+            marker["category"] = .string(kind.rawValue)
+            metadata["chain.trash"] = .object(marker)
+            body["metadata"] = .object(metadata)
+        } else {
+            guard legacyCategory(old) == reviewed.category else { throw ChainError.invalidInput }
+            summary["category"] = .string(reviewed.category.rawValue)
+            body["summary"] = .object(summary)
+        }
+        if legacyCategory(old) == .card {
+            guard var fields = body["fields"]?.object, fields["expiry"] == nil, fields["cardType"] == nil,
+                  let month = fields.removeValue(forKey: "expiryMonth")?.string,
+                  (1...2).contains(month.utf8.count), month.utf8.allSatisfy({ (48...57).contains($0) }),
+                  let m = Int(month), (1...12).contains(m),
+                  let year = fields.removeValue(forKey: "expiryYear")?.string, year.utf8.count == 4,
+                  year.utf8.allSatisfy({ (48...57).contains($0) }), let y = Int(year), y >= 2000
+            else { throw ChainError.invalidInput }
+            fields["expiry"] = .string(String(format: "%02d", m) + "/" + year)
+            fields["cardType"] = .string(old == "credit-card" ? "credit" : "debit")
+            body["fields"] = .object(fields)
+            if var types = body["fieldTypes"]?.object {
+                guard types["expiry"] == nil, types["cardType"] == nil else { throw ChainError.invalidInput }
+                let parts = ["expiryMonth", "expiryYear"].compactMap { types.removeValue(forKey: $0) }
+                guard parts.allSatisfy({ [.string("plaintext"), .string("number"), .string("password")].contains($0) })
+                else { throw ChainError.invalidInput }
+                if !parts.isEmpty { types["expiry"] = .string(parts.contains(.string("password")) ? "password" : "plaintext") }
+                body["fieldTypes"] = .object(types)
+            }
+        }
+        let item = try JSONValue.object(body).decoded(SecretItem.self)
+        guard item.summary == reviewed else { throw ChainError.storageFailure }
+        return item
+    }
+
+    // Match the exact stored revision, including the original category spelling.
+    // A read alone must never rewrite a credential.
+    private func matchingHeader(_ expected: SecretItem) throws -> Data {
+        let canonical = try Codec.encode(expected.summary)
+        guard storage == .iCloud, [.login, .card].contains(expected.summary.category) else { return canonical }
+        let rows = try itemRows(expected.summary.id)
+        guard rows.count == 1, let row = rows.first, row.summary == expected.summary,
+              let header = row.attributes[kSecAttrGeneric as String] as? Data else { throw ChainError.conflict }
+        if canonical != header {
+            guard try read(expected.summary.id) == expected else { throw ChainError.conflict }
+        }
+        return header
+    }
+
     public func summary(_ id: UUID) throws -> ItemSummary? {
         let rows = try itemRows(id)
         guard let row = rows.first else { return nil }
@@ -159,7 +243,7 @@ public final class KeychainStore: VaultStore, VaultCatalog, ConditionalSecretSto
         var ids = Set<UUID>()
         return try rows.map {
             guard let data = $0[kSecAttrGeneric as String] as? Data else { throw ChainError.storageFailure }
-            let summary = try Codec.decode(ItemSummary.self, data)
+            let summary = try Self.storedSummary(data)
             guard let account = $0[kSecAttrAccount as String] as? String,
                   UUID(uuidString: account) == summary.id, !summary.label.isEmpty,
                   summary.label.utf8.count <= 256, summary.updatedAt >= summary.createdAt else { throw ChainError.storageFailure }
@@ -200,12 +284,16 @@ public final class KeychainStore: VaultStore, VaultCatalog, ConditionalSecretSto
         } else {
             guard let value = result as? Data else { throw ChainError.storageFailure }; data = value
         }
-        let item = try Codec.decode(SecretItem.self, data)
-        guard item.summary.id == id else { throw ChainError.storageFailure }
+        let item: SecretItem
         if let attributes {
-            guard (attributes[kSecAttrSynchronizable as String] as? Bool ?? false) == (item.storagePolicy == .iCloud),
-                  attributes[kSecAttrGeneric as String] as? Data == (try Codec.encode(item.summary)) else { throw ChainError.storageFailure }
+            guard let header = attributes[kSecAttrGeneric as String] as? Data else { throw ChainError.storageFailure }
+            item = try Self.storedRecord(data, header: header)
+            guard (attributes[kSecAttrSynchronizable as String] as? Bool ?? false) == (item.storagePolicy == .iCloud)
+            else { throw ChainError.storageFailure }
+        } else {
+            item = try Codec.decode(SecretItem.self, data)
         }
+        guard item.summary.id == id else { throw ChainError.storageFailure }
         return item
     }
 
@@ -265,7 +353,7 @@ public final class KeychainStore: VaultStore, VaultCatalog, ConditionalSecretSto
         }
         _ = try Codec.decode(SecretItem.self, Codec.encode(item))
         var q = query("record", item.summary.id, policy: expected.storagePolicy)
-        q[kSecAttrGeneric as String] = try Codec.encode(expected.summary)
+        q[kSecAttrGeneric as String] = try matchingHeader(expected)
         var attributes = try itemAttributes(item, vaultName: vaultDescriptor().name)
         attributes[kSecValueData as String] = try Codec.encode(item)
         attributes.merge(try storageAttributes(item.storagePolicy)) { _, new in new }
@@ -275,7 +363,7 @@ public final class KeychainStore: VaultStore, VaultCatalog, ConditionalSecretSto
     }
     public func delete(_ id: UUID, matching expected: SecretItem) throws {
         guard id == expected.summary.id else { throw ChainError.invalidInput }
-        var q = query("record", id, policy: expected.storagePolicy); q[kSecAttrGeneric as String] = try Codec.encode(expected.summary)
+        var q = query("record", id, policy: expected.storagePolicy); q[kSecAttrGeneric as String] = try matchingHeader(expected)
         let status = SecItemDelete(q as CFDictionary)
         if status == errSecItemNotFound { throw ChainError.conflict }
         try check(status)
