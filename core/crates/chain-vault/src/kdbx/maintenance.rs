@@ -15,6 +15,10 @@ fn binding(entry: &EntryRef<'_>) -> Option<Binding> {
     }
     let id = entry.id().uuid();
     let revision = (!entry.custom_data.contains_key(REVISION_KEY)).then_some(id);
+    if revision.is_none() {
+        // Unknown or invalid revisions belong to the originating editor.
+        Uuid::parse_str(revision_of(entry).ok()?).ok()?;
+    }
     let descriptor = if entry.fields.contains_key(records::DESCRIPTOR) {
         // Preserve unknown or damaged descriptors verbatim. Only restore a
         // missing revision if the existing mapping can be fully validated.

@@ -9,6 +9,57 @@ const DESCRIPTOR: &str = "chain.v1.keepass.record";
 const REVISION: &str = "chain.v1.revision";
 
 #[test]
+fn damaged_siblings_only_block_changes_to_the_referenced_login() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("siblings.kdbx");
+    let master = common::password();
+    let factors = || key(&master, None).unwrap();
+    let mut session = Session::create(&path, "Fixture", factors()).unwrap();
+    let related = session
+        .add_login("Linked", "tester", &common::password())
+        .unwrap();
+    let ordinary = session
+        .add_login("Unrelated", "tester", &common::password())
+        .unwrap();
+    session.save_in(dir.path(), None).unwrap();
+    let mut db = Database::open(&mut fs::File::open(&path).unwrap(), factors()).unwrap();
+    let damaged = format!(r#"{{"summary":{{"linkedLoginID":"{related}"}}}}"#);
+    let id = {
+        let mut root = db.root_mut();
+        let mut entry = root.add_entry();
+        entry.set_protected(DESCRIPTOR, &damaged);
+        entry.id()
+    };
+    db.save(&mut fs::File::create(&path).unwrap(), factors())
+        .unwrap();
+    let mut session = Session::open(&path, factors(), None).unwrap();
+    session.prepare_library().unwrap();
+    let revision = session.password_revision(related).unwrap();
+    assert!(session
+        .transition(related, &revision, Action::Archive)
+        .is_err());
+    assert!(session
+        .transition(related, &revision, Action::Trash)
+        .is_err());
+    let revision = session.password_revision(ordinary).unwrap();
+    let archived = session
+        .transition(ordinary, &revision, Action::Archive)
+        .unwrap();
+    let restored = session
+        .transition(ordinary, &archived, Action::Unarchive)
+        .unwrap();
+    session
+        .transition(ordinary, &restored, Action::Trash)
+        .unwrap();
+    session.save_in(dir.path(), None).unwrap();
+    let db = Database::open(&mut fs::File::open(&path).unwrap(), factors()).unwrap();
+    assert_eq!(
+        db.entry(id).unwrap().get(DESCRIPTOR),
+        Some(damaged.as_str())
+    );
+}
+
+#[test]
 fn missing_groups_return_empty_and_deleted_entries_stay_deleted() {
     for permanent in [false, true] {
         let dir = tempfile::tempdir().unwrap();

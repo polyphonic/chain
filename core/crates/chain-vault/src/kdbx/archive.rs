@@ -141,7 +141,7 @@ impl Session {
                 if self.in_recycle_bin(entry.parent().id()) { continue; }
                 if contains(&self.database, entry.parent().id())? && !restoring { continue; }
                 if restoring && self.archived_record(entry.id().uuid()).is_err() { continue; }
-                let code = records::read(&entry)?;
+                let Some(code) = records::read_sibling(&entry, &changes[0].1.summary.id)? else { continue };
                 let linked = if restoring {
                     code.summary.category == Category::Archived
                         && archive_marker(&code).map_err(edit_error)?.1.as_ref() == Some(&changes[0].1.summary.id)

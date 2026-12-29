@@ -256,6 +256,31 @@ pub(super) fn read(entry: &EntryRef<'_>) -> io::Result<Item> {
     read_with_revision(entry, super::revision_of(entry)?)
 }
 
+/// A damaged sibling must not block an unrelated login. If the descriptor
+/// still points at this login, leave both records untouched for repair.
+pub(super) fn read_sibling(entry: &EntryRef<'_>, login: &str) -> io::Result<Option<Item>> {
+    match read(entry) {
+        Ok(item) => Ok(Some(item)),
+        Err(error) => {
+            for (key, value) in &entry.fields {
+                if !key.starts_with("chain.v") || !key.ends_with(".keepass.record") {
+                    continue;
+                }
+                let text = value.get();
+                if text.to_ascii_lowercase().contains(&login.to_ascii_lowercase())
+                    || serde_json::from_str::<Json>(text).ok().is_some_and(|data| {
+                        data["summary"]["linkedLoginID"].as_str()
+                            .is_some_and(|id| id.eq_ignore_ascii_case(login))
+                    })
+                {
+                    return Err(error);
+                }
+            }
+            Ok(None)
+        }
+    }
+}
+
 pub(super) fn read_for_setup(entry: &EntryRef<'_>) -> io::Result<Item> {
     read_with_revision(entry, &entry.id().uuid().to_string())
 }

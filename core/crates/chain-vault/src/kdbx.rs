@@ -506,7 +506,7 @@ impl Session {
         let password = entry.get_password();
         // A removed Chain descriptor can leave an API key or recovery code
         // in Password. Don't turn that value into a grantable login.
-        if revision_of(entry).is_ok() && password.is_some_and(|v| !v.is_empty())
+        if entry.custom_data.contains_key(REVISION_KEY) && password.is_some_and(|v| !v.is_empty())
             && !["UserName", "URL"].iter().any(|key| entry.get(key).is_some_and(|s| !s.is_empty()))
         {
             return Err(invalid("This KeePass entry has no verified login mapping"));
@@ -820,7 +820,7 @@ impl Session {
                 if !records::is_managed(&entry) {
                     continue;
                 }
-                let otp = records::read(&entry)?;
+                let Some(otp) = records::read_sibling(&entry, &previous.summary.id)? else { continue };
                 if otp.summary.category != Category::Totp
                     || otp.summary.linked_login_id.as_ref() != Some(&previous.summary.id)
                 {
