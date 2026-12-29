@@ -15,6 +15,9 @@ typedef void (*ChainReceiveJSON)(void *, const uint8_t *, size_t);
 // Synchronous registration metadata only. Returns aliases for supplied IDs.
 bool chain_document_vault_aliases(const char *directory, const char *request, void *, ChainReceiveJSON);
 #ifdef __APPLE__
+// Bitwarden password-protected JSON only. Output must hold 32 bytes.
+bool chain_import_argon2id(const uint8_t *password, size_t length, const char *encoded_salt,
+                           uint32_t iterations, uint32_t memory_mib, uint32_t lanes, uint8_t *output);
 // Signed CLI only. Verify the terminal parent before supplying the App Group root.
 bool chain_document_serve_history(const char *root);
 #endif

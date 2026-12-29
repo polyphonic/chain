@@ -17,6 +17,38 @@ mod access;
 mod codes;
 mod properties;
 
+// Use the same upstream Argon2 implementation as KeePass. Bitwarden hashes
+// the UTF-8 base64 salt and specifies memory in MiB. Bound work before allocation.
+#[cfg(target_vendor = "apple")]
+#[no_mangle]
+unsafe extern "C" fn chain_import_argon2id(
+    password: *const u8, length: usize, salt: *const c_char, iterations: u32,
+    memory_mib: u32, lanes: u32, output: *mut u8,
+) -> bool {
+    use sha2::{Digest, Sha256};
+    call(|| {
+        let salt = unsafe { text(salt)? };
+        if !(16..=128).contains(&salt.len()) || !(1..=10).contains(&iterations)
+            || !(16..=128).contains(&memory_mib) || !(1..=8).contains(&lanes) || output.is_null() {
+            return Err(invalid("Unsupported export parameters"));
+        }
+        let config = argon2::Config {
+            variant: argon2::Variant::Argon2id,
+            version: argon2::Version::Version13,
+            mem_cost: memory_mib * 1024,
+            time_cost: iterations,
+            lanes,
+            hash_length: 32,
+            ..Default::default()
+        };
+        let key = zeroize::Zeroizing::new(argon2::hash_raw(
+            unsafe { secret(password, length)? }.as_bytes(), &Sha256::digest(salt), &config,
+        ).map_err(|_| invalid("Invalid export"))?);
+        unsafe { ptr::copy_nonoverlapping(key.as_ptr(), output, 32) };
+        Ok(())
+    }).is_some()
+}
+
 // All borrowed pointers are supplied by the owner under the header's lifetime contract.
 unsafe fn text<'a>(value: *const c_char) -> io::Result<&'a str> {
     if value.is_null() {
