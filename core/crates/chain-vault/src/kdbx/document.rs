@@ -121,6 +121,33 @@ fn rotate(xml: &str, stream: &mut dyn InnerStream, encrypt: bool) -> io::Result<
 }
 
 impl Portable {
+    // Edit the native fields in place so plugin data, groups and entry history
+    // survive even when the model doesn't understand all of the source XML.
+    pub(super) fn update_meta(&mut self, fields: &[(&str, &str)]) -> io::Result<()> {
+        let doc = parse(&self.xml)?;
+        let meta = required(doc.root_element(), "Meta")?;
+        let mut edits = Vec::new();
+        let mut missing = String::new();
+        let now = timestamp();
+        for &(name, value) in fields {
+            let value = match name {
+                "DatabaseName" | "DatabaseDescription" => value,
+                "DatabaseNameChanged" | "DatabaseDescriptionChanged" | "MasterKeyChanged" => &now,
+                _ => return Err(structure()),
+            };
+            if let Some(node) = child(meta, name)? {
+                edits.push(plain_body(node, value)?);
+            } else {
+                missing.push_str(&format!("<{name}>{}</{name}>", escape(value)));
+            }
+        }
+        if !missing.is_empty() {
+            edits.push(insert_at_end(meta, missing)?);
+        }
+        self.xml = apply(&self.xml, edits)?;
+        Ok(())
+    }
+
     pub(super) fn open(bytes: &[u8], key: &DatabaseKey) -> io::Result<Self> {
         let (config, attachments, mut stream, xml) = keepass::read_envelope(bytes, key)
             .map_err(|e| match e {

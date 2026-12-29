@@ -64,6 +64,12 @@ ChainDocument *chain_document_open(const char *path, bool create, const uint8_t 
 ChainDocument *chain_document_open_named(const char *path, bool create, const uint8_t *password,
                                         size_t length, const char *optional_key_file,
                                         const char *name, uint8_t slot);
+// Owner only. Edits affect the working image until the normal coordinated save.
+bool chain_document_properties(const ChainDocument *, void *context, ChainReceiveJSON);
+bool chain_document_set_properties(ChainDocument *, const char *name, const char *description);
+// Verify the existing password against the authenticated image. Retain every other factor.
+bool chain_document_change_password(ChainDocument *, const uint8_t *current, size_t current_length,
+                                    const uint8_t *replacement, size_t replacement_length);
 // Metadata only. The callback borrows a UTF-8 JSON array until it returns.
 // Rows: id, title, revision (password edits only), recordRevision, category, favorite, groupID, linkedLoginID.
 // An unsupported row has no recordRevision. Use the reviewed revision for mutations.
