@@ -60,15 +60,17 @@ pub type Result<T> = std::result::Result<T, Code>;
 
 pub const FOLDER_CATALOG_ID: &str = "00000000-0000-0000-0000-000000000003";
 pub const TRASH_KEY: &str = "chain.trash";
+pub const ARCHIVE_KEY: &str = "chain.archive";
 pub const TRASH_RETENTION: f64 = 30.0 * 24.0 * 60.0 * 60.0;
 
 pub fn category_name(category: Category) -> &'static str {
     use Category::*;
     match category {
-        Password => "password",
+        Login => "login",
+        Secret => "secret",
         ApiKey => "api-key",
         SecureNote => "secure-note",
-        CreditCard => "credit-card",
+        Card => "card",
         WalletRecovery => "wallet-recovery",
         Totp => "totp",
         EnvironmentKey => "environment-key",
@@ -76,8 +78,9 @@ pub fn category_name(category: Category) -> &'static str {
         Wifi => "wifi",
         RecoveryCode => "recovery-code",
         Deleted => "deleted",
+        Archived => "archived",
         Passkey => "passkey",
-        DebitCard => "debit-card",
+
         LoyaltyCard => "loyalty-card",
         DriversLicense => "drivers-license",
         IdentityDocument => "identity-document",
@@ -91,10 +94,11 @@ pub fn category_name(category: Category) -> &'static str {
 pub fn parse_category(name: &str) -> Result<Category> {
     use Category::*;
     Ok(match name {
-        "password" => Password,
+        "login" => Login,
+        "secret" => Secret,
         "api-key" => ApiKey,
         "secure-note" => SecureNote,
-        "credit-card" => CreditCard,
+        "card" => Card,
         "wallet-recovery" => WalletRecovery,
         "totp" => Totp,
         "environment-key" => EnvironmentKey,
@@ -102,8 +106,9 @@ pub fn parse_category(name: &str) -> Result<Category> {
         "wifi" => Wifi,
         "recovery-code" => RecoveryCode,
         "deleted" => Deleted,
+        "archived" => Archived,
         "passkey" => Passkey,
-        "debit-card" => DebitCard,
+
         "loyalty-card" => LoyaltyCard,
         "drivers-license" => DriversLicense,
         "identity-document" => IdentityDocument,
@@ -541,11 +546,15 @@ impl Item {
             },
         })?;
         if summary.updated_at < summary.created_at
-            || (summary.linked_login_id.is_some() && summary.category != Category::Totp)
+            || (summary.linked_login_id.is_some()
+                && !matches!(summary.category, Category::Totp | Category::Archived))
         {
             return Err(Code::InvalidInput);
         }
         item.summary = summary;
+        if item.summary.category == Category::Archived {
+            lifecycle::archive_marker(&item)?;
+        }
         Ok(item)
     }
 
@@ -635,6 +644,8 @@ impl Item {
             folders(self).map(|_| ())
         } else if self.summary.category == Category::Deleted {
             restored(self, "00000000-0000-0000-0000-000000000000").map(|_| ())
+        } else if self.summary.category == Category::Archived {
+            lifecycle::unarchived(self, "00000000-0000-0000-0000-000000000000").map(|_| ())
         } else {
             require_user_record(self)
         }
@@ -645,7 +656,8 @@ pub fn require_user_record(item: &Item) -> Result<()> {
     if item.summary.id == FOLDER_CATALOG_ID
         || item.metadata.contains("chain.system")
         || item.metadata.contains(TRASH_KEY)
-        || item.summary.category == Category::Deleted
+        || item.metadata.contains(ARCHIVE_KEY)
+        || matches!(item.summary.category, Category::Deleted | Category::Archived)
     {
         Err(Code::InvalidInput)
     } else {
@@ -773,7 +785,7 @@ pub fn trash_marker(item: &Item) -> Result<TrashMarker> {
     let deleted_at = date::parse(field("deletedAt")?.str()?)?;
     let expires_at = date::parse(field("expiresAt")?.str()?)?;
     if version != 1
-        || category == Category::Deleted
+        || matches!(category, Category::Deleted | Category::Archived)
         || deleted_at < item.summary.created_at.floor()
         || expires_at - deleted_at != TRASH_RETENTION
     {
@@ -876,7 +888,7 @@ impl Interchange {
     /// copy. Device custody and source-vault organizational metadata do not travel.
     pub fn portable_password(item: &Item) -> Result<Self> {
         require_user_record(item)?;
-        if item.summary.category != Category::Password
+        if item.summary.category != Category::Login
             || item.storage_policy() == StoragePolicy::LocalOnly
         {
             return Err(Code::Denied);
@@ -884,7 +896,7 @@ impl Interchange {
         item.validate_mutation()?;
         Self::new(
             &item.summary.label,
-            Category::Password,
+            Category::Login,
             item.fields.clone(),
             item.tags.clone(),
             item.field_types.clone(),

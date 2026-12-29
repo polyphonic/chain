@@ -212,6 +212,9 @@ const KDBX: Section = ("Database files", &[
     cmd("db trash list", "FILE [--stdin-json] [--json]", "List trashed items and revisions").note(FACTORS),
     #[cfg(not(windows))]
     cmd("db trash restore", "FILE ID --expected-revision TOKEN [--stdin-json]", "Restore a trashed item").note(FACTORS),
+    cmd("db archive list", "FILE [--stdin-json]", "List archived items").note(FACTORS),
+    cmd("db archive move", "FILE ID --expected-revision TOKEN --yes [--stdin-json]", "Archive an item and revoke its grants").note(FACTORS),
+    cmd("db archive restore", "FILE ID --expected-revision TOKEN --yes [--stdin-json]", "Unarchive an item without restoring grants").note(FACTORS),
     #[cfg(not(windows))]
     cmd("db trash purge", "FILE ID --expected-revision TOKEN --yes [--stdin-json]", "Permanently delete a trashed item").note(FACTORS),
     cmd("db backup", "FILE [--output] NEW_FILE [--stdin-json]", "Verify and copy an encrypted vault").note(FACTORS),
@@ -233,7 +236,7 @@ const MAC: &[Section] = &[
     KDBX,
     ("Items", &[
         cmd("search", "TEXT [--category CATEGORY]", "Search titles, tags, usernames and domains")
-            .readable().example("chain search example --category password"),
+            .readable().example("chain search example --category login"),
         cmd("item list", LIST, "List items by title or category").shortcut("list").readable()
             .example("chain list --category api-key"),
         cmd("item inspect", "ID", "Show field names and tags without values").shortcut("inspect").readable()
@@ -278,6 +281,9 @@ const MAC: &[Section] = &[
         cmd("favorite get", "ITEM_ID", "Check whether an item is a favorite"),
         cmd("favorite add", "ITEM_ID --expected-revision TOKEN", "Mark an item as a favorite"),
         cmd("favorite rm", "ITEM_ID --expected-revision TOKEN", "Remove a favorite").shortcut("favorite delete"),
+        cmd("archive list", "", "List archived items"),
+        cmd("archive move", "ID --expected-revision TOKEN --yes", "Archive an item and revoke its grants"),
+        cmd("archive restore", "ID --expected-revision TOKEN --yes", "Unarchive an item without restoring grants"),
         cmd("trash list", "[--summaries]", "List recently deleted items"),
         cmd("trash inspect", "ID [--expected-revision TOKEN]", "Inspect a deleted item"),
         cmd("trash restore", "ID --yes [--expected-revision TOKEN]", "Restore a deleted item"),

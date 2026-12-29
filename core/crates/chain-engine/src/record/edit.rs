@@ -7,7 +7,7 @@ use crate::policy::{Category, FieldType};
 /// Validation of the completed record is authoritative (some requirements are conditional).
 pub fn template(category: Category) -> Vec<(&'static str, bool, &'static str)> {
     match category {
-        Category::Password => vec![
+        Category::Login => vec![
             ("username", false, ""),
             ("password", true, ""),
             ("url", false, ""),
@@ -22,11 +22,12 @@ pub fn template(category: Category) -> Vec<(&'static str, bool, &'static str)> {
             ("notes", false, ""),
         ],
         Category::SecureNote => vec![("value", true, "")],
-        Category::CreditCard | Category::DebitCard => vec![
+        Category::Secret => vec![("variableName", false, ""), ("value", true, ""), ("notes", false, "")],
+        Category::Card => vec![
+            ("cardType", false, "credit"),
             ("cardholder", false, ""),
             ("number", true, ""),
-            ("expiryMonth", true, ""),
-            ("expiryYear", true, ""),
+            ("expiry", true, ""),
             ("securityCode", false, ""),
             ("bankAccountID", false, ""),
             ("notes", false, ""),
@@ -96,6 +97,7 @@ pub fn template(category: Category) -> Vec<(&'static str, bool, &'static str)> {
             ("algorithm", true, "SHA1"),
             ("digits", true, "6"),
             ("period", true, "30"),
+            ("notes", false, ""),
         ],
         Category::Wifi => vec![
             ("ssid", true, ""),
@@ -135,7 +137,7 @@ pub fn prepare(
     revision: &str,
     now: f64,
 ) -> Result<Item, Code> {
-    if previous.summary.category == Category::Deleted {
+    if matches!(previous.summary.category, Category::Deleted | Category::Archived) {
         return Err(Code::NotFound);
     }
     let current = previous.summary.revision_token();
@@ -162,7 +164,7 @@ pub fn prepare(
             next
         }
         Mutation::Password(value) => {
-            if previous.summary.category != Category::Password || expected.is_none() {
+            if previous.summary.category != Category::Login || expected.is_none() {
                 return Err(Code::InvalidInput);
             }
             let field = "password";

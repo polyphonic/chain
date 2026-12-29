@@ -324,10 +324,12 @@ pub fn login_fields(username: &str, password: &str, website: Option<&str>) -> Re
 }
 
 fn card(item: &Item) -> Result<()> {
+    if !matches!(item.field("cardType"), None | Some("credit" | "debit" | "check")) {
+        return Err(Code::InvalidInput);
+    }
     let number = item.field("number").unwrap_or("");
-    let month = item.field("expiryMonth").unwrap_or("");
-    let year = item.field("expiryYear").unwrap_or("");
-    let month_ok = ascii_digits(month) && swift_int(month).is_some_and(|m| (1..=12).contains(&m));
+    let (month, year) = item.field("expiry").and_then(|s| s.split_once('/')).ok_or(Code::InvalidInput)?;
+    let month_ok = month.len() == 2 && ascii_digits(month) && swift_int(month).is_some_and(|m| (1..=12).contains(&m));
     let year_ok = ascii_digits(year)
         && year.len() == 4
         && swift_int(year).is_some_and(|y| (2000..=9999).contains(&y));
@@ -618,7 +620,7 @@ pub fn field_types(item: &Item) -> Result<()> {
         }
         let kind = item.field_type(key);
         let standard = item.default_field_type(key);
-        let legacy = item.summary.category == Category::Password
+        let legacy = item.summary.category == Category::Login
             && text::same(key, "value")
             && matches!(kind, FieldType::Mfa | FieldType::Attachment);
         if standard.concealed() && kind != standard && !legacy {
@@ -695,7 +697,7 @@ pub fn record(item: &Item) -> Result<()> {
     let template_names: Vec<&str>;
     let template_required: Vec<&str>;
     let (required, allowed): (&[&str], &[&str]) = match item.summary.category {
-        Category::Password => {
+        Category::Login => {
             login(item)?;
             (&["password"], &["username", "password", "url", "notes"])
         }
@@ -710,18 +712,19 @@ pub fn record(item: &Item) -> Result<()> {
             }
             (&["value"], &["value", "accessKeyID", "secretKey", "username", "url", "notes"])
         }
+        Category::Secret => (&["value"], &["value", "variableName", "notes"]),
         Category::SecureNote => (&["value"], &["value", "notes"]),
-        Category::CreditCard | Category::DebitCard => {
+        Category::Card => {
             card(item)?;
             if let Some(id) = item.field("bankAccountID") {
                 super::uuid(id)?;
             }
             (
-                &["number", "expiryMonth", "expiryYear"],
+                &["number", "expiry"],
                 &[
+                    "cardType",
                     "number",
-                    "expiryMonth",
-                    "expiryYear",
+                    "expiry",
                     "cardholder",
                     "securityCode",
                     "bankAccountID",
@@ -776,6 +779,7 @@ pub fn record(item: &Item) -> Result<()> {
                     "username",
                     "userHandle",
                     "privateKey",
+                    "notes",
                 ],
             )
         }
@@ -808,7 +812,7 @@ pub fn record(item: &Item) -> Result<()> {
                 &["value", "service", "account", "state", "notes", "sourceFile"],
             )
         }
-        Category::EnvironmentKey | Category::VaultPassword | Category::Deleted => {
+        Category::EnvironmentKey | Category::VaultPassword | Category::Deleted | Category::Archived => {
             return Err(Code::Unsupported)
         }
     };

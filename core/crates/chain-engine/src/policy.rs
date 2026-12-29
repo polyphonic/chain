@@ -5,10 +5,10 @@ use unicode_normalization::UnicodeNormalization;
 #[repr(u32)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Category {
-    Password = 1,
+    Login = 1,
     ApiKey,
     SecureNote,
-    CreditCard,
+    Card,
     WalletRecovery,
     Totp,
     EnvironmentKey,
@@ -17,8 +17,7 @@ pub enum Category {
     RecoveryCode,
     Deleted,
     Passkey,
-    DebitCard,
-    LoyaltyCard,
+    LoyaltyCard = 14,
     DriversLicense,
     IdentityDocument,
     Passport,
@@ -26,16 +25,18 @@ pub enum Category {
     ServerConnection,
     DatabaseConnection,
     SoftwareLicense,
+    Archived,
+    Secret,
 }
 impl TryFrom<u32> for Category {
     type Error = ();
     fn try_from(value: u32) -> Result<Self, ()> {
         use Category::*;
         Ok(match value {
-            1 => Password,
+            1 => Login,
             2 => ApiKey,
             3 => SecureNote,
-            4 => CreditCard,
+            4 => Card,
             5 => WalletRecovery,
             6 => Totp,
             7 => EnvironmentKey,
@@ -44,7 +45,7 @@ impl TryFrom<u32> for Category {
             10 => RecoveryCode,
             11 => Deleted,
             12 => Passkey,
-            13 => DebitCard,
+            // 13 was a separate debit card type. Keep the remaining ABI IDs stable.
             14 => LoyaltyCard,
             15 => DriversLicense,
             16 => IdentityDocument,
@@ -53,6 +54,8 @@ impl TryFrom<u32> for Category {
             19 => ServerConnection,
             20 => DatabaseConnection,
             21 => SoftwareLicense,
+            22 => Archived,
+            23 => Secret,
             _ => return Err(()),
         })
     }
@@ -61,7 +64,7 @@ impl Category {
     pub fn agent_readable(self) -> bool {
         matches!(
             self,
-            Self::Password | Self::ApiKey | Self::SecureNote | Self::Wifi
+            Self::Login | Self::ApiKey | Self::Secret | Self::SecureNote | Self::Wifi
         )
     }
 }
@@ -117,7 +120,7 @@ pub fn default_field_type(category: Category, key: &str) -> FieldType {
         || (category == C::WalletRecovery
             && key_in(key, &["recoveryPhrase", "mnemonicPassphrase", "privateKey"]))
         || key_in(key, &["password", "securityCode"])
-        || (matches!(category, C::CreditCard | C::DebitCard) && key_is(key, "number"))
+        || (category == C::Card && key_is(key, "number"))
         || (matches!(
             category,
             C::LoyaltyCard
@@ -151,8 +154,9 @@ pub fn default_field_type(category: Category, key: &str) -> FieldType {
         }
         if matches!(
             category,
-            C::Password
+            C::Login
                 | C::ApiKey
+                | C::Secret
                 | C::WalletRecovery
                 | C::EnvironmentKey
                 | C::VaultPassword
@@ -161,7 +165,7 @@ pub fn default_field_type(category: Category, key: &str) -> FieldType {
             return F::Password;
         }
     }
-    if key_in(key, &["expiryMonth", "expiryYear", "digits", "period"]) {
+    if key_in(key, &["digits", "period"]) {
         F::Number
     } else {
         F::Plaintext
@@ -173,7 +177,7 @@ pub fn effective_field_type(
     explicit: Option<FieldType>,
 ) -> FieldType {
     let kind = explicit.unwrap_or_else(|| default_field_type(category, key));
-    if category == Category::Password
+    if category == Category::Login
         && key_is(key, "value")
         && matches!(kind, FieldType::Plaintext | FieldType::Number)
     {
@@ -267,11 +271,11 @@ mod tests {
         );
         assert_eq!(default_field_type(Category::Totp, "value"), FieldType::Mfa);
         assert_eq!(
-            effective_field_type(Category::Password, "value", Some(FieldType::Number)),
+            effective_field_type(Category::Login, "value", Some(FieldType::Number)),
             FieldType::Password
         );
         assert_eq!(
-            effective_field_type(Category::Password, "value", Some(FieldType::Mfa)),
+            effective_field_type(Category::Login, "value", Some(FieldType::Mfa)),
             FieldType::Mfa
         );
         for category in 1..=12 {

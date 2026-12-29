@@ -35,6 +35,8 @@ actions! {
     AddFavorite => ("favorite.add", "update"),
     RemoveFavorite => ("favorite.remove", "update"),
     Trash => ("trash.move", "update"),
+    Archive => ("archive.move", "update"),
+    Unarchive => ("archive.restore", "update"),
     Restore => ("trash.restore", "update"),
     Purge => ("trash.purge", "delete"),
     Expire => ("trash.expire", "delete"),

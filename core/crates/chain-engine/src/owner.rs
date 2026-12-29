@@ -7,7 +7,8 @@ pub const VERSION: u32 = 1;
 
 /// Protocol v1 vocabulary. Each host negotiates the subset it can actually
 /// serve; membership in this table is not a grant or a capability assertion.
-pub const SESSION_METHODS: [&str; 37] = [
+pub const SESSION_METHODS: [&str; 38] = [
+    "archive.summaries",
     "audit.list",
     "autofill.code",
     "autofill.identities",
@@ -47,7 +48,9 @@ pub const SESSION_METHODS: [&str; 37] = [
     "field.copy",
 ];
 pub const NATIVE_METHODS: [&str; 3] = ["totp.decodeQR", "wifi.qr", "file.preview"];
-pub const MUTATIONS: [&str; 26] = [
+pub const MUTATIONS: [&str; 28] = [
+    "archive.move",
+    "archive.restore",
     "file.apply",
     "file.backup",
     "vault.initialize",

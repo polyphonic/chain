@@ -280,7 +280,7 @@ pub fn import(data: &[u8], format: Format) -> Result<Import> {
             let title = columns.get("Title").cloned().unwrap_or_default();
             let login = checked(Interchange::new(
                 &title,
-                Category::Password,
+                Category::Login,
                 fields,
                 vec![],
                 Map::default(),
@@ -368,8 +368,8 @@ pub fn same_import(existing: &Item, candidate: &Item) -> bool {
 
 pub fn account_title(candidate: &Item, existing: &Item) -> Option<String> {
     let user = candidate.field("username")?;
-    if candidate.summary.category != Category::Password
-        || existing.summary.category != Category::Password
+    if candidate.summary.category != Category::Login
+        || existing.summary.category != Category::Login
         || user.is_empty()
         || existing
             .field("username")

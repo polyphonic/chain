@@ -441,10 +441,11 @@ fn tools(state: &State) -> String {
         ("openWorldHint", "false".into()),
     ]);
     let categories: Vec<String> = [
-        Category::Password,
+        Category::Login,
+        Category::Secret,
         Category::ApiKey,
         Category::SecureNote,
-        Category::CreditCard,
+        Category::Card,
         Category::WalletRecovery,
         Category::Totp,
         Category::EnvironmentKey,
@@ -453,7 +454,7 @@ fn tools(state: &State) -> String {
         Category::RecoveryCode,
         Category::Deleted,
         Category::Passkey,
-        Category::DebitCard,
+
         Category::LoyaltyCard,
         Category::DriversLicense,
         Category::IdentityDocument,

@@ -533,7 +533,7 @@ exec {fixture} --tui-fixture {flags} "$@"
                 self.assertEqual(result.returncode, 0, result.stderr)
                 return json.loads(result.stdout)
             call('create')
-            item = call('add', record={'version': 2, 'label': 'Synthetic', 'category': 'password',
+            item = call('add', record={'version': 2, 'label': 'Synthetic', 'category': 'login',
                                        'fields': {'password': SECRET.decode(), 'otp': 'JBSWY3DPEHPK3PXP'},
                                        'fieldTypes': {'otp': 'mfa'}})['id']
             for field in ('password', 'otp'):
@@ -542,7 +542,7 @@ exec {fixture} --tui-fixture {flags} "$@"
             standalone = call('add', record={'version': 1, 'label': 'Fixture code', 'category': 'totp',
                                              'fields': {'value': 'JBSWY3DPEHPK3PXP'}})['id']
             self.assertEqual(call('clip', standalone, '--totp'), {'copied': True})
-            plain = call('add', record={'version': 1, 'label': 'No code', 'category': 'password',
+            plain = call('add', record={'version': 1, 'label': 'No code', 'category': 'login',
                                         'fields': {'password': SECRET.decode()}})['id']
             self.assertEqual({row['id'] for row in call('ls', '--codes', '--json')}, {item, standalone})
             call('clip', plain, '--totp', reject=True)

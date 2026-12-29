@@ -15,7 +15,7 @@ ready = {"jsonrpc": "2.0", "method": "notifications/initialized"}
 call = lambda i, name, args=None, **extra: {"jsonrpc": "2.0", "id": i, "method": "tools/call", "params": dict({"name": name, **({} if args is None else {"arguments": args})}, **extra)}
 frames = [
     init, ready, {"jsonrpc": "2.0", "id": 2, "method": "tools/list"}, {"jsonrpc": "2.0", "id": "s", "method": "ping"},
-    call(3, "chain_list"), call(4, "chain_list", {"search": "x", "category": "password"}), call(5, "chain_list", {"category": "nope"}),
+    call(3, "chain_list"), call(4, "chain_list", {"search": "x", "category": "login"}), call(5, "chain_list", {"category": "nope"}),
     call(6, "chain_list", {"search": 1}), call(7, "chain_list", {"other": 1}), call(8, "chain_list", {"search": "s" * 257}),
     call(9, "chain_read", {"id": "6F9619FF-8B86-D011-B42D-00C04FC964FF", "field": "username"}), call(10, "chain_read", {"id": "bad", "field": "u"}),
     call(11, "chain_read", {"id": "6F9619FF-8B86-D011-B42D-00C04FC964FF"}), call(12, "chain_read", {"id": "6F9619FF-8B86-D011-B42D-00C04FC964FF", "field": ""}),

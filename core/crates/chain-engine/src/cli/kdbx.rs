@@ -28,6 +28,9 @@ pub(super) fn operation(noun: &str, action: &str) -> Option<&'static str> {
         ("recovery-code", "list") => "recovery-code-list",
         #[cfg(windows)]
         ("recovery-code", "use") => "recovery-code-use",
+        ("archive", "list") => "archive-list",
+        ("archive", "move") => "archive-move",
+        ("archive", "restore") => "archive-restore",
         ("trash", "list") => "trash-list",
         ("trash", "restore") => "restore",
         ("trash", "purge") => "purge",
@@ -143,6 +146,9 @@ pub enum Operation {
     EditField(String, String, String),
     EditTags(String, String),
     Delete(String, String),
+    ArchiveList,
+    Archive(String, String),
+    Unarchive(String, String),
     Restore(String, String),
     Purge(String, String),
     #[cfg(windows)]
@@ -250,6 +256,16 @@ impl Request {
                 super::label(&label)?;
                 check(!source.is_empty() && !source.contains('\0'))?;
                 Operation::ImportFile(source, label)
+            }
+            "archive-list" => Operation::ArchiveList,
+            "archive-move" | "archive-restore" if args.flag("--yes") => {
+                let id = item_id(&args.positional()?)?;
+                let token = review(&mut args, None)?;
+                if verb == "archive-move" {
+                    Operation::Archive(id, token)
+                } else {
+                    Operation::Unarchive(id, token)
+                }
             }
             "list" | "ls" | "search" | "trash-list" => {
                 args.flag("--json");

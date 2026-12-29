@@ -85,7 +85,7 @@ add("grantNew", "new-no-items", audience="exact", agent="synthetic-agent", lifet
 
 # Policy over grant sets: permitted, visible, read selection, disclosure and revocation plans.
 pool = [row for _, row in grants]
-summaries = [{"id": ITEM, "category": "password"}, {"id": ITEM2, "category": "credit-card"}, {"id": FOLDERS, "category": "secure-note"},
+summaries = [{"id": ITEM, "category": "login"}, {"id": ITEM2, "category": "card"}, {"id": FOLDERS, "category": "secure-note"},
              {"id": "AAAAAAAA-0000-4000-8000-000000000001", "category": "api-key"}]
 for i in range(260):
     chosen = rng.sample(pool, rng.randint(0, 6))
@@ -96,7 +96,7 @@ for i in range(260):
     add("policy", f"set-{i}", grants=[json.dumps(r, ensure_ascii=False) for r in valid_rows],
         agent=rng.choice(agents[:3] + ["bad agent"]), time=rng.choice(times) + rng.choice([0, 0.25, 0.999]),
         item=rng.choice([ITEM, ITEM2, FOLDERS, ITEM.lower()]), field=rng.choice(["username", "password", "url", "", "f" * 65, "é", "é"]),
-        summaries=summaries, category=rng.choice(["password", "credit-card", "secure-note", "wifi"]),
+        summaries=summaries, category=rng.choice(["login", "card", "secure-note", "wifi"]),
         fieldType=rng.choice(["plaintext", "password", "mfa", "attachment"]), system=rng.random() < 0.2)
 
 # Approval limiter sequences and the authorization clock.

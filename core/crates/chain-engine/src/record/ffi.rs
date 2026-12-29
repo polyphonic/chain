@@ -420,7 +420,7 @@ mod tests {
 
     #[test]
     fn boundary_statuses_and_clearing() {
-        let item = br#"{"schemaVersion":1,"summary":{"id":"6F9619FF-8B86-D011-B42D-00C04FC964FF","label":"L","category":"password","createdAt":"2026-01-02T03:04:05Z","updatedAt":"2026-01-02T03:04:05Z"},"fields":{"password":"p"},"tags":[]}"#;
+        let item = br#"{"schemaVersion":1,"summary":{"id":"6F9619FF-8B86-D011-B42D-00C04FC964FF","label":"L","category":"login","createdAt":"2026-01-02T03:04:05Z","updatedAt":"2026-01-02T03:04:05Z"},"fields":{"password":"p"},"tags":[]}"#;
         let (status, output, length) = call(OP_DECODE_ITEM, item, 4096);
         assert_eq!(status, STATUS_OK);
         let canonical = &output[..length];
@@ -514,7 +514,7 @@ mod tests {
         fn replace_category(&self, to: &str) -> Vec<u8> {
             String::from_utf8_lossy(self)
                 .replace(
-                    "\"password\",\"createdAt\"",
+                    "\"login\",\"createdAt\"",
                     &format!("\"{to}\",\"createdAt\""),
                 )
                 .into_bytes()

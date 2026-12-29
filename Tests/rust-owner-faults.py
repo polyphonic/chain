@@ -13,7 +13,7 @@ if mode == 'startup-audit-failure':
     sys.stderr.write('{"error":{"code":"auditFailure","mayHaveCommitted":false,"message":"synthetic"}}\n')
     sys.exit(1)
 vault = '00000000-0000-0000-0000-000000000002'
-item = {'id': '00000000-0000-0000-0000-000000000100', 'label': 'Synthetic Login', 'category': 'password',
+item = {'id': '00000000-0000-0000-0000-000000000100', 'label': 'Synthetic Login', 'category': 'login',
         'createdAt': '2026-01-01T00:00:00Z', 'updatedAt': '2026-01-01T00:00:00Z'}
 consumed = False
 if mode.startswith('recovery-'): item.update(category='recovery-code', revision='00000000-0000-0000-0000-000000000200')

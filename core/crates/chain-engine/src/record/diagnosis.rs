@@ -13,12 +13,11 @@ pub fn public_name(name: &str) -> &str {
 fn template(category: Category, fields: &Map<String>) -> Option<Map<String>> {
     use Category::*;
     let rows: &[(&str, &str)] = match category {
-        Password => &[("password", "synthetic-password-1")],
-        ApiKey | SecureNote => &[("value", "synthetic")],
-        CreditCard => &[
+        Login => &[("password", "synthetic-password-1")],
+        ApiKey | Secret | SecureNote => &[("value", "synthetic")],
+        Card => &[
             ("number", "4111111111111111"),
-            ("expiryMonth", "12"),
-            ("expiryYear", "2030"),
+            ("expiry", "12/2030"),
         ],
         Totp => &[("value", "JBSWY3DPEHPK3PXP")],
         RecoveryCode => &[("value", "SYNTH-0001")],

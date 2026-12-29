@@ -509,6 +509,15 @@ fn command(name: &str, args: &mut Args) -> Result<Stage> {
             }
             _ => return Err(Code::InvalidInput),
         },
+        "archive" => {
+            let action = args.positional()?;
+            if action != "list" {
+                check(matches!(action.as_str(), "move" | "restore") && args.flag("--yes"))?;
+                item_id(&args.positional()?)?;
+                revision(&args.require("--expected-revision")?)?;
+            }
+            args.finish()?;
+        }
         "trash" => {
             let action = args.positional()?;
             if action == "list" {
@@ -1829,6 +1838,10 @@ mod tests {
         assert!(matches!(p("grant add --agent a --items 6F9619FF-8B86-D011-B42D-00C04FC964FF --fields value --ttl 0x10"), Plan::Command { .. }));
         assert!(rejected(&p("grant add --agent a --items 6F9619FF-8B86-D011-B42D-00C04FC964FF --fields value --ttl inf")).is_some());
         assert!(rejected(&p("trash purge 00000000-0000-0000-0000-000000000003 --yes")).is_some());
+        assert!(rejected(&p("archive move 6F9619FF-8B86-D011-B42D-00C04FC964FF --yes")).is_some());
+        assert!(rejected(&p("archive purge 6F9619FF-8B86-D011-B42D-00C04FC964FF --yes")).is_some());
+        assert!(matches!(p("archive list"), Plan::Command { .. }));
+        assert!(matches!(p("archive restore 6F9619FF-8B86-D011-B42D-00C04FC964FF --yes --expected-revision 6F9619FF-8B86-D011-B42D-00C04FC964FE"), Plan::Command { .. }));
         assert!(matches!(p("trash inspect 6F9619FF-8B86-D011-B42D-00C04FC964FF --expected-revision legacy-0000000000000000000000000000000000000000000000000000000000000000"), Plan::Command { .. }));
     }
 
@@ -2223,7 +2236,7 @@ mod tests {
         assert_eq!(json_error("invalidInput", None, None, None, None, None), "{\"error\":{\"code\":\"invalidInput\",\"mayHaveCommitted\":false,\"message\":\"Check the arguments and input format with chain help COMMAND.\"}}\n");
         assert!(json_error("storageFailure", None, None, None, None, None)
             .contains("\"mayHaveCommitted\":true"));
-        assert_eq!(json_error("invalidInput", None, None, Some("expiryMonth"), None, None), "{\"error\":{\"code\":\"invalidInput\",\"field\":\"expiryMonth\",\"mayHaveCommitted\":false,\"message\":\"Check the arguments and input format with chain help COMMAND.\"}}\n");
+        assert_eq!(json_error("invalidInput", None, None, Some("expiry"), None, None), "{\"error\":{\"code\":\"invalidInput\",\"field\":\"expiry\",\"mayHaveCommitted\":false,\"message\":\"Check the arguments and input format with chain help COMMAND.\"}}\n");
         // Never a value, never on another code.
         for hostile in [
             "",

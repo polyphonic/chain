@@ -5,10 +5,54 @@ use crate::policy::Category;
 
 pub enum Action {
     Favorite(bool),
+    Archive,
+    Unarchive,
     Trash,
     Restore,
     ConsumeRecoveryCode,
     LinkOtp(Option<String>),
+}
+
+/// The inactive summary keeps the OTP parent so a list can group archived
+/// codes without retrieving the secret payload. Only the marker gives its type.
+pub fn archive_marker(item: &Item) -> Result<(Category, Option<String>)> {
+    if item.summary.category != Category::Archived
+        || item.summary.id == FOLDER_CATALOG_ID
+        || item.metadata.contains("chain.system")
+        || item.metadata.contains(TRASH_KEY)
+    {
+        return Err(Code::InvalidInput);
+    }
+    let value = item.metadata.get(ARCHIVE_KEY).ok_or(Code::InvalidInput)?;
+    let marker = json::parse(value.encode().as_bytes())?;
+    marker.only_keys(&["version", "category"])?;
+    let get = |key| marker.get(key).ok_or(Code::InvalidInput);
+    let category = parse_category(get("category")?.str()?)?;
+    let login = item.summary.linked_login_id.as_deref().map(uuid).transpose()?;
+    if get("version")?.int()? != 1
+        || matches!(category, Category::Deleted | Category::Archived)
+        || login.as_ref().is_some_and(|id| {
+            category != Category::Totp || id == &item.summary.id || id == FOLDER_CATALOG_ID
+        })
+    {
+        return Err(Code::InvalidInput);
+    }
+    Ok((category, login))
+}
+
+pub(super) fn unarchived(item: &Item, revision: &str) -> Result<Item> {
+    let (category, login) = archive_marker(item)?;
+    let mut next = item.clone();
+    next.metadata.remove(ARCHIVE_KEY);
+    next.summary.category = category;
+    next.summary.linked_login_id = login;
+    next.summary.revision = Some(uuid(revision)?);
+    if next.schema_version == 3 && next.metadata.is_empty() {
+        next.schema_version = 2;
+    }
+    require_user_record(&next)?;
+    validate::field_types(&next)?;
+    Ok(next)
 }
 
 pub fn prepare(
@@ -26,6 +70,11 @@ pub fn prepare(
         return Err(Code::InvalidInput);
     }
     let updated = previous.summary.updated_at.max(now);
+    if let Action::Unarchive = action {
+        let mut next = unarchived(previous, &revision)?;
+        next.summary.updated_at = updated;
+        return Ok(next);
+    }
     if let Action::Restore = action {
         let marker = trash_marker(previous)?;
         if !(marker.deleted_at..marker.expires_at).contains(&now) {
@@ -55,6 +104,21 @@ pub fn prepare(
             next.metadata.insert("chain", Value::Object(app));
             next.schema_version = next.schema_version.max(3);
             validate::metadata(&next.metadata)?;
+        }
+        Action::Archive => {
+            let marker = Map(vec![
+                ("version".into(), Value::Integer(1)),
+                ("category".into(), Value::String(category_name(previous.summary.category).into())),
+            ]);
+            next.metadata.insert(ARCHIVE_KEY, Value::Object(marker));
+            next.schema_version = next.schema_version.max(3);
+            next.summary.category = Category::Archived;
+            for key in previous.fields.keys() {
+                next.field_types.insert(key, previous.field_type(key));
+            }
+            validate::metadata(&next.metadata)?;
+            validate::field_types(&next)?;
+            unarchived(&next, &revision)?;
         }
         Action::Trash => {
             next.metadata.insert(
@@ -94,7 +158,7 @@ pub fn prepare(
             }
             next.summary.linked_login_id = login;
         }
-        Action::Restore => unreachable!(),
+        Action::Restore | Action::Unarchive => unreachable!(),
     }
     Ok(next)
 }
@@ -141,6 +205,8 @@ pub(crate) fn run(request: &Json) -> Result<String> {
             request.only_keys(&arguments)?;
             match action {
                 "trash" => Action::Trash,
+                "archive" => Action::Archive,
+                "unarchive" => Action::Unarchive,
                 "restore" => Action::Restore,
                 "consume" => Action::ConsumeRecoveryCode,
                 _ => return Err(Code::InvalidInput),
