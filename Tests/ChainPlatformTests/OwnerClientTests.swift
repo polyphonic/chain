@@ -70,8 +70,8 @@ import ChainCore
                 fields: ["value": name, "attachment": file.value()], fieldTypes: ["attachment": .attachment],
                 metadata: ["chain": .object(["kind": .string("file")])]), id: UUID())
         }
-        _ = try await client.create(CredentialRecord(label: "Token", category: .apiKey,
-            fields: ["value": "synthetic-private-key"],
+        _ = try await client.create(CredentialRecord(label: "Token", category: .secret,
+            fields: ["variableName": "SYNTHETIC_TOKEN", "value": "synthetic-private-key"],
             metadata: ["chain": .object(["kind": .string("secret"), "favorite": .bool(true)])]), id: UUID())
         let response = try await client.request("library.list")
         let rows = try XCTUnwrap(response.array)
