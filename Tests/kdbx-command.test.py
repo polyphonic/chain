@@ -580,8 +580,9 @@ class KeePassCommands(unittest.TestCase):
         values = {s.findtext("Key"): s.findtext("Value") for s in entry.findall("String")}
         for key, expected in {"Title": "Example", "Password": LOGIN + "-edited", "UserName": "edited",
                               "URL": fields["url"], "Notes": fields["notes"], "otp": fields["otp"],
-                              "Chain.support": fields["support"]}.items():
+                              "support": fields["support"]}.items():
             self.assertTrue(values.get(key) == expected, f"Lost or changed {key}")
+        self.assertNotIn("Chain.support", values)
         self.assertEqual(set(re.split(r"[,;\t]", entry.findtext("Tags"))), set(tags))
         target = self.root / "readback"
         xc("attachment-export", "Example", source.name, target)
@@ -764,7 +765,7 @@ class KeePassCommands(unittest.TestCase):
     def test_typed_records_survive_reopen_and_keep_secrets_out_of_search(self):
         self.command("create")
         for category, fields, key in [
-            ("password", {"password": LOGIN}, "password"),
+            ("login", {"password": LOGIN}, "password"),
             ("api-key", {"value": LOGIN + "z" * 1024}, "value"),
             ("secure-note", {"value": "Résumé\n" + LOGIN + "\n下書き"}, "value"),
             ("card", {"number": "4242424242424242", "expiry": "10/2030"}, "number"),
@@ -891,7 +892,7 @@ class KeePassCommands(unittest.TestCase):
         self.assertRegex(self.command("get", otp, "--field", "value", "--reveal")["value"], r"^\d{6}$")
         slots = self.command("status")["history"]["accessSlotsRemaining"]
         info = self.command("db-info")
-        self.assertEqual(info["categories"], {"password": 2, "totp": 1})
+        self.assertEqual(info["categories"], {"login": 2, "totp": 1})
         self.assertGreaterEqual(info["groups"], 1)
         self.assertNotIn("Synthetic", json.dumps(info))
         report = self.command("analyze")
