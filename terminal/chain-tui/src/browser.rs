@@ -3,16 +3,8 @@ use chain_engine::{policy::Category, wire::Summary};
 use std::collections::HashSet;
 use unicode_normalization::{char::is_combining_mark, UnicodeNormalization};
 
-pub const BIN: &str = if cfg!(windows) {
-    "Recycle Bin"
-} else {
-    "Trash"
-};
-pub const MOVE_TO_BIN: &str = if cfg!(windows) {
-    "Move to Recycle Bin"
-} else {
-    "Move to trash"
-};
+pub const BIN: &str = "Recycle Bin";
+pub const MOVE_TO_BIN: &str = "Move to Recycle Bin";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Section {
@@ -140,7 +132,7 @@ impl Section {
             Self::Passkeys => "Passkeys",
             Self::Keys => "Keys",
             Self::Licenses => "Licenses",
-            Self::Folders => "Manage folders",
+            Self::Folders => "Manage groups",
             Self::Overview => "Overview",
             Self::Review => "Password health",
             Self::Activity => "Access activity",

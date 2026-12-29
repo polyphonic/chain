@@ -468,8 +468,8 @@ struct Arguments {
             let command = try FavoriteCommand(&args)
             try await authenticate(controller)
             try FileHandle.standardOutput.write(contentsOf: command.execute(controller) + Data([10]))
-        case "project", "folder":
-            let assignmentFlag = command == "project" ? "--project" : "--folder"
+        case "group", "project", "folder":
+            let assignmentFlag = "--\(command)"
             let command = try FolderCommand(&args, assignmentFlag: assignmentFlag)
             try await authenticate(controller)
             try FileHandle.standardOutput.write(contentsOf: command.execute(controller) + Data([10]))

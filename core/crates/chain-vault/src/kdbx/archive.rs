@@ -16,7 +16,7 @@ pub(super) fn initialize(db: &mut Database) {
         folder.id().uuid()
     };
     let archive = add("Archive");
-    let deleted = add("Deleted");
+    let deleted = add("Recycle Bin");
     db.meta.recyclebin_enabled = Some(true);
     db.meta.recyclebin_uuid = Some(deleted);
     db.meta.recyclebin_changed = Some(Times::now());

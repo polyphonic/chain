@@ -16,11 +16,11 @@ Use a title you are comfortable seeing in Keychain Access. Chain puts the vault 
 
 Within the configured access group, Chain stores generic passwords at these addresses:
 
-| Entry                  | Service (Where)                         | Account     | Storage                        |
-| ---------------------- | --------------------------------------- | ----------- | ------------------------------ |
-| Vault                  | `chain.v1.keychain`                     | Vault UUID  | iCloud Keychain                |
-| Item or folder catalog | `chain.v1.keychain.<vault UUID>.record` | Record UUID | iCloud Keychain or device only |
-| Agent permission       | `chain.v1.keychain.<vault UUID>.grant`  | Grant UUID  | Device only                    |
+| Entry                 | Service (Where)                         | Account     | Storage                        |
+| --------------------- | --------------------------------------- | ----------- | ------------------------------ |
+| Vault                 | `chain.v1.keychain`                     | Vault UUID  | iCloud Keychain                |
+| Item or group catalog | `chain.v1.keychain.<vault UUID>.record` | Record UUID | iCloud Keychain or device only |
+| Agent permission      | `chain.v1.keychain.<vault UUID>.grant`  | Grant UUID  | Device only                    |
 
 Use lowercase, hyphenated UUIDs in these addresses and when displaying IDs. A rename changes the label and leaves the address intact. Two logins can have the same title. Preserve the exact account spelling for older services with their own lookup rules.
 

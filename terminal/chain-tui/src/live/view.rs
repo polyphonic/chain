@@ -324,7 +324,7 @@ impl App {
                 content.push(Line::from("z unarchive"));
             } else if let Some(row) = self.selected().filter(|r| r.category == Category::Deleted) {
                 content.push(Line::styled(display_safe(&row.label), theme.accent()));
-                content.push(Line::from("Trash"));
+                content.push(Line::from("Recycle Bin"));
                 if let Some(receipt) = self.deleted.as_ref().filter(|r| {
                     r.item.id == row.id
                         && r.item.revision == row.revision
@@ -754,9 +754,9 @@ const HELP: [&str; 22] = [
     "On a login: m adds an authenticator URI · M from a QR image",
     "U review and use a recovery code",
     "r reveal · g or R refresh",
-    "d delete · T Trash · u restore",
+    "d delete · T Recycle Bin · u restore",
     "Ctrl-S reviews a save · Esc goes back or reviews discard",
-    "Ctrl-D or * favorite · F folder · # tags · X export attachment",
+    "Ctrl-D or * favorite · F group · # tags · X export attachment",
     "A agent access (n grant, c revoke a client)",
     "V Vault Manager and Settings · v Keychain vaults",
     "Y recent access activity for this vault",

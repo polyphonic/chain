@@ -25,7 +25,7 @@ impl Portable {
                     ));
                 }
                 let bin = Uuid::new_v4();
-                self.add_reserved_group(database.root().id().uuid(), bin, "Deleted")?;
+                self.add_reserved_group(database.root().id().uuid(), bin, "Recycle Bin")?;
                 let doc = parse(&self.xml)?;
                 let meta = required(doc.root_element(), "Meta")?;
                 let mut edits = Vec::new();

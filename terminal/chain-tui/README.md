@@ -27,7 +27,7 @@ Use Left and Right to move between the library, results and item details. Up and
 
 Ctrl-F or `/` starts a search. Down moves to results. In a Keychain vault, Enter also searches usernames, domains and tags. Use Ctrl-N to create an item, Ctrl-E to edit and Ctrl-D or `*` to toggle a favorite. In a form, Up and Down change fields and Ctrl-S starts a review. Ctrl-L locks.
 
-Both vault types use OpenTUI, including in monochrome and 16-color terminals. The selection arrow works without color. Keys sits between Passkeys and Licenses. Below Licenses, Down moves through Manage folders, Overview, Password health, Access activity and Agent access. Trash stays at the bottom as the list scrolls. Press Shift-T to go straight there.
+Both vault types use OpenTUI, including in monochrome and 16-color terminals. The selection arrow works without color. Keys sits between Passkeys and Licenses. Below Licenses, Down moves through Manage groups, Overview, Password health, Access activity and Agent access. Recycle Bin stays at the bottom as the list scrolls. Press Shift-T to go straight there.
 
 | To                  | From the library                                                                                                |
 | ------------------- | --------------------------------------------------------------------------------------------------------------- |
@@ -40,8 +40,8 @@ In the library, `,` opens Appearance directly for Keychain and Settings for a fi
 
 Press `r` on an entry to reveal it. Press `r` again to hide it, or wait up to ten seconds. In a file vault this shortcut shows the primary field or current code. Select a different field from Actions. Recovery codes still require explicit use.
 
-Press `]` to cycle through the entry types in the current results. Shift-J opens Folders and `h` checks password health. F2 or Ctrl-P opens the actions menu. In the manager, Settings → Vaults lets you change the opening vault.
+Press `]` to cycle through the entry types in the current results. Shift-J opens Groups and `h` checks password health. F2 or Ctrl-P opens the actions menu. In the manager, Settings → Vaults lets you change the opening vault.
 
 On Mac, choose Settings → General → Lock after inactivity in Vault Manager. The terminal uses the same setting for Keychain and KeePass. Choose 1, 2, 5, 10, 15 or 30 minutes. The default is five minutes. Debug builds and local builds made with `node scripts/build-native.mjs --development` also offer one hour and start there if you haven't saved a choice. An unlocked library session lasts at most one hour, even while you use it. Clipboard and sharing timers run separately.
 
-Edits to a file vault use the revision you reviewed. The vault locks after the action. Open a Wi-Fi record and choose **Show Wi-Fi QR** to display its network credentials for up to 20 seconds. The vault tools also handle attachments, folders and encrypted backup copies.
+Edits to a file vault use the revision you reviewed. The vault locks after the action. Open a Wi-Fi record and choose **Show Wi-Fi QR** to display its network credentials for up to 20 seconds. The vault tools also handle attachments, groups and encrypted backup copies.

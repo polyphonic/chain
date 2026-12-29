@@ -97,12 +97,17 @@ impl Edition {
         {
             return Err(Code::InvalidInput);
         }
+        match words.as_mut_slice() {
+            ["db" | "kdbx", noun, ..] if *noun == "folder" => *noun = "group",
+            [noun, ..] if matches!(*noun, "project" | "folder") => *noun = "group",
+            _ => {}
+        }
         let topic = match words.as_slice() {
             ["kdbx" | "db", "key", action] => format!("key {action}"),
             ["kdbx" | "db", "db-info"] => "db info".into(),
             ["kdbx" | "db", "db-edit"] => "db change-key".into(),
-            ["kdbx" | "db", "groups"] => "db folder list".into(),
-            ["kdbx" | "db", "group-rename"] => "db folder rename".into(),
+            ["kdbx" | "db", "groups" | "folders"] => "db group list".into(),
+            ["kdbx" | "db", "group-rename" | "folder-rename"] => "db group rename".into(),
             ["kdbx" | "db", "attachment"] => "db attachment".into(),
             ["kdbx" | "db", op] => self
                 .commands()
@@ -111,16 +116,12 @@ impl Edition {
                     (super::kdbx::operation(noun, action)? == *op).then(|| cmd.name.to_owned())
                 })
                 .unwrap_or_else(|| format!("db {op}")),
-            ["kdbx" | "db", noun @ ("favorite" | "folder" | "attachment"), "remove"] => {
+            ["kdbx" | "db", noun @ ("favorite" | "group" | "attachment"), "remove"] => {
                 format!("db {noun} rm")
             }
-            [noun @ ("favorite" | "folder"), "remove"] => format!("{noun} rm"),
+            [noun @ ("favorite" | "group"), "remove"] => format!("{noun} rm"),
             ["delete"] => "item delete".into(),
             ["kdbx", rest @ ..] => std::iter::once("db")
-                .chain(rest.iter().copied())
-                .collect::<Vec<_>>()
-                .join(" "),
-            ["project", rest @ ..] => std::iter::once("folder")
                 .chain(rest.iter().copied())
                 .collect::<Vec<_>>()
                 .join(" "),
@@ -451,7 +452,7 @@ impl Guide {
             self.row("chain search TEXT", "Find an item");
             self.row("chain show ID", "Inspect an entry or reveal one field");
             self.row("chain add, edit, rm", "Create, edit or trash an entry");
-            self.row("chain help folder", "Organize entries in folders");
+            self.row("chain help group", "Organize entries in groups");
         } else {
             self.row("chain PATH.kdbx", "Open a KeePass vault");
             self.row("chain vault list", "Find registered UUIDs and aliases");

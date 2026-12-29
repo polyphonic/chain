@@ -2,7 +2,7 @@ import Foundation
 
 public struct VaultFolder: Codable, Equatable, Sendable {
     public static func isReserved(_ name: String) -> Bool {
-        ["archive", "deleted", "categories"].contains(name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())
+        ["archive", "recycle bin", "categories"].contains(name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())
     }
     public let id: UUID
     public var name: String
@@ -126,7 +126,7 @@ public extension AccessController {
                 return FolderSnapshot(folders: [], revision: nil)
             }
             let body = String(decoding: try Codec.encode(FolderCatalog.Payload(version: 1, folders: folders)), as: UTF8.self)
-            var item = try SecretItem(id: FolderCatalog.recordID, label: "Chain folders", category: .secureNote,
+            var item = try SecretItem(id: FolderCatalog.recordID, label: "Chain groups", category: .secureNote,
                 fields: ["value": body], now: previous?.summary.createdAt ?? Date(), metadata: ["chain.system": .string("folders")])
             item.summary.updatedAt = max(previous?.summary.updatedAt ?? item.summary.createdAt, Date())
             if let previous {

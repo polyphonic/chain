@@ -92,7 +92,7 @@ fn rail_heading(i: usize) -> Option<&'static str> {
     match SECTIONS[i] {
         Section::Search => Some("Vault"),
         Section::Logins => Some("Categories"),
-        Section::Folders => Some("Folders"),
+        Section::Folders => Some("Groups"),
         Section::Overview => Some("Review"),
         _ => None,
     }
@@ -173,14 +173,7 @@ fn rail_preserves_selection_and_trash_on_every_library_height() {
     for height in 4..64 {
         for current in 0..sections.len() {
             let rows = rail_rows(&sections, height, current);
-            assert_eq!(
-                rows.last().unwrap(),
-                if cfg!(windows) {
-                    "Recycle Bin"
-                } else {
-                    "Trash"
-                }
-            );
+            assert_eq!(rows.last().unwrap(), "Recycle Bin");
             let selected = rail_index(current, rows.len(), sections.len());
             assert_eq!(rows[selected].trim(), sections[current]);
             assert_eq!(
@@ -695,7 +688,7 @@ impl Library {
                     _ => {}
                 }
                 if crate::browser::SECTIONS[self.section] == crate::browser::Section::Folders {
-                    "F3 filters items by folder or tag. Press Enter to manage folders.".into()
+                    "F3 filters items by group or tag. Press Enter to manage groups.".into()
                 } else if crate::browser::SECTIONS[self.section] == crate::browser::Section::Review
                 {
                     "Press Enter to check for weak or reused passwords locally.".into()
@@ -717,7 +710,7 @@ impl Library {
 }
 
 const BROWSE_GUIDE: &str =
-    " ←→ Panes  ↑↓ Select  F3 Folder/tag  Enter Open  r Reveal  ] Type  Y Activity  A Agents";
+    " ←→ Panes  ↑↓ Select  F3 Group/tag  Enter Open  r Reveal  ] Type  Y Activity  A Agents";
 const DETAIL_GUIDE: &str =
     " ← Items  ↑↓ Scroll  Enter Actions  r Reveal  Esc Back  Y Activity  A Agents";
 
@@ -795,7 +788,7 @@ pub fn library(
         .grow(1.);
     let scope_panel = View::new(&app)
         .border(BorderStyle::Rounded)
-        .title(" Filter by folder or tag ")
+        .title(" Filter by group or tag ")
         .grow(1.)
         .child(&scope_list)
         .child(&Text::new(

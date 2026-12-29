@@ -840,7 +840,7 @@ impl App {
                     self.status = match operation {
                         TrashOperation::Archive => "Archived. Agent permissions revoked.",
                         TrashOperation::Unarchive => "Unarchived. Agent permissions stay revoked.",
-                        TrashOperation::Move => "Moved to Trash. Recoverable for 30 days.",
+                        TrashOperation::Move => "Moved to Recycle Bin. Recoverable for 30 days.",
                         TrashOperation::Restore(_) => {
                             "Restored. Permissions and OTP links must be set up again."
                         }
@@ -875,7 +875,7 @@ impl App {
                 self.saving = false;
                 if self.unlocked && token == self.serial && self.usable() {
                     self.panel = Some(panel::Panel::new(panel::Kind::Projects(catalog)));
-                    self.status = "Folders · n new · r rename · D delete";
+                    self.status = "Groups · n new · r rename · D delete";
                 }
             }
             OwnerEvent::FileReview(token, review) => {
@@ -908,7 +908,7 @@ impl App {
                         revision,
                         folders,
                     }));
-                    self.status = "Choose a folder. Credentials stay unchanged.";
+                    self.status = "Choose a group. Credentials stay unchanged.";
                 }
             }
             OwnerEvent::Assigned(token, rows) => {
@@ -920,7 +920,7 @@ impl App {
                     self.hide();
                     self.set_rows(rows);
                     self.presentation_for = None;
-                    self.status = "Folder updated and verified. Credentials unchanged.";
+                    self.status = "Group updated and verified. Credentials unchanged.";
                 }
             }
             OwnerEvent::Favorited(token, id, favorite, rows) => {
@@ -2388,7 +2388,7 @@ impl App {
                 "Press / then Enter to also search usernames, domains and tags.",
             ]
         } else if self.section == Section::Folders {
-            vec!["Manage folders", "", "Press Enter to organize entries."]
+            vec!["Manage groups", "", "Press Enter to organize entries."]
         } else if self.section == Section::Review {
             vec![
                 "Password health",
@@ -2405,7 +2405,7 @@ impl App {
             vec!["Archive is empty", "", "Archived entries stay here until you restore them."]
         } else if self.section == Section::Deleted {
             vec![
-                "Nothing in Trash",
+                "Nothing in Recycle Bin",
                 "",
                 "Deleted entries stay here for 30 days.",
             ]
@@ -2540,8 +2540,8 @@ impl App {
                 ));
                 actions.push((
                     'F',
-                    "Move to a folder…",
-                    "Change only the folder reference; credentials stay unchanged.",
+                    "Move to a group…",
+                    "Change only the group reference; credentials stay unchanged.",
                 ));
                 actions.push((
                     '#',
@@ -2558,7 +2558,7 @@ impl App {
                 }
                 actions.push((
                     'd',
-                    "Move to Trash…",
+                    "Move to Recycle Bin…",
                     "Recoverable for 30 days after a typed review.",
                 ));
             }
@@ -2594,8 +2594,8 @@ impl App {
         actions.push(('R', "Refresh", "Reload entry titles from the helper."));
         actions.push((
             'J',
-            "Manage folders",
-            "Create, rename or delete folders in this vault.",
+            "Manage groups",
+            "Create, rename or delete groups in this vault.",
         ));
         actions.push((
             'I',
@@ -2913,7 +2913,7 @@ mod tests {
         app.section(Section::Notes);
         assert!(screen(&mut app).contains("No entries in this category"));
         app.section(Section::Deleted);
-        assert!(screen(&mut app).contains("Nothing in Trash"));
+        assert!(screen(&mut app).contains("Nothing in Recycle Bin"));
         app.section(Section::Search);
         app.search_text("zzzz");
         let text = screen(&mut app);

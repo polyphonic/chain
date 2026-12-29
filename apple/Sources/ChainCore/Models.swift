@@ -31,7 +31,7 @@ public enum Category: String, Codable, CaseIterable, Sendable {
         case .vaultPassword: "Secrets / File vaults"
         case .wifi: "Secrets / Wi-Fi"
         case .recoveryCode: "Codes / Recovery"
-        case .deleted: "Trash"
+        case .deleted: "Recycle Bin"
         case .archived: "Archive"
         case .passkey: "Passkeys"
         case .loyaltyCard, .driversLicense, .identityDocument, .passport, .bankAccount: "Wallet / \(keychainCategory)"

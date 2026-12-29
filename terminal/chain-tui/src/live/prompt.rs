@@ -111,10 +111,10 @@ impl Prompt {
             Purpose::VaultRename => "New name for this vault:".into(),
             Purpose::Project(catalog, Some(i), delete) => {
                 let name = display_safe(catalog.folders[*i]["name"].as_str().unwrap_or_default());
-                if *delete {format!("Remove folder {name}? Items stay in the vault as Unfiled. Type DELETE:")}
-                else {format!("New name for folder {name}:")}
+                if *delete {format!("Remove group {name}? Items stay in the vault as Unfiled. Type DELETE:")}
+                else {format!("New name for group {name}:")}
             }
-            Purpose::Project(_, None, _) => "Name for the new folder:".into(),
+            Purpose::Project(_, None, _) => "Name for the new group:".into(),
             Purpose::FilePath("backup") => "New absolute path for the encrypted backup (never overwrites):".into(),
             Purpose::FilePath("chain-archive") => "Absolute path of the encrypted recovery archive:".into(),
             Purpose::FilePath("attachment") => "File path · Keychain up to 16 KiB. For larger files, use KeePass:".into(),
@@ -245,7 +245,7 @@ impl Prompt {
         } else if let Purpose::VaultDelete(_) = &self.purpose {
             lines.push(String::new());
             lines.extend(wrap(
-                "Only an empty vault can be deleted: no entries, Trash items or agent grants. This cannot be undone.",
+                "Only an empty vault can be deleted: no entries, Recycle Bin items or agent grants. This cannot be undone.",
                 width,
             ));
             lines.push("The session locks; the default vault opens next.".into());
@@ -490,7 +490,7 @@ impl App {
                     Purpose::Project(mut catalog, index, delete) => {
                         if delete {
                             let Some(i) = index else {
-                                return Next::Close("Choose a folder.");
+                                return Next::Close("Choose a group.");
                             };
                             catalog.folders.remove(i);
                         } else {
@@ -503,7 +503,7 @@ impl App {
                                         })
                                 })
                             {
-                                return Next::Close("Choose a unique folder name of 1–128 bytes.");
+                                return Next::Close("Choose a unique group name of 1–128 bytes.");
                             }
                             if let Some(i) = index {
                                 catalog.folders[i]["name"] = serde_json::json!(value);

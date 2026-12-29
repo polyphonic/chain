@@ -147,7 +147,7 @@ fn complete_path(line: &mut String) -> String {
         .rsplit_once('/')
         .map_or(("./", line.as_str()), |(d, p)| (&line[..d.len() + 1], p));
     let Ok(entries) = Path::new(dir).read_dir() else {
-        return "Folder unavailable".into();
+        return "Group unavailable".into();
     };
     let mut names: Vec<_> = entries
         .flatten()

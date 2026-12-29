@@ -17,7 +17,7 @@ chain db create FILE [--stdin-json]
 
 ## chain db info
 
-Count folders, items by category, deleted items and unsupported entries.
+Count groups, items by category, deleted items and unsupported entries.
 
 ```text
 chain db info FILE [--stdin-json]
@@ -94,7 +94,7 @@ chain db audit FILE [--stdin-json]
 List entries without values.
 
 ```text
-chain db list FILE [--trash | [--folder ID | --group ID] [--category CATEGORY | --codes] [--search TEXT]] [--stdin-json] [--json]
+chain db list FILE [--trash | [--group ID] [--category CATEGORY | --codes] [--search TEXT]] [--stdin-json] [--json]
 ```
 
 Shortcut: `chain db ls`.
@@ -135,60 +135,60 @@ chain db favorite rm FILE ID --expected-revision TOKEN [--stdin-json]
 
 Shortcut: `chain db favorite delete`.
 
-## chain db folder list
+## chain db group list
 
-List folder paths, IDs and revisions.
-
-```text
-chain db folder list FILE [--stdin-json]
-```
-
-Use IDs to distinguish folders with the same name. Any save invalidates these revisions.
-
-## chain db folder create
-
-Create a folder under the reviewed parent.
+List group paths, IDs and revisions.
 
 ```text
-chain db folder create FILE PARENT_ID --name NAME --expected-revision TOKEN [--stdin-json]
+chain db group list FILE [--stdin-json]
 ```
 
-Use the parent's revision from db folder list.
+Use IDs to distinguish groups with the same name. Any save invalidates these revisions.
 
-## chain db folder rename
+## chain db group create
 
-Rename a reviewed folder.
+Create a group under the reviewed parent.
 
 ```text
-chain db folder rename FILE FOLDER_ID --name NAME --expected-revision TOKEN [--stdin-json]
+chain db group create FILE PARENT_ID --name NAME --expected-revision TOKEN [--stdin-json]
 ```
 
-## chain db folder assign
+Use the parent's revision from db group list.
 
-Move an item to a folder.
+## chain db group rename
+
+Rename a reviewed group.
 
 ```text
-chain db folder assign FILE ID [--folder] FOLDER_ID --expected-revision TOKEN --yes [--stdin-json]
+chain db group rename FILE GROUP_ID --name NAME --expected-revision TOKEN [--stdin-json]
 ```
 
-Use the item's revision from show and the destination ID from db folder list.
+## chain db group assign
 
-## chain db folder rm
-
-Remove an empty folder other than the root.
+Move an item to a group.
 
 ```text
-chain db folder rm FILE FOLDER_ID --expected-revision TOKEN --yes [--stdin-json]
+chain db group assign FILE ID [--group] GROUP_ID --expected-revision TOKEN --yes [--stdin-json]
 ```
 
-Shortcut: `chain db folder delete`.
+Use the item's revision from show and the destination ID from db group list.
+
+## chain db group rm
+
+Remove an empty group other than the root.
+
+```text
+chain db group rm FILE GROUP_ID --expected-revision TOKEN --yes [--stdin-json]
+```
+
+Shortcut: `chain db group delete`.
 
 ## chain db search
 
 Search titles, tags, usernames and domains.
 
 ```text
-chain db search FILE TEXT [--category CATEGORY] [--folder ID | --group ID] [--stdin-json] [--json]
+chain db search FILE TEXT [--category CATEGORY] [--group ID] [--stdin-json] [--json]
 ```
 
 ## chain db inspect

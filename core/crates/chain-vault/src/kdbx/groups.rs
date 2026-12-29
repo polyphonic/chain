@@ -121,8 +121,8 @@ impl Session {
     }
     pub fn change_group(&mut self, change: GroupChange) -> io::Result<()> {
         if let GroupChange::Create { name, .. } | GroupChange::Rename { name, .. } = &change {
-            if ["Archive", "Deleted", "Categories"].iter().any(|reserved| name.trim().eq_ignore_ascii_case(reserved)) {
-                return Err(invalid("Archive, Deleted and Categories are reserved folder names"));
+            if ["Archive", "Recycle Bin", "Categories"].iter().any(|reserved| name.trim().eq_ignore_ascii_case(reserved)) {
+                return Err(invalid("Archive, Recycle Bin and Categories are reserved group names"));
             }
         }
         let mut candidate = self.portable.clone();

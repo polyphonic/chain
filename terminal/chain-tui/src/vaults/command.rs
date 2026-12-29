@@ -568,7 +568,7 @@ fn execute(request: Request) -> io::Result<Value> {
             let image = session.fingerprint();
             let group = group.as_deref().map(uuid).transpose()?;
             if group.is_some_and(|id| !session.groups().iter().any(|g| g.id == id)) {
-                return Err(io::Error::other("Choose a listed folder"));
+                return Err(io::Error::other("Choose a listed group"));
             }
             for (id, label) in session.entries() {
                 let parent = session.entry_group(id);

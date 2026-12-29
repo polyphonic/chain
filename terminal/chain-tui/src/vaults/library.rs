@@ -173,7 +173,7 @@ fn snapshot(session: &kdbx::Session) -> io::Result<(Vec<Row>, Vec<Option<Reviewe
         let mut attachments = Vec::new();
         if category != Category::Deleted {
             if let Some(group) = &folder {
-                details.push_str("\nFolder  ");
+                details.push_str("\nGroup  ");
                 details.push_str(&crate::ui::display_safe(&group.path));
             }
             if !item.tags.is_empty() {
@@ -346,7 +346,7 @@ fn item_actions(row: &Reviewed) -> Vec<(String, String, Edit)> {
             Edit::Tags,
         );
         add(
-            "Move to folder".into(),
+            "Move to group".into(),
             "Choose a destination in this vault",
             Edit::Move,
         );

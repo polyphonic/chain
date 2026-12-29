@@ -301,8 +301,8 @@ class KeePassCommands(unittest.TestCase):
             return json.loads(result.stdout)
         self.assertEqual(scoped("ls", "--category", "totp", "--json"), [])
         self.assertEqual(scoped("search", "Mai", "--category", "login")[0]["id"], entry)
-        root = next(row for row in scoped("folder", "list") if row["root"])
-        self.assertEqual(scoped("ls", "--folder", root["id"])[0]["id"], entry)
+        root = next(row for row in scoped("group", "list") if row["root"])
+        self.assertEqual(scoped("ls", "--group", root["id"])[0]["id"], entry)
         first = scoped("favorite", "get", entry)
         self.assertFalse(first["favorite"])
         scoped("favorite", "add", entry, "--expected-revision", first["revision"])
@@ -330,6 +330,7 @@ class KeePassCommands(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             return json.loads(result.stdout)
         self.assertEqual(composite("folder", "list"), self.command("folders"))
+        self.assertEqual(composite("group", "list"), self.command("groups"))
         def review():
             return ["--expected-revision", self.command("show", entry)["revision"]]
         composite("favorite", "add", entry, *review())

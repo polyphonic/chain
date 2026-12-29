@@ -27,7 +27,7 @@ public extension Category {
         case .vaultPassword: "File Vault"
         case .wifi: "Wi-Fi"
         case .recoveryCode: "Recovery Code"
-        case .deleted: "Trash"
+        case .deleted: "Recycle Bin"
         case .archived: "Archive"
         case .loyaltyCard: "Loyalty Card"
         case .driversLicense: "Driver’s License"

@@ -71,7 +71,7 @@ fn tasks(edition: Edition, name: &str) -> &'static str {
         "login list" => "saved passwords",
         "vault list" => "select switch choose change vaults multi-vault multivault uuid",
         "vault create" => "new vault",
-        "folder create" => "new project folder",
+        "group create" => "new group",
         "mcp" => "connect agent server tools --db chain_list chain_read chain_audit",
         "agent config" => "setup configure client opencode hermes claude cursor vscode",
         "agent monitor" => "review agent activity receipts",

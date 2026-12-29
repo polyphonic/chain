@@ -32,8 +32,8 @@ impl Scope {
 
     pub(super) fn label(&self) -> String {
         match self {
-            Self::All => "All folders and tags".into(),
-            Self::Folder(path, _) => format!("Folder: {path}"),
+            Self::All => "All groups and tags".into(),
+            Self::Folder(path, _) => format!("Group: {path}"),
             Self::Tag(tag) => format!("Tag: {}", display_safe(tag)),
         }
     }

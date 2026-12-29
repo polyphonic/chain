@@ -31,7 +31,7 @@ impl Review {
             Operation::UseRecoveryCode => "Use this recovery code?",
             Operation::Trash(TrashOperation::Archive) => "Archive this entry?",
             Operation::Trash(TrashOperation::Unarchive) => "Unarchive this entry?",
-            Operation::Trash(TrashOperation::Move) => "Move to Trash?",
+            Operation::Trash(TrashOperation::Move) => "Move to Recycle Bin?",
             Operation::Trash(TrashOperation::Restore(_)) => "Restore this entry?",
             Operation::Trash(TrashOperation::Purge) => "Permanently delete this entry?",
         }

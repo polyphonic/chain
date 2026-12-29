@@ -191,7 +191,7 @@ class WindowsTerminal(unittest.TestCase):
         _, home, file, master, _, _ = self.fixture()
         (Path(home) / "terminal-idle.json").write_bytes(b"60")
         _, expect, capture = self.open_library(home, file, master, "All items")
-        expect("All folders and tags", "\x1bOR")
+        expect("All groups and tags", "\x1bOR")
         started = time.monotonic()
         expect("Enter Unlock", timeout=72)
         self.assertGreater(time.monotonic() - started, 55)
@@ -339,9 +339,9 @@ class WindowsTerminal(unittest.TestCase):
         expect("All items", "\r")
         expect("Enter Actions", "\r")
         expect("Choose", "\r")
-        expect("folder", "/folder")
+        expect("group", "/group")
         terminal.write("\r\x1b[B")
-        expect("Destination folder", "\r")
+        expect("Destination group", "\r")
         # Root is the first destination. The review must name the filtered item.
         expect(target, "\r")
         expect("Type MOVE", "\r")
@@ -351,7 +351,7 @@ class WindowsTerminal(unittest.TestCase):
         self.assertFalse(any(value in capture() for value in (master, secret)))
         self.assertEqual(db("show", target)["groupID"], root["id"])
         self.assertEqual(db("show", other)["groupID"], first["id"])
-        self.assertEqual(db("list", "--folder", second["id"]), [])
+        self.assertEqual(db("list", "--group", second["id"]), [])
 
     @unittest.skipUnless(os.environ.get("CHAIN_KEEPASSXC_CLI"), "Requires KeePassXC CLI")
     def test_keepass_files_includes_passwordless_document(self):

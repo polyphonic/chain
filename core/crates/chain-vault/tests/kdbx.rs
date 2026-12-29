@@ -119,7 +119,7 @@ fn external_groups_icons_and_protected_strings_survive_chain_changes() {
     let ordinary_deleted = {
         let mut root = db.root_mut();
         let mut folder = root.add_group();
-        folder.name = "Deleted".into();
+        folder.name = "Recycle Bin".into();
         folder.id()
     };
     let icon = STANDARD.decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=").unwrap();
@@ -404,7 +404,7 @@ fn typed_records_use_native_fields_binaries_and_shared_lifecycle() {
         .unwrap();
     use chain_vault::kdbx::GroupChange;
     let folder = uuid::Uuid::new_v4();
-    for name in ["Archive", " deleted ", "ARCHIVE", "categories"] {
+    for name in ["Archive", " recycle BIN ", "ARCHIVE", "categories"] {
         assert!(s.change_group(GroupChange::Create {
             parent: s.root_id(), id: folder, name: name.into(),
         }).is_err());
@@ -412,7 +412,7 @@ fn typed_records_use_native_fields_binaries_and_shared_lifecycle() {
     s.change_group(GroupChange::Create {
         parent: s.root_id(), id: folder, name: "Work".into(),
     }).unwrap();
-    assert!(s.change_group(GroupChange::Rename { id: folder, name: "Deleted".into() }).is_err());
+    assert!(s.change_group(GroupChange::Rename { id: folder, name: "Recycle Bin".into() }).is_err());
     s.change_group(GroupChange::Assign { entry: id, expected: rev, to: folder }).unwrap();
     let rev = s.password_revision(id).unwrap();
     let archived = s.transition(id, &rev, Action::Archive).unwrap();
@@ -438,7 +438,7 @@ fn typed_records_use_native_fields_binaries_and_shared_lifecycle() {
         key(&master, None).unwrap(),
     )
     .unwrap();
-    assert_eq!(trashed.recycle_bin().unwrap().name, "Deleted");
+    assert_eq!(trashed.recycle_bin().unwrap().name, "Recycle Bin");
     assert_eq!(
         trashed
             .entry(keepass::db::EntryId::from_uuid(id))

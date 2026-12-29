@@ -32,7 +32,7 @@ chain --vault "$file" show "$authenticator" --totp --reveal
 
 On a Mac with the signed CLI, `chain --vault "$file" clip "$id" --field password` copies a value without printing it. Use `--totp` for an authenticator or a login with a typed OTP field. Chain copies the current code and never the seed. The clipboard clears after at most 30 seconds, sooner if the code expires. Copying another value first cancels that cleanup.
 
-`chain db info FILE` counts folders (including the root), active items by category, Trash and entries Chain cannot interpret. `chain --vault "$file" analyze` checks supported logins locally for weak or reused passwords. It returns IDs and findings without titles, passwords or hashes. Both operations write access receipts. Use `chain db status FILE` to check history capacity without using a receipt.
+`chain db info FILE` counts groups (including the root), active items by category, items in the Recycle Bin and entries Chain cannot interpret. `chain --vault "$file" analyze` checks supported logins locally for weak or reused passwords. It returns IDs and findings without titles, passwords or hashes. Both operations write access receipts. Use `chain db status FILE` to check history capacity without using a receipt.
 
 Run these commands in a terminal for a hidden password prompt, or pass `--stdin-json` and pipe one UTF-8 object of at most 1 MiB from a trusted caller. `add` and `edit` require the pipe. Never put the password in a command argument. A synthetic add request looks like this:
 
@@ -70,19 +70,19 @@ chain --vault "$file" trash restore "$id" --expected-revision "$trash_revision"
 
 Use the new revision from the trash listing for `restore` or `purge`. Purge also requires `--yes` and removes the entry from the current file. Old encrypted copies may still contain it.
 
-## Organize entries in folders
+## Organize entries in groups
 
-`folder list` shows the root and its descendants outside the recycle bin. Choose by ID, since names can repeat. Use the parent's revision to create a folder, the folder's own revision to rename or delete it, and the item's revision to move it. Every save invalidates earlier revisions.
+`group list` shows the root and its descendants outside the recycle bin. Choose by ID, since names can repeat. Use the parent's revision to create a group, the group's own revision to rename or delete it, and the item's revision to move it. Every save invalidates earlier revisions.
 
 ```sh
-chain --vault "$file" folder list
-chain --vault "$file" folder create "$parent" --name Work --expected-revision "$parent_revision"
+chain --vault "$file" group list
+chain --vault "$file" group create "$parent" --name Work --expected-revision "$parent_revision"
 chain --vault "$file" show "$id"
-chain --vault "$file" folder assign "$id" --folder "$work" --expected-revision "$item_revision" --yes
-chain --vault "$file" ls --folder "$work"
+chain --vault "$file" group assign "$id" --group "$work" --expected-revision "$item_revision" --yes
+chain --vault "$file" ls --group "$work"
 ```
 
-Use the ID returned by `folder create` for `work`. `ls --folder` lists direct entries only. `folder rm` requires `--yes` and refuses the root and folders that still contain items or subfolders.
+Use the ID returned by `group create` for `work`. `ls --group` lists direct entries only. `group rm` requires `--yes` and refuses the root and groups that still contain items or subgroups.
 
 ## Attach a file to an existing entry
 

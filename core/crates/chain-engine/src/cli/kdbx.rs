@@ -4,18 +4,17 @@ use super::{check, field_name, item_id, revision, show, uuid, Args, Code, Folder
 // One mapping for both `db NOUN ACTION FILE` and `--vault FILE NOUN ACTION`.
 // Keep the old one-word operations as the private parser's vocabulary.
 pub(super) fn operation(noun: &str, action: &str) -> Option<&'static str> {
-    #[cfg(windows)]
     let noun = if noun == "recycle-bin" { "trash" } else { noun };
     Some(match (noun, action) {
         ("favorite", "list") => "favorites",
         ("favorite", "get") => "favorite-get",
         ("favorite", "add") => "favorite-add",
         ("favorite", "rm" | "delete" | "remove") => "favorite-remove",
-        ("folder", "list") => "folders",
-        ("folder", "create") => "mkdir",
-        ("folder", "rename") => "folder-rename",
-        ("folder", "assign") => "mv",
-        ("folder", "rm" | "delete" | "remove") => "rmdir",
+        ("group" | "folder", "list") => "folders",
+        ("group" | "folder", "create") => "mkdir",
+        ("group" | "folder", "rename") => "folder-rename",
+        ("group" | "folder", "assign") => "mv",
+        ("group" | "folder", "rm" | "delete" | "remove") => "rmdir",
         ("attachment", "import") => "import-file",
         ("attachment", "read") => "attachment",
         ("attachment", "add") => "attachment-import",
@@ -377,7 +376,10 @@ impl Request {
                         None => Operation::Edit(id, token),
                     },
                     "mv" if args.flag("--yes") => {
-                        let destination = match args.option("--folder")? {
+                        let group = args.option("--group")?;
+                        let folder = args.option("--folder")?;
+                        check(group.is_none() || folder.is_none())?;
+                        let destination = match group.or(folder) {
                             Some(folder) => folder,
                             None => args.positional()?,
                         };

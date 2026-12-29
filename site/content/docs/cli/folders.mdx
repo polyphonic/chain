@@ -1,56 +1,56 @@
 ---
-title: Folders
+title: Groups
 description: Group Keychain records without changing their permissions.
 ---
 
-Use the catalog revision from `folder list` to rename or delete a folder. Use the item's revision for `folder assign`. Removing a folder leaves the items in your vault. KeePass uses [nested folders](./db#chain-db-folder-list) and requires an empty folder before removal.
+Use the catalog revision from `group list` to rename or delete a group. Use the item's revision for `group assign`. Removing a group leaves the items in your vault. KeePass uses [nested groups](./db#chain-db-group-list) and requires an empty group before removal.
 
-## chain folder list
+## chain group list
 
 Show names, IDs and the catalog revision.
 
 ```text
-chain folder list
+chain group list
 ```
 
-## chain folder create
+## chain group create
 
-Create a folder.
+Create a group.
 
 ```text
-chain folder create --name NAME
+chain group create --name NAME
 ```
 
-## chain folder rename
+## chain group rename
 
-Rename a folder.
+Rename a group.
 
 ```text
-chain folder rename ID --name NAME --expected-revision TOKEN
+chain group rename ID --name NAME --expected-revision TOKEN
 ```
 
-## chain folder assign
+## chain group assign
 
-Move an item into or out of a folder.
+Move an item into or out of a group.
 
 ```text
-chain folder assign ITEM_ID (--folder FOLDER_ID | --clear) --expected-revision TOKEN
+chain group assign ITEM_ID (--group GROUP_ID | --clear) --expected-revision TOKEN
 ```
 
-## chain folder rm
+## chain group rm
 
-Delete a folder and keep its items.
+Delete a group and keep its items.
 
 ```text
-chain folder rm ID --expected-revision TOKEN --yes
+chain group rm ID --expected-revision TOKEN --yes
 ```
 
-Shortcut: `chain folder delete`.
+Shortcut: `chain group delete`.
 
-## chain folder repair
+## chain group repair
 
-Repair the folder catalog.
+Repair the group catalog.
 
 ```text
-chain folder repair --expected-revision TOKEN --preserve-as UUID --yes
+chain group repair --expected-revision TOKEN --preserve-as UUID --yes
 ```

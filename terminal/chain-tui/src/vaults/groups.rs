@@ -31,14 +31,14 @@ pub(super) fn move_item(
                 Ok((item.summary.label, destinations))
             })?;
     if destinations.is_empty() {
-        notice!("Create another folder under Manage folders first.");
+        notice!("Create another group under Manage groups first.");
         return Ok(());
     }
     let choices = destinations
         .iter()
         .map(|g| (g.path.clone(), g.id.to_string()))
         .collect::<Vec<_>>();
-    let Some(index) = crate::workspace::menu("Destination folder", &choices, 0)? else {
+    let Some(index) = crate::workspace::menu("Destination group", &choices, 0)? else {
         return Ok(());
     };
     let target = &destinations[index];
@@ -77,22 +77,22 @@ pub(super) fn manage(store: &mut Store, vault: Uuid, session: Session) -> io::Re
         Ok(groups[index].id)
     };
     let rows = [
-        "Create folder",
-        "Rename folder",
-        "Move item to folder",
-        "Delete empty folder",
+        "Create group",
+        "Rename group",
+        "Move item to group",
+        "Delete empty group",
     ]
     .map(|s| (s.into(), String::new()));
-    let change = match crate::workspace::menu("Folders", &rows, 0)? {
+    let change = match crate::workspace::menu("Groups", &rows, 0)? {
         Some(0) => {
-            let parent = select("Parent folder")?;
-            let name = prompt("New folder name: ")?;
+            let parent = select("Parent group")?;
+            let name = prompt("New group name: ")?;
             let id = Uuid::new_v4();
             GroupChange::Create { parent, id, name }
         }
         Some(1) => {
-            let id = select("Rename folder")?;
-            let name = prompt("New folder name: ")?;
+            let id = select("Rename group")?;
+            let name = prompt("New group name: ")?;
             GroupChange::Rename { id, name }
         }
         Some(2) => {
@@ -105,8 +105,8 @@ pub(super) fn manage(store: &mut Store, vault: Uuid, session: Session) -> io::Re
             return move_item(store, vault, session, entry, expected);
         }
         Some(3) => {
-            let id = select("Delete empty folder")?;
-            if prompt(&format!("Type DELETE to remove folder {id}: "))? != "DELETE" {
+            let id = select("Delete empty group")?;
+            if prompt(&format!("Type DELETE to remove group {id}: "))? != "DELETE" {
                 return Ok(());
             }
             GroupChange::RemoveEmpty { id }

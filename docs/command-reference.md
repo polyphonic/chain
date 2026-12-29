@@ -1,6 +1,6 @@
 # Chain CLI and MCP reference
 
-Use `chain help --json` to check your installed edition. For help with a single operation, run `chain help db folder assign` or `chain git commit --help`. A command in the catalog may still require a signed host, a supported vault or owner approval.
+Use `chain help --json` to check your installed edition. For help with a single operation, run `chain help db group assign` or `chain git commit --help`. A command in the catalog may still require a signed host, a supported vault or owner approval.
 
 [Commands and flags](#cli-by-task) · [File vaults](#file-vaults) · [Keychain](#keychain) · [Agents and grants](#agents-and-grants) · [Signing](#signing) · [MCP calls](#mcp-calls) · [Errors](#errors)
 
@@ -54,7 +54,7 @@ Entries marked **Both** accept the same syntax on Mac and portable builds. Unmar
 #### Database files
 
 - **Both** `chain db create FILE [--stdin-json]`: Create an encrypted .kdbx file (128 MiB per vault, 16 MiB per import). Alias: `chain db db-create`.
-- **Both** `chain db info FILE [--stdin-json]`: Count folders, items by category, trash and unsupported entries.
+- **Both** `chain db info FILE [--stdin-json]`: Count groups, items by category, trash and unsupported entries.
 - **Both** `chain db change-key FILE --expected-revision TOKEN --yes [--stdin-json]`: Replace the master password and optional key file.
 - **Both** `chain db import FILE SOURCE --format FORMAT [--apply --expected-revision TOKEN] [--stdin-json]`: Preview a CSV or import the reviewed rows.
 - **Both** `chain db merge FILE OTHER --base ANCESTOR --output NEW_FILE [--apply --expected-revision TOKEN] [--stdin-json]`: Preview or save independent edits from two copies.
@@ -62,17 +62,17 @@ Entries marked **Both** accept the same syntax on Mac and portable builds. Unmar
 - **Both** `chain db analyze FILE [--stdin-json]`: Check for weak and reused passwords locally.
 - **Both** `chain db status FILE [--stdin-json]`: Check cloud upload and local history capacity.
 - **Both** `chain db audit FILE [--stdin-json]`: Show recent access receipts on this device.
-- **Both** `chain db list FILE [--trash | [--folder ID | --group ID] [--category CATEGORY | --codes] [--search TEXT]] [--stdin-json] [--json]`: List entries without values. Alias: `chain db ls`.
+- **Both** `chain db list FILE [--trash | [--group ID] [--category CATEGORY | --codes] [--search TEXT]] [--stdin-json] [--json]`: List entries without values. Alias: `chain db ls`.
 - **Both** `chain db favorite list FILE [--stdin-json]`: List favorites.
 - **Both** `chain db favorite get FILE ID [--stdin-json]`: Check if an entry is a favorite.
 - **Both** `chain db favorite add FILE ID --expected-revision TOKEN [--stdin-json]`: Mark a reviewed entry as a favorite.
 - **Both** `chain db favorite rm FILE ID --expected-revision TOKEN [--stdin-json]`: Remove an entry from favorites. Alias: `chain db favorite delete`.
-- **Both** `chain db folder list FILE [--stdin-json]`: List folder paths, IDs and revisions.
-- **Both** `chain db folder create FILE PARENT_ID --name NAME --expected-revision TOKEN [--stdin-json]`: Create a folder under the reviewed parent.
-- **Both** `chain db folder rename FILE FOLDER_ID --name NAME --expected-revision TOKEN [--stdin-json]`: Rename a reviewed folder.
-- **Both** `chain db folder assign FILE ID [--folder] FOLDER_ID --expected-revision TOKEN --yes [--stdin-json]`: Move an item to a folder.
-- **Both** `chain db folder rm FILE FOLDER_ID --expected-revision TOKEN --yes [--stdin-json]`: Remove an empty folder other than the root. Alias: `chain db folder delete`.
-- **Both** `chain db search FILE TEXT [--category CATEGORY] [--folder ID | --group ID] [--stdin-json] [--json]`: Search titles, tags, usernames and domains.
+- **Both** `chain db group list FILE [--stdin-json]`: List group paths, IDs and revisions.
+- **Both** `chain db group create FILE PARENT_ID --name NAME --expected-revision TOKEN [--stdin-json]`: Create a group under the reviewed parent.
+- **Both** `chain db group rename FILE GROUP_ID --name NAME --expected-revision TOKEN [--stdin-json]`: Rename a reviewed group.
+- **Both** `chain db group assign FILE ID [--group] GROUP_ID --expected-revision TOKEN --yes [--stdin-json]`: Move an item to a group.
+- **Both** `chain db group rm FILE GROUP_ID --expected-revision TOKEN --yes [--stdin-json]`: Remove an empty group other than the root. Alias: `chain db group delete`.
+- **Both** `chain db search FILE TEXT [--category CATEGORY] [--group ID] [--stdin-json] [--json]`: Search titles, tags, usernames and domains.
 - **Both** `chain db inspect FILE ID [--stdin-json]`: Show fields, native attachment names and the current revision.
 - **Both** `chain db show FILE ID [(--field FIELD | --totp) --reveal] [--stdin-json]`: Inspect an entry or reveal one value.
 - **Both** `chain db get FILE ID --field FIELD --reveal [--stdin-json]`: Write one field to stdout as JSON.
@@ -119,14 +119,14 @@ Entries marked **Both** accept the same syntax on Mac and portable builds. Unmar
 - `chain vault delete --yes`: Delete the selected vault if empty.
 - `chain vault drive-folder`: Locate the Chain folder in iCloud Drive.
 
-#### Folders
+#### Groups
 
-- `chain folder list`: Show names, IDs and the catalog revision.
-- `chain folder create --name NAME`: Create a folder.
-- `chain folder rename ID --name NAME --expected-revision TOKEN`: Rename a folder.
-- `chain folder assign ITEM_ID (--folder FOLDER_ID | --clear) --expected-revision TOKEN`: Move an item into or out of a folder.
-- `chain folder rm ID --expected-revision TOKEN --yes`: Delete a folder and keep its items. Alias: `chain folder delete`.
-- `chain folder repair --expected-revision TOKEN --preserve-as UUID --yes`: Repair the folder catalog.
+- `chain group list`: Show names, IDs and the catalog revision.
+- `chain group create --name NAME`: Create a group.
+- `chain group rename ID --name NAME --expected-revision TOKEN`: Rename a group.
+- `chain group assign ITEM_ID (--group GROUP_ID | --clear) --expected-revision TOKEN`: Move an item into or out of a group.
+- `chain group rm ID --expected-revision TOKEN --yes`: Delete a group and keep its items. Alias: `chain group delete`.
+- `chain group repair --expected-revision TOKEN --preserve-as UUID --yes`: Repair the group catalog.
 
 #### Favorites and trash
 
@@ -232,26 +232,26 @@ Entries marked **Both** accept the same syntax on Mac and portable builds. Unmar
 
 ## File vaults
 
-`kdbx` works wherever `db` starts a database command. With the leading `--vault PATH` form, omit `db` and the `FILE` argument. It supports `ls`, `list`, `search`, `show`, `inspect`, `get`, `clip`, `add`, `edit`, `rm`, `delete`, `analyze`, `status`, `audit`, `backup`, `import`, `mkdir`, `mv`, `rmdir` and all the two-word `favorite`, `folder`, `attachment` and `trash` actions above. Use `db` explicitly for `create`, `info`, `change-key`, `merge` and `recover`. Database clipboard access requires the signed Mac host.
+`kdbx` works wherever `db` starts a database command. With the leading `--vault PATH` form, omit `db` and the `FILE` argument. It supports `ls`, `list`, `search`, `show`, `inspect`, `get`, `clip`, `add`, `edit`, `rm`, `delete`, `analyze`, `status`, `audit`, `backup`, `import`, `mkdir`, `mv`, `rmdir` and all the two-word `favorite`, `group`, `attachment` and `trash` actions above. Use `db` explicitly for `create`, `info`, `change-key`, `merge` and `recover`. Database clipboard access requires the signed Mac host.
 
 Other accepted file spellings (after `db` or `kdbx`, with the same remaining arguments):
 
-| Action                                                         | Other spellings                                                                |
-| -------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| `info`, `change-key`                                           | `db-info`, `db-edit` respectively                                              |
-| `favorite list`, `favorite get`, `favorite add`, `favorite rm` | `favorites`, `favorite-get`, `favorite-add`, `favorite-remove` respectively    |
-| `folder list`, `folder create`, `folder rename`                | `folders` or `groups`, `mkdir`, `folder-rename` or `group-rename` respectively |
-| `folder assign`, `folder rm`                                   | `mv`, `rmdir` respectively                                                     |
-| `attachment import`, `attachment read`                         | `import-file`, `attachment` respectively                                       |
-| `attachment add`, `attachment rm`, `attachment export`         | `attachment-import`, `attachment-rm`, `attachment-export` respectively         |
-| `trash list`, `trash restore`, `trash purge`                   | `trash-list`, `restore`, `purge` respectively                                  |
+| Action                                                         | Other spellings                                                             |
+| -------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| `info`, `change-key`                                           | `db-info`, `db-edit` respectively                                           |
+| `favorite list`, `favorite get`, `favorite add`, `favorite rm` | `favorites`, `favorite-get`, `favorite-add`, `favorite-remove` respectively |
+| `group list`, `group create`, `group rename`                   | `groups`, `mkdir`, `group-rename` respectively                              |
+| `group assign`, `group rm`                                     | `mv`, `rmdir` respectively                                                  |
+| `attachment import`, `attachment read`                         | `import-file`, `attachment` respectively                                    |
+| `attachment add`, `attachment rm`, `attachment export`         | `attachment-import`, `attachment-rm`, `attachment-export` respectively      |
+| `trash list`, `trash restore`, `trash purge`                   | `trash-list`, `restore`, `purge` respectively                               |
 
-`favorite rm`, `folder rm` and `attachment rm` also accept `remove` or `delete` in place of `rm`. `folder assign` accepts the destination either positionally or after `--folder`. `backup` accepts its new filename either positionally or after `--output`. `list --trash` excludes all active-item filters. `--group` and `--folder` select direct children of one folder.
+`favorite rm`, `group rm` and `attachment rm` also accept `remove` or `delete` in place of `rm`. `group assign` accepts the destination either positionally or after `--group`. `backup` accepts its new filename either positionally or after `--output`. `list --trash` excludes all active-item filters. `--group` selects direct children of one group.
 
 Each operation asks for the file factors or accepts a single UTF-8 object up to 1 MiB with `--stdin-json`. Supply `masterPassword` and, when required, `keyFile` with the key file path. Use a private pipe. See the [KeePass examples](keepass-vaults.md).
 
 - `add` and `edit` require `--stdin-json`. Include `record` for creation or full replacement. For `edit --field`, include `value` instead. `--allow-duplicate` permits a repeated title in the same category on `add`.
-- Copy the entire `revision` from a fresh read. Item tokens combine the revision and file digest with `@`; folder tokens combine the folder UUID and digest. Use the parent token for folder creation and the item token for assignment. Refresh after each save.
+- Copy the entire `revision` from a fresh read. Item tokens combine the revision and file digest with `@`; group tokens combine the group UUID and digest. Use the parent token for group creation and the item token for assignment. Refresh after each save.
 - `change-key` uses the 64-hex revision from `db info` and a `newFactors` object. Omitting `keyFile` inside `newFactors` removes that requirement. Keep the old factors for backups.
 - `import` accepts `apple-csv`, `chrome-csv`, `firefox-csv` or `generic-csv`. `merge` takes the second file, common ancestor and a new output location. Supply `otherFactors` and `baseFactors` for the extra files. Preview first, then use the same inputs with `--apply --expected-revision TOKEN` from that preview. Both flags are required together.
 - `attachment import` creates a file item. `attachment add` puts a named binary on an existing entry. KeePass accepts up to 16 MiB per import. Use an absolute source path and a new name. `attachment export` writes unencrypted bytes to a new file. Removing the attachment can leave copies in entry history and backups.
@@ -264,7 +264,7 @@ On Mac, `macDefault: true` marks the explicit opening choice in the app. Bare `c
 
 ### Vault aliases
 
-Wherever a command takes a vault UUID, you can use its local alias instead. Choose `--vault` for Keychain and `--db` for a KeePass registration. Legacy `--kdbx-vault` takes the same alias as `--db`. Item, link, folder and grant IDs still require UUIDs. A file path remains a path.
+Wherever a command takes a vault UUID, you can use its local alias instead. Choose `--vault` for Keychain and `--db` for a KeePass registration. Legacy `--kdbx-vault` takes the same alias as `--db`. Item, link, group and grant IDs still require UUIDs. A file path remains a path.
 
 `My Company` becomes `my-company`. Chain uses `my-company-2`, then `my-company-3` if the alias is taken, including by the other storage type. Names with no ASCII letters or digits start at `vault`. Choose 1 to 64 lowercase ASCII letters, digits and single hyphens. Keep hyphens between words. UUIDs are reserved.
 
@@ -280,13 +280,13 @@ Changing the alias leaves the name, file and UUID alone. Renaming the vault keep
 
 If an alias is missing, run `chain vault list` and check the storage type and registration UUID. If alias storage is unavailable, use the UUID directly. Preserve the local alias file so old names stay reserved. A duplicate or retired alias belongs to its original registration. Choose a new name, such as `work-2`.
 
-### Items and folders
+### Items and groups
 
 - `add` means `item create` and requires `--stdin-json`. Use `secret add` for one value. `edit ID --field FIELD --stdin [--label NAME] [--expected-revision TOKEN]` runs `secret update`. Without `--field`, `edit` is `item edit`. `delete` also means `item delete`. `list` and `ls` use the item and secret list routes respectively. `show ID` inspects; add a field or `--totp` with `--reveal` to read it.
 - For `item create`, `item edit`, `record add` and `record replace`, pipe the record itself. Example: `{"version":1,"label":"Fixture","category":"secure-note","fields":{"value":"synthetic"}}`. Use version 2 with `fieldTypes` and version 3 with `metadata`. Check `chain capabilities --json` for supported record types and limits. Some categories have dedicated workflows. A category in a filter does not imply it can be created or granted.
 - `login add --stdin-json` accepts `username` and `password`; put the site in `--url`. Otherwise use the hidden prompt. `secret add` uses `password` for a password record and `value` otherwise unless `--field` selects another field. `--stdin` sends the value directly. Avoid a trailing newline. Fields and metadata each have a 16 KiB limit as reported by `capabilities`.
 - Use a current revision from `show`, `record inspect` or the relevant list. Record revisions are UUIDs or `legacy-` followed by 64 hex digits. Pass optional `--expected-revision` to reject stale edits. Full replacement needs separate consent for category or storage-policy changes. A normal delete moves the record to Trash; `--permanent` and `trash purge` permanently remove it.
-- `project` mirrors `folder` with `--project` in place of `--folder` on assignment. `folder rm`, `project rm` and `favorite rm` also take `delete` or `remove` as the action. Use the folder catalog revision for catalog changes and the item revision for assignments and favorites. `--clear` removes an assignment. Review the damaged catalog before `repair` and supply a fresh preservation UUID.
+- `project` mirrors `group` with `--project` in place of `--group` on assignment. `group rm`, `project rm` and `favorite rm` also take `delete` or `remove` as the action. Use the group catalog revision for catalog changes and the item revision for assignments and favorites. `--clear` removes an assignment. Review the damaged catalog before `repair` and supply a fresh preservation UUID.
 - `generate` prints a value and requires `--reveal`. Default password: 24 characters, range 4 to 128. Only passwords take `--no-symbols` or `--no-digits`. PINs default to 6 digits, range 4 to 12. Passphrases take 6 to 12 words (default 6); separators are `-` (default), `.`, `_` or a single space. Use `--words` and `--separator` only for passphrases.
 - `totp import` reads an `otpauth` URI or a private PNG. `secret totp` prints the current code and timing information. `clip` clears the clipboard after at most 30 seconds or at code expiry. `recovery-code add` takes one code; `use` marks it used and reveals it. Wi-Fi `nopass` still takes `--stdin` with empty input. The QR image contains the network credentials.
 - `security check --breaches` sends five-character hash prefixes to `api.pwnedpasswords.com`. Omit the flag to check locally.

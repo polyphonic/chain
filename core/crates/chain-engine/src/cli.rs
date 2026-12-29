@@ -552,7 +552,7 @@ fn command(name: &str, args: &mut Args) -> Result<Stage> {
             }
             args.finish()?;
         }
-        "project" | "folder" => {
+        "group" | "project" | "folder" => {
             let folder = |name: String| Folder {
                 id: "00000000-0000-0000-0000-000000000000".into(),
                 name,
@@ -575,11 +575,7 @@ fn command(name: &str, args: &mut Args) -> Result<Stage> {
                 "assign" => {
                     item_id(&args.positional()?)?;
                     let clear = args.flag("--clear");
-                    let raw = args.option(if name == "project" {
-                        "--project"
-                    } else {
-                        "--folder"
-                    })?;
+                    let raw = args.option(&format!("--{name}"))?;
                     check(clear != raw.is_some())?;
                     if let Some(raw) = raw {
                         item_id(&raw)?;
@@ -1976,6 +1972,7 @@ mod tests {
         for line in [
             "--vault /tmp/Test.kdbx ls --stdin-json",
             "--vault /tmp/Test.kdbx folder list",
+            "--vault /tmp/Test.kdbx group list",
             "--vault /tmp/Test.kdbx trash list",
             "db info /tmp/Test.kdbx",
             "kdbx db-info /tmp/Test.kdbx",
