@@ -12,7 +12,7 @@ final class RustEngineTests: XCTestCase {
         let report = try EngineDiagnostics.selfTest()
         XCTAssertEqual(report.implementation, TOTP.implementation)
         XCTAssertEqual(report.vectors, 18)
-        XCTAssertEqual(report.policyChecks, 57)
+        XCTAssertEqual(report.policyChecks, 59)
         XCTAssertEqual(report.recordChecks, 14)
         XCTAssertTrue(report.passed && report.synthetic)
         XCTAssertFalse(report.storageAccessed)

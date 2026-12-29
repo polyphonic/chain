@@ -97,7 +97,13 @@ final class MCPTests: XCTestCase {
                 case .number: value = "123"
                 default: value = "synthetic"
                 }
-                let item = try SecretItem(label: "Synthetic", category: category, fields: ["custom": value], fieldTypes: ["custom": type])
+                var item = try SecretItem(label: "Synthetic", category: category == .archived ? .login : category,
+                                          fields: ["custom": value], fieldTypes: ["custom": type])
+                if category == .archived {
+                    let revision = try XCTUnwrap(item.summary.revision).uuidString.lowercased()
+                    item = try RustRecord.transition("archive", item, expected: revision, now: .now)
+                    XCTAssertEqual(item.summary.category, .archived)
+                }
                 try store.insert(item)
                 let grant = try Grant(agent: "synthetic", itemIDs: [item.summary.id], fields: ["custom"], expiresAt: Date().addingTimeInterval(60))
                 let allowed = [.login, .secret, .apiKey, .secureNote, .wifi].contains(category) && [.plaintext, .password, .number].contains(type)
