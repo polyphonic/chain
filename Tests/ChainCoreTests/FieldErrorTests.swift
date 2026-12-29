@@ -11,19 +11,19 @@ final class FieldErrorTests: XCTestCase {
     }
 
     func testOneInvalidFieldIsNamedInEachEngine() {
-        let card = ["number": "4111111111111111", "expiryMonth": "12", "expiryYear": "2030"]
+        let card = ["number": "4111111111111111", "expiry": "12/2030"]
         let cases: [(JSONValue, String?)] = [
-            (record("credit-card", card), nil),
-            (record("credit-card", card.merging(["expiryMonth": "13"]) { $1 }), "expiryMonth"),
-            (record("credit-card", card.merging(["number": "12"]) { $1 }), "number"),
-            (record("credit-card", card.merging(["securityCode": "12345"]) { $1 }), "securityCode"),
-            (record("credit-card", ["number": "4111111111111111", "expiryYear": "2030"]), "expiryMonth"),
+            (record("card", card), nil),
+            (record("card", card.merging(["expiry": "13/2030"]) { $1 }), "expiry"),
+            (record("card", card.merging(["number": "12"]) { $1 }), "number"),
+            (record("card", card.merging(["securityCode": "12345"]) { $1 }), "securityCode"),
+            (record("card", ["number": "4111111111111111"]), "expiry"),
             (record("wifi", ["ssid": "Synthetic", "authentication": "WPA", "password": "short"]), "password"),
             (record("wifi", ["ssid": "Synthetic", "authentication": "nopass", "password": "synthetic-pass"]), "password"),
             (record("wifi", ["ssid": "Synthetic", "authentication": "WPA3-synthetic", "password": "synthetic-pass"]), "authentication"),
-            (record("password", ["username": "synthetic"]), "password"),
-            (record("password", ["password": ""]), "password"),
-            (record("password", ["password": "synthetic", "url": "ftp://synthetic.invalid"]), "url"),
+            (record("login", ["username": "synthetic"]), "password"),
+            (record("login", ["password": ""]), "password"),
+            (record("login", ["password": "synthetic", "url": "ftp://synthetic.invalid"]), "url"),
             (record("api-key", ["value": "synthetic", "colour": "blue"]), "colour"),
             (record("secure-note", ["value": "synthetic"], label: " "), "label"),
             (record("secure-note", ["value": "synthetic"], tags: [""]), "tags"),
@@ -55,7 +55,7 @@ final class FieldErrorTests: XCTestCase {
         let hostile = [long, "synthetic\nmulti\nline", "syntheticé漢字🔐", "synthetic\u{1b}]52;c;c3ludGhldGlj\u{07}", "synthetic\u{202e}\u{9b}31m", "13\u{0}synthetic"]
         for value in hostile {
             let payloads: [(JSONValue, String)] = [
-                (record("credit-card", ["number": "4111111111111111", "expiryMonth": value, "expiryYear": "2030"]), "expiryMonth"),
+                (record("card", ["number": "4111111111111111", "expiry": value]), "expiry"),
                 (record("wifi", ["ssid": "Synthetic", "authentication": "WPA", "password": value + "\u{7}"]), "password"),
                 (record("secure-note", ["value": "synthetic"], label: value + "\u{1}"), "label"),
             ]
@@ -83,11 +83,11 @@ final class FieldErrorTests: XCTestCase {
     func testOlderConsumersStillDecodeAndUnattributedErrorsAreUnchanged() throws {
         let plain = try Codec.encode(MachineError(ChainError.invalidInput))
         XCTAssertFalse(String(decoding: plain, as: UTF8.self).contains("field"))
-        let named = try Codec.encode(MachineError(FieldInputFailure(field: "expiryMonth")))
+        let named = try Codec.encode(MachineError(FieldInputFailure(field: "expiry")))
         let decoded = try Codec.decode(MachineError.self, named)
         XCTAssertEqual(decoded.code, "invalidInput")
         XCTAssertEqual(decoded.message, MachineError(ChainError.invalidInput).message)
-        XCTAssertEqual(decoded.field, "expiryMonth")
+        XCTAssertEqual(decoded.field, "expiry")
         let old = Data(#"{"code":"invalidInput","message":"Chain operation failed: invalidInput","mayHaveCommitted":false}"#.utf8)
         XCTAssertNil(try Codec.decode(MachineError.self, old).field)
         // Only invalidInput is ever attributed.

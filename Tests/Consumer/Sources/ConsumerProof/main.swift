@@ -92,7 +92,7 @@ let unlocked = try await request("session.unlock")
 try require(unlocked.object?["result"]?.object?["locked"]?.bool == false)
 _ = try await request("vault.initialize")
 let chosenID = UUID().uuidString
-let record = try CredentialRecord(label: "Synthetic app PIN", category: .password, fields: ["password": "123456"], metadata: ["favorite": .bool(true)])
+let record = try CredentialRecord(label: "Synthetic app PIN", category: .login, fields: ["password": "123456"], metadata: ["favorite": .bool(true)])
 let created = try await request("record.create", params: ["id": .string(chosenID), "record": .encoded(record)])
 try require(created.object?["result"]?.object?["item"]?.object?["summary"]?.object?["id"]?.string?.lowercased() == chosenID.lowercased())
 let snapshot = try await request("vault.snapshot")

@@ -153,7 +153,7 @@ class WindowsTerminal(unittest.TestCase):
 
     def test_keepass_access_activity(self):
         _, home, file, master, secret, db = self.fixture()
-        item = db("add", record=dict(version=1, label="Example", category="password", fields={"password": secret}))["id"]
+        item = db("add", record=dict(version=1, label="Example", category="login", fields={"password": secret}))["id"]
         _, expect, capture = self.open_library(home, file, master, "All items")
         expect("Encrypted history", "Y")
         expect("Search activity", "\r")
@@ -191,7 +191,7 @@ class WindowsTerminal(unittest.TestCase):
         _, home, file, master, _, _ = self.fixture()
         (Path(home) / "terminal-idle.json").write_bytes(b"60")
         _, expect, capture = self.open_library(home, file, master, "All items")
-        expect("All folders and tags", "\x1bOR")
+        expect("All groups and tags", "\x1bOR")
         started = time.monotonic()
         expect("Enter Unlock", timeout=72)
         self.assertGreater(time.monotonic() - started, 55)
@@ -270,7 +270,7 @@ class WindowsTerminal(unittest.TestCase):
         items = set()
         for _ in range(2):
             item = db("add", "--allow-duplicate", record={"version": 1, "label": "Duplicate",
-                      "category": "password", "fields": {"password": secret}})["id"]
+                      "category": "login", "fields": {"password": secret}})["id"]
             db("delete", item, "--expected-revision", db("show", item)["revision"], "--yes")
             items.add(item)
         for confirm in (False, True):
@@ -297,7 +297,7 @@ class WindowsTerminal(unittest.TestCase):
 
         def add(tag):
             return db("add", "--allow-duplicate", record={
-                "version": 2, "category": "password", "label": "Same title",
+                "version": 2, "category": "login", "label": "Same title",
                 "fields": {"password": secret}, "tags": [tag]})["id"]
         other, target = add("Alpha"), add("Zulu")
         terminal, expect, capture = self.open_library(home, file, master, "Same title")
@@ -327,7 +327,7 @@ class WindowsTerminal(unittest.TestCase):
 
         def add(group):
             item = db("add", "--allow-duplicate", record={
-                "version": 2, "category": "password", "label": "Same title",
+                "version": 2, "category": "login", "label": "Same title",
                 "fields": {"password": secret}})["id"]
             db("mv", item, group["id"], "--yes", "--expected-revision", db("show", item)["revision"])
             return item
@@ -339,9 +339,9 @@ class WindowsTerminal(unittest.TestCase):
         expect("All items", "\r")
         expect("Enter Actions", "\r")
         expect("Choose", "\r")
-        expect("folder", "/folder")
+        expect("group", "/group")
         terminal.write("\r\x1b[B")
-        expect("Destination folder", "\r")
+        expect("Destination group", "\r")
         # Root is the first destination. The review must name the filtered item.
         expect(target, "\r")
         expect("Type MOVE", "\r")
@@ -351,12 +351,12 @@ class WindowsTerminal(unittest.TestCase):
         self.assertFalse(any(value in capture() for value in (master, secret)))
         self.assertEqual(db("show", target)["groupID"], root["id"])
         self.assertEqual(db("show", other)["groupID"], first["id"])
-        self.assertEqual(db("list", "--folder", second["id"]), [])
+        self.assertEqual(db("list", "--group", second["id"]), [])
 
     @unittest.skipUnless(os.environ.get("CHAIN_KEEPASSXC_CLI"), "Requires KeePassXC CLI")
     def test_keepass_files_includes_passwordless_document(self):
         root, home, file, master, secret, db = self.fixture()
-        db("add", record={"version": 1, "category": "password", "label": "A login",
+        db("add", record={"version": 1, "category": "login", "label": "A login",
                           "fields": {"password": secret}})
         source = root / "fixture.bin"
         source.write_bytes(b"synthetic-file-payload")

@@ -28,7 +28,7 @@ pub fn host(identifier: &str) -> Option<String> {
 }
 
 pub fn identity(item: &Item) -> Result<String> {
-    if item.summary.category != Category::Password {
+    if item.summary.category != Category::Login {
         return Err(Code::InvalidInput);
     }
     let username = item.field("username").unwrap_or("");

@@ -41,7 +41,7 @@ final class RecoveryCollectionTests: XCTestCase {
     func testCollectionRejectsDuplicateOversizedAndMismatchedSummaryLists() throws {
         for mode in ["duplicate", "oversized", "mismatch"] {
             let source = Source()
-            let item = try SecretItem(label: "Synthetic", category: .password, fields: ["password": "synthetic"])
+            let item = try SecretItem(label: "Synthetic", category: .login, fields: ["password": "synthetic"])
             try source.insert(item)
             var summary = item.summary; summary.label = "Different synthetic"
             source.reported = mode == "mismatch" ? [summary] : Array(repeating: item.summary, count: mode == "duplicate" ? 2 : 10_001)
@@ -55,9 +55,9 @@ final class RecoveryCollectionTests: XCTestCase {
     func testSourceMutationAndCancellationStopBackup() throws {
         for cancel in [false, true] {
             let source = Source(), access = AccessController(store: source, audit: MemoryAudit())
-            for number in 0..<3 { try source.insert(SecretItem(label: "Synthetic \(number)", category: .password, fields: ["password": "synthetic"])) }
+            for number in 0..<3 { try source.insert(SecretItem(label: "Synthetic \(number)", category: .login, fields: ["password": "synthetic"])) }
             if !cancel {
-                source.afterRead = { try source.insert(SecretItem(label: "New synthetic", category: .password, fields: ["password": "synthetic"])) }
+                source.afterRead = { try source.insert(SecretItem(label: "New synthetic", category: .login, fields: ["password": "synthetic"])) }
             }
             XCTAssertThrowsError(try access.withOperationCheckpoint({
                 if cancel && source.reads > 0 { throw ChainError.cancelled }
@@ -70,7 +70,7 @@ final class RecoveryCollectionTests: XCTestCase {
     }
     func testCompletionAuditSourceChangeRejectsBackup() throws {
         let source = Source(), audit = Audit()
-        let item = try SecretItem(label: "Synthetic", category: .password, fields: ["password": "synthetic-original"])
+        let item = try SecretItem(label: "Synthetic", category: .login, fields: ["password": "synthetic-original"])
         try source.insert(item)
         let access = AccessController(store: source, audit: audit)
         audit.onEvent = { event in

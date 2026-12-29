@@ -4,12 +4,12 @@ import XCTest
 final class PasswordHealthTests: XCTestCase {
     func testLocalWarningsUseExactBytesAndNeverReturnCredentialMaterial() throws {
         let shared = "synthetic-shared-secret"
-        let first = try SecretItem(label: "First synthetic", category: .password, fields: ["password": shared])
-        let second = try SecretItem(label: "Second synthetic", category: .password, fields: ["value": shared])
-        let weak = try SecretItem(label: "Weak synthetic", category: .password, fields: ["password": "password123"])
-        let repeated = try SecretItem(label: "Repeated synthetic", category: .password, fields: ["password": String(repeating: "a", count: 100)])
-        let composed = try SecretItem(label: "Unicode A", category: .password, fields: ["password": "synthetic-\u{e9}"])
-        let decomposed = try SecretItem(label: "Unicode B", category: .password, fields: ["password": "synthetic-e\u{301}"])
+        let first = try SecretItem(label: "First synthetic", category: .login, fields: ["password": shared])
+        let second = try SecretItem(label: "Second synthetic", category: .login, fields: ["value": shared])
+        let weak = try SecretItem(label: "Weak synthetic", category: .login, fields: ["password": "password123"])
+        let repeated = try SecretItem(label: "Repeated synthetic", category: .login, fields: ["password": String(repeating: "a", count: 100)])
+        let composed = try SecretItem(label: "Unicode A", category: .login, fields: ["password": "synthetic-\u{e9}"])
+        let decomposed = try SecretItem(label: "Unicode B", category: .login, fields: ["password": "synthetic-e\u{301}"])
         let wallet = try SecretItem(label: "Excluded synthetic", category: .walletRecovery, fields: ["value": shared])
         let report = try PasswordHealth.inspect([first, second, weak, repeated, composed, decomposed, wallet])
         XCTAssertEqual(report.checked, 6)
@@ -23,7 +23,7 @@ final class PasswordHealthTests: XCTestCase {
     }
     func testHealthChecksAreOwnerOnlyAndDoNotCrossVaults() throws {
         let store = MemoryStore(), access = AccessController(store: store, audit: MemoryAudit())
-        let item = try SecretItem(label: "Synthetic", category: .password, fields: ["password": "short"])
+        let item = try SecretItem(label: "Synthetic", category: .login, fields: ["password": "short"])
         try access.create(item, caller: .human)
         try access.grant(Grant(agent: "synthetic", itemIDs: [item.summary.id], fields: ["password"], expiresAt: Date().addingTimeInterval(60)), caller: .human)
         XCTAssertThrowsError(try access.passwordHealth(caller: .agent("synthetic")))
@@ -35,12 +35,12 @@ final class PasswordHealthTests: XCTestCase {
 extension PasswordHealthTests {
     func testBreachChecksSendOnlyPrefixesDeduplicateAndIgnorePadding() throws {
         let password = "synthetic-breached-password"
-        let first = try SecretItem(label: "Synthetic label", category: .password, fields: ["password": password])
-        let second = try SecretItem(label: "Synthetic second", category: .password, fields: ["value": password])
-        let unseen = try SecretItem(label: "Synthetic unseen", category: .password, fields: ["password": "synthetic-unseen-password"])
+        let first = try SecretItem(label: "Synthetic label", category: .login, fields: ["password": password])
+        let second = try SecretItem(label: "Synthetic second", category: .login, fields: ["value": password])
+        let unseen = try SecretItem(label: "Synthetic unseen", category: .login, fields: ["password": "synthetic-unseen-password"])
         let wallet = try SecretItem(label: "Synthetic wallet", category: .walletRecovery, fields: ["value": "never-send-wallet"])
         let otp = try SecretItem(label: "Synthetic OTP", category: .totp, fields: ["value": "JBSWY3DPEHPK3PXP"])
-        let legacyOTP = try SecretItem(label: "Synthetic legacy", category: .password,
+        let legacyOTP = try SecretItem(label: "Synthetic legacy", category: .login,
                                        fields: ["value": "JBSWY3DPEHPK3PXP"], fieldTypes: ["value": .mfa])
         var prefixes: [String] = []
         let report = try PasswordHealth.inspect([first, second, unseen, wallet, otp, legacyOTP], breachLookup: { prefix, _ in
@@ -57,7 +57,7 @@ extension PasswordHealthTests {
         }
     }
     func testUnicodeHashesUseOriginalUTF8() throws {
-        let items = try ["synthetic-\u{e9}", "synthetic-e\u{301}"].map { try SecretItem(label: "Synthetic", category: .password, fields: ["password": $0]) }
+        let items = try ["synthetic-\u{e9}", "synthetic-e\u{301}"].map { try SecretItem(label: "Synthetic", category: .login, fields: ["password": $0]) }
         var prefixes: [String] = []
         _ = try PasswordHealth.inspect(items, breachLookup: { prefix, _ in
             prefixes.append(prefix); return Data((String(repeating: "A", count: 35) + ":0").utf8)
@@ -76,7 +76,7 @@ extension PasswordHealthTests {
         XCTAssertEqual(try PwnedPasswordRange.parse(Data((suffix + ":123\n").utf8)), [suffix])
     }
     func testOversizedBreachScanFailsBeforeSendingAnything() throws {
-        let items = try (0..<300).map { try SecretItem(label: "Synthetic", category: .password, fields: ["password": "synthetic-limit-\($0)"]) }
+        let items = try (0..<300).map { try SecretItem(label: "Synthetic", category: .login, fields: ["password": "synthetic-limit-\($0)"]) }
         var calls = 0
         XCTAssertThrowsError(try PasswordHealth.inspect(items, breachLookup: { _, _ in calls += 1; return Data() })) {
             XCTAssertEqual($0 as? ChainError, .rateLimited)
@@ -85,7 +85,7 @@ extension PasswordHealthTests {
     }
     func testOwnerDenialAndFailedLookupNeverProducePartialReports() throws {
         let store = MemoryStore(), access = AccessController(store: store, audit: MemoryAudit())
-        try store.insert(SecretItem(label: "Synthetic", category: .password, fields: ["password": "synthetic-breached-password"]))
+        try store.insert(SecretItem(label: "Synthetic", category: .login, fields: ["password": "synthetic-breached-password"]))
         var calls = 0
         XCTAssertThrowsError(try access.passwordHealth(caller: .agent("synthetic"), breachLookup: { _, _ in calls += 1; return Data() }))
         XCTAssertEqual(calls, 0)
@@ -104,7 +104,7 @@ extension PasswordHealthTests {
         }
         for duringLookup in [false, true] {
             let store = MemoryStore(), audit = ChangingAudit()
-            let item = try SecretItem(label: "Synthetic", category: .password, fields: ["password": "synthetic-breached-password"])
+            let item = try SecretItem(label: "Synthetic", category: .login, fields: ["password": "synthetic-breached-password"])
             try store.insert(item)
             let change = { var changed = item; changed.summary.revision = UUID(); try store.update(changed) }
             let access = AccessController(store: store, audit: audit)
@@ -127,7 +127,7 @@ extension PasswordHealthTests {
         }
         let store = MemoryStore(), access = AccessController(store: store, audit: MemoryAudit()), flag = CancelFlag()
         for value in ["synthetic-breached-password", "synthetic-unseen-password"] {
-            try store.insert(SecretItem(label: "Synthetic", category: .password, fields: ["password": value]))
+            try store.insert(SecretItem(label: "Synthetic", category: .login, fields: ["password": value]))
         }
         var calls = 0
         XCTAssertThrowsError(try access.withOperationCheckpoint({ try flag.check() }) {

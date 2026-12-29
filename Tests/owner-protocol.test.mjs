@@ -79,7 +79,7 @@ function client(args = []) {
 const record = {
   version: 3,
   label: "Synthetic PIN",
-  category: "password",
+  category: "login",
   fields: { password: "synthetic-test-only" },
   metadata: { chain: { favorite: true } },
 };
@@ -197,11 +197,10 @@ test("owner validation errors name the field without echoing its value", {
   const card = {
     version: 1,
     label: "Synthetic card",
-    category: "credit-card",
+    category: "card",
     fields: {
       number: "4111111111111111",
-      expiryMonth: hostile,
-      expiryYear: "2030",
+      expiry: hostile,
     },
   };
   const wifi = {
@@ -211,8 +210,8 @@ test("owner validation errors name the field without echoing its value", {
     fields: { ssid: "Example", authentication: "WPA", password: "short\nline" },
   };
   for (const [method, params, field] of [
-    ["record.create", { record: card }, "expiryMonth"],
-    ["record.validate", { record: card }, "expiryMonth"],
+    ["record.create", { record: card }, "expiry"],
+    ["record.validate", { record: card }, "expiry"],
     ["record.create", { record: wifi }, "password"],
     [
       "record.batchCreate",
@@ -774,9 +773,9 @@ test("a second account on the same site imports under its username and reruns ch
   };
   const preview = (await c.call("import.preview", params)).result;
   assert.deepEqual(preview, [
-    { category: "password", row: 2, status: "insert" },
+    { category: "login", row: 2, status: "insert" },
     {
-      category: "password",
+      category: "login",
       label: "github.com (bob@example.test)",
       row: 3,
       status: "insert",
@@ -1226,7 +1225,7 @@ test("AutoFill suggestions exclude protected fields and URL path/query/fragment"
     record: {
       version: 2,
       label: "Synthetic",
-      category: "password",
+      category: "login",
       fields: {
         password: "synthetic-password",
         username: "synthetic-hidden-user",

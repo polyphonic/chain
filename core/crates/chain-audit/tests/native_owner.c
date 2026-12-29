@@ -24,7 +24,7 @@ static const uint8_t vault_id[16] = {1}, item_id[16] = {2}, key[32] = {3};
 static const char revision[] = "00000000-0000-0000-0000-000000000004";
 static const char record[] =
     "{\"schemaVersion\":2,\"summary\":{\"id\":\"02000000-0000-0000-0000-000000000000\","
-    "\"label\":\"Synthetic\",\"category\":\"password\",\"createdAt\":\"2026-01-01T00:00:00Z\","
+    "\"label\":\"Synthetic\",\"category\":\"login\",\"createdAt\":\"2026-01-01T00:00:00Z\","
     "\"updatedAt\":\"2026-01-01T00:00:00Z\",\"revision\":\"00000000-0000-0000-0000-000000000004\"},"
     "\"fields\":{\"password\":\"synthetic\",\"otp\":\"GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ\","
     "\"file\":\"{\\\"name\\\":\\\"fixture.bin\\\",\\\"data\\\":\\\"AAEC/w==\\\"}\"},"

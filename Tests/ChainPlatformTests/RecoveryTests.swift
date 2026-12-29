@@ -62,7 +62,7 @@ final class RecoveryTests: XCTestCase {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: false)
         defer { try? FileManager.default.removeItem(at: dir) }
-        let item = try SecretItem(label: "Synthetic", category: .password, fields: ["password": "synthetic"])
+        let item = try SecretItem(label: "Synthetic", category: .login, fields: ["password": "synthetic"])
         let bundle = try RecoveryBundle(items: [item])
         for level in 0..<3 {
             var root = try XCTUnwrap(JSONSerialization.jsonObject(with: Codec.encode(bundle)) as? [String: Any])

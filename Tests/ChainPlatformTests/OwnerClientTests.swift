@@ -26,7 +26,7 @@ import ChainCore
         try await client.unlock()
         XCTAssertTrue(client.supportedMethods.contains("grant.revokeReviewed"))
         let connection: any OwnerConnection = client, id = UUID()
-        _ = try await connection.create(CredentialRecord(label: "Synthetic", category: .password, fields: ["password": "synthetic"]), id: id)
+        _ = try await connection.create(CredentialRecord(label: "Synthetic", category: .login, fields: ["password": "synthetic"]), id: id)
         let grant = try Grant(agent: "synthetic", itemIDs: [id], fields: ["password"], expiresAt: Date().addingTimeInterval(60))
         _ = try await connection.replaceItemGrants(id, expected: [], desired: [grant])
         let policies = try await connection.grants()
@@ -70,8 +70,8 @@ import ChainCore
                 fields: ["value": name, "attachment": file.value()], fieldTypes: ["attachment": .attachment],
                 metadata: ["chain": .object(["kind": .string("file")])]), id: UUID())
         }
-        _ = try await client.create(CredentialRecord(label: "Token", category: .apiKey,
-            fields: ["value": "synthetic-private-key"],
+        _ = try await client.create(CredentialRecord(label: "Token", category: .secret,
+            fields: ["variableName": "SYNTHETIC_TOKEN", "value": "synthetic-private-key"],
             metadata: ["chain": .object(["kind": .string("secret"), "favorite": .bool(true)])]), id: UUID())
         let response = try await client.request("library.list")
         let rows = try XCTUnwrap(response.array)
@@ -93,7 +93,7 @@ import ChainCore
         try await client.unlock()
         let connection: any OwnerConnection = client
         let id = UUID(), url = "https://example.test/private?token=synthetic#fragment"
-        _ = try await connection.create(CredentialRecord(label: "Synthetic", category: .password,
+        _ = try await connection.create(CredentialRecord(label: "Synthetic", category: .login,
             fields: ["password": "synthetic-password", "username": "synthetic-hidden-user", "url": url],
             fieldTypes: ["username": .password]), id: id)
         let identities = try await connection.autoFillIdentities()
@@ -132,7 +132,7 @@ import ChainCore
     func testPrivateClientWholeVaultCRUDAndConflict() async throws {
         let client = try client(); defer { client.disconnect() }
         try await client.unlock()
-        let id = UUID(), record = try CredentialRecord(label: "Synthetic", category: .password, fields: ["password": "synthetic"], storagePolicy: .localOnly)
+        let id = UUID(), record = try CredentialRecord(label: "Synthetic", category: .login, fields: ["password": "synthetic"], storagePolicy: .localOnly)
         let created = try await client.create(record, id: id)
         XCTAssertEqual(created.item.summary.id, id)
         let snapshot = try await client.snapshot()
@@ -178,11 +178,11 @@ import ChainCore
         try await client.unlock()
         XCTAssertTrue(client.supportedMethods.contains("record.search"))
         XCTAssertTrue(client.supportedMethods.contains("grant.revokeAgent"))
-        let id = UUID(), record = try CredentialRecord(label: "Synthetic account", category: .password,
+        let id = UUID(), record = try CredentialRecord(label: "Synthetic account", category: .login,
             fields: ["username": "synthetic-user", "password": "synthetic-password", "url": "https://example.test/private-path"],
             tags: ["integration"], metadata: ["chain": .object(["favorite": .bool(true)])])
         let created = try await client.create(record, id: id)
-        let found = try await client.search("example.test", category: .password)
+        let found = try await client.search("example.test", category: .login)
         XCTAssertEqual(found.map(\.id), [id])
         let hidden = try await client.search("synthetic-password"); XCTAssertTrue(hidden.isEmpty)
         let health = try await client.passwordHealth(); XCTAssertEqual(health.checked, 1); XCTAssertFalse(health.breachChecked)

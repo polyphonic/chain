@@ -25,7 +25,7 @@ func proof() throws {
     var descriptorExists = true
     defer { if descriptorExists { try? store.deleteVaultDescriptor() } }
     for policy in [RecordStoragePolicy.iCloud, .localOnly] {
-        let record = try CredentialRecord(label: contract.label, category: .password,
+        let record = try CredentialRecord(label: contract.label, category: .login,
             fields: ["username": contract.username, "password": contract.original], tags: ["synthetic"], storagePolicy: policy)
         let id = UUID()
         if policy == .localOnly {

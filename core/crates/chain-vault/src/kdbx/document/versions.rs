@@ -2,7 +2,7 @@
 use super::*;
 use std::collections::BTreeMap;
 
-fn nodes<'a>(doc: &'a Document<'a>, tag: &str) -> io::Result<BTreeMap<Uuid, Element<'a>>> {
+pub(super) fn nodes<'a>(doc: &'a Document<'a>, tag: &str) -> io::Result<BTreeMap<Uuid, Element<'a>>> {
     let mut rows = BTreeMap::new();
     for node in doc.descendants().filter(|n| {
         n.has_tag_name(tag)

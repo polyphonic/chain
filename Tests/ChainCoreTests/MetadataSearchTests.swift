@@ -4,7 +4,7 @@ import XCTest
 final class MetadataSearchTests: XCTestCase {
     func testOwnerFindsUsernameDomainAndTagsButNotProtectedOrURLQueryContent() throws {
         let store = MemoryStore(), access = AccessController(store: store, audit: MemoryAudit())
-        let item = try SecretItem(label: "Synthetic account", category: .password,
+        let item = try SecretItem(label: "Synthetic account", category: .login,
             fields: ["password": "synthetic-hidden-password", "username": "synthetic-person", "url": "https://login.example.com/hidden-path?token=hidden-query", "notes": "synthetic-hidden-note"], tags: ["Shared work"])
         try store.insert(item)
         for query in ["synthetic account", "PERSON", "login.example", "shared work"] {
@@ -20,7 +20,7 @@ final class MetadataSearchTests: XCTestCase {
     }
     func testConcealedUsernameAndWalletFieldsAreNeverSearchCandidates() throws {
         let store = MemoryStore(), access = AccessController(store: store, audit: MemoryAudit())
-        try store.insert(SecretItem(label: "Synthetic", category: .password, fields: ["password": "synthetic", "username": "hidden-username"], fieldTypes: ["username": .password]))
+        try store.insert(SecretItem(label: "Synthetic", category: .login, fields: ["password": "synthetic", "username": "hidden-username"], fieldTypes: ["username": .password]))
         try store.insert(SecretItem(label: "Synthetic wallet", category: .walletRecovery, fields: ["value": "hidden-wallet", "username": "hidden-wallet-name"]))
         for query in ["hidden-username", "hidden-wallet", "hidden-wallet-name"] {
             XCTAssertTrue(try access.searchMetadata(query, caller: .human).isEmpty)
@@ -40,7 +40,7 @@ final class MetadataSearchTests: XCTestCase {
             func events() throws -> [AuditEvent] { try base.events() }
         }
         let store = MemoryStore(), audit = ChangingAudit()
-        let item = try SecretItem(label: "Synthetic account", category: .password,
+        let item = try SecretItem(label: "Synthetic account", category: .login,
             fields: ["password": "synthetic-password", "username": "synthetic-searchable"])
         try store.insert(item)
         audit.completed = {

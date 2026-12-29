@@ -23,14 +23,14 @@ final class RecordTransferTests: XCTestCase {
         let source = MemoryStore(), access = AccessController(store: source, audit: MemoryAudit())
         let folder = try VaultFolder(name: "Synthetic folder")
         _ = try access.replaceFolders([folder], expectedRevision: nil, caller: .human)
-        let login = try SecretItem(label: "Synthetic login", category: .password,
+        let login = try SecretItem(label: "Synthetic login", category: .login,
             fields: ["password": " e\u{301} synthetic ", "username": "", "notes": "line one\r\nline two\n"], now: Date(timeIntervalSince1970: 100))
         let typed = try SecretItem(label: "Synthetic API", category: .apiKey,
             fields: ["value": "synthetic-api", "custom": "synthetic-hidden"], now: Date(timeIntervalSince1970: 200), fieldTypes: ["custom": .password])
         let note = try SecretItem(label: "Synthetic note", category: .secureNote,
             fields: ["value": " line one\nline two "], tags: ["synthetic"], now: Date(timeIntervalSince1970: 300),
             metadata: ["chain": .object(["folderID": .string(folder.id.uuidString)]), "synthetic.extra": .array([.integer(7), .string("e\u{301}")])])
-        let local = try SecretItem(label: "Synthetic local", category: .password, fields: ["password": "synthetic-local"], now: Date(timeIntervalSince1970: 400), storagePolicy: .localOnly)
+        let local = try SecretItem(label: "Synthetic local", category: .login, fields: ["password": "synthetic-local"], now: Date(timeIntervalSince1970: 400), storagePolicy: .localOnly)
         XCTAssertEqual([login, typed, note, local].map(\.schemaVersion), [1, 2, 3, 4])
         for item in [login, typed, note, local] { try source.insert(item) }
         var otp = try TOTPCredential(uri: "otpauth://totp/Synthetic:test?secret=JBSWY3DPEHPK3PXP").item(label: "Synthetic OTP")
@@ -73,7 +73,7 @@ final class RecordTransferTests: XCTestCase {
             guard case .csv(let rerun) = try prepared.execute(access, apply: true) else { return XCTFail("Expected CSV rows") }
             XCTAssertTrue(rerun.allSatisfy { $0.status == "unchanged" })
             let originals = try source.summaries().map { try source.read($0.id) }
-            let login = try XCTUnwrap(originals.first { $0.summary.category == .password })
+            let login = try XCTUnwrap(originals.first { $0.summary.category == .login })
             XCTAssertEqual(Array(login.fields["password"]!.utf8), Array(password.utf8))
             if format != "firefox-csv" { XCTAssertEqual(login.fields["notes"], notes) }
             let file = dir.appendingPathComponent(format + ".json")
@@ -112,7 +112,7 @@ final class RecordTransferTests: XCTestCase {
             XCTAssertTrue(try store.summaries().isEmpty, "preview writes nothing")
             _ = try prepared.execute(access, apply: true)
             let imported = try store.summaries().map { try store.read($0.id) }
-            XCTAssertEqual(imported.filter { $0.summary.category == .password }.count, export.logins, export.format)
+            XCTAssertEqual(imported.filter { $0.summary.category == .login }.count, export.logins, export.format)
             XCTAssertEqual(imported.filter { $0.summary.category == .totp }.count, export.codes, export.format)
             for code in imported where code.summary.category == .totp {
                 XCTAssertNotNil(imported.first { $0.summary.id == code.summary.linkedLoginID }, "OTP stays linked to its login")
@@ -167,7 +167,7 @@ final class RecordTransferTests: XCTestCase {
     }
 
     func testUnsupportedDataAndConflictsNeverOverwriteOrRestorePermissions() throws {
-        let item = try SecretItem(label: "Synthetic", category: .password, fields: ["password": "synthetic-secret"])
+        let item = try SecretItem(label: "Synthetic", category: .login, fields: ["password": "synthetic-secret"])
         let bundle = try RecoveryBundle(items: [item]), data = try Codec.encode(bundle)
         let root = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
         let items = try XCTUnwrap(root["items"] as? [Any])

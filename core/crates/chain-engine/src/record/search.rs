@@ -41,7 +41,7 @@ pub fn candidates(item: &Item) -> Vec<String> {
             out.push(value.to_owned());
         }
     }
-    if matches!(item.summary.category, Category::Password | Category::ApiKey) {
+    if matches!(item.summary.category, Category::Login | Category::ApiKey) {
         if let Some(username) = item.field("username").filter(|_| plain("username")) {
             out.push(username.to_owned());
         }

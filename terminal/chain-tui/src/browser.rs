@@ -3,16 +3,8 @@ use chain_engine::{policy::Category, wire::Summary};
 use std::collections::HashSet;
 use unicode_normalization::{char::is_combining_mark, UnicodeNormalization};
 
-pub const BIN: &str = if cfg!(windows) {
-    "Recycle Bin"
-} else {
-    "Trash"
-};
-pub const MOVE_TO_BIN: &str = if cfg!(windows) {
-    "Move to Recycle Bin"
-} else {
-    "Move to trash"
-};
+pub const BIN: &str = "Recycle Bin";
+pub const MOVE_TO_BIN: &str = "Move to Recycle Bin";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Section {
@@ -37,9 +29,10 @@ pub enum Section {
     Review,
     Activity,
     Agents,
+    Archive,
     Deleted,
 }
-pub const SECTIONS: [Section; 17] = [
+pub const SECTIONS: [Section; 18] = [
     Section::Search,
     Section::Favorites,
     Section::Logins,
@@ -56,6 +49,7 @@ pub const SECTIONS: [Section; 17] = [
     Section::Review,
     Section::Activity,
     Section::Agents,
+    Section::Archive,
     Section::Deleted,
 ];
 pub fn shortcut(c: char) -> Option<Section> {
@@ -80,10 +74,10 @@ pub fn shortcut(c: char) -> Option<Section> {
 pub fn collection(category: Category) -> Section {
     use Category::*;
     match category {
-        Password => Section::Logins,
-        CreditCard | WalletRecovery | DebitCard | LoyaltyCard | DriversLicense
+        Login => Section::Logins,
+        Card | WalletRecovery | LoyaltyCard | DriversLicense
         | IdentityDocument | Passport | BankAccount => Section::Cards,
-        ApiKey | ServerConnection | DatabaseConnection | EnvironmentKey | VaultPassword | Wifi => {
+        Secret | ApiKey | ServerConnection | DatabaseConnection | EnvironmentKey | VaultPassword | Wifi => {
             Section::Secrets
         }
         Totp | RecoveryCode => Section::Otp,
@@ -91,6 +85,7 @@ pub fn collection(category: Category) -> Section {
         Passkey => Section::Passkeys,
         SoftwareLicense => Section::Licenses,
         Deleted => Section::Deleted,
+        Archived => Section::Archive,
     }
 }
 pub fn filter_label(
@@ -100,7 +95,7 @@ pub fn filter_label(
 ) -> &'static str {
     use chain_engine::wire::Collection;
     match (category, collection) {
-        (Category::Password, _) => {
+        (Category::Login, _) => {
             if has_code || matches!(collection, Some(Collection::LoginWithCode)) {
                 "With Code"
             } else {
@@ -137,7 +132,7 @@ impl Section {
             Self::Passkeys => "Passkeys",
             Self::Keys => "Keys",
             Self::Licenses => "Licenses",
-            Self::Folders => "Manage folders",
+            Self::Folders => "Manage groups",
             Self::Overview => "Overview",
             Self::Review => "Password health",
             Self::Activity => "Access activity",
@@ -146,6 +141,7 @@ impl Section {
             Self::Wifi => "Wi-Fi",
             Self::Codes => "Recovery codes",
             Self::Deleted => BIN,
+            Self::Archive => "Archive",
         }
     }
     pub fn index(self) -> usize {
@@ -160,11 +156,12 @@ impl Section {
     }
     pub fn category(self) -> Category {
         match self {
-            Self::Cards => Category::CreditCard,
+            Self::Cards => Category::Card,
+            Self::Archive => Category::Archived,
             Self::Recovery => Category::WalletRecovery,
             Self::Otp => Category::Totp,
             Self::Notes | Self::Files | Self::Keys => Category::SecureNote,
-            Self::Secrets => Category::EnvironmentKey,
+            Self::Secrets => Category::Secret,
             Self::Api => Category::ApiKey,
             Self::Wifi => Category::Wifi,
             Self::Codes => Category::RecoveryCode,
@@ -176,16 +173,16 @@ impl Section {
             | Self::Deleted => Category::Deleted,
             Self::Passkeys => Category::Passkey,
             Self::Licenses => Category::SoftwareLicense,
-            _ => Category::Password,
+            _ => Category::Login,
         }
     }
     pub fn matches(self, row: &Summary, linked: &HashSet<String>) -> bool {
         use chain_engine::wire::Collection;
         match self {
-            Self::Search | Self::Favorites | Self::Agents => row.category != Category::Deleted,
+            Self::Search | Self::Favorites | Self::Agents => !matches!(row.category, Category::Deleted | Category::Archived),
             Self::Folders | Self::Overview | Self::Review | Self::Activity => false,
             Self::Mfa => {
-                row.category == Category::Password
+                row.category == Category::Login
                     && (linked.contains(&row.id.to_ascii_lowercase())
                         || matches!(
                             row.library.and_then(|i| i.collection),
@@ -205,7 +202,7 @@ impl Section {
                     Category::SecureNote,
                     Some(Collection::Environment | Collection::File | Collection::BinaryFile),
                 ) => self == Self::Files,
-                (Category::Password, Some(Collection::LoginWithCode)) => {
+                (Category::Login, Some(Collection::LoginWithCode)) => {
                     matches!(self, Self::Logins | Self::Otp)
                 }
                 (Category::ApiKey, Some(Collection::Secret)) => self == Self::Secrets,
@@ -302,10 +299,11 @@ pub fn item_title(
 }
 pub fn category_title(category: Category) -> &'static str {
     match category {
-        Category::Password => "Logins",
+        Category::Login => "Logins",
         Category::ApiKey => "API credentials",
+        Category::Secret => "Secrets",
         Category::SecureNote => "Secure Notes",
-        Category::CreditCard => "Cards",
+        Category::Card => "Cards",
         Category::WalletRecovery => "Recovery phrases",
         Category::Totp => "Codes",
         Category::EnvironmentKey => "Environment keys",
@@ -314,7 +312,7 @@ pub fn category_title(category: Category) -> &'static str {
         Category::RecoveryCode => "Recovery codes",
         Category::Deleted => BIN,
         Category::Passkey => "Passkeys",
-        Category::DebitCard => "Debit cards",
+
         Category::LoyaltyCard => "Loyalty cards",
         Category::DriversLicense => "Driver’s licenses",
         Category::IdentityDocument => "Identity documents",
@@ -323,6 +321,7 @@ pub fn category_title(category: Category) -> &'static str {
         Category::ServerConnection => "Server connections",
         Category::DatabaseConnection => "Database connections",
         Category::SoftwareLicense => "Licenses",
+        Category::Archived => "Archive",
     }
 }
 
@@ -351,8 +350,8 @@ fn raw_field_label(key: &str) -> String {
         "ssid" => "Network",
         "privateKey" => "Private key",
         "securityCode" => "Security code",
-        "expiryMonth" => "Expiry month",
-        "expiryYear" => "Expiry year",
+        "expiry" => "Expiry (MM/YYYY)",
+        "cardType" => "Type (credit/debit/check)",
         "recoveryPhrase" => "Recovery phrase",
         "mnemonicPassphrase" => "Mnemonic passphrase (not a 25th word)",
         "phraseFormat" => "Phrase format (bip39-english or opaque)",

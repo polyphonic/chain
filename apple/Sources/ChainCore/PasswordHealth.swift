@@ -31,7 +31,7 @@ public enum PasswordHealth {
     private static func passwords(_ items: [SecretItem]) -> [[String]] {
         items.compactMap { item -> [String]? in
             let key = item.fields["password"] == nil ? "value" : "password"
-            guard item.summary.category == .password, item.fieldType(key) == .password,
+            guard item.summary.category == .login, item.fieldType(key) == .password,
                   let value = item.fields[key] else { return nil }
             return [item.summary.id.uuidString, value]
         }
@@ -104,7 +104,7 @@ public extension AccessController {
         guard case .human = caller else { throw ChainError.denied }
         func summaries() throws -> [ItemSummary] {
             try checkOperation()
-            let rows = try store.summaries().filter { $0.category == .password }
+            let rows = try store.summaries().filter { $0.category == .login }
             try checkOperation()
             guard rows.count <= 10_000, Set(rows.map(\.id)).count == rows.count else { throw ChainError.invalidInput }
             return rows.sorted { $0.id.uuidString < $1.id.uuidString }

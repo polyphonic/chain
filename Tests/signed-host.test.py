@@ -109,7 +109,7 @@ def main():
         check(owner.ok('vault.snapshot')['records'] == [], 'fresh vault')
         passed('authenticated fresh vault')
         contract = json.loads((Path(__file__).parent/'Fixtures/password-edit.json').read_text())
-        login = {'version': 3, 'label': 'Synthetic Signed Login', 'category': 'password',
+        login = {'version': 3, 'label': 'Synthetic Signed Login', 'category': 'login',
                  'fields': {'username': contract['username'], 'password': contract['original'], 'url': 'https://example.test/private?token=synthetic'},
                  'tags': ['synthetic'], 'metadata': {'chain': {'favorite': True}}}
         first = owner.ok('record.create', {'id': ids['login'], 'record': login})

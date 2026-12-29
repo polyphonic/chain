@@ -15,6 +15,39 @@ use std::{
 use uuid::Uuid;
 mod access;
 mod codes;
+mod properties;
+
+// Use the same upstream Argon2 implementation as KeePass. Bitwarden hashes
+// the UTF-8 base64 salt and specifies memory in MiB. Bound work before allocation.
+#[cfg(target_vendor = "apple")]
+#[no_mangle]
+unsafe extern "C" fn chain_document_import_argon2id(
+    password: *const u8, length: usize, salt: *const c_char, iterations: u32,
+    memory_mib: u32, lanes: u32, output: *mut u8,
+) -> bool {
+    use sha2::{Digest, Sha256};
+    call(|| {
+        let salt = unsafe { text(salt)? };
+        if !(16..=128).contains(&salt.len()) || !(1..=10).contains(&iterations)
+            || !(16..=128).contains(&memory_mib) || !(1..=8).contains(&lanes) || output.is_null() {
+            return Err(invalid("Unsupported export parameters"));
+        }
+        let config = argon2::Config {
+            variant: argon2::Variant::Argon2id,
+            version: argon2::Version::Version13,
+            mem_cost: memory_mib * 1024,
+            time_cost: iterations,
+            lanes,
+            hash_length: 32,
+            ..Default::default()
+        };
+        let key = zeroize::Zeroizing::new(argon2::hash_raw(
+            unsafe { secret(password, length)? }.as_bytes(), &Sha256::digest(salt), &config,
+        ).map_err(|_| invalid("Invalid export"))?);
+        unsafe { ptr::copy_nonoverlapping(key.as_ptr(), output, 32) };
+        Ok(())
+    }).is_some()
+}
 
 // All borrowed pointers are supplied by the owner under the header's lifetime contract.
 unsafe fn text<'a>(value: *const c_char) -> io::Result<&'a str> {
@@ -193,17 +226,25 @@ unsafe extern "C" fn chain_document_list(
     receive: extern "C" fn(*mut c_void, *const u8, usize),
 ) -> bool {
     call(|| {
-        let rows: Vec<_> = session
+        let mut rows: Vec<_> = session
             .entries()
             .into_iter()
-            .map(|(id, title)| {
-                let item = session.record(id).ok();
+            .filter_map(|(id, title)| {
+                let item = match session.library_record(id) {
+                    Ok(None) => return None,
+                    Ok(item) => item,
+                    Err(_) => None,
+                };
                 let category = item.as_ref().map(|r| r.summary.category);
                 let trash = item.as_ref().and_then(|r| record::trash_marker(r).ok());
                 let group = session.entry_group(id).filter(|id| *id != session.root_id());
                 let revision = item.as_ref().filter(|r| {
                     r.summary.category == Category::Deleted || record::require_user_record(r).is_ok()
                 }).map(|r| r.summary.revision_token());
+                let extras = item.as_ref().filter(|r| revision.is_some() && allows_extras(r))
+                    .and_then(|_| session.database.entry(keepass::db::EntryId::from_uuid(id)))
+                    .and_then(|entry| super::records::extra_names(&entry).ok())
+                    .filter(|names| !names.is_empty());
                 let attachments = item.as_ref().filter(|r| revision.is_some()
                     && wallet_category(r.summary.category) && r.storage_policy() != StoragePolicy::LocalOnly)
                     .and_then(|r| {
@@ -211,7 +252,7 @@ unsafe extern "C" fn chain_document_list(
                         // File previews and multipart key exports have a separate,
                         // reviewed path. Only list additional binaries here.
                         let bound: Vec<_> = r.fields.0.iter()
-                            .filter(|(key, _)| r.summary.category != Category::Password && r.field_type(key) == FieldType::Attachment)
+                            .filter(|(key, _)| r.summary.category != Category::Login && r.field_type(key) == FieldType::Attachment)
                             .filter_map(|(_, value)| record::validate::attachment(value).ok().map(|a| a.0))
                             .collect();
                         Some(session.attachments(id).ok()?.into_iter()
@@ -223,11 +264,14 @@ unsafe extern "C" fn chain_document_list(
                     && r.summary.category == Category::RecoveryCode && r.storage_policy() != StoragePolicy::LocalOnly);
                 let hint = |name: &str| recovery.filter(|r| r.field_type(name) == FieldType::Plaintext)
                     .and_then(|r| r.field(name));
-                serde_json::json!({
+                Some(serde_json::json!({
                     "id": id, "title": title, "groupID": group,
+                    "excludedFromSearch": !session.entry_searchable(id),
+                    "nativeCodePeriod": if item.is_none() { codes::native_period(session, id) } else { None },
+                    "extraNames": extras,
                     "loginAttachments": attachments,
                     // Older clients use this value to enable password editing.
-                    "revision": revision.as_ref().filter(|_| category == Some(Category::Password)),
+                    "revision": revision.as_ref().filter(|_| category == Some(Category::Login)),
                     "recordRevision": revision, "category": category.map(record::category_name),
                     "originalCategory": trash.as_ref().map(|t| record::category_name(t.category)),
                     "deletedSeconds": trash.as_ref().map(|t| t.deleted_at),
@@ -241,9 +285,13 @@ unsafe extern "C" fn chain_document_list(
                         && r.storage_policy() != StoragePolicy::LocalOnly).map(|r| &r.tags),
                     "linkedLoginID": item.as_ref().and_then(|r| r.summary.linked_login_id.as_ref()),
                     "favorite": item.as_ref().and_then(|r| record::is_favorite(r).ok()).unwrap_or(false)
-                })
+                }))
             })
             .collect();
+        rows.extend(session.archived_entries()?.into_iter().map(|row| serde_json::json!({
+            "id": row.id, "title": row.title, "category": "archived", "favorite": false,
+            "recordRevision": row.revision, "originalCategory": record::category_name(row.category)
+        })));
         let bytes = serde_json::to_vec(&rows)?;
         receive(context, bytes.as_ptr(), bytes.len());
         Ok(())
@@ -276,6 +324,42 @@ unsafe extern "C" fn chain_document_wallet_read(
         Ok(())
     })
     .is_some()
+}
+
+fn allows_extras(item: &record::Item) -> bool {
+    wallet_category(item.summary.category)
+        && !matches!(item.summary.category, Category::Totp | Category::Passkey)
+        && item.storage_policy() != StoragePolicy::LocalOnly
+        && !matches!(record::presentation::note_kind(item),
+            record::presentation::NoteKind::KeyFile | record::presentation::NoteKind::SigningLink)
+}
+
+#[no_mangle]
+unsafe extern "C" fn chain_document_extra_value(
+    session: &Session,
+    id: *const c_char,
+    revision: *const c_char,
+    name: *const c_char,
+    context: *mut c_void,
+    receive: extern "C" fn(*mut c_void, *const u8, usize),
+) -> bool {
+    call(|| {
+        let id = unsafe { identifier(id)? };
+        let name = unsafe { text(name)? };
+        let item = session.record(id)?;
+        record::require_user_record(&item).map_err(edit_error)?;
+        if !allows_extras(&item) || item.summary.revision_token() != unsafe { text(revision)? } {
+            return Err(invalid("Unavailable entry"));
+        }
+        let entry = session.database.entry(keepass::db::EntryId::from_uuid(id))
+            .ok_or_else(|| invalid("Missing entry"))?;
+        if !super::records::extra_names(&entry)?.iter().any(|s| s == name) {
+            return Err(invalid("Choose an additional KeePass attribute"));
+        }
+        let value = entry.get(name).ok_or_else(|| invalid("Missing attribute"))?;
+        receive(context, value.as_ptr(), value.len());
+        Ok(())
+    }).is_some()
 }
 
 #[no_mangle]
@@ -315,13 +399,13 @@ unsafe extern "C" fn chain_document_login_attachment(
 fn wallet_category(category: Category) -> bool {
     matches!(
         category,
-        Category::Password
+        Category::Login
+            | Category::Secret
             | Category::ApiKey
             | Category::SecureNote
             | Category::Totp
             | Category::Passkey
-            | Category::CreditCard
-            | Category::DebitCard
+            | Category::Card
             | Category::WalletRecovery
             | Category::BankAccount
             | Category::LoyaltyCard
@@ -440,7 +524,7 @@ fn full_owner_records_exclude_recovery_codes_and_system_categories() {
         assert!(!wallet_category(category));
     }
     for category in [
-        Category::CreditCard,
+        Category::Card,
         Category::SoftwareLicense,
         Category::Wifi,
         Category::DatabaseConnection,
@@ -477,6 +561,7 @@ extern "C" fn chain_document_groups(
                         (
                             order,
                             serde_json::json!({"id":g.id, "name":group.name,
+                            "parentID":group.parent().map(|p| p.id().uuid()).filter(|id| *id != session.root_id()),
                             "symbol":style.map_or("folder.fill", |(_, s)| s.symbol.as_str()),
                             "color":style.map_or("graphite", |(_, s)| s.color.as_str())}),
                         )
@@ -507,6 +592,20 @@ unsafe extern "C" fn chain_document_set_group_layout(
         session.set_group_layout(&styles)
     })
     .is_some()
+}
+
+#[no_mangle]
+unsafe extern "C" fn chain_document_create_subgroup(
+    session: &mut Session,
+    parent: *const c_char,
+    id: *const c_char,
+    name: *const c_char,
+) -> bool {
+    call(|| session.change_group(super::GroupChange::Create {
+        parent: unsafe { identifier(parent)? },
+        id: unsafe { identifier(id)? },
+        name: unsafe { text(name)? }.into(),
+    })).is_some()
 }
 
 #[no_mangle]
@@ -663,6 +762,8 @@ unsafe extern "C" fn chain_document_transition(
             }
             "favorite.add" => Action::Favorite(true),
             "favorite.remove" => Action::Favorite(false),
+            "archive.move" => Action::Archive,
+            "archive.restore" => Action::Unarchive,
             "trash.move" => Action::Trash,
             "trash.restore" => Action::Restore,
             "recovery.consume" => Action::ConsumeRecoveryCode,
@@ -766,6 +867,15 @@ unsafe extern "C" fn chain_document_write_fields(
 }
 
 #[no_mangle]
+extern "C" fn chain_document_prepare_library(session: &mut Session, changed: &mut bool) -> bool {
+    *changed = false;
+    call(|| {
+        *changed = session.prepare_library()?;
+        Ok(())
+    }).is_some()
+}
+
+#[no_mangle]
 extern "C" fn chain_document_save(session: &mut Session) -> bool {
     // This handle edits a private working copy. The native document owner
     // preserves the actual source before installing the proposal.
@@ -799,6 +909,60 @@ unsafe extern "C" fn chain_document_close(session: *mut Session) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn additional_strings_stay_out_of_records_and_require_an_active_review() {
+        use std::ffi::CString;
+        extern "C" fn collect(out: *mut c_void, bytes: *const u8, len: usize) {
+            unsafe { (*out.cast::<Vec<u8>>()).extend_from_slice(std::slice::from_raw_parts(bytes, len)) }
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("extras.kdbx");
+        let password = Uuid::new_v4().to_string();
+        let factors = || key(&password, None).unwrap();
+        let mut original = Session::create(&path, "Synthetic", factors()).unwrap();
+        let id = original.add_login("Fixture", "tester", &password).unwrap();
+        original.save_in(dir.path(), None).unwrap();
+        let mut db = original.database;
+        {
+            let mut entry = db.entry_mut(keepass::db::EntryId::from_uuid(id)).unwrap();
+            entry.set_protected("Reference", "synthetic reference");
+            entry.set_protected("TimeOtp-Secret-Base32", "fixture seed");
+            entry.set_protected("KPEX_PASSKEY_PRIVATE_KEY", "fixture key");
+            entry.set_unprotected("password", "collision");
+        }
+        db.save(&mut std::fs::File::create(&path).unwrap(), factors()).unwrap();
+        let mut session = Session::open(&path, factors(), None).unwrap();
+        let item = session.record(id).unwrap();
+        assert!(item.field("Reference").is_none());
+        assert!(session.export_password(id).unwrap_err().to_string().contains("collides"));
+        let mut rows = Vec::<u8>::new();
+        assert!(unsafe { chain_document_list(&session, ptr::from_mut(&mut rows).cast(), collect) });
+        let list: serde_json::Value = serde_json::from_slice(&rows).unwrap();
+        assert_eq!(list[0]["extraNames"], serde_json::json!(["Reference"]));
+        assert!(!list.to_string().contains("synthetic reference"));
+        let uuid = CString::new(id.to_string()).unwrap();
+        let read = |db: &Session, revision: &str, name: &str| {
+            let revision = CString::new(revision).unwrap();
+            let name = CString::new(name).unwrap();
+            let mut out = Vec::<u8>::new();
+            let ok = unsafe {
+                chain_document_extra_value(db, uuid.as_ptr(), revision.as_ptr(), name.as_ptr(),
+                                           ptr::from_mut(&mut out).cast(), collect)
+            };
+            assert_eq!(ok, !out.is_empty());
+            out
+        };
+        let token = item.summary.revision_token();
+        assert_eq!(read(&session, &token, "Reference"), b"synthetic reference");
+        for reserved in ["Password", "password", "otp", "TimeOtp-Secret-Base32",
+                         "KPEX_PASSKEY_PRIVATE_KEY", "chain.v1.keepass.record"] {
+            assert!(read(&session, &token, reserved).is_empty());
+        }
+        assert!(read(&session, "stale", "Reference").is_empty());
+        let archived = session.transition(id, &token, Action::Archive).unwrap();
+        assert!(read(&session, &archived, "Reference").is_empty());
+    }
 
     #[test]
     fn named_creation_persists_the_name_and_rejects_unknown_slots() {

@@ -8,6 +8,166 @@ use common::password;
 use std::fs;
 
 #[test]
+fn wallet_attributes_and_entry_expiry_round_trip_independently() {
+    use chain_engine::record::{edit::Mutation, Interchange, Value};
+    use keepass::db::EntryId;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("wallet.kdbx");
+    let master = password();
+    let factors = || key(&master, None).unwrap();
+    let mut session = Session::create(&path, "Fixture", factors()).unwrap();
+    let mut draft = Interchange::decode(br#"{
+        "version":3,"category":"wallet-recovery","label":"Synthetic wallet",
+        "fields":{"network":"Ethereum","recoveryPhrase":"fixture words","mnemonicPassphrase":"fixture only",
+                  "privateKey":"test only","notes":"first\nsecond"},
+        "metadata":{"entryExpiryV1":1893456000}
+    }"#).unwrap().normalized().unwrap();
+    let id = session.add_record(&draft).unwrap();
+    session.save_in(dir.path(), None).unwrap();
+    let read = || keepass::Database::open(&mut fs::File::open(&path).unwrap(), factors()).unwrap();
+    let db = read();
+    let native = db.entry(EntryId::from_uuid(id)).unwrap();
+    assert_eq!(native.get("Blockchain"), Some("Ethereum"));
+    assert_eq!(native.get("Notes"), Some("first\nsecond"));
+    for key in ["Private key", "Recovery phrase", "Mnemonic passphrase", "Notes"] {
+        assert!(native.fields[key].is_protected());
+    }
+    assert!(!native.fields["Blockchain"].is_protected());
+    assert_eq!(native.times.expires, Some(true));
+    assert_eq!(native.times.expiry.and_utc().timestamp(), 1893456000);
+    assert!(!native.get("chain.v1.keepass.record").unwrap().contains("entryExpiryV1"));
+    let mut session = Session::open(&path, factors(), None).unwrap();
+    draft.metadata.insert("entryExpiryV1", Value::Integer(1893456111));
+    let revision = session.password_revision(id).unwrap();
+    session.edit(id, &revision, Mutation::Replace(&draft)).unwrap();
+    assert_eq!(session.record(id).unwrap().metadata.get("entryExpiryV1"), Some(&Value::Integer(1893456111)));
+    draft.metadata.remove("entryExpiryV1");
+    let revision = session.password_revision(id).unwrap();
+    session.edit(id, &revision, Mutation::Replace(&draft)).unwrap();
+    session.save_in(dir.path(), None).unwrap();
+    let db = read();
+    let native = db.entry(EntryId::from_uuid(id)).unwrap();
+    assert_eq!(native.times.expires, Some(false));
+    assert_eq!(native.history.as_ref().unwrap().get_entries().len(), 2);
+}
+
+#[test]
+fn external_moves_cannot_purge_a_restored_entry_or_activate_an_archive() {
+    use chain_engine::record::lifecycle::Action;
+    use keepass::db::EntryId;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("moves.kdbx");
+    let master = password();
+    let factors = || key(&master, None).unwrap();
+    let mut session = Session::create(&path, "Fixture", factors()).unwrap();
+    let login = session.add_login("Archived", "user", &password()).unwrap();
+    let archived = session.transition(login, &session.password_revision(login).unwrap(), Action::Archive).unwrap();
+    let trash = session.add_login("Deleted", "user", &password()).unwrap();
+    let deleted = session.transition(trash, &session.password_revision(trash).unwrap(), Action::Trash).unwrap();
+    session.save_in(dir.path(), None).unwrap();
+    let mut db = keepass::Database::open(&mut fs::File::open(&path).unwrap(), factors()).unwrap();
+    let group = db.entry(EntryId::from_uuid(login)).unwrap().parent().id();
+    let root = db.root().id();
+    for id in [login, trash] { db.entry_mut(EntryId::from_uuid(id)).unwrap().move_to(root).unwrap(); }
+    let ordinary = db.group_mut(group).unwrap().add_entry().id().uuid();
+    db.group_mut(group).unwrap().add_entry().set_protected("chain.v1.keepass.record", "invalid");
+    let future = {
+        let mut root = db.root_mut();
+        let mut e = root.add_entry();
+        e.set_protected("chain.v2.keepass.record", "unrecognized");
+        e.set_protected("Password", "fixture");
+        e.id().uuid()
+    };
+    let mut bytes = Vec::new();
+    db.save(&mut bytes, factors()).unwrap();
+    fs::write(&path, bytes).unwrap();
+    let mut session = Session::open(&path, factors(), None).unwrap();
+    assert!(session.record(future).is_err());
+    for id in [ordinary, login, trash] { assert!(session.library_record(id).unwrap().is_none()); }
+    assert_eq!(session.archived_entries().unwrap().len(), 1);
+    assert!(session.purge(trash, &deleted).is_err());
+    session.transition(login, &archived, Action::Unarchive).unwrap();
+    assert_eq!(session.entry_group(login), Some(root.uuid()));
+}
+
+#[test]
+fn external_groups_icons_and_protected_strings_survive_chain_changes() {
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    use chain_engine::record::lifecycle::Action;
+    use keepass::db::{EntryId, Value};
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("external.kdbx");
+    let master = password();
+    let factors = || key(&master, None).unwrap();
+    let read = || keepass::Database::open(&mut fs::File::open(&path).unwrap(), factors()).unwrap();
+    let write = |db: &keepass::Database| {
+        let mut bytes = Vec::new();
+        db.save(&mut bytes, factors()).unwrap();
+        fs::write(&path, bytes).unwrap();
+    };
+    let mut initial = Session::create(&path, "Fixture", factors()).unwrap();
+    let login = initial.add_login("Fixture", "user", &password()).unwrap();
+    let id = EntryId::from_uuid(login);
+    initial.save_in(dir.path(), None).unwrap();
+    drop(initial);
+    let mut db = read();
+    // Treat the original Archive group as an ordinary, pre-existing user group.
+    db.meta.custom_data.remove("chain.v1.archive-group");
+    let ordinary_archive = db.iter_all_groups().find(|g| g.name == "Archive").unwrap().id();
+    db.recycle_bin_mut().unwrap().name = "Local bin".into();
+    let bin = db.recycle_bin().unwrap().id();
+    let ordinary_deleted = {
+        let mut root = db.root_mut();
+        let mut folder = root.add_group();
+        folder.name = "Recycle Bin".into();
+        folder.id()
+    };
+    let icon = STANDARD.decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=").unwrap();
+    let mut entry = db.entry_mut(id).unwrap();
+    entry.move_to(ordinary_archive).unwrap();
+    entry.set("External reference", Value::protected("fixture field".to_owned()));
+    let icon_id = entry.set_icon_custom_new(icon.clone()).id();
+    db.meta.recyclebin_enabled = Some(false);
+    write(&db);
+    let open = || Session::open(&path, factors(), None).unwrap();
+    let mut disabled = open();
+    let rev = disabled.password_revision(login).unwrap();
+    assert!(disabled.transition(login, &rev, Action::Trash).is_err());
+    assert_eq!(disabled.password_revision(login).unwrap(), rev);
+    db.meta.recyclebin_enabled = Some(true);
+    db.entry_mut(id).unwrap().move_to(bin).unwrap();
+    write(&db);
+    // An external delete has no verified Chain expiry and cannot be purged.
+    let mut deleted = open();
+    assert!(deleted.library_record(login).unwrap().is_none());
+    assert!(deleted.purge(login, &rev).is_err());
+    db.entry_mut(id).unwrap().move_to(ordinary_archive).unwrap();
+    write(&db);
+    let mut session = open();
+    let token = session.set_password(login, &rev, &password()).unwrap();
+    let token = session.transition(login, &token, Action::Archive).unwrap();
+    assert_ne!(session.entry_group(login), Some(ordinary_archive.uuid()));
+    for group in [ordinary_archive, ordinary_deleted] {
+        assert!(session.groups().iter().any(|g| g.id == group.uuid()));
+    }
+    let token = session.transition(login, &token, Action::Unarchive).unwrap();
+    assert_eq!(session.entry_group(login), Some(ordinary_archive.uuid()));
+    let token = session.transition(login, &token, Action::Trash).unwrap();
+    assert_eq!(session.entry_group(login), Some(bin.uuid()));
+    session.transition(login, &token, Action::Restore).unwrap();
+    session.save_in(dir.path(), None).unwrap();
+    let db = read();
+    assert_eq!(db.recycle_bin().unwrap().name, "Local bin");
+    let entry = db.entry(id).unwrap();
+    assert_eq!(entry.parent().id(), ordinary_archive);
+    let saved = entry.custom_icon().unwrap();
+    assert_eq!(saved.id(), icon_id);
+    assert_eq!(saved.data, icon);
+    assert!(entry.fields["External reference"].is_protected());
+    assert_eq!(entry.get("External reference"), Some("fixture field"));
+}
+
+#[test]
 fn chainlock_guards_create_and_save_and_respects_existing_legacy_locks() {
     use fs2::FileExt;
     use std::io::ErrorKind;
@@ -224,7 +384,7 @@ fn typed_records_use_native_fields_binaries_and_shared_lifecycle() {
     let mut s = Session::open(&path, key(&master, None).unwrap(), None).unwrap();
     let otp = Interchange::decode(br#"{"version":1,"category":"totp","label":"Synthetic OTP","fields":{"value":"JBSWY3DPEHPK3PXP","account":"example:owner"}}"#).unwrap();
     let otp_id = s.add_record(&otp).unwrap();
-    let mut login = Interchange::decode(br#"{"version":2,"category":"password","label":"Synthetic login","fields":{"username":"user","password":"synthetic-initial","custom":"synthetic-custom","document":"{\"name\":\"synthetic.bin\",\"data\":\"AAEC\"}"},"fieldTypes":{"custom":"password","document":"attachment"}}"#).unwrap();
+    let mut login = Interchange::decode(br#"{"version":2,"category":"login","label":"Synthetic login","fields":{"username":"user","password":"synthetic-initial","custom":"synthetic-custom","document":"{\"name\":\"synthetic.bin\",\"data\":\"AAEC\"}"},"fieldTypes":{"custom":"password","document":"attachment"}}"#).unwrap();
     login.storage_policy = StoragePolicy::LocalOnly;
     assert!(s.add_record(&login).is_err());
     login.storage_policy = StoragePolicy::ICloud;
@@ -242,6 +402,35 @@ fn typed_records_use_native_fields_binaries_and_shared_lifecycle() {
             Action::Favorite(true),
         )
         .unwrap();
+    use chain_vault::kdbx::GroupChange;
+    let folder = uuid::Uuid::new_v4();
+    for name in ["Archive", " recycle BIN ", "ARCHIVE", "categories"] {
+        assert!(s.change_group(GroupChange::Create {
+            parent: s.root_id(), id: folder, name: name.into(),
+        }).is_err());
+    }
+    s.change_group(GroupChange::Create {
+        parent: s.root_id(), id: folder, name: "Work".into(),
+    }).unwrap();
+    assert!(s.change_group(GroupChange::Rename { id: folder, name: "Recycle Bin".into() }).is_err());
+    s.change_group(GroupChange::Assign { entry: id, expected: rev, to: folder }).unwrap();
+    let rev = s.password_revision(id).unwrap();
+    let archived = s.transition(id, &rev, Action::Archive).unwrap();
+    assert!(s.transition(id, &rev, Action::Unarchive).is_err());
+    assert!(s.transition(id, &archived, Action::Restore).is_err());
+    let receipt = s.save_in(dir.path(), None).unwrap();
+    drop(s);
+    let mut s = Session::open(&path, key(&master, None).unwrap(), Some(&receipt)).unwrap();
+    assert!(s.entries().is_empty());
+    assert!(s.record(id).is_err() && s.record(otp_id).is_err());
+    let rows = s.archived_entries().unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].id, id);
+    let rev = s.transition(id, &rows[0].revision, Action::Unarchive).unwrap();
+    assert!(s.archived_entries().unwrap().is_empty());
+    assert_eq!(s.entry_group(id), Some(folder));
+    assert_eq!(s.record(otp_id).unwrap().summary.linked_login_id, Some(s.record(id).unwrap().summary.id));
+    assert!(chain_engine::record::is_favorite(&s.record(id).unwrap()).unwrap());
     let rev = s.transition(id, &rev, Action::Trash).unwrap();
     s.save_in(dir.path(), None).unwrap();
     let trashed = keepass::Database::open(
@@ -249,6 +438,7 @@ fn typed_records_use_native_fields_binaries_and_shared_lifecycle() {
         key(&master, None).unwrap(),
     )
     .unwrap();
+    assert_eq!(trashed.recycle_bin().unwrap().name, "Recycle Bin");
     assert_eq!(
         trashed
             .entry(keepass::db::EntryId::from_uuid(id))
@@ -286,7 +476,7 @@ fn typed_records_use_native_fields_binaries_and_shared_lifecycle() {
     )
     .unwrap();
     let entry = db.entry(keepass::db::EntryId::from_uuid(id)).unwrap();
-    assert!(entry.fields["Chain.custom"].is_protected());
+    assert!(entry.fields["custom"].is_protected());
     assert!(
         entry
             .attachment_by_name("synthetic.bin")

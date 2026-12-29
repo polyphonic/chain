@@ -92,7 +92,7 @@ impl PasswordTransfer {
     }
 }
 fn eligible(s: &Summary) -> bool {
-    s.category == Category::Password
+    s.category == Category::Login
         && s.storage_policy.as_deref() != Some("localOnly")
         && s.id != chain_engine::record::FOLDER_CATALOG_ID
 }

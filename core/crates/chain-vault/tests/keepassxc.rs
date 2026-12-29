@@ -9,6 +9,67 @@ use std::{
 };
 
 #[test]
+#[ignore = "Requires explicit KEEPASSXC_CLI"]
+fn keepassxc_created_database_retains_nested_groups_after_chain_edit() {
+    let cli = std::env::var_os("KEEPASSXC_CLI").unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("xc.kdbx");
+    let file = path.to_str().unwrap();
+    let master = common::password();
+    let call = |args: &[&str], second: &str| {
+        let mut child = Command::new(&cli).args(args).stdin(Stdio::piped())
+            .stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
+        writeln!(child.stdin.take().unwrap(), "{master}\n{second}").unwrap();
+        let output = child.wait_with_output().unwrap();
+        assert!(output.status.success(), "KeePassXC {} failed", args[0]);
+        output.stdout
+    };
+    call(&["db-create", "-p", "-t", "100", file], &master);
+    call(&["mkdir", file, "Work"], "");
+    call(&["mkdir", file, "Work/Hosting"], "");
+    let name = "Work/Hosting/Fixture";
+    call(&["add", "-p", "-u", "tester", "--notes", "First\nSecond", file, name], &common::password());
+    // KeePassXC 2.8's CLI creates KDBX 3.1 by default. Verify rejection
+    // leaves that file intact, then let XC write its tree into a 4.x copy.
+    let original = std::fs::read(&path).unwrap();
+    let path = if matches!(keepass::Database::get_version(&mut original.as_slice()), Ok(keepass::config::DatabaseVersion::KDB3(_))) {
+        assert!(Session::open(&path, key(&master, None).unwrap(), None).is_err());
+        let copy = dir.path().join("xc4.kdbx");
+        let mut target = Session::create(&copy, "Fixture", key(&master, None).unwrap()).unwrap();
+        target.save_in(dir.path(), None).unwrap();
+        drop(target);
+        call(&["merge", "-s", copy.to_str().unwrap(), file], "");
+        assert!(std::fs::read(&path).unwrap() == original);
+        copy
+    } else { path };
+    let file = path.to_str().unwrap();
+    let mut session = Session::open(&path, key(&master, None).unwrap(), None).unwrap();
+    let id = session.entries().iter().find(|(_, title)| title == "Fixture").unwrap().0;
+    let native = std::fs::read(&path).unwrap();
+    let group = session.entry_group(id);
+    assert!(session.prepare_library().unwrap());
+    assert!(std::fs::read(&path).unwrap() == native);
+    session.save_in(dir.path(), None).unwrap();
+    let mut session = Session::open(&path, key(&master, None).unwrap(), None).unwrap();
+    assert!(!session.prepare_library().unwrap());
+    assert_eq!(session.entry_group(id), group);
+    let descriptor = call(&["show", "-s", "-a", "chain.v1.keepass.record", file, name], "");
+    let descriptor: serde_json::Value = serde_json::from_slice(&descriptor).unwrap();
+    assert_eq!(descriptor["fields"]["password"]["Text"], "Password");
+    assert_eq!(descriptor["summary"]["category"], "login");
+    assert!(!descriptor.to_string().contains("tester"));
+    let item = session.record(id).unwrap();
+    assert_eq!(item.field("notes"), Some("First\nSecond"));
+    let replacement = common::password();
+    session.set_password(id, &item.summary.revision_token(), &replacement).unwrap();
+    session.save_in(dir.path(), None).unwrap();
+    let output = call(&["show", "-s", "-a", "Password", file, name], "");
+    assert!(String::from_utf8(output).unwrap().trim_end() == replacement);
+    let notes = call(&["show", "-a", "Notes", file, name], "");
+    assert_eq!(String::from_utf8(notes).unwrap().trim_end(), "First\nSecond");
+}
+
+#[test]
 #[ignore = "Requires explicit KEEPASSXC_CLI; never counts as accepted when skipped"]
 fn external_engine_edits_and_reopens_a_chain_password_in_both_directions() {
     let cli = std::env::var_os("KEEPASSXC_CLI")
@@ -20,6 +81,15 @@ fn external_engine_edits_and_reopens_a_chain_password_in_both_directions() {
     let login = session
         .add_login("Synthetic login", "synthetic-user", &common::password())
         .unwrap();
+    session.transition(login, &session.password_revision(login).unwrap(),
+                       chain_engine::record::lifecycle::Action::Favorite(true)).unwrap();
+    let passkey = session.add_record(&Interchange::decode(br#"{
+        "version":2,"category":"passkey","label":"Synthetic passkey",
+        "fields":{"username":"synthetic-user","relyingParty":"example.org",
+                  "credentialID":"AQID","userHandle":"BAUG",
+                  "privateKey":"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE="},
+        "fieldTypes":{"privateKey":"password"}
+    }"#).unwrap()).unwrap();
     let bank = session
         .add_record(
             &Interchange::decode(
@@ -66,10 +136,13 @@ fn external_engine_edits_and_reopens_a_chain_password_in_both_directions() {
         "Synthetic login",
     ]);
     assert!(String::from_utf8(output).unwrap().trim_end() == edited);
+    let notes = "First line\nSecond line & <third>";
     call(&[
         "edit",
         "-t",
         "Renamed externally",
+        "--notes",
+        notes,
         path.to_str().unwrap(),
         "Synthetic login",
     ]);
@@ -83,9 +156,17 @@ fn external_engine_edits_and_reopens_a_chain_password_in_both_directions() {
         Some("Renamed externally")
     );
     // KeePassXC writes a blank standard URL even on unrelated entries.
+    let key_entry = db.entry(keepass::db::EntryId::from_uuid(passkey)).unwrap();
+    let key_names: Vec<_> = key_entry.fields.keys().map(String::as_str).collect();
+    eprintln!("Synthetic passkey field names after KeePassXC save: {key_names:?}");
+    assert!(key_entry.fields["privateKey"].is_protected());
+    let login_entry = db.entry(keepass::db::EntryId::from_uuid(login)).unwrap();
+    assert!(login_entry.custom_data.contains_key("chain.v1.revision"));
+    eprintln!("Synthetic login tags after KeePassXC save: {:?}", login_entry.tags);
     let row = db.entry(keepass::db::EntryId::from_uuid(bank)).unwrap();
     assert_eq!(row.get("URL"), Some(""));
     let mut reopened = Session::open(&path, key(password, None).unwrap(), Some(&receipt)).unwrap();
+    assert_eq!(reopened.record(login).unwrap().field("notes"), Some(notes));
     let website = "https://bank.example.org/account?x=1&y=2";
     let revision = reopened.record(bank).unwrap().summary.revision_token();
     reopened
@@ -114,7 +195,12 @@ fn external_engine_edits_and_reopens_a_chain_password_in_both_directions() {
     ]);
     assert!(String::from_utf8(output).unwrap().trim_end() == after_external);
     let fresh = Session::open(&path, key(password, None).unwrap(), None).unwrap();
+    assert!(chain_engine::record::is_favorite(&fresh.record(login).unwrap()).unwrap());
+    assert!(fresh.record(passkey).unwrap().field("privateKey").is_some());
     assert!(fresh.record(login).unwrap().field("password") == Some(after_external.as_str()));
+    assert_eq!(fresh.record(login).unwrap().field("notes"), Some(notes));
+    let output = call(&["show", "-s", "-a", "Notes", path.to_str().unwrap(), "Renamed externally"]);
+    assert_eq!(String::from_utf8(output).unwrap().trim_end(), notes);
     let account = fresh.record(bank).unwrap();
     assert_eq!(account.field("url"), Some(website));
     assert_eq!(account.field("accountNumber"), Some("synthetic-account"));

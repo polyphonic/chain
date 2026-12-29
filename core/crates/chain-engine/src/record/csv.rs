@@ -33,6 +33,8 @@ fn rows(data: &[u8], drafts: bool) -> Result<Vec<Vec<String>>> {
         return Err(Code::InvalidInput);
     }
     let bytes = data.strip_prefix(&[0xEF, 0xBB, 0xBF][..]).unwrap_or(data);
+    let header = bytes.split(|b| matches!(b, b'\r' | b'\n')).next().unwrap_or_default();
+    let delimiter = if drafts && header.contains(&b'\t') && !header.contains(&b',') { b'\t' } else { b',' };
     let mut rows: Vec<Vec<String>> = Vec::new();
     let (mut row, mut field): (Vec<String>, Vec<u8>) = (Vec::new(), Vec::new());
     let (mut quoted, mut closed, mut at_start, mut index) = (false, false, true, 0);
@@ -88,7 +90,7 @@ fn rows(data: &[u8], drafts: bool) -> Result<Vec<Vec<String>>> {
             } else {
                 field.push(byte);
             }
-        } else if byte == b',' {
+        } else if byte == delimiter {
             append_field(
                 if drafts {
                     128
@@ -134,6 +136,14 @@ fn rows(data: &[u8], drafts: bool) -> Result<Vec<Vec<String>>> {
 
 /// Project an explicitly selected password CSV into editable app drafts.
 pub fn password_drafts(data: &[u8]) -> Result<String> {
+    password_projection(data, false)
+}
+
+pub fn password_review(data: &[u8]) -> Result<String> {
+    password_projection(data, true)
+}
+
+fn password_projection(data: &[u8], review: bool) -> Result<String> {
     use super::json::{encode_array, encode_object, encode_string};
     let mut rows = rows(data, true)?
         .into_iter()
@@ -148,28 +158,88 @@ pub fn password_drafts(data: &[u8]) -> Result<String> {
             .iter()
             .find_map(|name| columns.iter().position(|h| h == name))
     };
-    let password = index(&["password"]).ok_or(Code::Unsupported)?;
+    let password = index(&["password", "login_password"]).ok_or(Code::Unsupported)?;
+    if review && columns.iter().filter(|c| matches!(c.as_str(), "password" | "login_password")).count() != 1 {
+        return Err(Code::InvalidInput);
+    }
     let username = index(&["username", "login", "login_username", "email"]);
     let fields = [
         ("title", index(&["title", "name"])),
-        ("website", index(&["url", "website", "login_uri"])),
+        ("website", index(&["url", "website", "login_uri", "location"])),
         ("username", username),
         ("password", Some(password)),
         ("notes", index(&["notes", "note", "extra"])),
-        ("otp", index(&["otpauth", "otp", "totp"])),
+        ("otp", index(&["otpauth", "otp", "totp", "login_totp", "one-time password", "one time password"])),
     ];
-    Ok(encode_array(rows.filter_map(|row| {
+    let archived = index(&["archived"]);
+    let favorite = index(&["favorite", "fav"]);
+    let kind = index(&["type"]);
+    let tags = index(&["tags"]);
+    let group = index(&["folder", "grouping"]);
+    let custom = index(&["fields"]);
+    let bitwarden = columns[password] == "login_password";
+    let lastpass = index(&["grouping"]).is_some() && index(&["extra"]).is_some();
+    let format = if bitwarden { "Bitwarden CSV" } else if lastpass { "LastPass CSV" }
+        else if index(&["otpauth"]).is_some() && tags.is_none() { "Apple Passwords CSV" }
+        else if data.split(|b| matches!(b, b'\r' | b'\n')).next().is_some_and(|h| h.contains(&b'\t') && !h.contains(&b',')) { "Tab-delimited text" }
+        else { "CSV" };
+    let mut skipped = 0usize;
+    let mut ignored = 0usize;
+    let drafts = encode_array(rows.filter_map(|row| {
         let value = |i: Option<usize>| i.and_then(|n| row.get(n)).map_or("", String::as_str);
-        if value(username).is_empty() && value(Some(password)).is_empty() {
+        let inactive = !matches!(value(archived).trim().to_ascii_lowercase().as_str(), "" | "false" | "no" | "0");
+        let kind_value = value(kind).trim().to_ascii_lowercase();
+        let note = review && ((bitwarden && kind_value == "note") ||
+            (lastpass && matches!(value(fields[1].1), "http://sn" | "http://sn/")));
+        let unsupported = if note {
+            value(fields[4].1).is_empty() || !value(Some(password)).is_empty() || !value(username).is_empty()
+        } else {
+            (value(username).is_empty() && value(Some(password)).is_empty())
+                || (bitwarden && !matches!(kind_value.as_str(), "" | "login"))
+        };
+        if inactive || unsupported || (review && row.len() > columns.len()) {
+            skipped += 1;
             return None;
         }
-        Some(encode_object(
-            fields
-                .iter()
-                .map(|(name, i)| ((*name).to_owned(), encode_string(value(*i))))
-                .collect(),
-        ))
-    })))
+        let mut out: Vec<_> = fields.iter()
+            .map(|(name, i)| ((*name).to_owned(), encode_string(value(*i))))
+            .collect();
+        if review {
+            let starred = matches!(value(favorite).trim().to_ascii_lowercase().as_str(), "true" | "yes" | "1");
+            out.push(("favorite".into(), starred.to_string()));
+            out.push(("tags".into(), encode_string(value(tags))));
+            out.push(("secureNote".into(), note.to_string()));
+            out.push(("group".into(), encode_string(value(group))));
+            out.push(("custom".into(), encode_string(value(custom))));
+            ignored += row.iter().enumerate().filter(|(i, v)| {
+                !v.is_empty() && ![favorite, archived, tags, kind, group, custom].contains(&Some(*i))
+                    && !fields.iter().any(|(_, field)| *field == Some(*i))
+            }).count();
+        }
+        Some(encode_object(out))
+    }));
+    if !review { return Ok(drafts); }
+    Ok(encode_object(vec![
+        ("drafts".into(), drafts),
+        ("format".into(), encode_string(format)),
+        ("skipped".into(), skipped.to_string()),
+        ("ignored".into(), ignored.to_string()),
+    ]))
+}
+
+#[test]
+fn manager_review_retains_notes_groups_and_password_bytes() {
+    let review = |text: &str| -> serde_json::Value {
+        serde_json::from_str(&password_review(text.as_bytes()).unwrap()).unwrap()
+    };
+    let lastpass = review("url,username,password,totp,extra,name,grouping,fav\nhttp://sn,,,,\"first\nsecond\",Note,Lab,1");
+    assert_eq!(lastpass["drafts"][0]["secureNote"], true);
+    assert_eq!(lastpass["drafts"][0]["notes"], "first\nsecond");
+    assert_eq!(lastpass["drafts"][0]["group"], "Lab");
+    let tab = review("Title\tLocation\tUsername\tPassword\r\nTest\thttps://example.invalid\tuser\t\" x,\ty \"");
+    assert_eq!(tab["drafts"][0]["password"], " x,\ty ");
+    assert_eq!(tab["drafts"][0]["website"], "https://example.invalid");
+    assert!(password_review(b"Username,Password,PASSWORD\nu,p,q").is_err());
 }
 
 /// `CredentialImport(data:format:)`.
@@ -280,7 +350,7 @@ pub fn import(data: &[u8], format: Format) -> Result<Import> {
             let title = columns.get("Title").cloned().unwrap_or_default();
             let login = checked(Interchange::new(
                 &title,
-                Category::Password,
+                Category::Login,
                 fields,
                 vec![],
                 Map::default(),
@@ -368,8 +438,8 @@ pub fn same_import(existing: &Item, candidate: &Item) -> bool {
 
 pub fn account_title(candidate: &Item, existing: &Item) -> Option<String> {
     let user = candidate.field("username")?;
-    if candidate.summary.category != Category::Password
-        || existing.summary.category != Category::Password
+    if candidate.summary.category != Category::Login
+        || existing.summary.category != Category::Login
         || user.is_empty()
         || existing
             .field("username")

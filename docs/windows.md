@@ -54,11 +54,11 @@ For the ConPTY tests, install pywinpty 3.1.2 and run `python -m pip install -r T
 
 ## Find and organize KeePass items
 
-Open `chain-tui.exe FILE.kdbx` and unlock the file. Press F3 to filter the library by folder or tag. Folders show their direct entries. Check the folder ID if two paths look alike. Press `/` to search within the results. Esc clears the search; press Esc again from the item list to clear the folder or tag.
+Open `chain-tui.exe FILE.kdbx` and unlock the file. Press F3 to filter the library by group or tag. Groups show their direct entries. Check the group ID if two paths look alike. Press `/` to search within the results. Esc clears the search; press Esc again from the item list to clear the group or tag.
 
 Press `,` to lock the vault and open Settings. Under **General**, choose how long the library can sit idle before it locks. The default is five minutes. Menus and prompts close after at most five minutes, even with a longer library timeout. **Appearance** saves the accent and display mode on this PC.
 
-Press Enter on an item, then Enter again for actions. Choose **Edit tags** to replace the tags or **Move to folder** to review the destination and confirm with `MOVE`. **Files** includes logins with attachments and KeePassXC documents without passwords. Item details show filenames and sizes. Search skips file contents.
+Press Enter on an item, then Enter again for actions. Choose **Edit tags** to replace the tags or **Move to group** to review the destination and confirm with `MOVE`. **Files** includes logins with attachments and KeePassXC documents without passwords. Item details show filenames and sizes. Search skips file contents.
 
 Press `N` and choose **Import a file** or **Import a private key backup**. Enter the path and a title, then unlock again to save. Chain copies up to 16 MiB into KeePass and leaves the original in place. Use the key option for OpenPGP or OpenSSH backups. It checks the source file’s permissions and adds the backup to **Keys**.
 
@@ -66,7 +66,7 @@ Choose **Use recovery code** and type `USE`. Chain marks the code used in this v
 
 `db recovery-code list FILE` shows each code’s ID, revision and used status. `db recovery-code use FILE ID --expected-revision TOKEN --yes --reveal` writes the code to standard output in the JSON field `value`. Keep that output out of logs. If output stops unexpectedly, check the status before trying again.
 
-From the CLI, `db list FILE --tag Team` matches the exact tag, including case. You can combine `--tag` with `--folder ID` and use both with `db search`. Run `db inspect FILE ID --tags` to review the current tags and revision. To replace them, run `db edit FILE ID --tags --expected-revision TOKEN --stdin-json`. Pipe the unlock factors and a `tags` array in one JSON object. An empty array clears all tags.
+From the CLI, `db list FILE --tag Team` matches the exact tag, including case. You can combine `--tag` with `--group ID` and use both with `db search`. Run `db inspect FILE ID --tags` to review the current tags and revision. To replace them, run `db edit FILE ID --tags --expected-revision TOKEN --stdin-json`. Pipe the unlock factors and a `tags` array in one JSON object. An empty array clears all tags.
 
 ## Storage and disclosure
 

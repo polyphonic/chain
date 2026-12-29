@@ -1,7 +1,31 @@
 use super::*;
-use crate::kdbx::GroupChange;
 
 impl Portable {
+    pub(in crate::kdbx) fn create_recycle_bin(&mut self, database: &Database) -> io::Result<Uuid> {
+        let bin = Uuid::new_v4();
+        self.add_reserved_group(database.root().id().uuid(), bin, "Recycle Bin")?;
+        let doc = parse(&self.xml)?;
+        let meta = required(doc.root_element(), "Meta")?;
+        let mut edits = Vec::new();
+        let mut absent = String::new();
+        for (tag, text) in [
+            ("RecycleBinUUID", STANDARD.encode(bin.as_bytes())),
+            ("RecycleBinChanged", timestamp()),
+            ("RecycleBinEnabled", "True".to_owned()),
+        ] {
+            if let Some(n) = child(meta, tag)? {
+                edits.push(plain_body(n, &text)?);
+            } else {
+                absent.push_str(&format!("<{tag}>{text}</{tag}>"));
+            }
+        }
+        if !absent.is_empty() {
+            edits.push(insert_at_end(meta, absent)?);
+        }
+        self.xml = apply(&self.xml, edits)?;
+        Ok(bin)
+    }
+
     pub(in crate::kdbx) fn trash_location(
         &mut self,
         database: &Database,
@@ -20,47 +44,18 @@ impl Portable {
             if let Some(bin) = database.recycle_bin() {
                 bin.id().uuid()
             } else {
-                if database.meta.recyclebin_uuid.is_some_and(|u| !u.is_nil()) {
-                    return Err(invalid(
-                        "The configured Recycle Bin is missing. Repair it in the original editor.",
-                    ));
-                }
-                let bin = Uuid::new_v4();
-                self.group_change(&GroupChange::Create {
-                    parent: database.root().id().uuid(),
-                    id: bin,
-                    name: "Recycle Bin".into(),
-                })?;
-                let doc = parse(&self.xml)?;
-                let meta = required(doc.root_element(), "Meta")?;
-                let mut edits = Vec::new();
-                let mut absent = String::new();
-                for (tag, text) in [
-                    ("RecycleBinUUID", STANDARD.encode(bin.as_bytes())),
-                    ("RecycleBinChanged", timestamp()),
-                    ("RecycleBinEnabled", "True".to_owned()),
-                ] {
-                    if let Some(n) = child(meta, tag)? {
-                        edits.push(plain_body(n, &text)?);
-                    } else {
-                        absent.push_str(&format!("<{tag}>{text}</{tag}>"));
-                    }
-                }
-                if !absent.is_empty() {
-                    edits.push(insert_at_end(meta, absent)?);
-                }
-                self.xml = apply(&self.xml, edits)?;
-                bin
+                self.create_recycle_bin(database)?
             }
         } else {
             let bin = database.recycle_bin().map(|g| g.id());
             if Some(entry.parent().id()) != bin {
                 return Ok(());
             }
+            let archive = crate::kdbx::archive::group(database)?;
             let original = entry.previous_parent().filter(|g| {
                 let mut current = Some(g.id());
                 while let Some(group) = current {
-                    if Some(group) == bin {
+                    if Some(group) == bin || Some(group) == archive {
                         return false;
                     }
                     current = database

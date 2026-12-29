@@ -92,7 +92,7 @@ fn rail_heading(i: usize) -> Option<&'static str> {
     match SECTIONS[i] {
         Section::Search => Some("Vault"),
         Section::Logins => Some("Categories"),
-        Section::Folders => Some("Folders"),
+        Section::Folders => Some("Groups"),
         Section::Overview => Some("Review"),
         _ => None,
     }
@@ -173,14 +173,7 @@ fn rail_preserves_selection_and_trash_on_every_library_height() {
     for height in 4..64 {
         for current in 0..sections.len() {
             let rows = rail_rows(&sections, height, current);
-            assert_eq!(
-                rows.last().unwrap(),
-                if cfg!(windows) {
-                    "Recycle Bin"
-                } else {
-                    "Trash"
-                }
-            );
+            assert_eq!(rows.last().unwrap(), "Recycle Bin");
             let selected = rail_index(current, rows.len(), sections.len());
             assert_eq!(rows[selected].trim(), sections[current]);
             assert_eq!(
@@ -226,14 +219,15 @@ pub(crate) fn heading(app: &App, title: &str) -> Text {
 pub fn categories(include_passkey: bool) -> Vec<chain_engine::policy::Category> {
     use chain_engine::policy::Category::*;
     let mut kinds = vec![
-        Password,
+        Login,
         SecureNote,
         ApiKey,
+        Secret,
         Totp,
         Wifi,
         RecoveryCode,
-        CreditCard,
-        DebitCard,
+        Card,
+
         WalletRecovery,
         LoyaltyCard,
         DriversLicense,
@@ -483,6 +477,7 @@ pub struct Row {
     pub filter_label: &'static str,
     pub title: String,
     /// Approved search metadata only. Never render these strings in the list.
+    pub searchable: bool,
     pub search: zeroize::Zeroizing<Vec<String>>,
     pub kind: String,
     pub collection: Option<crate::browser::Section>,
@@ -513,6 +508,9 @@ impl Row {
 
     pub(crate) fn belongs_to(&self, section: crate::browser::Section) -> bool {
         use crate::browser::Section;
+        if self.collection == Some(Section::Archive) {
+            return section == Section::Archive;
+        }
         if self.deleted || section == Section::Deleted {
             return self.deleted && section == Section::Deleted;
         }
@@ -613,15 +611,16 @@ impl Library {
             .enumerate()
             .filter(|(_, row)| {
                 row.belongs_to(crate::browser::SECTIONS[self.section])
-                    && (row.deleted || self.scopes[self.scope].matches(row))
+                    && (!self.can_filter() || self.scopes[self.scope].matches(row))
                     && self
                         .kind_filter
                         .as_ref()
                         .is_none_or(|kind| kind == row.filter_in(self.section))
                     && (query.is_empty()
-                        || chain_engine::record::search::matches_candidates(&row.search, &query)
-                            .unwrap_or(false)
-                        || row.kind.to_lowercase().contains(&query))
+                        || (row.searchable
+                            && (chain_engine::record::search::matches_candidates(&row.search, &query)
+                                .unwrap_or(false)
+                                || row.kind.to_lowercase().contains(&query))))
             })
             .map(|(i, _)| i)
             .collect();
@@ -661,6 +660,7 @@ impl Library {
                 | Section::Review
                 | Section::Activity
                 | Section::Agents
+                | Section::Archive
                 | Section::Deleted
         )
     }
@@ -679,8 +679,10 @@ impl Library {
                 use crate::browser::{Section, SECTIONS};
                 match SECTIONS[self.section] {
                     Section::Overview => {
-                        return overview(self.rows.iter().map(|r| (r.deleted, r.favorite, r.key)))
+                        return overview(self.rows.iter().filter(|r| r.collection != Some(Section::Archive))
+                            .map(|r| (r.deleted, r.favorite, r.key)))
                     }
+                    Section::Archive => return "Archived items stay here until you restore them.".into(),
                     Section::Activity => {
                         return "Press Enter to review recent access on this device.".into()
                     }
@@ -688,7 +690,7 @@ impl Library {
                     _ => {}
                 }
                 if crate::browser::SECTIONS[self.section] == crate::browser::Section::Folders {
-                    "F3 filters items by folder or tag. Press Enter to manage folders.".into()
+                    "F3 filters items by group or tag. Press Enter to manage groups.".into()
                 } else if crate::browser::SECTIONS[self.section] == crate::browser::Section::Review
                 {
                     "Press Enter to check for weak or reused passwords locally.".into()
@@ -710,7 +712,7 @@ impl Library {
 }
 
 const BROWSE_GUIDE: &str =
-    " ←→ Panes  ↑↓ Select  F3 Folder/tag  Enter Open  r Reveal  ] Type  Y Activity  A Agents";
+    " ←→ Panes  ↑↓ Select  F3 Group/tag  Enter Open  r Reveal  ] Type  Y Activity  A Agents";
 const DETAIL_GUIDE: &str =
     " ← Items  ↑↓ Scroll  Enter Actions  r Reveal  Esc Back  Y Activity  A Agents";
 
@@ -788,7 +790,7 @@ pub fn library(
         .grow(1.);
     let scope_panel = View::new(&app)
         .border(BorderStyle::Rounded)
-        .title(" Filter by folder or tag ")
+        .title(" Filter by group or tag ")
         .grow(1.)
         .child(&scope_list)
         .child(&Text::new(

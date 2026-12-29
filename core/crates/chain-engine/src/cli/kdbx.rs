@@ -4,18 +4,17 @@ use super::{check, field_name, item_id, revision, show, uuid, Args, Code, Folder
 // One mapping for both `db NOUN ACTION FILE` and `--vault FILE NOUN ACTION`.
 // Keep the old one-word operations as the private parser's vocabulary.
 pub(super) fn operation(noun: &str, action: &str) -> Option<&'static str> {
-    #[cfg(windows)]
     let noun = if noun == "recycle-bin" { "trash" } else { noun };
     Some(match (noun, action) {
         ("favorite", "list") => "favorites",
         ("favorite", "get") => "favorite-get",
         ("favorite", "add") => "favorite-add",
         ("favorite", "rm" | "delete" | "remove") => "favorite-remove",
-        ("folder", "list") => "folders",
-        ("folder", "create") => "mkdir",
-        ("folder", "rename") => "folder-rename",
-        ("folder", "assign") => "mv",
-        ("folder", "rm" | "delete" | "remove") => "rmdir",
+        ("group" | "folder", "list") => "folders",
+        ("group" | "folder", "create") => "mkdir",
+        ("group" | "folder", "rename") => "folder-rename",
+        ("group" | "folder", "assign") => "mv",
+        ("group" | "folder", "rm" | "delete" | "remove") => "rmdir",
         ("attachment", "import") => "import-file",
         ("attachment", "read") => "attachment",
         ("attachment", "add") => "attachment-import",
@@ -28,6 +27,9 @@ pub(super) fn operation(noun: &str, action: &str) -> Option<&'static str> {
         ("recovery-code", "list") => "recovery-code-list",
         #[cfg(windows)]
         ("recovery-code", "use") => "recovery-code-use",
+        ("archive", "list") => "archive-list",
+        ("archive", "move") => "archive-move",
+        ("archive", "restore") => "archive-restore",
         ("trash", "list") => "trash-list",
         ("trash", "restore") => "restore",
         ("trash", "purge") => "purge",
@@ -143,6 +145,9 @@ pub enum Operation {
     EditField(String, String, String),
     EditTags(String, String),
     Delete(String, String),
+    ArchiveList,
+    Archive(String, String),
+    Unarchive(String, String),
     Restore(String, String),
     Purge(String, String),
     #[cfg(windows)]
@@ -250,6 +255,16 @@ impl Request {
                 super::label(&label)?;
                 check(!source.is_empty() && !source.contains('\0'))?;
                 Operation::ImportFile(source, label)
+            }
+            "archive-list" => Operation::ArchiveList,
+            "archive-move" | "archive-restore" if args.flag("--yes") => {
+                let id = item_id(&args.positional()?)?;
+                let token = review(&mut args, None)?;
+                if verb == "archive-move" {
+                    Operation::Archive(id, token)
+                } else {
+                    Operation::Unarchive(id, token)
+                }
             }
             "list" | "ls" | "search" | "trash-list" => {
                 args.flag("--json");
@@ -361,7 +376,10 @@ impl Request {
                         None => Operation::Edit(id, token),
                     },
                     "mv" if args.flag("--yes") => {
-                        let destination = match args.option("--folder")? {
+                        let group = args.option("--group")?;
+                        let folder = args.option("--folder")?;
+                        check(group.is_none() || folder.is_none())?;
+                        let destination = match group.or(folder) {
                             Some(folder) => folder,
                             None => args.positional()?,
                         };

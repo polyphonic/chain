@@ -38,7 +38,7 @@ Use `chain --vault UUID` for Apple Keychain or `chain --vault /absolute/path/to/
 
 The [command index](https://github.com/polyphonic/chain/blob/production/docs/commands.md) groups related actions. For example, `favorite add` marks an item, `favorite rm` unmarks it and `trash restore` brings a deleted item back. Run `chain help favorite add` for Keychain syntax or `chain help db favorite add` for file syntax.
 
-Folders organize entries. Categories show matching entries across folders. For example, an API key in the Work folder also appears in Secrets. Environment files appear in Files. A file vault stores folders as native groups. Keychain uses a flat folder index.
+Groups organize entries. Categories show matching entries across groups. A file vault uses native KeePass groups. Keychain uses a flat group index.
 
 For scripts, `chain help --json` prints a versioned catalog. Narrow it to a group or action with `chain help item --json` or `chain help item inspect --json`. Use `chain capabilities --json` on Mac to check backend support. The catalog describes command syntax, not permissions.
 

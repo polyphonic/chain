@@ -285,7 +285,7 @@ class KeePassCommands(unittest.TestCase):
 
     def test_shared_file_scope_and_reviewed_favorites(self):
         self.command("create")
-        entry = self.command("add", record={"version": 1, "label": "Mail", "category": "password",
+        entry = self.command("add", record={"version": 1, "label": "Mail", "category": "login",
                                              "fields": {"password": LOGIN, "username": "sample"}})["id"]
         def scoped(*args, reject=False):
             result = subprocess.run([BINARY, "--vault", self.file, *args, "--stdin-json"],
@@ -300,9 +300,9 @@ class KeePassCommands(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             return json.loads(result.stdout)
         self.assertEqual(scoped("ls", "--category", "totp", "--json"), [])
-        self.assertEqual(scoped("search", "Mai", "--category", "password")[0]["id"], entry)
-        root = next(row for row in scoped("folder", "list") if row["root"])
-        self.assertEqual(scoped("ls", "--folder", root["id"])[0]["id"], entry)
+        self.assertEqual(scoped("search", "Mai", "--category", "login")[0]["id"], entry)
+        root = next(row for row in scoped("group", "list") if row["root"])
+        self.assertEqual(scoped("ls", "--group", root["id"])[0]["id"], entry)
         first = scoped("favorite", "get", entry)
         self.assertFalse(first["favorite"])
         scoped("favorite", "add", entry, "--expected-revision", first["revision"])
@@ -315,7 +315,7 @@ class KeePassCommands(unittest.TestCase):
 
     def test_composite_file_commands_use_the_same_reviews_and_aliases(self):
         self.command("create")
-        entry = self.command("add", record={"version": 1, "label": "Fixture", "category": "password",
+        entry = self.command("add", record={"version": 1, "label": "Fixture", "category": "login",
                                              "fields": {"password": LOGIN}})["id"]
         def composite(noun, action, *args, scoped=False, reject=False):
             prefix = ["--vault", self.file, noun, action] if scoped else ["db", noun, action, self.file]
@@ -330,6 +330,7 @@ class KeePassCommands(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             return json.loads(result.stdout)
         self.assertEqual(composite("folder", "list"), self.command("folders"))
+        self.assertEqual(composite("group", "list"), self.command("groups"))
         def review():
             return ["--expected-revision", self.command("show", entry)["revision"]]
         composite("favorite", "add", entry, *review())
@@ -354,12 +355,31 @@ class KeePassCommands(unittest.TestCase):
         composite("trash", "restore", entry, "--expected-revision", trash[0]["revision"])
         self.assertEqual(composite("trash", "list"), [])
 
+    def test_archive_is_reversible_and_separate_from_trash(self):
+        self.command("create")
+        item = self.command("add", record={"version": 1, "category": "login", "label": "Synthetic",
+                                            "fields": {"password": LOGIN}})["id"]
+        revision = self.command("inspect", item)["revision"]
+        review = (item, "--expected-revision", revision)
+        self.command("archive-move", *review, reject=True)
+        archived = self.command("archive-move", *review, "--yes")["revision"]
+        self.assertEqual(self.command("list"), [])
+        self.assertEqual(self.command("list", "--trash"), [])
+        self.assertEqual(self.command("archive-list"), [{"id": item, "label": "Synthetic",
+                         "category": "archived", "originalCategory": "login", "revision": archived}])
+        self.command("get", item, "--field", "password", "--reveal", reject=True)
+        self.command("purge", item, "--expected-revision", archived, "--yes", reject=True)
+        self.command("archive-restore", *review, "--yes", reject=True)
+        self.command("archive-restore", item, "--expected-revision", archived, "--yes")
+        self.assertEqual(self.command("archive-list"), [])
+        self.assertEqual(self.command("get", item, "--field", "password", "--reveal")["value"], LOGIN)
+
     def test_lifecycle(self):
         self.command("create")
         self.command("create", reject=True)
         self.command("list", password="synthetic-wrong", reject=True)
         self.assertEqual(self.command("list"), [])
-        record = {"version": 1, "category": "password", "label": "Synthetic café",
+        record = {"version": 1, "category": "login", "label": "Synthetic café",
                   "fields": {"password": LOGIN, "username": "fixture"}}
         item = self.command("add", record=record)["id"]
         old = self.command("inspect", item)
@@ -434,7 +454,7 @@ class KeePassCommands(unittest.TestCase):
         lock.unlink(missing_ok=True)
         unrelated = self.root / "unrelated"
         unrelated.write_bytes(b"preserve")
-        record = {"version": 1, "category": "password", "label": "Fixture", "fields": {"password": LOGIN}}
+        record = {"version": 1, "category": "login", "label": "Fixture", "fields": {"password": LOGIN}}
         for create in (lock.hardlink_to, lock.symlink_to):
             create(unrelated)
             self.command("add", record=record, reject=True)
@@ -445,7 +465,7 @@ class KeePassCommands(unittest.TestCase):
 
     def test_review_covers_file_and_title_collisions(self):
         self.command("create")
-        record = {"version": 1, "category": "password", "label": "Café",
+        record = {"version": 1, "category": "login", "label": "Café",
                   "fields": {"password": LOGIN, "username": "synthetic-owner"}}
         item = self.command("add", record=record)["id"]
         row, = self.command("search", "CAFE")
@@ -469,7 +489,7 @@ class KeePassCommands(unittest.TestCase):
     def test_keepassxc_recycle_bin_does_not_break_the_active_library(self):
         self.command("create")
         def add(label):
-            return self.command("add", record={"version": 1, "category": "password",
+            return self.command("add", record={"version": 1, "category": "login",
                                                 "label": label, "fields": {"password": LOGIN}})["id"]
         active = add("Current")
         removed = add("Previous")
@@ -489,7 +509,7 @@ class KeePassCommands(unittest.TestCase):
     @unittest.skipUnless(os.environ.get("CHAIN_KEEPASSXC_CLI"), "Set CHAIN_KEEPASSXC_CLI for external editor proof")
     def test_unsupported_keepassxc_entry_does_not_block_reviewed_favorites(self):
         self.command("create")
-        active = self.command("add", record={"version": 1, "category": "password",
+        active = self.command("add", record={"version": 1, "category": "login",
                                              "label": "Current", "fields": {"password": LOGIN}})["id"]
         self.command("favorite-add", active, "--expected-revision", self.command("inspect", active)["revision"])
         subprocess.run([os.environ["CHAIN_KEEPASSXC_CLI"], "add", "-q", self.file, "Empty"],
@@ -512,7 +532,7 @@ class KeePassCommands(unittest.TestCase):
             return result.stdout.rstrip("\n")
 
         self.command("create")
-        record = {"version": 1, "category": "password", "label": "Example",
+        record = {"version": 1, "category": "login", "label": "Example",
                   "fields": {"password": LOGIN, "username": "synthetic"}}
         item = self.command("add", record=record)["id"]
         initial = self.command("inspect", item)["revision"]
@@ -544,7 +564,7 @@ class KeePassCommands(unittest.TestCase):
                   "notes": "Ordinary notes", "otp": "otpauth://totp/Synthetic?secret=JBSWY3DPEHPK3PXP",
                   "support": "synthetic extra"}
         tags = ["Engineering", "Studio"]
-        item = self.command("add", record={"version": 2, "category": "password", "label": "Example",
+        item = self.command("add", record={"version": 2, "category": "login", "label": "Example",
                                           "fields": fields, "tags": tags,
                                           "fieldTypes": {"otp": "mfa", "support": "password"}})["id"]
         source = self.root / "recovery_codes.txt"
@@ -560,8 +580,9 @@ class KeePassCommands(unittest.TestCase):
         values = {s.findtext("Key"): s.findtext("Value") for s in entry.findall("String")}
         for key, expected in {"Title": "Example", "Password": LOGIN + "-edited", "UserName": "edited",
                               "URL": fields["url"], "Notes": fields["notes"], "otp": fields["otp"],
-                              "Chain.support": fields["support"]}.items():
+                              "support": fields["support"]}.items():
             self.assertTrue(values.get(key) == expected, f"Lost or changed {key}")
+        self.assertNotIn("Chain.support", values)
         self.assertEqual(set(re.split(r"[,;\t]", entry.findtext("Tags"))), set(tags))
         target = self.root / "readback"
         xc("attachment-export", "Example", source.name, target)
@@ -576,7 +597,7 @@ class KeePassCommands(unittest.TestCase):
             return result.stdout
 
         self.command("create")
-        item = self.command("add", record={"version": 1, "category": "password", "label": "Example",
+        item = self.command("add", record={"version": 1, "category": "login", "label": "Example",
                                            "fields": {"password": LOGIN}})["id"]
         tree = ET.fromstring(xc("export", self.file))
         entry = tree.find("./Root/Group/Entry")
@@ -639,7 +660,7 @@ class KeePassCommands(unittest.TestCase):
             return result.stdout.splitlines()
 
         self.command("create")
-        item = self.command("add", record={"version": 1, "category": "password", "label": "Example",
+        item = self.command("add", record={"version": 1, "category": "login", "label": "Example",
                                            "fields": {"password": LOGIN}})["id"]
         root, = self.command("groups")
         group = self.command("mkdir", root["id"], "--name", "Team", "--expected-revision", root["revision"])["id"]
@@ -679,7 +700,7 @@ class KeePassCommands(unittest.TestCase):
         self.command("attachment-export", row["id"], "binary", "--output", self.root / "readback",
                      "--expected-revision", row["revision"], "--reveal", raw=factors)
         self.assertEqual((self.root / "readback").read_bytes(), source.read_bytes())
-        data["record"] = {"version": 1, "label": "External", "category": "password",
+        data["record"] = {"version": 1, "label": "External", "category": "login",
                           "fields": {"password": LOGIN + "-edited"}}
         self.command("edit", row["id"], "--expected-revision", row["revision"], raw=json.dumps(data))
         self.assertEqual(xc("show", options=["-s", "-a", "Password"]), LOGIN + "-edited")
@@ -701,7 +722,7 @@ class KeePassCommands(unittest.TestCase):
         self.command("create")
         initial = self.command("status")["history"]
         self.assertEqual(initial, self.command("status")["history"])
-        self.command("add", record={"version": 1, "label": "Example", "category": "password",
+        self.command("add", record={"version": 1, "label": "Example", "category": "login",
                                     "fields": {"password": LOGIN}})
         self.command("list")
         current = self.command("status")["history"]
@@ -722,7 +743,7 @@ class KeePassCommands(unittest.TestCase):
     @unittest.skipUnless(SIGNED, "Requires the signed Mac terminal and encrypted history")
     def test_signed_history_follows_the_authenticated_source_across_registrations(self):
         first = self.command("create")["vault"]
-        record = {"version": 1, "category": "password", "label": "Shared file", "fields": {"password": LOGIN}}
+        record = {"version": 1, "category": "login", "label": "Shared file", "fields": {"password": LOGIN}}
         item = self.command("add", record=record)["id"]
         original = self.home
         self.home = self.root / "other"
@@ -744,10 +765,10 @@ class KeePassCommands(unittest.TestCase):
     def test_typed_records_survive_reopen_and_keep_secrets_out_of_search(self):
         self.command("create")
         for category, fields, key in [
-            ("password", {"password": LOGIN}, "password"),
+            ("login", {"password": LOGIN}, "password"),
             ("api-key", {"value": LOGIN + "z" * 1024}, "value"),
             ("secure-note", {"value": "Résumé\n" + LOGIN + "\n下書き"}, "value"),
-            ("credit-card", {"number": "4242424242424242", "expiryMonth": "10", "expiryYear": "2030"}, "number"),
+            ("card", {"number": "4242424242424242", "expiry": "10/2030"}, "number"),
         ]:
             with self.subTest(category=category):
                 record = {"version": 1, "category": category, "label": "Résumé " + category,
@@ -764,7 +785,7 @@ class KeePassCommands(unittest.TestCase):
     @unittest.skipUnless(os.name == "nt", "Windows command catalog")
     def test_reviewed_tag_edit_and_exact_filters(self):
         self.command("create")
-        item = self.command("add", record={"version": 2, "label": "Synthetic", "category": "password",
+        item = self.command("add", record={"version": 2, "label": "Synthetic", "category": "login",
                                            "fields": {"password": LOGIN}, "tags": ["Example"]})["id"]
         self.assertNotIn("tags", self.command("inspect", item))
         old = self.command("inspect", item, "--tags")
@@ -797,7 +818,7 @@ class KeePassCommands(unittest.TestCase):
     def test_field_edit_preserves_unselected_values_and_rejects_stale_or_mixed_input(self):
         self.command("create")
         seed = "JBSWY3DPEHPK3PXP"
-        record = {"version": 2, "category": "password", "label": "Synthetic", "tags": ["Example"],
+        record = {"version": 2, "category": "login", "label": "Synthetic", "tags": ["Example"],
                   "fields": {"password": LOGIN, "username": "owner", "otp": seed}, "fieldTypes": {"otp": "mfa"}}
         item = self.command("add", record=record)["id"]
         old = self.command("show", item)
@@ -848,7 +869,7 @@ class KeePassCommands(unittest.TestCase):
 
     def test_show_stats_health_and_trash_shortcuts(self):
         self.command("db-create")
-        ids = [self.command("add", record={"version": 1, "label": label, "category": "password",
+        ids = [self.command("add", record={"version": 1, "label": label, "category": "login",
                                            "fields": {"password": LOGIN}})["id"]
                for label in ["Synthetic first", "Synthetic second"]]
         seed = "JBSWY3DPEHPK3PXP"
@@ -856,7 +877,7 @@ class KeePassCommands(unittest.TestCase):
                                           "fields": {"value": seed, "account": "example:owner"}})["id"]
         self.assertEqual(self.command("ls"), self.command("list"))
         self.assertEqual([row["id"] for row in self.command("list", "--codes")], [otp])
-        self.command("list", "--codes", "--category", "password", reject=True)
+        self.command("list", "--codes", "--category", "login", reject=True)
         self.command("list", "--codes", "--trash", reject=True)
         row = self.command("show", ids[0])
         self.assertEqual(row, self.command("inspect", ids[0]))
@@ -871,7 +892,7 @@ class KeePassCommands(unittest.TestCase):
         self.assertRegex(self.command("get", otp, "--field", "value", "--reveal")["value"], r"^\d{6}$")
         slots = self.command("status")["history"]["accessSlotsRemaining"]
         info = self.command("db-info")
-        self.assertEqual(info["categories"], {"password": 2, "totp": 1})
+        self.assertEqual(info["categories"], {"login": 2, "totp": 1})
         self.assertGreaterEqual(info["groups"], 1)
         self.assertNotIn("Synthetic", json.dumps(info))
         report = self.command("analyze")
@@ -896,7 +917,7 @@ class KeePassCommands(unittest.TestCase):
 
     def test_native_groups_bind_review_to_group_and_file(self):
         self.command("create")
-        item = self.command("add", record={"version": 1, "label": "Synthetic", "category": "password",
+        item = self.command("add", record={"version": 1, "label": "Synthetic", "category": "login",
                                            "fields": {"password": LOGIN}})["id"]
         root, = self.command("groups")
         self.assertTrue(root["root"])
@@ -935,7 +956,7 @@ class KeePassCommands(unittest.TestCase):
 
     def test_native_binary_attachment_needs_review_and_never_overwrites(self):
         self.command("create")
-        item = self.command("add", record={"version": 1, "label": "Synthetic", "category": "password",
+        item = self.command("add", record={"version": 1, "label": "Synthetic", "category": "login",
                                            "fields": {"password": LOGIN}})["id"]
         source = self.root / "Synthetic file.bin"
         data = bytes(range(256)) * 64
@@ -1017,7 +1038,7 @@ class KeePassCommands(unittest.TestCase):
         self.command("db-edit", "--expected-revision", self.command("db-info", path=other)["revision"], "--yes",
                      path=other, raw=json.dumps({"masterPassword": MASTER, "newFactors": new}))
         for vault, title, password in [(self.file, "A", MASTER), (other, "B", new["masterPassword"])]:
-            self.command("add", record={"version": 1, "label": title, "category": "password", "fields": {"password": LOGIN}},
+            self.command("add", record={"version": 1, "label": title, "category": "login", "fields": {"password": LOGIN}},
                          path=vault, password=password)
         request = json.dumps({"masterPassword": MASTER, "otherFactors": new, "baseFactors": {"masterPassword": MASTER}})
         args = ("merge", other, "--base", base, "--output", out)
@@ -1032,14 +1053,14 @@ class KeePassCommands(unittest.TestCase):
         self.assertEqual({r["label"] for r in self.command("list", path=out)}, {"A", "B"})
         self.command(*args, *apply, raw=request, reject=True)
         self.assertEqual(original, [v.read_bytes() for v in (self.file, base, other)])
-        self.command("add", record={"version": 1, "label": "C", "category": "password", "fields": {"password": LOGIN}})
+        self.command("add", record={"version": 1, "label": "C", "category": "login", "fields": {"password": LOGIN}})
         out.unlink()
         self.command(*args, *apply, raw=request, reject=True)
         self.assertFalse(out.exists())
 
     def test_merge_rejects_two_edits_to_the_same_entry(self):
         self.command("create")
-        item = self.command("add", record={"version": 1, "label": "Shared", "category": "password",
+        item = self.command("add", record={"version": 1, "label": "Shared", "category": "login",
                                           "fields": {"password": LOGIN}})["id"]
         base, other, out = [self.root / (name + ".kdbx") for name in ("base", "other", "merged")]
         for destination in (base, other):

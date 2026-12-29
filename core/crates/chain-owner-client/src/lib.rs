@@ -51,8 +51,7 @@ pub enum Field {
     Notes,
     Value,
     Number,
-    ExpiryMonth,
-    ExpiryYear,
+    Expiry,
     Cardholder,
     SecurityCode,
     Ssid,
@@ -77,8 +76,7 @@ impl Field {
             "notes" => Self::Notes,
             "value" => Self::Value,
             "number" => Self::Number,
-            "expiryMonth" => Self::ExpiryMonth,
-            "expiryYear" => Self::ExpiryYear,
+            "expiry" => Self::Expiry,
             "cardholder" => Self::Cardholder,
             "securityCode" => Self::SecurityCode,
             "ssid" => Self::Ssid,
@@ -103,8 +101,7 @@ impl Field {
             Self::Notes => "notes",
             Self::Value => "value",
             Self::Number => "number",
-            Self::ExpiryMonth => "expiryMonth",
-            Self::ExpiryYear => "expiryYear",
+            Self::Expiry => "expiry",
             Self::Cardholder => "cardholder",
             Self::SecurityCode => "securityCode",
             Self::Ssid => "ssid",
@@ -128,8 +125,7 @@ impl Field {
             Self::Notes => "Check the notes. Nothing was retried.",
             Self::Value => "Check the value. Nothing was retried.",
             Self::Number => "Check the card number. Nothing was retried.",
-            Self::ExpiryMonth => "Check the expiry month. Nothing was retried.",
-            Self::ExpiryYear => "Check the expiry year. Nothing was retried.",
+            Self::Expiry => "Check the expiry (MM/YYYY). Nothing was retried.",
             Self::Cardholder => "Check the cardholder. Nothing was retried.",
             Self::SecurityCode => "Check the security code. Nothing was retried.",
             Self::Ssid => "Check the network name. Nothing was retried.",
@@ -201,6 +197,8 @@ impl From<wire::Invalid> for Failure {
 }
 #[derive(Clone, Copy)]
 pub enum TrashOperation {
+    Archive,
+    Unarchive,
     Move,
     Restore(chain_engine::policy::Category),
     Purge,
@@ -1040,23 +1038,23 @@ fn list_rows(
     } else {
         wire::summaries(pipe.request("record.list", json!({}), cancel)?)?
     };
-    if rows
-        .iter()
-        .any(|r| r.category == chain_engine::policy::Category::Deleted)
-    {
+    if rows.iter().any(|r| !r.is_active()) {
         return Err(Failure::Protocol);
     }
-    let existing: std::collections::HashSet<_> =
+    let mut existing: std::collections::HashSet<_> =
         rows.iter().map(|r| r.id.to_ascii_lowercase()).collect();
-    if methods.contains(&json!("trash.summaries")) {
-        let deleted = wire::summaries(pipe.request("trash.summaries", json!({}), cancel)?)?;
-        if deleted.iter().any(|r| {
-            r.category != chain_engine::policy::Category::Deleted
-                || existing.contains(&r.id.to_ascii_lowercase())
+    for (method, kind) in [
+        ("trash.summaries", chain_engine::policy::Category::Deleted),
+        ("archive.summaries", chain_engine::policy::Category::Archived),
+    ] {
+        if !methods.contains(&json!(method)) { continue; }
+        let inactive = wire::summaries(pipe.request(method, json!({}), cancel)?)?;
+        if inactive.iter().any(|r| {
+            r.category != kind || !existing.insert(r.id.to_ascii_lowercase())
         }) {
             return Err(Failure::Protocol);
         }
-        rows.extend(deleted);
+        rows.extend(inactive);
     }
     if rows.len() > 10_000 {
         return Err(Failure::Protocol);
@@ -1068,11 +1066,11 @@ fn list_rows(
 // hint. Recalculate the login's membership from the verified saved fields.
 fn saved_summary(record: wire::Record) -> Summary {
     use chain_engine::policy::{Category, FieldType};
-    let inline = record.summary.category == Category::Password
+    let inline = record.summary.category == Category::Login
         && record.fields.contains_key("otp")
         && record.field_type("otp") == FieldType::Mfa;
     let mut summary = record.summary;
-    if summary.category == Category::Password {
+    if summary.category == Category::Login {
         summary.library = Some(wire::LibraryInfo {
             collection: inline.then_some(wire::Collection::LoginWithCode),
             favorite: false,
@@ -1588,7 +1586,7 @@ fn serve(
                             let mut ids = std::collections::HashSet::new();
                             if rows.len() > 1000
                                 || rows.iter().any(|r| {
-                                    r.category == chain_engine::policy::Category::Deleted
+                                    !r.is_active()
                                         || !ids.insert(r.id.to_ascii_lowercase())
                                 })
                             {
@@ -1625,7 +1623,7 @@ fn serve(
                             )
                         }
                         Action::PrepareMfa(token, login, source) => {
-                            if login.category != chain_engine::policy::Category::Password {
+                            if login.category != chain_engine::policy::Category::Login {
                                 return Err(Failure::InvalidInput);
                             }
                             let (method, params, secret_uri) = match source {
@@ -1909,6 +1907,8 @@ fn serve(
                         }
                         Action::Trash(token, summary, revision, operation) => {
                             let method = match operation {
+                                TrashOperation::Archive => "archive.move",
+                                TrashOperation::Unarchive => "archive.restore",
                                 TrashOperation::Move => "trash.move",
                                 TrashOperation::Restore(_) => "trash.restore",
                                 TrashOperation::Purge => "trash.purge",
@@ -1930,18 +1930,23 @@ fn serve(
                                     }
                                     None
                                 }
-                                TrashOperation::Move | TrashOperation::Restore(_) => {
+                                TrashOperation::Move | TrashOperation::Restore(_)
+                                | TrashOperation::Archive | TrashOperation::Unarchive => {
                                     let updated: Summary = serde_json::from_value(
                                         value.get("item").cloned().ok_or(Failure::Protocol)?,
                                     )
                                     .map_err(|_| Failure::Protocol)?;
                                     updated.validate()?;
-                                    let category = match operation {
-                                        TrashOperation::Restore(category) => category,
-                                        _ => chain_engine::policy::Category::Deleted,
+                                    use chain_engine::policy::Category;
+                                    let correct_category = match operation {
+                                        TrashOperation::Restore(category) => updated.category == category,
+                                        TrashOperation::Archive => summary.is_active() && updated.category == Category::Archived,
+                                        TrashOperation::Unarchive => summary.category == Category::Archived && updated.is_active(),
+                                        _ => updated.category == Category::Deleted,
                                     };
                                     if !updated.id.eq_ignore_ascii_case(&summary.id)
-                                        || updated.category != category
+                                        || !correct_category
+                                        || updated.storage_policy != summary.storage_policy
                                         || updated.created_at != summary.created_at
                                         || updated.label != summary.label
                                         || updated.linked_login_id.is_some()
@@ -2381,12 +2386,12 @@ mod tests {
             response(&serde_json::to_vec(&frame).unwrap(), 1).unwrap_err()
         };
         assert_eq!(
-            failure(json!("expiryMonth")),
-            Failure::InvalidField(Field::ExpiryMonth)
+            failure(json!("expiry")),
+            Failure::InvalidField(Field::Expiry)
         );
         assert_eq!(
-            failure(json!("expiryMonth")).message(),
-            "Check the expiry month. Nothing was retried."
+            failure(json!("expiry")).message(),
+            "Check the expiry (MM/YYYY). Nothing was retried."
         );
         for field in [
             json!("synthetic-secret-value"),
@@ -2454,7 +2459,7 @@ mod tests {
                 "/item/summary/id",
                 json!("00000000-0000-0000-0000-000000000102"),
             ),
-            ("/item/summary/category", json!("password")),
+            ("/item/summary/category", json!("login")),
             ("/item/summary/label", json!("Different")),
             ("/revision", json!(revision)),
         ] {

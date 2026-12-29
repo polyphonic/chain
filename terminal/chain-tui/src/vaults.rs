@@ -731,7 +731,7 @@ fn tools(store: &mut Store, id: Uuid, quick: &mut Quick) -> io::Result<()> {
             ("e", "Edit field"),
             ("n", "Rename item"),
             ("/", "Search metadata"),
-            ("m", "Manage folders"),
+            ("m", "Manage groups"),
             ("#", "Edit tags"),
             ("favorites", "List favorites"),
             ("B", "Add attachment"),
@@ -1093,7 +1093,7 @@ fn compare_version(
         ("Only in the selected vault", &differences.selected_only),
         ("Only in the other copy", &differences.other_only),
         (
-            "Changed entry, history, attachment or folder location",
+            "Changed entry, history, attachment or group location",
             &differences.changed,
         ),
     ] {
@@ -1101,7 +1101,7 @@ fn compare_version(
         report.extend(ids.iter().map(|id| format!("  {id}")));
     }
     if differences.structure_changed {
-        report.push("Folder, deletion or other document metadata differs.".into());
+        report.push("Group, deletion or other document metadata differs.".into());
     }
     if differences.binary_pool_changed {
         report.push("The database binary pool differs.".into());

@@ -46,7 +46,7 @@ final class RecoveryTests: XCTestCase {
         }
         for mutation in 0..<3 {
             let store = RacingStore(), access = AccessController(store: store, audit: MemoryAudit())
-            let item = try SecretItem(label: "Synthetic", category: .password, fields: ["password": "synthetic"])
+            let item = try SecretItem(label: "Synthetic", category: .login, fields: ["password": "synthetic"])
             try store.insert(item)
             store.onRead = {
                 switch mutation {
@@ -74,7 +74,7 @@ final class RecoveryTests: XCTestCase {
     }
     func testRestoreIsPreviewedIdempotentByteExactAndExcludesGrants() throws {
         let source = AccessController(store: MemoryStore(), audit: MemoryAudit())
-        let item = try SecretItem(label: "Synthetic", category: .password, fields: ["username": "synthetic", "password": "e\u{301}"], tags: ["work"])
+        let item = try SecretItem(label: "Synthetic", category: .login, fields: ["username": "synthetic", "password": "e\u{301}"], tags: ["work"])
         try source.create(item, caller: .human)
         let grant = try Grant(agent: "a", itemIDs: [item.summary.id], fields: ["password"], expiresAt: Date().addingTimeInterval(60))
         try source.grant(grant, caller: .human)

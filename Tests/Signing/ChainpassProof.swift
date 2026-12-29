@@ -21,7 +21,7 @@ private func run() throws {
     let request = try Chainpass(operation: .basic, target: "staging.example.invalid", vault: vault,
                                 item: id, agent: "synthetic")
     let password = "synthetic-private"
-    let item = try SecretItem(id: id, label: "Synthetic Chainpass proof", category: .password,
+    let item = try SecretItem(id: id, label: "Synthetic Chainpass proof", category: .login,
                               fields: ["username": "synthetic-user", "password": password, "url": request.destination],
                               storagePolicy: .localOnly)
     func reopen() -> KeychainStore { KeychainStore(namespace: namespace, accessGroup: group, vaultID: vault) }

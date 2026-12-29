@@ -29,12 +29,12 @@ final class VaultManagementTests: XCTestCase {
         XCTAssertNil(KeychainStore(disposableFixture: "chain.fixture.v1").query("record")[kSecAttrSynchronizable as String])
     }
     func testSearchableNamesContainNoPayloadFields() throws {
-        let item = try SecretItem(label: "Synthetic Card", category: .creditCard, fields: ["value": "synthetic-secret"])
+        let item = try SecretItem(label: "Synthetic Card", category: .card, fields: ["value": "synthetic-secret"])
         let attributes = try KeychainStore().itemAttributes(item.summary, vaultName: "Personal")
         let label = attributes[kSecAttrLabel as String] as! String
-        XCTAssertEqual(label, "Chain • Personal • Payment Card • Synthetic Card")
-        XCTAssertEqual(attributes[kSecAttrDescription as String] as? String, "Chain Payment Card")
-        XCTAssertTrue((attributes[kSecAttrComment as String] as! String).contains("category:credit-card"))
+        XCTAssertEqual(label, "Chain • Personal • Card • Synthetic Card")
+        XCTAssertEqual(attributes[kSecAttrDescription as String] as? String, "Chain Card")
+        XCTAssertTrue((attributes[kSecAttrComment as String] as! String).contains("category:card"))
         XCTAssertFalse(String(describing: attributes).contains("synthetic-secret"))
     }
 
@@ -42,10 +42,10 @@ final class VaultManagementTests: XCTestCase {
         let store = KeychainStore(vaultID: UUID())
         var updates = 0
         for i in 0..<500 {
-            let item = try SecretItem(label: "Example \(i)", category: .password, fields: ["password": "synthetic"])
+            let item = try SecretItem(label: "Example \(i)", category: .login, fields: ["password": "synthetic"])
             let current = try store.itemAttributes(item, vaultName: "Test")
             if try store.itemDisplayChanges(item.summary, current: current, vaultName: "Test", reviewed: item) != nil { updates += 1 }
-            XCTAssertEqual(current[kSecAttrComment as String] as? String, "category:password schema:1")
+            XCTAssertEqual(current[kSecAttrComment as String] as? String, "category:login schema:1")
             XCTAssertEqual(current[kSecAttrLabel as String] as? String, "Chain • Test • Login • Example \(i)")
         }
         XCTAssertEqual(updates, 0)

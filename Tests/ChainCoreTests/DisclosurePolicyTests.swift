@@ -4,7 +4,7 @@ import Foundation
 
 final class DisclosurePolicyTests: XCTestCase {
     func testCategoryAndFieldDisclosureMatrix() {
-        let readable: Set<ChainCore.Category> = [.password, .apiKey, .secureNote, .wifi]
+        let readable: Set<ChainCore.Category> = [.login, .secret, .apiKey, .secureNote, .wifi]
         for category in Category.allCases {
             XCTAssertEqual(category.agentReadable, readable.contains(category))
         }
@@ -16,16 +16,16 @@ final class DisclosurePolicyTests: XCTestCase {
 
     func testEveryReservedFieldAcrossEveryCategory() {
         let keys = ["password", "securityCode", "privateKey", "recoveryPhrase", "mnemonicPassphrase",
-                    "value", "number", "expiryMonth", "expiryYear", "digits", "period", "username",
+                    "value", "number", "digits", "period", "username",
                     "notes", "custom", "", String(repeating: "x", count: 65), "🔑", "Password"]
-        let secretValue: Set<ChainCore.Category> = [.password, .apiKey, .walletRecovery, .environmentKey, .vaultPassword, .recoveryCode]
+        let secretValue: Set<ChainCore.Category> = [.login, .secret, .apiKey, .walletRecovery, .environmentKey, .vaultPassword, .recoveryCode]
         for category in Category.allCases {
             var expected = Dictionary(uniqueKeysWithValues: keys.map { ($0, CredentialFieldType.plaintext) })
             expected["password"] = .password; expected["securityCode"] = .password
-            for name in ["expiryMonth", "expiryYear", "digits", "period"] { expected[name] = .number }
+            for name in ["digits", "period"] { expected[name] = .number }
             if secretValue.contains(category) { expected["value"] = .password }
             if category == .totp { expected["value"] = .mfa }
-            if category == .creditCard || category == .debitCard { expected["number"] = .password }
+            if category == .card { expected["number"] = .password }
             if category == .passkey { expected["privateKey"] = .password }
             if category == .walletRecovery {
                 for name in ["privateKey", "recoveryPhrase", "mnemonicPassphrase"] { expected[name] = .password }
@@ -33,7 +33,7 @@ final class DisclosurePolicyTests: XCTestCase {
             for key in keys {
                 XCTAssertEqual(SecretItem.defaultFieldType(key, category: category), expected[key], "\(category):\(key)")
                 for type in CredentialFieldType.allCases {
-                    let legacy = category == .password && key == "value" && [.plaintext, .number].contains(type)
+                    let legacy = category == .login && key == "value" && [.plaintext, .number].contains(type)
                     XCTAssertEqual(RustPolicy.fieldType(key, category: category, explicit: type), legacy ? .password : type)
                 }
             }
@@ -62,7 +62,7 @@ final class DisclosurePolicyTests: XCTestCase {
 
     func testLegacyPasswordCannotBecomeVisibleThroughTypeOverride() throws {
         for type in [CredentialFieldType.plaintext, .number] {
-            let item = try SecretItem(label: "Synthetic", category: .password, fields: ["value": "synthetic-only"], fieldTypes: ["value": type])
+            let item = try SecretItem(label: "Synthetic", category: .login, fields: ["value": "synthetic-only"], fieldTypes: ["value": type])
             XCTAssertEqual(item.fieldType("value"), .password)
             XCTAssertTrue(item.fieldType("value").concealed)
         }

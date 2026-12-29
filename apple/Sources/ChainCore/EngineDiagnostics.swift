@@ -29,7 +29,7 @@ public enum EngineDiagnostics {
         }
         var policyChecks = 0
         for category in Category.allCases {
-            guard category.agentReadable == [.password, .apiKey, .secureNote, .wifi].contains(category),
+            guard category.agentReadable == [.login, .secret, .apiKey, .secureNote, .wifi].contains(category),
                   SecretItem.defaultFieldType("password", category: category) == .password else { throw ChainError.conflict }
             policyChecks += 2
         }
@@ -61,16 +61,16 @@ public enum EngineDiagnostics {
             guard outcome(body) == expected else { throw ChainError.conflict }
             checks += 1
         }
-        let login = try SecretItem(id: id, label: "Synthetic", category: .password,
+        let login = try SecretItem(id: id, label: "Synthetic", category: .login,
                                    fields: ["username": "synthetic", "password": "synthetic-pass", "url": "https://example.com"], now: now)
         try expect(nil) { try CredentialRecord.validate(login) }
         try expect(nil) { try CredentialRecord.validateMutation(login) }
-        try expect(.invalidInput) { _ = try SecretItem(label: "", category: .password, fields: ["password": "p"]) }
-        try expect(.invalidInput) { _ = try SecretItem(label: "L", category: .password, fields: ["password": "p"], tags: Array(repeating: "t", count: 33)) }
+        try expect(.invalidInput) { _ = try SecretItem(label: "", category: .login, fields: ["password": "p"]) }
+        try expect(.invalidInput) { _ = try SecretItem(label: "L", category: .login, fields: ["password": "p"], tags: Array(repeating: "t", count: 33)) }
         try expect(.invalidInput) {
-            try CredentialRecord.validate(SecretItem(label: "L", category: .password, fields: ["password": "a\nb"]))
+            try CredentialRecord.validate(SecretItem(label: "L", category: .login, fields: ["password": "a\nb"]))
         }
-        try expect(nil) { try CredentialRecord.validate(SecretItem(label: "L", category: .password, fields: ["password": "a\r\nb"])) }
+        try expect(nil) { try CredentialRecord.validate(SecretItem(label: "L", category: .login, fields: ["password": "a\r\nb"])) }
         try expect(.unsupported) { try CredentialRecord.validate(SecretItem(label: "L", category: .environmentKey, fields: ["value": "v"])) }
         try expect(.invalidInput) { try LoginCredential.validateWebsite("ftp://example.com") }
         try expect(nil) { _ = try TOTPCredential(uri: "otpauth://totp/Example:person?secret=JBSWY3DPEHPK3PXP&issuer=Example") }

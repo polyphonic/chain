@@ -1388,11 +1388,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -1403,7 +1403,7 @@
      "category": "api-key"
     }
    ],
-   "category": "password",
+   "category": "login",
    "fieldType": "attachment",
    "system": false
   },
@@ -1423,11 +1423,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -1456,11 +1456,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -1471,7 +1471,7 @@
      "category": "api-key"
     }
    ],
-   "category": "password",
+   "category": "login",
    "fieldType": "mfa",
    "system": false
   },
@@ -1488,11 +1488,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -1503,7 +1503,7 @@
      "category": "api-key"
     }
    ],
-   "category": "credit-card",
+   "category": "card",
    "fieldType": "password",
    "system": false
   },
@@ -1525,11 +1525,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -1555,11 +1555,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -1570,7 +1570,7 @@
      "category": "api-key"
     }
    ],
-   "category": "credit-card",
+   "category": "card",
    "fieldType": "mfa",
    "system": true
   },
@@ -1592,11 +1592,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -1607,7 +1607,7 @@
      "category": "api-key"
     }
    ],
-   "category": "password",
+   "category": "login",
    "fieldType": "attachment",
    "system": true
   },
@@ -1622,11 +1622,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -1658,11 +1658,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -1673,7 +1673,7 @@
      "category": "api-key"
     }
    ],
-   "category": "credit-card",
+   "category": "card",
    "fieldType": "plaintext",
    "system": false
   },
@@ -1690,11 +1690,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -1705,7 +1705,7 @@
      "category": "api-key"
     }
    ],
-   "category": "credit-card",
+   "category": "card",
    "fieldType": "attachment",
    "system": true
   },
@@ -1724,11 +1724,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -1760,11 +1760,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -1775,7 +1775,7 @@
      "category": "api-key"
     }
    ],
-   "category": "credit-card",
+   "category": "card",
    "fieldType": "attachment",
    "system": false
   },
@@ -1793,11 +1793,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -1825,11 +1825,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -1840,7 +1840,7 @@
      "category": "api-key"
     }
    ],
-   "category": "credit-card",
+   "category": "card",
    "fieldType": "mfa",
    "system": false
   },
@@ -1862,11 +1862,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -1877,7 +1877,7 @@
      "category": "api-key"
     }
    ],
-   "category": "password",
+   "category": "login",
    "fieldType": "attachment",
    "system": true
   },
@@ -1898,11 +1898,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -1928,11 +1928,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -1943,7 +1943,7 @@
      "category": "api-key"
     }
    ],
-   "category": "password",
+   "category": "login",
    "fieldType": "mfa",
    "system": true
   },
@@ -1965,11 +1965,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -1997,11 +1997,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -2012,7 +2012,7 @@
      "category": "api-key"
     }
    ],
-   "category": "password",
+   "category": "login",
    "fieldType": "attachment",
    "system": false
   },
@@ -2030,11 +2030,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -2064,11 +2064,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -2096,11 +2096,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -2133,11 +2133,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -2165,11 +2165,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -2180,7 +2180,7 @@
      "category": "api-key"
     }
    ],
-   "category": "credit-card",
+   "category": "card",
    "fieldType": "attachment",
    "system": false
   },
@@ -2199,11 +2199,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -2235,11 +2235,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -2250,7 +2250,7 @@
      "category": "api-key"
     }
    ],
-   "category": "password",
+   "category": "login",
    "fieldType": "password",
    "system": false
   },
@@ -2269,11 +2269,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -2304,11 +2304,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -2319,7 +2319,7 @@
      "category": "api-key"
     }
    ],
-   "category": "credit-card",
+   "category": "card",
    "fieldType": "mfa",
    "system": false
   },
@@ -2336,11 +2336,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -2351,7 +2351,7 @@
      "category": "api-key"
     }
    ],
-   "category": "credit-card",
+   "category": "card",
    "fieldType": "mfa",
    "system": false
   },
@@ -2370,11 +2370,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -2402,11 +2402,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -2434,11 +2434,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -2470,11 +2470,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -2502,11 +2502,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -2517,7 +2517,7 @@
      "category": "api-key"
     }
    ],
-   "category": "credit-card",
+   "category": "card",
    "fieldType": "password",
    "system": false
   },
@@ -2535,11 +2535,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -2550,7 +2550,7 @@
      "category": "api-key"
     }
    ],
-   "category": "password",
+   "category": "login",
    "fieldType": "mfa",
    "system": false
   },
@@ -2568,11 +2568,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -2583,7 +2583,7 @@
      "category": "api-key"
     }
    ],
-   "category": "credit-card",
+   "category": "card",
    "fieldType": "password",
    "system": true
   },
@@ -2603,11 +2603,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -2618,7 +2618,7 @@
      "category": "api-key"
     }
    ],
-   "category": "credit-card",
+   "category": "card",
    "fieldType": "mfa",
    "system": true
   },
@@ -2637,11 +2637,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -2652,7 +2652,7 @@
      "category": "api-key"
     }
    ],
-   "category": "credit-card",
+   "category": "card",
    "fieldType": "mfa",
    "system": true
   },
@@ -2670,11 +2670,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -2703,11 +2703,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -2718,7 +2718,7 @@
      "category": "api-key"
     }
    ],
-   "category": "credit-card",
+   "category": "card",
    "fieldType": "password",
    "system": false
   },
@@ -2733,11 +2733,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -2748,7 +2748,7 @@
      "category": "api-key"
     }
    ],
-   "category": "credit-card",
+   "category": "card",
    "fieldType": "plaintext",
    "system": false
   },
@@ -2763,11 +2763,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -2797,11 +2797,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -2812,7 +2812,7 @@
      "category": "api-key"
     }
    ],
-   "category": "password",
+   "category": "login",
    "fieldType": "mfa",
    "system": false
   },
@@ -2830,11 +2830,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -2862,11 +2862,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -2877,7 +2877,7 @@
      "category": "api-key"
     }
    ],
-   "category": "credit-card",
+   "category": "card",
    "fieldType": "mfa",
    "system": false
   },
@@ -2895,11 +2895,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -2910,7 +2910,7 @@
      "category": "api-key"
     }
    ],
-   "category": "credit-card",
+   "category": "card",
    "fieldType": "plaintext",
    "system": false
   },
@@ -2930,11 +2930,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -2960,11 +2960,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -2975,7 +2975,7 @@
      "category": "api-key"
     }
    ],
-   "category": "password",
+   "category": "login",
    "fieldType": "attachment",
    "system": false
   },
@@ -2990,11 +2990,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -3024,11 +3024,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -3039,7 +3039,7 @@
      "category": "api-key"
     }
    ],
-   "category": "credit-card",
+   "category": "card",
    "fieldType": "attachment",
    "system": false
   },
@@ -3056,11 +3056,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -3071,7 +3071,7 @@
      "category": "api-key"
     }
    ],
-   "category": "credit-card",
+   "category": "card",
    "fieldType": "password",
    "system": true
   },
@@ -3093,11 +3093,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -3128,11 +3128,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -3143,7 +3143,7 @@
      "category": "api-key"
     }
    ],
-   "category": "credit-card",
+   "category": "card",
    "fieldType": "attachment",
    "system": false
   },
@@ -3158,11 +3158,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -3173,7 +3173,7 @@
      "category": "api-key"
     }
    ],
-   "category": "password",
+   "category": "login",
    "fieldType": "plaintext",
    "system": false
   },
@@ -3192,11 +3192,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -3224,11 +3224,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -3260,11 +3260,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -3275,7 +3275,7 @@
      "category": "api-key"
     }
    ],
-   "category": "password",
+   "category": "login",
    "fieldType": "password",
    "system": false
   },
@@ -3293,11 +3293,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -3323,11 +3323,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -3355,11 +3355,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -3370,7 +3370,7 @@
      "category": "api-key"
     }
    ],
-   "category": "credit-card",
+   "category": "card",
    "fieldType": "mfa",
    "system": false
   },
@@ -3385,11 +3385,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -3415,11 +3415,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -3430,7 +3430,7 @@
      "category": "api-key"
     }
    ],
-   "category": "credit-card",
+   "category": "card",
    "fieldType": "plaintext",
    "system": false
   },
@@ -3452,11 +3452,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -3489,11 +3489,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -3526,11 +3526,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -3541,7 +3541,7 @@
      "category": "api-key"
     }
    ],
-   "category": "credit-card",
+   "category": "card",
    "fieldType": "attachment",
    "system": false
   },
@@ -3558,11 +3558,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -3588,11 +3588,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -3603,7 +3603,7 @@
      "category": "api-key"
     }
    ],
-   "category": "password",
+   "category": "login",
    "fieldType": "attachment",
    "system": false
   },
@@ -3624,11 +3624,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -3658,11 +3658,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -3673,7 +3673,7 @@
      "category": "api-key"
     }
    ],
-   "category": "credit-card",
+   "category": "card",
    "fieldType": "password",
    "system": false
   },
@@ -3691,11 +3691,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -3706,7 +3706,7 @@
      "category": "api-key"
     }
    ],
-   "category": "credit-card",
+   "category": "card",
    "fieldType": "attachment",
    "system": true
   },
@@ -3728,11 +3728,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -3764,11 +3764,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -3797,11 +3797,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -3812,7 +3812,7 @@
      "category": "api-key"
     }
    ],
-   "category": "credit-card",
+   "category": "card",
    "fieldType": "attachment",
    "system": false
   },
@@ -3830,11 +3830,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -3845,7 +3845,7 @@
      "category": "api-key"
     }
    ],
-   "category": "credit-card",
+   "category": "card",
    "fieldType": "attachment",
    "system": true
   },
@@ -3865,11 +3865,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -3897,11 +3897,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -3927,11 +3927,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -3964,11 +3964,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -3979,7 +3979,7 @@
      "category": "api-key"
     }
    ],
-   "category": "credit-card",
+   "category": "card",
    "fieldType": "attachment",
    "system": false
   },
@@ -3998,11 +3998,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -4028,11 +4028,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -4058,11 +4058,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -4073,7 +4073,7 @@
      "category": "api-key"
     }
    ],
-   "category": "credit-card",
+   "category": "card",
    "fieldType": "mfa",
    "system": false
   },
@@ -4090,11 +4090,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -4105,7 +4105,7 @@
      "category": "api-key"
     }
    ],
-   "category": "credit-card",
+   "category": "card",
    "fieldType": "attachment",
    "system": false
   },
@@ -4125,11 +4125,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -4140,7 +4140,7 @@
      "category": "api-key"
     }
    ],
-   "category": "credit-card",
+   "category": "card",
    "fieldType": "mfa",
    "system": true
   },
@@ -4158,11 +4158,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -4173,7 +4173,7 @@
      "category": "api-key"
     }
    ],
-   "category": "password",
+   "category": "login",
    "fieldType": "password",
    "system": false
   },
@@ -4192,11 +4192,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -4229,11 +4229,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -4244,7 +4244,7 @@
      "category": "api-key"
     }
    ],
-   "category": "password",
+   "category": "login",
    "fieldType": "mfa",
    "system": false
   },
@@ -4266,11 +4266,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -4281,7 +4281,7 @@
      "category": "api-key"
     }
    ],
-   "category": "credit-card",
+   "category": "card",
    "fieldType": "password",
    "system": false
   },
@@ -4296,11 +4296,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -4311,7 +4311,7 @@
      "category": "api-key"
     }
    ],
-   "category": "password",
+   "category": "login",
    "fieldType": "attachment",
    "system": false
   },
@@ -4332,11 +4332,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -4347,7 +4347,7 @@
      "category": "api-key"
     }
    ],
-   "category": "credit-card",
+   "category": "card",
    "fieldType": "password",
    "system": false
   },
@@ -4362,11 +4362,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -4377,7 +4377,7 @@
      "category": "api-key"
     }
    ],
-   "category": "credit-card",
+   "category": "card",
    "fieldType": "attachment",
    "system": false
   },
@@ -4398,11 +4398,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -4434,11 +4434,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -4468,11 +4468,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -4483,7 +4483,7 @@
      "category": "api-key"
     }
    ],
-   "category": "credit-card",
+   "category": "card",
    "fieldType": "plaintext",
    "system": true
   },
@@ -4504,11 +4504,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -4519,7 +4519,7 @@
      "category": "api-key"
     }
    ],
-   "category": "password",
+   "category": "login",
    "fieldType": "mfa",
    "system": false
   },
@@ -4540,11 +4540,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -4573,11 +4573,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -4605,11 +4605,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -4637,11 +4637,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -4672,11 +4672,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -4687,7 +4687,7 @@
      "category": "api-key"
     }
    ],
-   "category": "password",
+   "category": "login",
    "fieldType": "attachment",
    "system": false
   },
@@ -4709,11 +4709,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -4745,11 +4745,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -4760,7 +4760,7 @@
      "category": "api-key"
     }
    ],
-   "category": "password",
+   "category": "login",
    "fieldType": "plaintext",
    "system": false
   },
@@ -4781,11 +4781,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -4816,11 +4816,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -4831,7 +4831,7 @@
      "category": "api-key"
     }
    ],
-   "category": "credit-card",
+   "category": "card",
    "fieldType": "password",
    "system": true
   },
@@ -4846,11 +4846,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -4861,7 +4861,7 @@
      "category": "api-key"
     }
    ],
-   "category": "credit-card",
+   "category": "card",
    "fieldType": "attachment",
    "system": false
   },
@@ -4876,11 +4876,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -4910,11 +4910,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -4944,11 +4944,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -4959,7 +4959,7 @@
      "category": "api-key"
     }
    ],
-   "category": "password",
+   "category": "login",
    "fieldType": "password",
    "system": false
   },
@@ -4979,11 +4979,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -4994,7 +4994,7 @@
      "category": "api-key"
     }
    ],
-   "category": "password",
+   "category": "login",
    "fieldType": "mfa",
    "system": false
   },
@@ -5015,11 +5015,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -5030,7 +5030,7 @@
      "category": "api-key"
     }
    ],
-   "category": "password",
+   "category": "login",
    "fieldType": "mfa",
    "system": false
   },
@@ -5048,11 +5048,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -5081,11 +5081,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -5115,11 +5115,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -5148,11 +5148,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -5163,7 +5163,7 @@
      "category": "api-key"
     }
    ],
-   "category": "password",
+   "category": "login",
    "fieldType": "plaintext",
    "system": false
   },
@@ -5185,11 +5185,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -5200,7 +5200,7 @@
      "category": "api-key"
     }
    ],
-   "category": "credit-card",
+   "category": "card",
    "fieldType": "plaintext",
    "system": false
   },
@@ -5221,11 +5221,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -5236,7 +5236,7 @@
      "category": "api-key"
     }
    ],
-   "category": "credit-card",
+   "category": "card",
    "fieldType": "mfa",
    "system": false
   },
@@ -5254,11 +5254,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -5269,7 +5269,7 @@
      "category": "api-key"
     }
    ],
-   "category": "credit-card",
+   "category": "card",
    "fieldType": "attachment",
    "system": true
   },
@@ -5286,11 +5286,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -5322,11 +5322,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -5356,11 +5356,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -5371,7 +5371,7 @@
      "category": "api-key"
     }
    ],
-   "category": "credit-card",
+   "category": "card",
    "fieldType": "password",
    "system": false
   },
@@ -5388,11 +5388,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -5403,7 +5403,7 @@
      "category": "api-key"
     }
    ],
-   "category": "password",
+   "category": "login",
    "fieldType": "attachment",
    "system": false
   },
@@ -5422,11 +5422,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -5437,7 +5437,7 @@
      "category": "api-key"
     }
    ],
-   "category": "password",
+   "category": "login",
    "fieldType": "plaintext",
    "system": true
   },
@@ -5459,11 +5459,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -5489,11 +5489,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -5522,11 +5522,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -5556,11 +5556,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -5590,11 +5590,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -5626,11 +5626,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -5663,11 +5663,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -5698,11 +5698,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -5735,11 +5735,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -5750,7 +5750,7 @@
      "category": "api-key"
     }
    ],
-   "category": "credit-card",
+   "category": "card",
    "fieldType": "attachment",
    "system": false
   },
@@ -5769,11 +5769,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -5806,11 +5806,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -5836,11 +5836,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -5870,11 +5870,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -5885,7 +5885,7 @@
      "category": "api-key"
     }
    ],
-   "category": "password",
+   "category": "login",
    "fieldType": "password",
    "system": true
   },
@@ -5906,11 +5906,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -5921,7 +5921,7 @@
      "category": "api-key"
     }
    ],
-   "category": "password",
+   "category": "login",
    "fieldType": "plaintext",
    "system": false
   },
@@ -5938,11 +5938,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -5971,11 +5971,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -5986,7 +5986,7 @@
      "category": "api-key"
     }
    ],
-   "category": "password",
+   "category": "login",
    "fieldType": "password",
    "system": false
   },
@@ -6005,11 +6005,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -6039,11 +6039,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -6074,11 +6074,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -6109,11 +6109,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -6145,11 +6145,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -6175,11 +6175,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -6205,11 +6205,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -6220,7 +6220,7 @@
      "category": "api-key"
     }
    ],
-   "category": "credit-card",
+   "category": "card",
    "fieldType": "mfa",
    "system": false
   },
@@ -6239,11 +6239,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -6254,7 +6254,7 @@
      "category": "api-key"
     }
    ],
-   "category": "password",
+   "category": "login",
    "fieldType": "plaintext",
    "system": false
   },
@@ -6269,11 +6269,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -6284,7 +6284,7 @@
      "category": "api-key"
     }
    ],
-   "category": "credit-card",
+   "category": "card",
    "fieldType": "plaintext",
    "system": false
   },
@@ -6299,11 +6299,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -6335,11 +6335,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -6370,11 +6370,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -6403,11 +6403,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -6435,11 +6435,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -6450,7 +6450,7 @@
      "category": "api-key"
     }
    ],
-   "category": "credit-card",
+   "category": "card",
    "fieldType": "password",
    "system": false
   },
@@ -6465,11 +6465,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -6495,11 +6495,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -6531,11 +6531,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -6567,11 +6567,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -6599,11 +6599,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -6632,11 +6632,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -6647,7 +6647,7 @@
      "category": "api-key"
     }
    ],
-   "category": "credit-card",
+   "category": "card",
    "fieldType": "password",
    "system": false
   },
@@ -6667,11 +6667,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -6697,11 +6697,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -6729,11 +6729,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -6744,7 +6744,7 @@
      "category": "api-key"
     }
    ],
-   "category": "password",
+   "category": "login",
    "fieldType": "mfa",
    "system": false
   },
@@ -6765,11 +6765,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -6799,11 +6799,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -6836,11 +6836,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -6869,11 +6869,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -6884,7 +6884,7 @@
      "category": "api-key"
     }
    ],
-   "category": "credit-card",
+   "category": "card",
    "fieldType": "plaintext",
    "system": false
   },
@@ -6901,11 +6901,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -6937,11 +6937,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -6952,7 +6952,7 @@
      "category": "api-key"
     }
    ],
-   "category": "password",
+   "category": "login",
    "fieldType": "password",
    "system": false
   },
@@ -6970,11 +6970,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -6985,7 +6985,7 @@
      "category": "api-key"
     }
    ],
-   "category": "password",
+   "category": "login",
    "fieldType": "plaintext",
    "system": false
   },
@@ -7003,11 +7003,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -7033,11 +7033,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -7048,7 +7048,7 @@
      "category": "api-key"
     }
    ],
-   "category": "credit-card",
+   "category": "card",
    "fieldType": "attachment",
    "system": false
   },
@@ -7063,11 +7063,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -7078,7 +7078,7 @@
      "category": "api-key"
     }
    ],
-   "category": "credit-card",
+   "category": "card",
    "fieldType": "mfa",
    "system": false
   },
@@ -7093,11 +7093,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -7127,11 +7127,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -7157,11 +7157,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -7191,11 +7191,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -7206,7 +7206,7 @@
      "category": "api-key"
     }
    ],
-   "category": "credit-card",
+   "category": "card",
    "fieldType": "mfa",
    "system": false
   },
@@ -7226,11 +7226,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -7263,11 +7263,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -7293,11 +7293,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -7329,11 +7329,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -7363,11 +7363,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -7378,7 +7378,7 @@
      "category": "api-key"
     }
    ],
-   "category": "credit-card",
+   "category": "card",
    "fieldType": "mfa",
    "system": false
   },
@@ -7400,11 +7400,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -7437,11 +7437,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -7452,7 +7452,7 @@
      "category": "api-key"
     }
    ],
-   "category": "password",
+   "category": "login",
    "fieldType": "plaintext",
    "system": true
   },
@@ -7467,11 +7467,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -7482,7 +7482,7 @@
      "category": "api-key"
     }
    ],
-   "category": "credit-card",
+   "category": "card",
    "fieldType": "plaintext",
    "system": false
   },
@@ -7501,11 +7501,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -7516,7 +7516,7 @@
      "category": "api-key"
     }
    ],
-   "category": "credit-card",
+   "category": "card",
    "fieldType": "attachment",
    "system": false
   },
@@ -7534,11 +7534,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -7549,7 +7549,7 @@
      "category": "api-key"
     }
    ],
-   "category": "credit-card",
+   "category": "card",
    "fieldType": "password",
    "system": false
   },
@@ -7564,11 +7564,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -7601,11 +7601,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -7616,7 +7616,7 @@
      "category": "api-key"
     }
    ],
-   "category": "password",
+   "category": "login",
    "fieldType": "plaintext",
    "system": true
   },
@@ -7634,11 +7634,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -7649,7 +7649,7 @@
      "category": "api-key"
     }
    ],
-   "category": "password",
+   "category": "login",
    "fieldType": "mfa",
    "system": false
   },
@@ -7669,11 +7669,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -7684,7 +7684,7 @@
      "category": "api-key"
     }
    ],
-   "category": "credit-card",
+   "category": "card",
    "fieldType": "mfa",
    "system": false
   },
@@ -7701,11 +7701,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -7716,7 +7716,7 @@
      "category": "api-key"
     }
    ],
-   "category": "credit-card",
+   "category": "card",
    "fieldType": "password",
    "system": false
   },
@@ -7738,11 +7738,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -7771,11 +7771,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -7786,7 +7786,7 @@
      "category": "api-key"
     }
    ],
-   "category": "password",
+   "category": "login",
    "fieldType": "password",
    "system": false
   },
@@ -7805,11 +7805,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -7820,7 +7820,7 @@
      "category": "api-key"
     }
    ],
-   "category": "password",
+   "category": "login",
    "fieldType": "mfa",
    "system": true
   },
@@ -7842,11 +7842,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -7874,11 +7874,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -7889,7 +7889,7 @@
      "category": "api-key"
     }
    ],
-   "category": "credit-card",
+   "category": "card",
    "fieldType": "mfa",
    "system": false
   },
@@ -7904,11 +7904,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -7919,7 +7919,7 @@
      "category": "api-key"
     }
    ],
-   "category": "password",
+   "category": "login",
    "fieldType": "plaintext",
    "system": true
   },
@@ -7934,11 +7934,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -7964,11 +7964,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -7998,11 +7998,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -8028,11 +8028,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -8043,7 +8043,7 @@
      "category": "api-key"
     }
    ],
-   "category": "password",
+   "category": "login",
    "fieldType": "plaintext",
    "system": false
   },
@@ -8062,11 +8062,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -8098,11 +8098,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -8113,7 +8113,7 @@
      "category": "api-key"
     }
    ],
-   "category": "password",
+   "category": "login",
    "fieldType": "plaintext",
    "system": true
   },
@@ -8135,11 +8135,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -8150,7 +8150,7 @@
      "category": "api-key"
     }
    ],
-   "category": "password",
+   "category": "login",
    "fieldType": "password",
    "system": false
   },
@@ -8168,11 +8168,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -8203,11 +8203,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -8236,11 +8236,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -8251,7 +8251,7 @@
      "category": "api-key"
     }
    ],
-   "category": "credit-card",
+   "category": "card",
    "fieldType": "plaintext",
    "system": false
   },
@@ -8271,11 +8271,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -8286,7 +8286,7 @@
      "category": "api-key"
     }
    ],
-   "category": "password",
+   "category": "login",
    "fieldType": "mfa",
    "system": false
   },
@@ -8301,11 +8301,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -8316,7 +8316,7 @@
      "category": "api-key"
     }
    ],
-   "category": "password",
+   "category": "login",
    "fieldType": "password",
    "system": false
   },
@@ -8337,11 +8337,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -8352,7 +8352,7 @@
      "category": "api-key"
     }
    ],
-   "category": "credit-card",
+   "category": "card",
    "fieldType": "password",
    "system": false
   },
@@ -8374,11 +8374,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -8389,7 +8389,7 @@
      "category": "api-key"
     }
    ],
-   "category": "credit-card",
+   "category": "card",
    "fieldType": "mfa",
    "system": false
   },
@@ -8404,11 +8404,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -8419,7 +8419,7 @@
      "category": "api-key"
     }
    ],
-   "category": "password",
+   "category": "login",
    "fieldType": "password",
    "system": false
   },
@@ -8437,11 +8437,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -8452,7 +8452,7 @@
      "category": "api-key"
     }
    ],
-   "category": "password",
+   "category": "login",
    "fieldType": "plaintext",
    "system": true
   },
@@ -8472,11 +8472,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -8487,7 +8487,7 @@
      "category": "api-key"
     }
    ],
-   "category": "credit-card",
+   "category": "card",
    "fieldType": "attachment",
    "system": false
   },
@@ -8508,11 +8508,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -8543,11 +8543,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -8558,7 +8558,7 @@
      "category": "api-key"
     }
    ],
-   "category": "password",
+   "category": "login",
    "fieldType": "mfa",
    "system": false
   },
@@ -8580,11 +8580,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -8617,11 +8617,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -8632,7 +8632,7 @@
      "category": "api-key"
     }
    ],
-   "category": "credit-card",
+   "category": "card",
    "fieldType": "password",
    "system": false
   },
@@ -8650,11 +8650,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -8687,11 +8687,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -8702,7 +8702,7 @@
      "category": "api-key"
     }
    ],
-   "category": "credit-card",
+   "category": "card",
    "fieldType": "attachment",
    "system": false
   },
@@ -8722,11 +8722,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -8752,11 +8752,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -8767,7 +8767,7 @@
      "category": "api-key"
     }
    ],
-   "category": "password",
+   "category": "login",
    "fieldType": "plaintext",
    "system": true
   },
@@ -8787,11 +8787,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -8817,11 +8817,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -8832,7 +8832,7 @@
      "category": "api-key"
     }
    ],
-   "category": "password",
+   "category": "login",
    "fieldType": "attachment",
    "system": false
   },
@@ -8852,11 +8852,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -8885,11 +8885,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -8921,11 +8921,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -8936,7 +8936,7 @@
      "category": "api-key"
     }
    ],
-   "category": "password",
+   "category": "login",
    "fieldType": "password",
    "system": false
   },
@@ -8955,11 +8955,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -8970,7 +8970,7 @@
      "category": "api-key"
     }
    ],
-   "category": "password",
+   "category": "login",
    "fieldType": "password",
    "system": false
   },
@@ -8992,11 +8992,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -9029,11 +9029,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -9044,7 +9044,7 @@
      "category": "api-key"
     }
    ],
-   "category": "credit-card",
+   "category": "card",
    "fieldType": "attachment",
    "system": false
   },
@@ -9065,11 +9065,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -9102,11 +9102,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -9117,7 +9117,7 @@
      "category": "api-key"
     }
    ],
-   "category": "credit-card",
+   "category": "card",
    "fieldType": "attachment",
    "system": false
   },
@@ -9134,11 +9134,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -9149,7 +9149,7 @@
      "category": "api-key"
     }
    ],
-   "category": "credit-card",
+   "category": "card",
    "fieldType": "password",
    "system": false
   },
@@ -9170,11 +9170,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -9205,11 +9205,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -9241,11 +9241,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -9271,11 +9271,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -9306,11 +9306,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -9341,11 +9341,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -9376,11 +9376,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -9391,7 +9391,7 @@
      "category": "api-key"
     }
    ],
-   "category": "credit-card",
+   "category": "card",
    "fieldType": "plaintext",
    "system": false
   },
@@ -9411,11 +9411,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -9426,7 +9426,7 @@
      "category": "api-key"
     }
    ],
-   "category": "credit-card",
+   "category": "card",
    "fieldType": "mfa",
    "system": false
   },
@@ -9448,11 +9448,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -9482,11 +9482,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -9497,7 +9497,7 @@
      "category": "api-key"
     }
    ],
-   "category": "password",
+   "category": "login",
    "fieldType": "attachment",
    "system": true
   },
@@ -9519,11 +9519,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -9552,11 +9552,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -9567,7 +9567,7 @@
      "category": "api-key"
     }
    ],
-   "category": "password",
+   "category": "login",
    "fieldType": "plaintext",
    "system": true
   },
@@ -9582,11 +9582,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -9597,7 +9597,7 @@
      "category": "api-key"
     }
    ],
-   "category": "password",
+   "category": "login",
    "fieldType": "password",
    "system": false
   },
@@ -9619,11 +9619,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -9634,7 +9634,7 @@
      "category": "api-key"
     }
    ],
-   "category": "credit-card",
+   "category": "card",
    "fieldType": "plaintext",
    "system": false
   },
@@ -9656,11 +9656,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -9671,7 +9671,7 @@
      "category": "api-key"
     }
    ],
-   "category": "credit-card",
+   "category": "card",
    "fieldType": "plaintext",
    "system": false
   },
@@ -9690,11 +9690,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -9705,7 +9705,7 @@
      "category": "api-key"
     }
    ],
-   "category": "password",
+   "category": "login",
    "fieldType": "attachment",
    "system": false
   },
@@ -9723,11 +9723,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -9753,11 +9753,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -9790,11 +9790,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -9820,11 +9820,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -9854,11 +9854,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -9869,7 +9869,7 @@
      "category": "api-key"
     }
    ],
-   "category": "credit-card",
+   "category": "card",
    "fieldType": "plaintext",
    "system": false
   },
@@ -9886,11 +9886,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -9923,11 +9923,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -9960,11 +9960,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -9994,11 +9994,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -10026,11 +10026,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -10060,11 +10060,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -10075,7 +10075,7 @@
      "category": "api-key"
     }
    ],
-   "category": "password",
+   "category": "login",
    "fieldType": "mfa",
    "system": false
   },
@@ -10097,11 +10097,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -10112,7 +10112,7 @@
      "category": "api-key"
     }
    ],
-   "category": "credit-card",
+   "category": "card",
    "fieldType": "plaintext",
    "system": false
   },
@@ -10130,11 +10130,11 @@
    "summaries": [
     {
      "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-     "category": "password"
+     "category": "login"
     },
     {
      "id": "0A0B0C0D-0E0F-4010-8111-121314151617",
-     "category": "credit-card"
+     "category": "card"
     },
     {
      "id": "00000000-0000-0000-0000-000000000003",
@@ -10145,7 +10145,7 @@
      "category": "api-key"
     }
    ],
-   "category": "credit-card",
+   "category": "card",
    "fieldType": "attachment",
    "system": false
   },

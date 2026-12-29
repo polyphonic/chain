@@ -22,7 +22,7 @@ final class AutoFillProjectionTests: XCTestCase {
     }
     func testChangedRecordsCannotProduceAStaleSuggestionSet() throws {
         let store = Store()
-        var item = try SecretItem(label: "Synthetic", category: .password, fields: ["password": "synthetic", "username": "public-user"])
+        var item = try SecretItem(label: "Synthetic", category: .login, fields: ["password": "synthetic", "username": "public-user"])
         try store.insert(item)
         store.afterRead = {
             item.summary.revision = UUID(); item.fields["username"] = "changed-user"
@@ -33,7 +33,7 @@ final class AutoFillProjectionTests: XCTestCase {
         XCTAssertEqual(try reader.identities().first?.username, "changed-user")
     }
     func testOversizedCollectionStopsBeforeReadingCredentials() throws {
-        let store = Store(), item = try SecretItem(label: "Synthetic", category: .password, fields: ["password": "synthetic"])
+        let store = Store(), item = try SecretItem(label: "Synthetic", category: .login, fields: ["password": "synthetic"])
         try store.insert(item)
         store.summariesOverride = Array(repeating: item.summary, count: 10_001)
         let reader = AutoFillReader(access: AccessController(store: store, audit: MemoryAudit()))
@@ -43,7 +43,7 @@ final class AutoFillProjectionTests: XCTestCase {
     func testAggregatePayloadBudgetStopsBeforeReadingWholeCollection() throws {
         let store = Store(), notes = String(repeating: "x", count: 16_384)
         for index in 0..<1024 {
-            try store.insert(SecretItem(label: "Synthetic \(index)", category: .password, fields: ["password": "synthetic", "notes": notes]))
+            try store.insert(SecretItem(label: "Synthetic \(index)", category: .login, fields: ["password": "synthetic", "notes": notes]))
         }
         let reader = AutoFillReader(access: AccessController(store: store, audit: MemoryAudit()))
         XCTAssertThrowsError(try reader.identities()) { XCTAssertEqual($0 as? ChainError, .invalidInput) }
@@ -53,7 +53,7 @@ final class AutoFillProjectionTests: XCTestCase {
         for (url, origin) in [("http://[::1]:8080/private?token=synthetic#fragment", "http://[::1]:8080"),
                               ("https://example.test/%2F?redirect=https://other.test/#fragment", "https://example.test")] {
             let access = AccessController(store: MemoryStore(), audit: MemoryAudit())
-            let id = try access.createRecord(CredentialRecord(label: "Synthetic", category: .password, fields: ["password": "synthetic", "url": url]), caller: .human).item.id
+            let id = try access.createRecord(CredentialRecord(label: "Synthetic", category: .login, fields: ["password": "synthetic", "url": url]), caller: .human).item.id
             let reader = AutoFillReader(access: access)
             XCTAssertEqual(try reader.identities().first?.website, origin)
             XCTAssertEqual(try reader.credential(id).website, url)
@@ -62,11 +62,11 @@ final class AutoFillProjectionTests: XCTestCase {
     func testSuggestionMetadataOmitsProtectedFieldsAndURLSecrets() throws {
         let access = AccessController(store: MemoryStore(), audit: MemoryAudit())
         let url = "https://example.test:8443/private/synthetic-path?token=synthetic-query#synthetic-fragment"
-        let privateRecord = try CredentialRecord(label: "Synthetic private", category: .password,
+        let privateRecord = try CredentialRecord(label: "Synthetic private", category: .login,
             fields: ["username": "synthetic-private-user", "password": "synthetic-password", "url": url],
             fieldTypes: ["username": .password, "url": .password])
         let privateID = try access.createRecord(privateRecord, caller: .human).item.id
-        let regularID = try access.createRecord(CredentialRecord(label: "Synthetic public", category: .password,
+        let regularID = try access.createRecord(CredentialRecord(label: "Synthetic public", category: .login,
             fields: ["username": "public-user", "password": "synthetic-password", "url": url]), caller: .human).item.id
         let reader = AutoFillReader(access: access), identities = try reader.identities()
         let concealed = try XCTUnwrap(identities.first { $0.id == privateID })

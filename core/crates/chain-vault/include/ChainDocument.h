@@ -15,6 +15,9 @@ typedef void (*ChainReceiveJSON)(void *, const uint8_t *, size_t);
 // Synchronous registration metadata only. Returns aliases for supplied IDs.
 bool chain_document_vault_aliases(const char *directory, const char *request, void *, ChainReceiveJSON);
 #ifdef __APPLE__
+// Bitwarden password-protected JSON only. Output must hold 32 bytes.
+bool chain_document_import_argon2id(const uint8_t *password, size_t length, const char *encoded_salt,
+                           uint32_t iterations, uint32_t memory_mib, uint32_t lanes, uint8_t *output);
 // Signed CLI only. Verify the terminal parent before supplying the App Group root.
 bool chain_document_serve_history(const char *root);
 #endif
@@ -48,6 +51,8 @@ bool chain_document_authorized_read_for(const ChainDocumentBinding *, const Chai
 // the registered provider image. Serialize reads, coordinate and close once.
 ChainCodes *chain_document_codes(const ChainDocumentBinding *, const ChainDocument *, void *, ChainReceiveJSON);
 bool chain_document_codes_current(const ChainCodes *, const char *id, void *, ChainReceiveJSON);
+bool chain_document_native_code(const ChainDocumentBinding *, const ChainDocument *, const char *id,
+                                void *, ChainReceiveJSON);
 void chain_document_codes_close(ChainCodes *);
 bool chain_document_replace_grants(const ChainDocumentBinding *, const ChainDocument *, const char *id, const char *revision,
                                    const uint8_t *review, size_t length);
@@ -64,6 +69,12 @@ ChainDocument *chain_document_open(const char *path, bool create, const uint8_t 
 ChainDocument *chain_document_open_named(const char *path, bool create, const uint8_t *password,
                                         size_t length, const char *optional_key_file,
                                         const char *name, uint8_t slot);
+// Owner only. Edits affect the working image until the normal coordinated save.
+bool chain_document_properties(const ChainDocument *, void *context, ChainReceiveJSON);
+bool chain_document_set_properties(ChainDocument *, const char *name, const char *description);
+// Verify the existing password against the authenticated image. Retain every other factor.
+bool chain_document_change_password(ChainDocument *, const uint8_t *current, size_t current_length,
+                                    const uint8_t *replacement, size_t replacement_length);
 // Metadata only. The callback borrows a UTF-8 JSON array until it returns.
 // Rows: id, title, revision (password edits only), recordRevision, category, favorite, groupID, linkedLoginID.
 // An unsupported row has no recordRevision. Use the reviewed revision for mutations.
@@ -73,6 +84,9 @@ bool chain_document_list(const ChainDocument *, void *context,
 // must consume the bytes synchronously. The metadata list above never includes secrets.
 bool chain_document_wallet_read(const ChainDocument *, const char *id, const char *revision,
                                 void *context, void (*receive)(void *, const uint8_t *, size_t));
+// Inside an authorized owner read. Only unbound custom strings from extraNames.
+bool chain_document_extra_value(const ChainDocument *, const char *id, const char *revision,
+                                const char *name, void *context, ChainReceiveJSON);
 bool chain_document_login_attachment(const ChainDocument *, const char *id, const char *revision,
                                      const char *name, void *context, ChainReceiveJSON);
 // Borrow one binary separately from its bounded record. Neither call saves to disk.
@@ -90,6 +104,7 @@ bool chain_document_groups(const ChainDocument *, void *context, void (*receive)
 // Complete ordered list of {id,symbol,color}. Preserved in encrypted database custom data.
 bool chain_document_set_group_layout(ChainDocument *, const uint8_t *groups, size_t length);
 bool chain_document_group_change(ChainDocument *, const char *action, const char *id, const char *name);
+bool chain_document_create_subgroup(ChainDocument *, const char *parent, const char *id, const char *name);
 bool chain_document_assign_group(ChainDocument *, const char *id, const char *revision, const char *destination);
 bool chain_document_add(ChainDocument *, const char *title, const char *username,
                         const uint8_t *password, size_t length);
@@ -107,6 +122,9 @@ bool chain_document_fields(const char *category, void *context, void (*receive)(
 // Unsubmitted fields, their types, tags and metadata are retained. Save after success.
 bool chain_document_write_fields(ChainDocument *, const char *id, const char *revision, const char *category,
                                  const char *title, const uint8_t *fields, size_t length);
+// Stage missing native groups and Chain metadata for an authenticated owner.
+// Persist only if changed, with the same source checks as any other edit.
+bool chain_document_prepare_library(ChainDocument *, bool *changed);
 bool chain_document_save(ChainDocument *);
 // Three authenticated images of one database. Never overwrites an input.
 ChainDocument *chain_document_merge(const ChainDocument *, const char *base,

@@ -71,6 +71,20 @@ public struct CredentialImport: Sendable, CustomStringConvertible {
 /// Password columns retained for the native import review before any vault writes.
 public struct PasswordImportDraft: Decodable, Sendable {
     public let title, website, username, password, notes, otp: String
+    public let favorite: Bool?
+    public let tags: String?
+    public let secureNote: Bool?
+    public let group, custom: String?
+
+    public struct Review: Decodable, Sendable {
+        public let drafts: [PasswordImportDraft]
+        public let format: String
+        public let skipped, ignored: Int
+    }
+
+    public static func reviewCSV(_ data: Data) throws -> Review {
+        try Codec.decode(Review.self, RustRecord.call(.passwordReview, data))
+    }
 
     public static func readCSV(_ text: String) throws -> [Self] {
         try Codec.decode([Self].self, RustRecord.call(.passwordDrafts, Data(text.utf8)))

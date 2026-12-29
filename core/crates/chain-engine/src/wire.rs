@@ -160,6 +160,10 @@ pub fn library_rows(value: Value) -> Result<Vec<Summary>, Invalid> {
     )
 }
 impl Summary {
+    pub fn is_active(&self) -> bool {
+        !matches!(self.category, Category::Archived | Category::Deleted)
+    }
+
     pub fn validate(&self) -> Result<(), Invalid> {
         if !valid_uuid(&self.id)
             || self.label.is_empty()
@@ -272,7 +276,7 @@ impl Envelope {
         for key in record.fields.keys() {
             let standard = default_field_type(record.summary.category, key);
             let kind = record.field_type(key);
-            let legacy = record.summary.category == Category::Password
+            let legacy = record.summary.category == Category::Login
                 && key == "value"
                 && matches!(kind, FieldType::Mfa | FieldType::Attachment);
             if standard.concealed() && kind != standard && !legacy {
@@ -327,7 +331,7 @@ mod tests {
     use super::*;
     use serde_json::json;
     fn summary() -> Value {
-        json!({"id":"00000000-0000-0000-0000-000000000100","label":"Synthetic","category":"password","createdAt":"2026-01-01T00:00:00Z","updatedAt":"2026-01-01T00:00:00Z","revision":"00000000-0000-0000-0000-000000000200"})
+        json!({"id":"00000000-0000-0000-0000-000000000100","label":"Synthetic","category":"login","createdAt":"2026-01-01T00:00:00Z","updatedAt":"2026-01-01T00:00:00Z","revision":"00000000-0000-0000-0000-000000000200"})
     }
     fn expected() -> Summary {
         serde_json::from_value(summary()).unwrap()
@@ -553,7 +557,7 @@ mod edit_copy_tests {
     #[test]
     fn replacement_preserves_metadata_tags_fields_and_policy() {
         let record: Record=serde_json::from_value(json!({"schemaVersion":4,
-            "summary":{"id":"00000000-0000-0000-0000-000000000100","label":"Synthetic","category":"password","createdAt":"2026-01-01T00:00:00Z","updatedAt":"2026-01-01T00:00:00Z","storagePolicy":"localOnly"},
+            "summary":{"id":"00000000-0000-0000-0000-000000000100","label":"Synthetic","category":"login","createdAt":"2026-01-01T00:00:00Z","updatedAt":"2026-01-01T00:00:00Z","storagePolicy":"localOnly"},
             "fields":{"password":"synthetic-only","custom":"unchanged"},"tags":["keep"],"fieldTypes":{"custom":"plaintext"},"metadata":{"future":{"opaque":[1,true,"preserved"]}}})).unwrap();
         let value = record.replacement();
         assert_eq!(value["version"], 4);
@@ -635,7 +639,7 @@ impl Presentation {
         let mut keys = HashSet::new();
         for field in &result.fields {
             let default = default_field_type(result.item.category, &field.key);
-            let legacy_attachment = result.item.category == Category::Password
+            let legacy_attachment = result.item.category == Category::Login
                 && field.key == "value"
                 && field.kind == FieldType::Attachment;
             if field.key.is_empty()
@@ -659,7 +663,7 @@ mod presentation_tests {
     use super::*;
     use serde_json::json;
     fn summary() -> Summary {
-        serde_json::from_value(json!({"id":"00000000-0000-0000-0000-000000000100","label":"Synthetic","category":"password","createdAt":"2026-01-01T00:00:00Z","updatedAt":"2026-01-01T00:00:00Z"})).unwrap()
+        serde_json::from_value(json!({"id":"00000000-0000-0000-0000-000000000100","label":"Synthetic","category":"login","createdAt":"2026-01-01T00:00:00Z","updatedAt":"2026-01-01T00:00:00Z"})).unwrap()
     }
     fn value() -> Value {
         json!({"item":summary(),"revision":format!("legacy-{}","0".repeat(64)),"tags":[],"fields":[
@@ -734,7 +738,7 @@ mod deleted_tests {
     #[test]
     fn recovery_receipt_rejects_wrong_identity_stale_revisions_and_invalid_retention() {
         let summary:Summary=serde_json::from_value(json!({"id":"00000000-0000-0000-0000-000000000100","label":"Synthetic","category":"deleted","createdAt":"2026-01-01T00:00:00Z","updatedAt":"2026-01-02T00:00:00Z","revision":"00000000-0000-0000-0000-000000000200"})).unwrap();
-        let value = json!({"item":summary,"originalCategory":"password","deletedAt":"2026-01-02T00:00:00Z","expiresAt":"2026-02-01T00:00:00Z","canRestore":true,"revision":summary.revision});
+        let value = json!({"item":summary,"originalCategory":"login","deletedAt":"2026-01-02T00:00:00Z","expiresAt":"2026-02-01T00:00:00Z","canRestore":true,"revision":summary.revision});
         assert!(Deleted::parse(value.clone(), &summary).is_ok());
         for (key, change) in [
             ("originalCategory", json!("deleted")),

@@ -31,11 +31,11 @@ public struct LoginCredential: Equatable, Sendable, CustomStringConvertible {
     public func item(label: String, id: UUID = UUID()) throws -> SecretItem {
         var fields = ["username": username, "password": password]
         if let website { fields["url"] = website }
-        return try SecretItem(id: id, label: label, category: .password, fields: fields)
+        return try SecretItem(id: id, label: label, category: .login, fields: fields)
     }
 
     public init(item: SecretItem) throws {
-        guard item.summary.category == .password,
+        guard item.summary.category == .login,
               let password = item.fields["password"]
         else { throw ChainError.invalidInput }
         try self.init(username: item.fields["username"] ?? "", password: password, website: item.fields["url"])

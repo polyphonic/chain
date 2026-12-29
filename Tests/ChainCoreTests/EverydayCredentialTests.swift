@@ -109,9 +109,65 @@ final class EverydayCredentialTests: XCTestCase {
         XCTAssertEqual(disclosures, 1)
     }
 
+    func testArchiveKeepsIdentityLinksAndCustodyWithoutRevivingAccess() throws {
+        var time = Date()
+        let access = AccessController(store: MemoryStore(), audit: MemoryAudit(), now: { time })
+        let item = try CredentialRecord(label: "Synthetic login", category: .login, fields: ["password": "synthetic"],
+                                        tags: ["work"], storagePolicy: .localOnly).item()
+        let id = item.summary.id
+        try access.create(item, caller: .human)
+        let otp = try access.importOTP(uri: "otpauth://totp/Synthetic?secret=JBSWY3DPEHPK3PXP", label: "Synthetic OTP",
+                                       loginID: id, storagePolicy: .localOnly, caller: .human)
+        try access.grant(Grant(agent: "synthetic", itemIDs: [id], fields: ["password"], expiresAt: time.addingTimeInterval(60)), caller: .human)
+        let rev = try RecordRevision.token(item.summary)
+        XCTAssertThrowsError(try access.changeArchive(id, expectedRevision: rev, restoring: false, caller: .agent("synthetic")))
+        let archived = try access.changeArchive(id, expectedRevision: rev, restoring: false, caller: .human)
+        XCTAssertTrue(try access.snapshot(caller: .human).records.isEmpty)
+        XCTAssertTrue(try access.list(.human).isEmpty)
+        XCTAssertTrue(try access.searchMetadata("Synthetic", caller: .human).isEmpty)
+        XCTAssertTrue(try access.recentlyDeleted(caller: .human).isEmpty)
+        XCTAssertTrue(try access.grants(caller: .human).isEmpty)
+        XCTAssertThrowsError(try access.archivedSummaries(caller: .agent("synthetic")))
+        XCTAssertThrowsError(try access.read(id, field: "password", caller: .human))
+        XCTAssertThrowsError(try access.totp(otp.item.summary.id, caller: .human))
+        XCTAssertThrowsError(try access.changeArchive(id, expectedRevision: rev, restoring: true, caller: .human))
+        time = time.addingTimeInterval(365 * 86400)
+        XCTAssertEqual(try access.archivedSummaries(caller: .human).map(\.id), [id])
+        try access.changeArchive(id, expectedRevision: RecordRevision.token(archived.item), restoring: true, caller: .human)
+        let restored = try access.editableRecord(id, caller: .human)
+        XCTAssertEqual(restored.tags, item.tags)
+        XCTAssertEqual(restored.fields, item.fields)
+        XCTAssertEqual(restored.storagePolicy, .localOnly)
+        XCTAssertEqual(try access.editableRecord(otp.item.summary.id, caller: .human).summary.linkedLoginID, id)
+        XCTAssertTrue(try access.grants(caller: .human).isEmpty)
+        XCTAssertTrue(try access.archivedSummaries(caller: .human).isEmpty)
+    }
+
+    func testInterruptedArchiveOffersOnlyStandaloneCodeRecovery() throws {
+        let store = MemoryStore(), access = AccessController(store: store, audit: MemoryAudit())
+        let login = try CredentialRecord(label: "Fixture", category: .login, fields: ["password": "synthetic"]).item()
+        try access.create(login, caller: .human)
+        let id = login.summary.id
+        let otp = try access.importOTP(uri: "otpauth://totp/Example?secret=JBSWY3DPEHPK3PXP", label: "Code",
+                                       loginID: id, storagePolicy: .iCloud, caller: .human)
+        let code = try store.read(otp.item.summary.id)
+        // Simulate interruption after the conditional code write, before the login write.
+        let hidden = try RustRecord.transition("archive", code, expected: RecordRevision.token(code.summary), now: Date())
+        try store.replace(hidden, matching: code)
+        XCTAssertThrowsError(try access.totp(code.summary.id, caller: .human))
+        let rows = try access.archivedSummaries(caller: .human)
+        XCTAssertEqual(rows.map(\.id), [code.summary.id])
+        let row = try XCTUnwrap(rows.first)
+        XCTAssertNil(row.linkedLoginID)
+        try access.changeArchive(row.id, expectedRevision: RecordRevision.token(row), restoring: true, caller: .human)
+        XCTAssertNil(try access.editableRecord(row.id, caller: .human).summary.linkedLoginID)
+        XCTAssertEqual(try access.editableRecord(row.id, caller: .human).fields, code.fields)
+        XCTAssertTrue(try access.archivedSummaries(caller: .human).isEmpty)
+    }
+
     func testTrashRestorePreservesFieldsAndNeverRestoresGrantsOrOTPLinks() throws {
         let store = MemoryStore(), access = AccessController(store: store, audit: MemoryAudit())
-        let item = try CredentialRecord(label: "Synthetic login", category: .password, fields: ["password": "synthetic-password"], tags: ["test"], metadata: ["custom": .string("retained")], storagePolicy: .localOnly).item()
+        let item = try CredentialRecord(label: "Synthetic login", category: .login, fields: ["password": "synthetic-password"], tags: ["test"], metadata: ["custom": .string("retained")], storagePolicy: .localOnly).item()
         try access.create(item, caller: .human)
         let otp = try access.importOTP(uri: "otpauth://totp/Synthetic?secret=JBSWY3DPEHPK3PXP", label: "Synthetic OTP",
                                        loginID: item.summary.id, storagePolicy: .localOnly, caller: .human)
@@ -128,7 +184,7 @@ final class EverydayCredentialTests: XCTestCase {
         XCTAssertThrowsError(try access.record(item.summary.id, caller: .human))
         XCTAssertThrowsError(try access.presentation(item.summary.id, reveal: true, caller: .human))
         XCTAssertThrowsError(try access.copyableValue(item.summary.id, field: "password", caller: .human))
-        XCTAssertThrowsError(try access.replaceRecord(item.summary.id, record: CredentialRecord(label: "Override", category: .password, fields: ["password": "other"]), caller: .human))
+        XCTAssertThrowsError(try access.replaceRecord(item.summary.id, record: CredentialRecord(label: "Override", category: .login, fields: ["password": "other"]), caller: .human))
         let bundle = try Codec.decode(RecoveryBundle.self, Codec.encode(access.recoveryBundle(caller: .human)))
         let recovered = AccessController(store: MemoryStore(), audit: MemoryAudit())
         _ = try recovered.restore(bundle, caller: .human)

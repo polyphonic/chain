@@ -71,7 +71,7 @@ impl Open {
                         .into_iter()
                         .filter(|(id, _)| {
                             s.record(*id).is_ok_and(|item| {
-                                item.summary.category == Category::Password
+                                item.summary.category == Category::Login
                                     && item.storage_policy() != StoragePolicy::LocalOnly
                                     && chain_engine::record::require_user_record(&item).is_ok()
                             })
@@ -163,7 +163,7 @@ pub(super) fn run(store: &mut Store, helper: Option<&Path>) -> io::Result<()> {
         target.label(),
         target.location_label()
     );
-    notice!("Current fields: {}. Includes tags and inline attachments up to 16 KiB each. History, folder membership, separate linked records and device permissions stay at the source.",
+    notice!("Current fields: {}. Includes tags and inline attachments up to 16 KiB each. History, group membership, separate linked records and device permissions stay at the source.",
         reviewed.fields.0.iter().map(|(name,_)|display(name)).collect::<Vec<_>>().join(", "));
     if prompt("Type COPY to confirm: ")? != "COPY" {
         return Ok(());

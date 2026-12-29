@@ -43,10 +43,10 @@ pub struct App {
 }
 fn category_title(category: Category) -> &'static str {
     match category {
-        Category::Password => "Logins",
+        Category::Login => "Logins",
         Category::ApiKey => "API keys",
         Category::SecureNote => "Notes",
-        Category::CreditCard => "Cards",
+        Category::Card => "Cards",
         Category::WalletRecovery => "Wallets",
         Category::Totp => "OTP",
         Category::Wifi => "Wi-Fi",
@@ -79,7 +79,7 @@ impl App {
         let entries = vec![
             Entry {
                 title: "Example login".into(),
-                category: Category::Password,
+                category: Category::Login,
                 fields: vec![
                     ("username", "synthetic-user"),
                     ("password", "synthetic-test-only"),

@@ -1,9 +1,12 @@
 //! Writable KeePass databases with native document preservation for externally saved images.
 mod document;
+mod archive;
 mod ffi;
 mod groups;
 mod import;
-pub use groups::{GroupChange, GroupInfo};
+mod maintenance;
+pub use groups::{GroupChange, GroupInfo, GroupSettings};
+pub use archive::ArchivedEntry;
 pub use import::ImportPlan;
 mod records;
 mod versions;
@@ -43,7 +46,7 @@ pub struct Session {
 pub fn code_field(item: &Item) -> Option<&'static str> {
     let name = match item.summary.category {
         Category::Totp => "value",
-        Category::Password => "otp",
+        Category::Login => "otp",
         _ => return None,
     };
     (item.field(name).is_some() && item.field_type(name) == chain_engine::policy::FieldType::Mfa)
@@ -246,6 +249,7 @@ impl Session {
         let mut db = Database::new();
         db.meta.database_name = Some(name.to_owned());
         db.root_mut().name = name.to_owned();
+        archive::initialize(&mut db);
         // Keep upstream encryption/KDF implementation; bound our writable profile.
         db.config.compression_config = CompressionConfig::None;
         if let KdfConfig::Argon2 {
@@ -327,10 +331,11 @@ impl Session {
         let mut rows: Vec<_> = self
             .database
             .iter_all_entries()
+            .filter(|e| !archive::contains(&self.database, e.parent().id()).unwrap_or(true))
             .map(|e| {
                 (
                     e.id().uuid(),
-                    e.get_title().unwrap_or("Untitled").to_owned(),
+                    e.get_title().filter(|s| !s.trim().is_empty()).unwrap_or("Untitled").to_owned(),
                 )
             })
             .collect();
@@ -367,7 +372,7 @@ impl Session {
     pub fn login_record(title: &str, username: &str, password: &str) -> io::Result<Interchange> {
         Interchange::new(
             title,
-            Category::Password,
+            Category::Login,
             Map(vec![
                 ("username".into(), username.into()),
                 ("password".into(), password.into()),
@@ -449,7 +454,7 @@ impl Session {
 
     pub fn record(&self, id: Uuid) -> io::Result<Item> {
         self.library_record(id)?.ok_or_else(|| {
-            invalid("This entry is in the Recycle Bin. Restore it in the original editor.")
+            invalid("This entry is outside the active library. Restore it before use.")
         })
     }
 
@@ -460,14 +465,17 @@ impl Session {
             .database
             .entry(EntryId::from_uuid(id))
             .ok_or_else(|| invalid("Entry no longer exists"))?;
+        if archive::contains(&self.database, entry.parent().id())? {
+            return Ok(None);
+        }
         if let Some(bin) = self.database.recycle_bin() {
             let mut group = Some(entry.parent().id());
             while let Some(id) = group {
                 if id == bin.id() {
-                    if records::is_managed(&entry) {
-                        let archived = records::read(&entry)?;
+                    if entry.parent().id() == bin.id() && records::is_managed(&entry) {
+                        let Ok(archived) = records::read(&entry) else { return Ok(None) };
                         if archived.summary.category == Category::Deleted {
-                            record::trash_marker(&archived).map_err(edit_error)?;
+                            if record::trash_marker(&archived).is_err() { return Ok(None); }
                             return Ok(Some(archived));
                         }
                     }
@@ -480,7 +488,10 @@ impl Session {
             }
         }
         if records::is_managed(&entry) {
-            return records::read(&entry).map(Some);
+            let item = records::read(&entry)?;
+            // Moving an inactive entry in another editor does not authorize a
+            // restore or a timed purge at the new location.
+            return Ok((!matches!(item.summary.category, Category::Archived | Category::Deleted)).then_some(item));
         }
         Self::external_record(&entry).map(Some)
     }
@@ -493,8 +504,17 @@ impl Session {
             .unwrap_or("Untitled");
         // KeePassXC also supports entries containing only a document.
         let password = entry.get_password();
+        // A removed Chain descriptor can leave an API key or recovery code
+        // in Password. Don't turn that value into a grantable login.
+        if entry.custom_data.contains_key(REVISION_KEY) && password.is_some_and(|v| !v.is_empty())
+            && !["UserName", "URL"].iter().any(|key| entry.get(key).is_some_and(|s| !s.is_empty()))
+        {
+            return Err(invalid("This KeePass entry has no verified login mapping"));
+        }
         let document = password.is_none_or(str::is_empty)
-            && (entry.attachments_named().next().is_some() || revision_of(entry).is_ok());
+            && (entry.attachments_named().next().is_some()
+                || entry.get("Notes").is_some_and(|v| !v.is_empty())
+                || (revision_of(entry).is_ok() && entry.get(records::DESCRIPTOR) != Some(records::NATIVE)));
         let mut values = if document {
             Map(vec![("value".into(), entry.get("Notes").filter(|v| !v.is_empty()).unwrap_or(title).to_owned())])
         } else {
@@ -505,7 +525,7 @@ impl Session {
             if document { continue; }
             if let Some(value) = entry.get(native).filter(|v| !v.is_empty()) {
                 values.insert(name, value.to_owned());
-                if entry
+                if name != "notes" && entry
                     .fields
                     .get(native)
                     .is_some_and(|field| field.is_protected())
@@ -526,19 +546,23 @@ impl Session {
             values.insert("otp", otp.to_owned());
             types.insert("otp", chain_engine::policy::FieldType::Mfa);
         }
+        let mut metadata = Map::default();
+        if entry.times.expires == Some(true) {
+            metadata.insert(records::ENTRY_EXPIRY, record::Value::Integer(entry.times.expiry.and_utc().timestamp()));
+        }
         let login = Interchange::new(
             title,
-            if document { Category::SecureNote } else { Category::Password },
+            if document { Category::SecureNote } else { Category::Login },
             values,
             entry.tags.clone(),
             types,
-            Map::default(),
+            metadata,
             StoragePolicy::ICloud,
         )
         .map_err(edit_error)?;
         let initial = id.to_string();
         let revision = revision_of(entry).unwrap_or(&initial);
-        login
+        let mut item = login
             .item(
                 &initial,
                 revision,
@@ -547,7 +571,11 @@ impl Session {
                     .last_modification
                     .map_or(0., |t| t.and_utc().timestamp() as f64),
             )
-            .map_err(edit_error)
+            .map_err(edit_error)?;
+        if let Some(created) = entry.times.creation {
+            item.summary.created_at = created.and_utc().timestamp() as f64;
+        }
+        Ok(item)
     }
 
     pub fn attachments(&self, id: Uuid) -> io::Result<Vec<(String, usize)>> {
@@ -685,7 +713,14 @@ impl Session {
     pub fn export_password(&self, id: Uuid) -> io::Result<Interchange> {
         self.unchanged()?;
         let item = self.record(id)?;
-        let portable = Interchange::portable_password(&item).map_err(edit_error)?;
+        let mut portable = Interchange::portable_password(&item).map_err(edit_error)?;
+        if let Some(expiry) = item.metadata.get(records::ENTRY_EXPIRY) {
+            portable.metadata.insert(records::ENTRY_EXPIRY, expiry.clone());
+        }
+        if let Some(labels) = item.metadata.get("chain").and_then(record::Value::as_object)
+            .and_then(|app| app.get("customFieldsV1")) {
+            portable.metadata.insert("chain", record::Value::Object(Map(vec![("customFieldsV1".into(), labels.clone())])));
+        }
         let entry = self
             .database
             .entry(EntryId::from_uuid(id))
@@ -756,16 +791,19 @@ impl Session {
     }
 
     pub fn transition(&mut self, id: Uuid, expected: &str, action: Action) -> io::Result<String> {
+        if matches!(action, Action::Archive | Action::Unarchive) {
+            return self.change_archive(id, expected, action);
+        }
         if let Action::LinkOtp(Some(ref login)) = action {
             let login = Uuid::parse_str(login).map_err(|_| invalid("Invalid login UUID"))?;
-            if self.record(login)?.summary.category != Category::Password {
+            if self.record(login)?.summary.category != Category::Login {
                 return Err(invalid("Choose a login"));
             }
         }
         let previous = self.record(id)?;
         let invalidate = matches!(action, Action::Trash | Action::Restore);
         let unlink =
-            matches!(action, Action::Trash) && previous.summary.category == Category::Password;
+            matches!(action, Action::Trash) && previous.summary.category == Category::Login;
         let next = record::lifecycle::prepare(
             &previous,
             expected,
@@ -782,8 +820,10 @@ impl Session {
                 if !records::is_managed(&entry) {
                     continue;
                 }
-                let otp = records::read(&entry)?;
-                if otp.summary.linked_login_id.as_ref() != Some(&previous.summary.id) {
+                let Some(otp) = records::read_sibling(&entry, &previous.summary.id)? else { continue };
+                if otp.summary.category != Category::Totp
+                    || otp.summary.linked_login_id.as_ref() != Some(&previous.summary.id)
+                {
                     continue;
                 }
                 let detached = record::lifecycle::prepare(

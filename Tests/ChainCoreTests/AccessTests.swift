@@ -9,7 +9,7 @@ final class AccessTests: XCTestCase {
         let access = AccessController(store: store, audit: audit, now: { time })
         let item = try SecretItem(label: "sensitive-label", category: .apiKey,
                                   fields: ["value": "SECRET_NEVER_LOG", "admin": "ADMIN_NEVER_LOG"], fieldTypes: ["admin": .password])
-        let other = try SecretItem(label: "other", category: .password, fields: ["password": "other-secret"])
+        let other = try SecretItem(label: "other", category: .login, fields: ["password": "other-secret"])
         try access.create(item, caller: .human); try access.create(other, caller: .human)
         XCTAssertThrowsError(try access.read(item.summary.id, field: "value", caller: .agent("agent"))) { XCTAssertEqual($0 as? ChainError, .denied) }
         XCTAssertTrue(try access.list(.agent("agent")).isEmpty)
@@ -31,7 +31,7 @@ final class AccessTests: XCTestCase {
     }
     func testAgentsCannotManageItemsOrGrantsAndSensitiveCategoriesCannotBeGranted() throws {
         let store = MemoryStore(), access = AccessController(store: store, audit: MemoryAudit())
-        for category in [Category.walletRecovery, .creditCard, .totp, .environmentKey, .vaultPassword] {
+        for category in [Category.walletRecovery, .card, .totp, .environmentKey, .vaultPassword] {
             let item = try SecretItem(label: "Private", category: category, fields: ["value": "test"])
             // Legacy malformed records must still be denied to agents.
             try store.insert(item)

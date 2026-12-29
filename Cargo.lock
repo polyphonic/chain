@@ -299,6 +299,7 @@ dependencies = [
  "libc",
  "roxmltree",
  "rusb",
+ "rust-argon2",
  "serde",
  "serde_json",
  "sha2",

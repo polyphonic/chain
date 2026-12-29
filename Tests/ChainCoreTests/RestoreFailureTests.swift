@@ -51,7 +51,7 @@ final class RestoreFailureTests: XCTestCase {
     private func bundle() throws -> RecoveryBundle {
         try RecoveryBundle(items: (1...3).map {
             try SecretItem(id: UUID(uuidString: String(format: "11111111-1111-1111-1111-%012d", $0))!,
-                label: "Synthetic record \($0)", category: .password,
+                label: "Synthetic record \($0)", category: .login,
                 fields: ["password": " synthetic-secret-e\u{301}-\($0) "], now: Date(timeIntervalSince1970: 100))
         })
     }

@@ -102,7 +102,7 @@ import XCTest
     func testManualBackupStaysInsideTheUnlockedOwner() async throws {
         let store = MemoryStore(), vault = OwnedVault(store: store, audit: MemoryAudit())
         try vault.initialize(caller: .human)
-        let record = try SecretItem(label: "Synthetic", category: .password,
+        let record = try SecretItem(label: "Synthetic", category: .login,
                                     fields: ["password": "synthetic-value"], storagePolicy: .localOnly)
         try store.insert(record)
         let session = try OwnerSession(vault: vault, authenticate: {})
@@ -147,7 +147,7 @@ import XCTest
         _ = try await rpc(session, "session.unlock")
         _ = try await rpc(session, "session.unlock")
         let id = UUID().uuidString
-        let record = try JSONValue.encoded(CredentialRecord(label: "PIN", category: .password, fields: ["password": "synthetic-secret"], metadata: ["favorite": .bool(true)]))
+        let record = try JSONValue.encoded(CredentialRecord(label: "PIN", category: .login, fields: ["password": "synthetic-secret"], metadata: ["favorite": .bool(true)]))
         let created = try await rpc(session, "record.create", ["id": .string(id), "record": record])
         let revision = try XCTUnwrap(created["result"]?.object?["revision"]?.string)
         let snapshot = try await rpc(session, "vault.snapshot")

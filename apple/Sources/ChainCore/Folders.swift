@@ -1,6 +1,9 @@
 import Foundation
 
 public struct VaultFolder: Codable, Equatable, Sendable {
+    public static func isReserved(_ name: String) -> Bool {
+        ["archive", "recycle bin", "categories"].contains(name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())
+    }
     public let id: UUID
     public var name: String
     public var symbol: String
@@ -29,7 +32,7 @@ public enum FolderCatalog {
     static func requireUserRecord(_ item: SecretItem) throws {
         try requireUserID(item.summary.id)
         guard item.metadata["chain.system"] == nil, item.metadata[TrashRecord.key] == nil,
-              item.summary.category != .deleted else { throw ChainError.invalidInput }
+              item.metadata["chain.archive"] == nil, item.summary.category.isActive else { throw ChainError.invalidInput }
     }
     static func validateRestoredRecord(_ item: SecretItem) throws {
         try RustRecord.check(.validateRestored, item)
@@ -105,8 +108,13 @@ public extension AccessController {
             try FolderCatalog.validate(folders)
             var previous: SecretItem?
             do { previous = try store.read(FolderCatalog.recordID) } catch ChainError.notFound { }
+            let existing = try previous.map(FolderCatalog.decode) ?? []
+            for folder in folders where VaultFolder.isReserved(folder.name) {
+                guard existing.contains(where: { $0.id == folder.id && $0.name == folder.name }) else {
+                    throw ChainError.invalidInput
+                }
+            }
             if let previous {
-                _ = try FolderCatalog.decode(previous)
                 guard let expectedRevision, try RecordRevision.matches(previous.summary, expected: expectedRevision) else { throw ChainError.conflict }
             } else { guard expectedRevision == nil else { throw ChainError.conflict } }
             if folders.isEmpty {
@@ -118,7 +126,7 @@ public extension AccessController {
                 return FolderSnapshot(folders: [], revision: nil)
             }
             let body = String(decoding: try Codec.encode(FolderCatalog.Payload(version: 1, folders: folders)), as: UTF8.self)
-            var item = try SecretItem(id: FolderCatalog.recordID, label: "Chain folders", category: .secureNote,
+            var item = try SecretItem(id: FolderCatalog.recordID, label: "Chain groups", category: .secureNote,
                 fields: ["value": body], now: previous?.summary.createdAt ?? Date(), metadata: ["chain.system": .string("folders")])
             item.summary.updatedAt = max(previous?.summary.updatedAt ?? item.summary.createdAt, Date())
             if let previous {

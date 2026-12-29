@@ -180,7 +180,7 @@ public final class AccessController {
         return try perform(caller, .list, validateReturn: validate) {
             try checkpoint()
             switch caller {
-            case .human: return try store.summaries().filter { $0.id != FolderCatalog.recordID && $0.category != .deleted }
+            case .human: return try store.summaries().filter { $0.id != FolderCatalog.recordID && $0.category.isActive }
             case .agent(let agent):
                 guard Grant.validAgent(agent) else { throw ChainError.denied }
                 let time = try authorizationTime()
@@ -240,7 +240,7 @@ public final class AccessController {
                 guard try permitted(agent).contains(grant) else { throw ChainError.denied }
             }
             let item = try store.read(id)
-            guard item.summary.category != .deleted else { throw ChainError.notFound }
+            guard item.summary.category.isActive else { throw ChainError.notFound }
             try checkpoint()
             // Recheck both field type and the SAME permission after approval/storage I/O.
             // Revocation/replacement must not be rescued by a newly added permission.
@@ -560,7 +560,7 @@ public final class AccessController {
                         pending.append((entry.row, item)); cached[item.summary.id] = item
                         try index.stage(item.summary)
                     }
-                    if item.summary.category == .password && status != "conflict" { loginIDs[entry.row] = resolvedID }
+                    if item.summary.category == .login && status != "conflict" { loginIDs[entry.row] = resolvedID }
                     rows.append(ImportRow(row: entry.row, status: status, category: item.summary.category, label: label))
                 }
                 try validateSnapshot()
@@ -621,7 +621,7 @@ public final class AccessController {
             if item.storagePolicy != previous.storagePolicy {
                 guard allowStoragePolicyChange, expectedRevision != nil else { throw ChainError.conflict }
                 if let loginID = item.summary.linkedLoginID { try validateOTPLink(loginID, policy: item.storagePolicy) }
-                if previous.summary.category == .password,
+                if previous.summary.category == .login,
                    try store.summaries().contains(where: {
                        $0.linkedLoginID == id && ($0.storagePolicy ?? .iCloud) != item.storagePolicy
                    }) { throw ChainError.conflict }
@@ -723,7 +723,7 @@ public final class AccessController {
     }
     func activeRecord(_ id: UUID) throws -> SecretItem {
         let item = try store.read(id)
-        guard item.summary.category != .deleted else { throw ChainError.notFound }
+        guard item.summary.category.isActive else { throw ChainError.notFound }
         return item
     }
     /// The owner-session dispatcher supplies the cancellation and lifetime checkpoint.
@@ -733,12 +733,12 @@ public final class AccessController {
         return try encrypted.disclose(id: id, revision: revision, field: field, purpose: purpose, check: {
             try self.checkOperation()
             let summaries = try self.store.summaries()
-            guard let target = summaries.first(where: { $0.id == id }), target.category != .deleted,
+            guard let target = summaries.first(where: { $0.id == id }), target.category.isActive,
                   try RecordRevision.matches(target, expected: revision) else { throw ChainError.conflict }
             if let (loginID, expected) = login {
                 let linked = summaries.filter { $0.category == .totp && $0.linkedLoginID == loginID }
                 guard linked.count == 1, linked[0].id == id,
-                      let parent = summaries.first(where: { $0.id == loginID }), parent.category == .password,
+                      let parent = summaries.first(where: { $0.id == loginID }), parent.category == .login,
                       try RecordRevision.matches(parent, expected: expected) else { throw ChainError.conflict }
             }
             try self.checkOperation()
@@ -768,7 +768,7 @@ public final class AccessController {
     }
     public func delete(_ id: UUID, caller: Caller) throws {
         try perform(caller, .delete, item: id, validateReturn: { try self.requireRecordAbsent(id) }) {
-            try human(caller); try FolderCatalog.requireUserID(id); let previous = try store.read(id)
+            try human(caller); try FolderCatalog.requireUserID(id); let previous = try activeRecord(id)
             try revokeGrantsReferencing(id, caller: caller)
             try unlinkOTPsReferencing(id, caller: caller)
             if let conditional = store as? any ConditionalSecretStore, conditional.supportsConditionalWrites {

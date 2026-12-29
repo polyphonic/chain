@@ -20,7 +20,7 @@ public extension AccessController {
         func check() throws { try checkOperation(); try checkpoint() }
         func snapshot() throws -> [ItemSummary] {
             try check()
-            let rows = try store.summaries().filter { $0.id != FolderCatalog.recordID && $0.category != .deleted }
+            let rows = try store.summaries().filter { $0.id != FolderCatalog.recordID && $0.category.isActive }
             guard rows.count <= 10_000, Set(rows.map(\.id)).count == rows.count else { throw ChainError.invalidInput }
             try check()
             return rows.sorted { $0.id.uuidString < $1.id.uuidString }

@@ -103,31 +103,31 @@ macro_rules! projects {
                 "",
                 "Show names, IDs and the catalog revision",
             ),
-            cmd(concat!($noun, " create"), "--name NAME", "Create a folder"),
+            cmd(concat!($noun, " create"), "--name NAME", "Create a group"),
             cmd(
                 concat!($noun, " rename"),
                 "ID --name NAME --expected-revision TOKEN",
-                "Rename a folder",
+                "Rename a group",
             ),
             cmd(
                 concat!($noun, " assign"),
                 concat!(
                     "ITEM_ID (--",
                     $noun,
-                    " FOLDER_ID | --clear) --expected-revision TOKEN"
+                    " GROUP_ID | --clear) --expected-revision TOKEN"
                 ),
-                "Move an item into or out of a folder",
+                "Move an item into or out of a group",
             ),
             cmd(
                 concat!($noun, " rm"),
                 "ID --expected-revision TOKEN --yes",
-                "Delete a folder and keep its items",
+                "Delete a group and keep its items",
             )
             .shortcut(concat!($noun, " delete")),
             cmd(
                 concat!($noun, " repair"),
                 "--expected-revision TOKEN --preserve-as UUID --yes",
-                "Repair the folder catalog",
+                "Repair the group catalog",
             ),
         ]
     };
@@ -144,7 +144,7 @@ const KDBX_RECORD: &str = "Pipe one JSON object with masterPassword, an optional
 #[rustfmt::skip]
 const KDBX: Section = ("Database files", &[
     cmd("db create", "FILE [--stdin-json]", "Create an encrypted .kdbx file (128 MiB per vault, 16 MiB per import)").shortcut("db db-create").note(FACTORS),
-    cmd("db info", "FILE [--stdin-json]", "Count folders, items by category, deleted items and unsupported entries").note(FACTORS),
+    cmd("db info", "FILE [--stdin-json]", "Count groups, items by category, deleted items and unsupported entries").note(FACTORS),
     cmd("db change-key","FILE --expected-revision TOKEN --yes [--stdin-json]","Replace the master password and optional key file").note("Use the revision from db info. Supply current factors and a newFactors object with masterPassword and optional keyFile. Omitting the new key file removes it. Backups keep the old factors."),
     cmd("db import","FILE SOURCE --format FORMAT [--apply --expected-revision TOKEN] [--stdin-json]","Preview a CSV or import the reviewed rows").note("Use apple-csv, chrome-csv, firefox-csv or generic-csv. Preview first, then use its revision to apply the same input."),
     cmd("db merge","FILE OTHER --base ANCESTOR --output NEW_FILE [--apply --expected-revision TOKEN] [--stdin-json]","Preview or save independent edits from two copies").note("Supply current factors plus baseFactors and otherFactors objects. Apply with the preview revision. The new file uses FILE’s factors."),
@@ -159,22 +159,22 @@ const KDBX: Section = ("Database files", &[
     #[cfg(windows)]
     cmd("db audit", "FILE [--actor human|agent:NAME] [--item ID] [--outcome OUTCOME] [--since ISO_DATE] [--until ISO_DATE] [--limit N] [--details] [--stdin-json]", "Show access and edit receipts for this file on this PC").note(FACTORS),
     #[cfg(windows)]
-    cmd("db list", "FILE [--recycle-bin | [--folder ID | --group ID] [--category CATEGORY | --codes] [--tag TAG] [--search TEXT]] [--stdin-json] [--json]", "List entries without values").shortcut("db ls").note(FACTORS),
+    cmd("db list", "FILE [--recycle-bin | [--group ID] [--category CATEGORY | --codes] [--tag TAG] [--search TEXT]] [--stdin-json] [--json]", "List entries without values").shortcut("db ls").note(FACTORS),
     #[cfg(not(windows))]
-    cmd("db list", "FILE [--trash | [--folder ID | --group ID] [--category CATEGORY | --codes] [--search TEXT]] [--stdin-json] [--json]", "List entries without values").shortcut("db ls").note(FACTORS),
+    cmd("db list", "FILE [--trash | [--group ID] [--category CATEGORY | --codes] [--search TEXT]] [--stdin-json] [--json]", "List entries without values").shortcut("db ls").note(FACTORS),
     cmd("db favorite list", "FILE [--stdin-json]", "List favorites").note("Or use chain --vault PATH favorite list."),
     cmd("db favorite get", "FILE ID [--stdin-json]", "Check if an entry is a favorite"),
     cmd("db favorite add", "FILE ID --expected-revision TOKEN [--stdin-json]", "Mark a reviewed entry as a favorite"),
     cmd("db favorite rm", "FILE ID --expected-revision TOKEN [--stdin-json]", "Remove an entry from favorites").shortcut("db favorite delete"),
-    cmd("db folder list", "FILE [--stdin-json]", "List folder paths, IDs and revisions").note("Use IDs to distinguish folders with the same name. Any save invalidates these revisions."),
-    cmd("db folder create", "FILE PARENT_ID --name NAME --expected-revision TOKEN [--stdin-json]", "Create a folder under the reviewed parent").note("Use the parent's revision from db folder list."),
-    cmd("db folder rename", "FILE FOLDER_ID --name NAME --expected-revision TOKEN [--stdin-json]", "Rename a reviewed folder"),
-    cmd("db folder assign", "FILE ID [--folder] FOLDER_ID --expected-revision TOKEN --yes [--stdin-json]", "Move an item to a folder").note("Use the item's revision from show and the destination ID from db folder list."),
-    cmd("db folder rm", "FILE FOLDER_ID --expected-revision TOKEN --yes [--stdin-json]", "Remove an empty folder other than the root").shortcut("db folder delete"),
+    cmd("db group list", "FILE [--stdin-json]", "List group paths, IDs and revisions").note("Use IDs to distinguish groups with the same name. Any save invalidates these revisions."),
+    cmd("db group create", "FILE PARENT_ID --name NAME --expected-revision TOKEN [--stdin-json]", "Create a group under the reviewed parent").note("Use the parent's revision from db group list."),
+    cmd("db group rename", "FILE GROUP_ID --name NAME --expected-revision TOKEN [--stdin-json]", "Rename a reviewed group"),
+    cmd("db group assign", "FILE ID [--group] GROUP_ID --expected-revision TOKEN --yes [--stdin-json]", "Move an item to a group").note("Use the item's revision from show and the destination ID from db group list."),
+    cmd("db group rm", "FILE GROUP_ID --expected-revision TOKEN --yes [--stdin-json]", "Remove an empty group other than the root").shortcut("db group delete"),
     #[cfg(windows)]
-    cmd("db search", "FILE TEXT [--category CATEGORY] [--folder ID | --group ID] [--tag TAG] [--stdin-json] [--json]", "Search titles, tags, usernames and domains").note(FACTORS),
+    cmd("db search", "FILE TEXT [--category CATEGORY] [--group ID] [--tag TAG] [--stdin-json] [--json]", "Search titles, tags, usernames and domains").note(FACTORS),
     #[cfg(not(windows))]
-    cmd("db search", "FILE TEXT [--category CATEGORY] [--folder ID | --group ID] [--stdin-json] [--json]", "Search titles, tags, usernames and domains").note(FACTORS),
+    cmd("db search", "FILE TEXT [--category CATEGORY] [--group ID] [--stdin-json] [--json]", "Search titles, tags, usernames and domains").note(FACTORS),
     #[cfg(windows)]
     cmd("db inspect", "FILE ID [--tags] [--stdin-json]", "Show fields, native attachment names and the current revision. Add --tags to include active item tags").note(FACTORS),
     #[cfg(not(windows))]
@@ -212,6 +212,9 @@ const KDBX: Section = ("Database files", &[
     cmd("db trash list", "FILE [--stdin-json] [--json]", "List trashed items and revisions").note(FACTORS),
     #[cfg(not(windows))]
     cmd("db trash restore", "FILE ID --expected-revision TOKEN [--stdin-json]", "Restore a trashed item").note(FACTORS),
+    cmd("db archive list", "FILE [--stdin-json]", "List archived items").note(FACTORS),
+    cmd("db archive move", "FILE ID --expected-revision TOKEN --yes [--stdin-json]", "Archive an item and revoke its grants").note(FACTORS),
+    cmd("db archive restore", "FILE ID --expected-revision TOKEN --yes [--stdin-json]", "Unarchive an item without restoring grants").note(FACTORS),
     #[cfg(not(windows))]
     cmd("db trash purge", "FILE ID --expected-revision TOKEN --yes [--stdin-json]", "Permanently delete a trashed item").note(FACTORS),
     cmd("db backup", "FILE [--output] NEW_FILE [--stdin-json]", "Verify and copy an encrypted vault").note(FACTORS),
@@ -233,7 +236,7 @@ const MAC: &[Section] = &[
     KDBX,
     ("Items", &[
         cmd("search", "TEXT [--category CATEGORY]", "Search titles, tags, usernames and domains")
-            .readable().example("chain search example --category password"),
+            .readable().example("chain search example --category login"),
         cmd("item list", LIST, "List items by title or category").shortcut("list").readable()
             .example("chain list --category api-key"),
         cmd("item inspect", "ID", "Show field names and tags without values").shortcut("inspect").readable()
@@ -272,12 +275,15 @@ const MAC: &[Section] = &[
         cmd("vault delete", "--yes", "Delete the selected vault if empty"),
         cmd("vault drive-folder", "", "Locate the Chain folder in iCloud Drive"),
     ]),
-    ("Folders", projects!("folder")),
+    ("Groups", projects!("group")),
     ("Favorites and trash", &[
         cmd("favorite list", "", "List favorites"),
         cmd("favorite get", "ITEM_ID", "Check whether an item is a favorite"),
         cmd("favorite add", "ITEM_ID --expected-revision TOKEN", "Mark an item as a favorite"),
         cmd("favorite rm", "ITEM_ID --expected-revision TOKEN", "Remove a favorite").shortcut("favorite delete"),
+        cmd("archive list", "", "List archived items"),
+        cmd("archive move", "ID --expected-revision TOKEN --yes", "Archive an item and revoke its grants"),
+        cmd("archive restore", "ID --expected-revision TOKEN --yes", "Unarchive an item without restoring grants"),
         cmd("trash list", "[--summaries]", "List recently deleted items"),
         cmd("trash inspect", "ID [--expected-revision TOKEN]", "Inspect a deleted item"),
         cmd("trash restore", "ID --yes [--expected-revision TOKEN]", "Restore a deleted item"),

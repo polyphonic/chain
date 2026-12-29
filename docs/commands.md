@@ -23,7 +23,7 @@ Each row starts with the words after `chain`. Choose one action from the second 
 | `chain`         | `search`, `show`, `generate`, `clip`                                   |
 | `item`          | `list`, `inspect`, `get`, `create`, `edit`, `delete`                   |
 | `favorite`      | `list`, `get`, `add`, `rm`                                             |
-| `folder`        | `list`, `create`, `rename`, `assign`, `rm`, `repair`                   |
+| `group`         | `list`, `create`, `rename`, `assign`, `rm`, `repair`                   |
 | `attachment`    | `import`, `read`, `export`                                             |
 | `key`           | `discover`, `link`, `list`, `ssh-add`, `aws-process`                   |
 | `git`           | `commit`, `mcp`                                                        |
@@ -44,11 +44,11 @@ Each row starts with the words after `chain`. Choose one action from the second 
 | `files`         | `inspect`, `add`, `list`, `mounters`, `unlock`                         |
 | `engine`        | `self-test`                                                            |
 
-Shortcuts include `list`, `ls`, `inspect`, `get`, `add`, `edit`, `rm`, `analyze` and `status`. Use `rm` or `delete` to move an item to Trash. `favorite rm` only removes the favorite mark. `folder rm` on Keychain keeps the items in the vault.
+Shortcuts include `list`, `ls`, `inspect`, `get`, `add`, `edit`, `rm`, `analyze` and `status`. Use `rm` or `delete` to move an item to Trash. `favorite rm` only removes the favorite mark. `group rm` on Keychain keeps the items in the vault.
 
 ## File vaults
 
-Put the file path after the action, as in `chain db folder list FILE`. For the shared commands, you can put `--vault FILE` first instead. Keep file registration IDs for [agent connections](mcp.md).
+Put the file path after the action, as in `chain db group list FILE`. For the shared commands, you can put `--vault FILE` first instead. Keep file registration IDs for [agent connections](mcp.md).
 
 | Command         | Actions                                                                 |
 | --------------- | ----------------------------------------------------------------------- |
@@ -56,10 +56,10 @@ Put the file path after the action, as in `chain db folder list FILE`. For the s
 | `db`            | `list`, `search`, `inspect`, `show`, `get`, `clip`, `add`, `edit`, `rm` |
 | `db`            | `analyze`, `status`, `audit`                                            |
 | `db favorite`   | `list`, `get`, `add`, `rm`                                              |
-| `db folder`     | `list`, `create`, `rename`, `assign`, `rm`                              |
+| `db group`      | `list`, `create`, `rename`, `assign`, `rm`                              |
 | `db attachment` | `import`, `read`, `add`, `export`, `rm`                                 |
 | `db trash`      | `list`, `restore`, `purge`                                              |
 
-`attachment import` creates a small file item. `attachment add` attaches a binary to an existing entry. `attachment rm` removes that binary from the current entry. `delete` and `remove` also work in place of `rm` for attachments, favorites and folders. A file folder must be empty before you remove it.
+`attachment import` creates a small file item. `attachment add` attaches a binary to an existing entry. `attachment rm` removes that binary from the current entry. `delete` and `remove` also work in place of `rm` for attachments, favorites and groups. A KeePass group must be empty before you remove it.
 
 Older scripts can keep using `kdbx`, `db-create`, `db-info`, `db-edit`, `groups`, `group-rename`, `--group` and flat actions such as `favorite-add` and `attachment-rm`. For examples with review tokens, see [file vaults](keepass-vaults.md).

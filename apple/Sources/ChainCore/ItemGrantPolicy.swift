@@ -7,7 +7,7 @@ extension AccessController {
         guard try !store.summaries().contains(where: { $0.linkedLoginID == id }) else { throw ChainError.conflict }
     }
     func unlinkOTPsReferencing(_ id: UUID, caller: Caller) throws {
-        for summary in try store.summaries() where summary.linkedLoginID == id {
+        for summary in try store.summaries() where summary.category == .totp && summary.linkedLoginID == id {
             _ = try linkOTP(summary.id, loginID: nil, expectedRevision: RecordRevision.token(summary), caller: caller)
         }
     }

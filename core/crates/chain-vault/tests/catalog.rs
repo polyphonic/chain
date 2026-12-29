@@ -538,8 +538,18 @@ fn exact_field_grants_stay_with_the_authenticated_device_catalog() {
             .len(),
         1
     );
+    use chain_engine::record::lifecycle::Action;
+    let archived = session.transition(id, &next, Action::Archive).unwrap();
+    device.save_kdbx(vault, &mut session, None).unwrap();
+    assert!(session.record(id).is_err());
+    assert!(device.access(vault, &session).unwrap().list(&session).unwrap().is_empty());
+    let next = session.transition(id, &archived, Action::Unarchive).unwrap();
+    device.save_kdbx(vault, &mut session, None).unwrap();
+    let access = device.access(vault, &session).unwrap();
+    assert!(access.list(&session).unwrap().is_empty());
+    access.issue(&session, &session.record(id).unwrap(), agent, "username", 5, Approval::Automatic).unwrap();
     let rev = session
-        .transition(id, &next, chain_engine::record::lifecycle::Action::Trash)
+        .transition(id, &next, Action::Trash)
         .unwrap();
     let _ = session
         .transition(id, &rev, chain_engine::record::lifecycle::Action::Restore)

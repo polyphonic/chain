@@ -180,7 +180,7 @@ impl Draft {
         self.revealed.take_if(|(_, until)| now >= *until).is_some()
     }
     pub fn password_change(&self, candidate: &Record) -> Option<String> {
-        if self.creating || self.original.summary.category != Category::Password {
+        if self.creating || self.original.summary.category != Category::Login {
             return None;
         }
         let password = candidate.fields.get("password")?;
@@ -1090,7 +1090,7 @@ mod tests {
         crate::surface::snapshot(width, height, |f| d.draw(f, f.area(), Theme::new()))
     }
     fn login() -> Draft {
-        let mut d = Draft::create(Category::Password).unwrap();
+        let mut d = Draft::create(Category::Login).unwrap();
         replace(&mut d, "Synthetic");
         d.move_row(2);
         replace(&mut d, "synthetic-secret");
@@ -1144,10 +1144,10 @@ mod tests {
     #[test]
     fn category_forms_keep_optional_values_out_of_new_records() {
         for category in [
-            Category::Password,
+            Category::Login,
             Category::ApiKey,
             Category::SecureNote,
-            Category::CreditCard,
+            Category::Card,
             Category::WalletRecovery,
             Category::Totp,
             Category::Wifi,
@@ -1162,7 +1162,7 @@ mod tests {
     }
     #[test]
     fn legacy_fields_do_not_acquire_new_requirements_or_defaults_on_edit() {
-        for category in [Category::Password, Category::Totp, Category::WalletRecovery] {
+        for category in [Category::Login, Category::Totp, Category::WalletRecovery] {
             let mut record = Draft::create(category).unwrap().candidate();
             record.summary.label = "Synthetic legacy".into();
             record.fields = BTreeMap::from([("value".into(), "synthetic-opaque-value".into())]);
@@ -1309,7 +1309,7 @@ mod tests {
         assert!(!d.editing, "Esc leaves edit mode");
         key(&mut d, KeyCode::Char('a'));
         assert!(d.adding.is_some(), "single-key commands work after Esc");
-        let mut existing = Draft::create(Category::Password).unwrap();
+        let mut existing = Draft::create(Category::Login).unwrap();
         existing.creating = false;
         existing.editing = false;
         key(&mut existing, KeyCode::Char('a'));

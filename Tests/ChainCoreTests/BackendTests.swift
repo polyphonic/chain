@@ -27,7 +27,7 @@ final class BackendTests: XCTestCase {
     func testConditionalEditsRotateRevisionAndPreserveIDAcrossCategoryChange() throws {
         let access = AccessController(store: MemoryStore(), audit: MemoryAudit())
         let id = UUID()
-        _ = try access.createRecord(CredentialRecord(label: "PIN", category: .password, fields: ["password": "123456"]), id: id, caller: .human)
+        _ = try access.createRecord(CredentialRecord(label: "PIN", category: .login, fields: ["password": "123456"]), id: id, caller: .human)
         let before = try access.record(id, caller: .human)
         let token = try access.changeToken(caller: .human)
         let note = try CredentialRecord(label: "Note", category: .secureNote, fields: ["value": "synthetic"])
@@ -65,7 +65,7 @@ final class BackendTests: XCTestCase {
     func testOptionalUsernameURLsAutoFillAndSecureNoteNotes() throws {
         let access = AccessController(store: MemoryStore(), audit: MemoryAudit())
         let url = "http://router.local/login?next=%2Fadmin#login"
-        let created = try access.createRecord(CredentialRecord(label: "Router", category: .password, fields: ["password": "123456", "url": url]), caller: .human)
+        let created = try access.createRecord(CredentialRecord(label: "Router", category: .login, fields: ["password": "123456", "url": url]), caller: .human)
         let reader = AutoFillReader(access: access)
         let identity = try XCTUnwrap(reader.identities().first)
         XCTAssertEqual(identity.username, ""); XCTAssertEqual(identity.website, "http://router.local")
@@ -110,7 +110,7 @@ extension BackendTests {
         }
         for operation: AuditOperation in [.read, .list] {
             let store = MemoryStore(), audit = ChangingAudit()
-            let item = try SecretItem(label: "Synthetic", category: .password, fields: ["password": "synthetic-private"])
+            let item = try SecretItem(label: "Synthetic", category: .login, fields: ["password": "synthetic-private"])
             try store.insert(item); audit.operation = operation
             audit.change = { var changed = item; changed.summary.revision = UUID(); try store.update(changed) }
             let access = AccessController(store: store, audit: audit)

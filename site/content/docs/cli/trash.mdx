@@ -39,6 +39,30 @@ chain favorite rm ITEM_ID --expected-revision TOKEN
 
 Shortcut: `chain favorite delete`.
 
+## chain archive list
+
+List archived items.
+
+```text
+chain archive list
+```
+
+## chain archive move
+
+Archive an item and revoke its grants.
+
+```text
+chain archive move ID --expected-revision TOKEN --yes
+```
+
+## chain archive restore
+
+Unarchive an item without restoring grants.
+
+```text
+chain archive restore ID --expected-revision TOKEN --yes
+```
+
 ## chain trash list
 
 List recently deleted items.

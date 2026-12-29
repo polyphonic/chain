@@ -146,7 +146,7 @@ private final class IdentifiedStore: VaultStore, ConditionalSecretStore {
             _ = try vault.access.createRecord(CredentialRecord(label: "Synthetic Second Note", category: .secureNote,
                 fields: ["value": "synthetic-second-vault-note"]), caller: .human)
         } else if CommandLine.arguments.contains("--tui-fixture") {
-            let login = try CredentialRecord(label: "Synthetic Login", category: .password,
+            let login = try CredentialRecord(label: "Synthetic Login", category: .login,
                 fields: ["username": "synthetic-user", "password": "synthetic-live-secret"])
             _ = try vault.access.createRecord(login, id: UUID(uuidString: "00000000-0000-0000-0000-000000000100")!, caller: .human)
             let otp = try CredentialRecord(label: "Synthetic OTP", category: .totp,
@@ -182,7 +182,7 @@ private final class IdentifiedStore: VaultStore, ConditionalSecretStore {
                 note.tags = ["tag\u{1b}[5m", "\u{202e}reversed"]
                 try store.insert(note)
                 var login = try SecretItem(id: UUID(uuidString: "00000000-0000-0000-0000-0000000000e2")!,
-                                           label: "Hostile Login", category: .password,
+                                           label: "Hostile Login", category: .login,
                                            fields: ["username": "placeholder", "password": "synthetic-hostile-pass"])
                 login.fields["username"] = "user\u{1b}[1;1H\u{1b}[2Kforged"
                 login.fields["url"] = "https://example.invalid/\u{1b}[31mred"

@@ -6,7 +6,35 @@ In `chain tui`, choose **Add vault** and then **Create in iCloud Drive**. Confir
 
 With iCloud Drive enabled, macOS syncs the encrypted file automatically. On another device, open that file with its master password and any required key file.
 
-New master passwords must be at least 12 UTF-8 bytes long. Store the password and any key file separately from the vault. The first password unlock in the Mac library offers Touch ID for the rest of the session. Quick unlock still requires any key file. Leaving the vault ends enrollment. After seven days or a clock rollback the password is due again.
+New master passwords must be at least 12 UTF-8 bytes long. Store the password and any key file separately from the vault. On Apple devices, choose Touch ID or Face ID in the vault’s Unlock Options. Chain keeps enrollment on that device. You still need any required key file. By default Chain asks for the master password again after 14 days. You can choose 7 days, 30 days or every unlock.
+
+## What changes when you open the library
+
+When you unlock a file in the library, Chain adds a protected `chain.v1.keepass.record` string and a `chain.v1.revision` entry in CustomData where needed. This happens even with agent access off. A login mapping points to KeePass fields such as `UserName` and `Password`. The password stays in its original field. Chain leaves entry UUIDs, groups, timestamps, history and attachments in place.
+
+If you remove the mapping in another editor, Chain adds it again on the next library open. It can’t recover every app-specific choice from the native fields. Entries without a clear mapping get a generic descriptor. Chain preserves damaged and newer descriptors and lists unrecognized active entries as read-only. Check their titles, groups and UUIDs in All Items, then inspect the originals in KeePass.
+
+Chain identifies Archive and the Recycle Bin by UUID. It recreates a missing Archive as an empty group, even if the old one went into the Recycle Bin. A missing enabled Recycle Bin also comes back empty. Chain respects a disabled Recycle Bin. An ordinary group with the same name keeps its contents.
+
+Chain keeps an encrypted copy before saving these changes. Opening an already prepared file leaves its bytes alone. AutoFill, agent requests, backup inspection and one-off list and search commands skip this setup. Agent grants live on the device and require a separate decision. After another editor saves the database, review and grant access again.
+
+### Record versions and upgrades
+
+The `v1` in `chain.v1.keepass.record` identifies the KeePass mapping. Its `schemaVersion` describes the portable record: 1 for basic fields, 2 for typed fields and 3 for metadata. A native edit can change which version the record needs. Chain reads the current KeePass values, including tags and entry expiry, and keeps existing field bindings. A mapping identifies how to read an entry. It proves neither who created it nor who may use it.
+
+Chain leaves unknown mapping versions and malformed descriptors untouched. There is no separate upgrade command yet. A future upgrade must preview changes, check the reviewed file again and save an encrypted predecessor. It must keep UUIDs, unknown fields, native history, attachments and group membership, then reopen the saved file to verify the result. It must never convert an unreadable entry by guessing its type or carry a grant across a changed file.
+
+## Fields and history in other editors
+
+The Apple library lists additional KeePass strings on supported active entries under **KeePass Fields**. Reveal or copy a value to read it. Chain checks the open file and entry revision and records that access. Edit these fields in the original editor. Chain excludes reserved names, OTP settings and passkey material from this list. A field name alone never authorizes an agent.
+
+Chain reads a supported `otpauth://totp/` URI in the native `otp` field. Even if the Chain descriptor is unreadable, an owner can generate a code from a valid URI on an active entry. That does not establish a login identity for AutoFill. Keep other OTP fields in their original editor. KeePassXC's `KPEX_PASSKEY_` attributes use a different key representation and credential ID encoding. Chain leaves those strings in place. Use a supported credential transfer for passkeys.
+
+For a field edit, Chain adds the previous entry to native `History` without nesting older history. Setup leaves history intact. Chain preserves `HistoryMaxItems` and `HistoryMaxSize` but does not enforce those limits or provide a history browser. Use another editor to inspect or prune old versions. The activity log records access, and encrypted snapshots hold earlier copies of the whole file.
+
+Chain uses UUIDs to look up entries and groups. It preserves `OverrideURL`, Auto-Type settings, placeholders and [field references](https://keepass.info/help/base/fieldrefs.html) as data. It does not run commands, type sequences or resolve references for disclosure. The password generator and search are Chain features. To recover a damaged database, restore an encrypted copy under a new name. If you need KeePass repair, work on a separate copy and compare the recovered groups and entries before using it.
+
+Treat a reference as text even if it names a familiar entry. Any future expansion would need a unique active target, owner review of both entries and an audited read of the target field. Missing, ambiguous, circular, archived and recycled targets must stay unresolved. Permission to read the source entry cannot authorize another entry.
 
 ## Why a `.chainlock` file appears
 
@@ -32,7 +60,7 @@ chain --vault "$file" show "$authenticator" --totp --reveal
 
 On a Mac with the signed CLI, `chain --vault "$file" clip "$id" --field password` copies a value without printing it. Use `--totp` for an authenticator or a login with a typed OTP field. Chain copies the current code and never the seed. The clipboard clears after at most 30 seconds, sooner if the code expires. Copying another value first cancels that cleanup.
 
-`chain db info FILE` counts folders (including the root), active items by category, Trash and entries Chain cannot interpret. `chain --vault "$file" analyze` checks supported logins locally for weak or reused passwords. It returns IDs and findings without titles, passwords or hashes. Both operations write access receipts. Use `chain db status FILE` to check history capacity without using a receipt.
+`chain db info FILE` counts groups (including the root), active items by category, items in the Recycle Bin and entries Chain cannot interpret. `chain --vault "$file" analyze` checks supported logins locally for weak or reused passwords. It returns IDs and findings without titles, passwords or hashes. Both operations write access receipts. Use `chain db status FILE` to check history capacity without using a receipt.
 
 Run these commands in a terminal for a hidden password prompt, or pass `--stdin-json` and pipe one UTF-8 object of at most 1 MiB from a trusted caller. `add` and `edit` require the pipe. Never put the password in a command argument. A synthetic add request looks like this:
 
@@ -42,7 +70,7 @@ Run these commands in a terminal for a hidden password prompt, or pass `--stdin-
   "record": {
     "version": 1,
     "label": "Example",
-    "category": "password",
+    "category": "login",
     "fields": { "username": "fixture", "password": "synthetic-item" }
   }
 }
@@ -70,19 +98,23 @@ chain --vault "$file" trash restore "$id" --expected-revision "$trash_revision"
 
 Use the new revision from the trash listing for `restore` or `purge`. Purge also requires `--yes` and removes the entry from the current file. Old encrypted copies may still contain it.
 
-## Organize entries in folders
+## Organize entries in groups
 
-`folder list` shows the root and its descendants outside the recycle bin. Choose by ID, since names can repeat. Use the parent's revision to create a folder, the folder's own revision to rename or delete it, and the item's revision to move it. Every save invalidates earlier revisions.
+`group list` shows the root and its descendants outside the recycle bin. Choose by ID, since names can repeat. Use the parent's revision to create a group, the group's own revision to rename or delete it, and the item's revision to move it. Every save invalidates earlier revisions.
 
 ```sh
-chain --vault "$file" folder list
-chain --vault "$file" folder create "$parent" --name Work --expected-revision "$parent_revision"
+chain --vault "$file" group list
+chain --vault "$file" group create "$parent" --name Work --expected-revision "$parent_revision"
 chain --vault "$file" show "$id"
-chain --vault "$file" folder assign "$id" --folder "$work" --expected-revision "$item_revision" --yes
-chain --vault "$file" ls --folder "$work"
+chain --vault "$file" group assign "$id" --group "$work" --expected-revision "$item_revision" --yes
+chain --vault "$file" ls --group "$work"
 ```
 
-Use the ID returned by `folder create` for `work`. `ls --folder` lists direct entries only. `folder rm` requires `--yes` and refuses the root and folders that still contain items or subfolders.
+Use the ID returned by `group create` for `work`. `ls --group` lists direct entries only. `group rm` requires `--yes` and refuses the root and groups that still contain items or subgroups.
+
+On Mac, open a group’s shortcut menu and choose **Add Subgroup**. On iPhone or iPad, touch and hold the group. A new subgroup starts with its parent’s icon. Changing an icon later affects that group alone. Chain preserves native icon references and displays its own group symbols.
+
+For a text search, Chain uses the nearest explicit `EnableSearching` setting, starting with the entry’s own group. With no setting, search is enabled. You can still browse excluded entries directly. Search exclusion is a display preference and doesn’t revoke permissions. Chain preserves `EnableAutoType` and `DefaultAutoTypeSequence` and resolves them up the same tree. It doesn’t send keystrokes or run Auto-Type sequences.
 
 ## Attach a file to an existing entry
 

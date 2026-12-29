@@ -81,8 +81,8 @@ impl Panel {
             Kind::Vaults(_) => {
                 " VAULTS · Enter switches · n new · r rename · D delete · Esc closes "
             }
-            Kind::Folders { .. } => " FOLDER · Enter assigns · Esc closes ",
-            Kind::Projects(_) => " FOLDERS · n new · r rename · D delete · Esc closes ",
+            Kind::Folders { .. } => " GROUP · Enter assigns · Esc closes ",
+            Kind::Projects(_) => " GROUPS · n new · r rename · D delete · Esc closes ",
             Kind::Files => " IMPORT AND RECOVERY · Enter chooses · Esc closes ",
             Kind::FileReview(_) => " FILE PREVIEW · ↑↓ scroll · Enter reviews · Esc closes ",
             Kind::Grants { .. } => {
@@ -116,7 +116,7 @@ impl Panel {
             }
             Kind::Projects(catalog) => {
                 if catalog.folders.is_empty() {
-                    lines.push("Press n to create the first folder.".into());
+                    lines.push("Press n to create the first group.".into());
                 }
                 for (i, folder) in catalog.folders.iter().enumerate() {
                     lines.push(format!(
@@ -150,15 +150,15 @@ impl Panel {
                 summary, folders, ..
             } => {
                 lines.extend(wrap(
-                    &format!("Folder for {}", display_safe(&summary.label)),
+                    &format!("Group for {}", display_safe(&summary.label)),
                     width,
                 ));
-                lines.push(format!("{} Unfiled (clear folder)", mark(0)));
+                lines.push(format!("{} Unfiled (clear group)", mark(0)));
                 for (i, (_, name)) in folders.iter().enumerate() {
                     lines.push(format!("{} {}", mark(i + 1), display_safe(name)));
                 }
                 lines.push(String::new());
-                lines.push("Credentials stay unchanged; only the folder reference moves.".into());
+                lines.push("Credentials stay unchanged; only the group reference moves.".into());
             }
             Kind::Grants { summary, grants } => {
                 lines.extend(wrap(
@@ -524,7 +524,7 @@ mod tests {
 
     #[test]
     fn grant_review_shows_scope_and_needs_room() {
-        let summary: Summary = serde_json::from_value(json!({"id":"00000000-0000-0000-0000-000000000100","label":"Synthetic Login","category":"password","createdAt":"2026-01-01T00:00:00Z","updatedAt":"2026-01-01T00:00:00Z"})).unwrap();
+        let summary: Summary = serde_json::from_value(json!({"id":"00000000-0000-0000-0000-000000000100","label":"Synthetic Login","category":"login","createdAt":"2026-01-01T00:00:00Z","updatedAt":"2026-01-01T00:00:00Z"})).unwrap();
         let grant = GrantView {
             raw: json!({}),
             id: "a".into(),

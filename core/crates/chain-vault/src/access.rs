@@ -747,7 +747,7 @@ impl Access {
                 let Ok(item) = session.record(id) else {
                     continue;
                 };
-                if item.summary.category != chain_engine::policy::Category::Password
+                if item.summary.category != chain_engine::policy::Category::Login
                     || record::require_user_record(&item).is_err()
                 {
                     continue;

@@ -7,10 +7,10 @@ final class TOTPTests: XCTestCase {
         let access = AccessController(store: store, audit: MemoryAudit(), now: { Date(timeIntervalSince1970: 59) })
         let seed = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"
         let profile = try TOTPCredential(secret: seed, digits: 8, account: "synthetic")
-        let login = try SecretItem(label: "Mail", category: .password,
+        let login = try SecretItem(label: "Mail", category: .login,
             fields: ["password": "synthetic-password", "otp": profile.uri], fieldTypes: ["otp": .mfa])
         let standalone = try profile.item(label: "Standalone")
-        let ordinary = try SecretItem(label: "Other", category: .password, fields: ["password": "synthetic-password"])
+        let ordinary = try SecretItem(label: "Other", category: .login, fields: ["password": "synthetic-password"])
         for item in [login, standalone, ordinary] { try store.insert(item) }
         let rows = try access.codeItems(caller: .human)
         XCTAssertEqual(Set(rows.map(\.id)), [login.summary.id, standalone.summary.id])
@@ -42,11 +42,11 @@ final class TOTPTests: XCTestCase {
     }
     func testUpdatePreservesIDCategoryAndOtherFields() throws {
         let access = AccessController(store: MemoryStore(), audit: MemoryAudit())
-        let item = try SecretItem(label: "Before", category: .password, fields: ["password": "old", "username": "test"])
+        let item = try SecretItem(label: "Before", category: .login, fields: ["password": "old", "username": "test"])
         try access.create(item, caller: .human)
         let updated = try access.update(item.summary.id, fields: ["password": "new"], label: "After", caller: .human)
         XCTAssertEqual(updated.id, item.summary.id)
-        XCTAssertEqual(updated.category, .password)
+        XCTAssertEqual(updated.category, .login)
         XCTAssertEqual(updated.label, "After")
         XCTAssertEqual(try access.read(item.summary.id, field: "username", caller: .human), "test")
         XCTAssertEqual(try access.read(item.summary.id, field: "password", caller: .human), "new")

@@ -121,6 +121,33 @@ fn rotate(xml: &str, stream: &mut dyn InnerStream, encrypt: bool) -> io::Result<
 }
 
 impl Portable {
+    // Edit the native fields in place so plugin data, groups and entry history
+    // survive even when the model doesn't understand all of the source XML.
+    pub(super) fn update_meta(&mut self, fields: &[(&str, &str)]) -> io::Result<()> {
+        let doc = parse(&self.xml)?;
+        let meta = required(doc.root_element(), "Meta")?;
+        let mut edits = Vec::new();
+        let mut missing = String::new();
+        let now = timestamp();
+        for &(name, value) in fields {
+            let value = match name {
+                "DatabaseName" | "DatabaseDescription" => value,
+                "DatabaseNameChanged" | "DatabaseDescriptionChanged" | "MasterKeyChanged" => &now,
+                _ => return Err(structure()),
+            };
+            if let Some(node) = child(meta, name)? {
+                edits.push(plain_body(node, value)?);
+            } else {
+                missing.push_str(&format!("<{name}>{}</{name}>", escape(value)));
+            }
+        }
+        if !missing.is_empty() {
+            edits.push(insert_at_end(meta, missing)?);
+        }
+        self.xml = apply(&self.xml, edits)?;
+        Ok(())
+    }
+
     pub(super) fn open(bytes: &[u8], key: &DatabaseKey) -> io::Result<Self> {
         let (config, attachments, mut stream, xml) = keepass::read_envelope(bytes, key)
             .map_err(|e| match e {
@@ -257,15 +284,75 @@ impl Portable {
         self.xml = apply(&self.xml, vec![(node.range(), String::new())])?;
         Ok(())
     }
+    /// Append only the missing Chain properties. A library open is not an
+    /// entry edit: preserve timestamps, history, binaries and native values.
+    pub(super) fn add_bindings(&mut self, bindings: &[super::maintenance::Binding]) -> io::Result<()> {
+        let doc = parse(&self.xml)?;
+        let entries = versions::nodes(&doc, "Entry")?;
+        let mut edits = Vec::new();
+        for binding in bindings {
+            let entry = *entries.get(&binding.id).ok_or_else(structure)?;
+            let mut additions = String::new();
+            if let Some(descriptor) = &binding.descriptor {
+                if keyed(entry, "String", records::DESCRIPTOR)?.is_some() { return Err(structure()); }
+                set_string(None, records::DESCRIPTOR, descriptor, true, &mut edits, &mut additions)?;
+            }
+            if let Some(revision) = binding.revision {
+                let key = super::REVISION_KEY;
+                let item = format!("<Item><Key>{key}</Key><Value>{revision}</Value></Item>");
+                if let Some(data) = child(entry, "CustomData")? {
+                    if keyed(data, "Item", key)?.is_some() { return Err(structure()); }
+                    edits.push((data.range(), append(data, &item)?));
+                } else {
+                    additions.push_str(&format!("<CustomData>{item}</CustomData>"));
+                }
+            }
+            if !additions.is_empty() { edits.push(insert_at_end(entry, additions)?); }
+        }
+        self.xml = apply(&self.xml, edits)?;
+        Ok(())
+    }
+
     pub(super) fn change(&mut self, id: Uuid, previous: &Item, next: &Item) -> io::Result<()> {
-        let old = Image::new(previous)?;
-        let new = Image::new(next)?;
+        let mut old = Image::new(previous)?;
+        let mut new = Image::new(next)?;
         let doc = parse(&self.xml)?;
         let entry = find_entry(&doc, id)?;
         let mut edits = Vec::new();
         let mut additions = String::new();
         let mut pool = Vec::new();
-        let external = keyed(entry, "String", records::DESCRIPTOR)?.is_none();
+        let descriptor = keyed(entry, "String", records::DESCRIPTOR)?;
+        let external = descriptor.is_none() || descriptor.and_then(|field| child(field, "Value").ok().flatten())
+            .is_some_and(|v| v.text() == Some(STANDARD.encode(records::NATIVE).as_str())
+                && v.attribute("Protected").is_some_and(|s| s.eq_ignore_ascii_case("true")));
+        if let Some(field) = descriptor.filter(|_| old.wallet && new.wallet) {
+            let node = required(field, "Value")?;
+            let raw = node.text().ok_or_else(structure)?;
+            let decoded;
+            let text = if node.attribute("Protected").is_some_and(|s| s.eq_ignore_ascii_case("true")) {
+                decoded = Zeroizing::new(STANDARD.decode(raw).map_err(|_| structure())?);
+                std::str::from_utf8(&decoded).map_err(|_| structure())?
+            } else { raw };
+            old.keep_wallet_bindings(text)?;
+            new.keep_wallet_bindings(text)?;
+        }
+        if old.expiry != new.expiry {
+            let times = required(entry, "Times")?;
+            let mut missing = String::new();
+            let mut update = |name: &str, value: &str| -> io::Result<()> {
+                if let Some(node) = child(times, name)? {
+                    edits.push(plain_body(node, value)?);
+                } else {
+                    missing.push_str(&format!("<{name}>{value}</{name}>"));
+                }
+                Ok(())
+            };
+            update("Expires", if new.expiry.is_some() { "True" } else { "False" })?;
+            if let Some(seconds) = new.expiry {
+                update("ExpiryTime", &STANDARD.encode((seconds + 62_135_596_800).to_le_bytes()))?;
+            }
+            if !missing.is_empty() { edits.push(insert_at_end(times, missing)?); }
+        }
         for (name, value) in &new.fields {
             let field = keyed(entry, "String", name)?;
             // A document-only entry from another editor may omit Notes or
@@ -613,9 +700,12 @@ impl Portable {
     }
 
     pub(super) fn set_group_layout(&mut self, json: &str) -> io::Result<()> {
+        self.set_custom_data(super::groups::LAYOUT_KEY, json)
+    }
+
+    pub(super) fn set_custom_data(&mut self, key: &str, json: &str) -> io::Result<()> {
         let doc = parse(&self.xml)?;
         let meta = required(doc.root_element(), "Meta")?;
-        let key = super::groups::LAYOUT_KEY;
         let fragment = format!(
             "<Item><Key>{key}</Key><Value>{}</Value></Item>",
             escape(json)
@@ -632,6 +722,14 @@ impl Portable {
     }
 
     pub(super) fn group_change(&mut self, change: &super::GroupChange) -> io::Result<()> {
+        self.edit_group(change, false)
+    }
+
+    pub(super) fn add_reserved_group(&mut self, parent: Uuid, id: Uuid, name: &str) -> io::Result<()> {
+        self.edit_group(&super::GroupChange::Create { parent, id, name: name.into() }, true)
+    }
+
+    fn edit_group(&mut self, change: &super::GroupChange, reserved: bool) -> io::Result<()> {
         use super::GroupChange::*;
         let doc = parse(&self.xml)?;
         let now = timestamp();
@@ -639,17 +737,38 @@ impl Portable {
         match change {
             Create { parent, id, name } => {
                 let mut model = Database::new();
-                model
-                    .root_mut()
+                let mut root = model.root_mut();
+                let mut group = root
                     .add_group_with_id(keepass::db::GroupId::from_uuid(*id))
-                    .map_err(|_| structure())?
-                    .name = name.clone();
+                    .map_err(|_| structure())?;
+                group.name = name.clone();
+                if reserved {
+                    group.enable_searching = Some(false);
+                    group.enable_autotype = Some(false);
+                }
                 let (xml, _) = keepass::project_entry_xml(&model).map_err(|_| structure())?;
                 let fragment = parse(std::str::from_utf8(&xml).map_err(|_| structure())?)?;
-                edits.push(insert_at_end(
-                    group_node(&doc, *parent)?,
-                    markup(group_node(&fragment, *id)?).to_owned(),
-                )?);
+                let parent = group_node(&doc, *parent)?;
+                let new_group = group_node(&fragment, *id)?;
+                let mut child_xml = markup(new_group).to_owned();
+                if !reserved && parent.parent().is_some_and(|node| node.has_tag_name("Group")) {
+                    // KeePass icons are explicit references, unlike the tristate
+                    // flags. Copy a subgroup's initial icon without duplicating art.
+                    let mut icon = String::new();
+                    for key in ["IconID", "CustomIconUUID"] {
+                        if let Some(node) = child(parent, key)? {
+                            let value = node.text().unwrap_or_default();
+                            if !value.is_empty() {
+                                icon.push_str(&format!("<{key}>{}</{key}>", escape(value)));
+                            }
+                        }
+                    }
+                    if !icon.is_empty() {
+                        let position = required(new_group, "Name")?.range().end - new_group.range().start;
+                        child_xml.insert_str(position, &icon);
+                    }
+                }
+                edits.push(insert_at_end(parent, child_xml)?);
             }
             Rename { id, name } => {
                 let group = group_node(&doc, *id)?;
@@ -774,7 +893,7 @@ mod tests {
             "<String><Key>URL</Key><Value> </Value></String>",
             "<String><Key>URL</Key><Value Ref='0'/></String>",
             "<String><Key>URL</Key><Value/><Value/></String>",
-            "<String><Key>Chain.bank</Key><Value/></String>",
+            "<String><Key>bank</Key><Value/></String>",
             &blank.repeat(2),
         ] {
             let mut doc = with_field(field);
@@ -830,7 +949,7 @@ mod tests {
         };
         let login = Interchange::new(
             "Untitled",
-            Category::Password,
+            Category::Login,
             Map(vec![("password".into(), "synthetic-old".into())]),
             vec![],
             Map::default(),

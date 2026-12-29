@@ -555,15 +555,26 @@ fn execute(request: Request) -> io::Result<Value> {
                 Ok(Value::Array(favorites))
             })
         }
+        ArchiveList => store.access(vault, &session)?.owner_metadata(&session, None, || {
+            let image = session.fingerprint();
+            Ok(Value::Array(session.archived_entries()?.into_iter().map(|row| json!({
+                "id": row.id, "label": row.title, "category": "archived",
+                "originalCategory": record::category_name(row.category),
+                "revision": format!("{}@{image}", row.revision)
+            })).collect()))
+        }),
         List { trash, search, tag, group, category, codes } => store.access(vault, &session)?.owner_metadata(&session, None, || {
             let mut rows = Vec::new();
             let image = session.fingerprint();
             let group = group.as_deref().map(uuid).transpose()?;
             if group.is_some_and(|id| !session.groups().iter().any(|g| g.id == id)) {
-                return Err(io::Error::other("Choose a listed folder"));
+                return Err(io::Error::other("Choose a listed group"));
             }
             for (id, label) in session.entries() {
                 let parent = session.entry_group(id);
+                if search.as_ref().is_some_and(|q| !q.trim().is_empty()) && !session.entry_searchable(id) {
+                    continue;
+                }
                 if group.is_some() && group != parent {
                     continue;
                 }
@@ -578,7 +589,9 @@ fn execute(request: Request) -> io::Result<Value> {
                         rows.push(json!({"id":id.to_string(), "label":label, "category":record::category_name(item.summary.category),
                                           "groupID":parent, "revision":format!("{}@{image}",item.summary.revision_token())}));
                     }
-                    Err(_) if !trash && !codes && search.is_none() && category.is_none() && tag.is_none() => rows.push(json!({"id":id.to_string(),"label":label,"unsupported":true})),
+                    Err(_) if !trash && !codes && category.is_none() && tag.is_none()
+                        && search.as_ref().is_none_or(|q| label.to_lowercase().contains(&q.to_lowercase())) =>
+                        rows.push(json!({"id":id.to_string(),"label":label,"groupID":parent,"unsupported":true})),
                     _ => {}
                 }
             }
@@ -681,8 +694,10 @@ fn execute(request: Request) -> io::Result<Value> {
             store.update_record(vault, session, id, "trash.purge", |db| db.purge(id, &revision))?;
             Ok(json!({"purged":true}))
         }
-        op @ (Delete(..) | Restore(..) | SetFavorite(..)) => {
+        op @ (Delete(..) | Restore(..) | Archive(..) | Unarchive(..) | SetFavorite(..)) => {
             let (id, revision, action, event) = match op {
+                Archive(id, rev) => (uuid(&id)?, rev, Action::Archive, "archive.move"),
+                Unarchive(id, rev) => (uuid(&id)?, rev, Action::Unarchive, "archive.restore"),
                 Delete(id, rev) => (uuid(&id)?, rev, Action::Trash, "trash.move"),
                 Restore(id, rev) => (uuid(&id)?, rev, Action::Restore, "trash.restore"),
                 SetFavorite(id, rev, value) => (uuid(&id)?, rev, Action::Favorite(value), "favorite.set"),

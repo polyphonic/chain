@@ -548,7 +548,7 @@ impl Source {
             id: &ID.to_string(),
             revision: REV,
             label: "Synthetic",
-            category: Category::Password,
+            category: Category::Login,
             fields: Map(vec![
                 ("password".into(), "fixture-only".into()),
                 ("otp".into(), "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ".into()),

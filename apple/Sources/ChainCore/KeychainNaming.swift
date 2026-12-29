@@ -15,10 +15,11 @@ public enum KeychainNaming {
 public extension Category {
     var keychainCategory: String {
         switch self {
-        case .password: "Login"
+        case .login: "Login"
+        case .secret: "Secret"
         case .apiKey: "API Key"
         case .secureNote: "Secure Note"
-        case .creditCard: "Payment Card"
+        case .card: "Card"
         case .walletRecovery: "Wallet Recovery"
         case .totp: "Code"
         case .passkey: "Passkey"
@@ -26,8 +27,8 @@ public extension Category {
         case .vaultPassword: "File Vault"
         case .wifi: "Wi-Fi"
         case .recoveryCode: "Recovery Code"
-        case .deleted: "Trash"
-        case .debitCard: "Debit Card"
+        case .deleted: "Recycle Bin"
+        case .archived: "Archive"
         case .loyaltyCard: "Loyalty Card"
         case .driversLicense: "Driver’s License"
         case .identityDocument: "Identity Document"

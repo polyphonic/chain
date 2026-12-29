@@ -132,15 +132,15 @@ class WorkspaceTests(Harness):
         self.drain(0.4)
         def sidebar():
             return [line[:20] for line in self.screen.display]
-        bottom = next(i for i, row in enumerate(sidebar()) if "Trash" in row)
+        bottom = next(i for i, row in enumerate(sidebar()) if "Recycle Bin" in row)
         self.assertTrue(sidebar()[bottom+1].startswith("╰"))
         self.send(b"e")
         self.until("Edit demo title")
-        self.assertIn("Trash", sidebar()[bottom])
+        self.assertIn("Recycle Bin", sidebar()[bottom])
         self.assertIn("Keys", "\n".join(sidebar()))
         self.send(b"\x1b")
         self.until("All items · 5")
-        self.assertIn("Trash", sidebar()[bottom])
+        self.assertIn("Recycle Bin", sidebar()[bottom])
         self.finish()
 
     @terminal_test
@@ -215,31 +215,31 @@ class OwnerWorkspaceTests(Harness):
         self.send(b"\r")
         self.until("Synthetic Login")
         labels = ["All items", "Favorites", "Logins", "Wallet", "Secrets",
-                  "Files", "Codes", "Notes", "Passkeys", "Keys", "Licenses", "Folders",
-                  "Manage folders", "Review", "Overview", "Password health", "Access activity", "Agent access", "Trash"]
+                  "Files", "Codes", "Notes", "Passkeys", "Keys", "Licenses", "Groups",
+                  "Manage groups", "Review", "Overview", "Password health", "Access activity", "Agent access", "Recycle Bin"]
         rail = [line[:20] for line in self.screen.display]
         positions = [next(i for i, line in enumerate(rail) if label in line) for label in labels]
         self.assertEqual(positions, sorted(positions))
         self.assertEqual(positions[-1], 25)
         self.assertTrue(rail[positions[-1]+1].startswith("╰"))
-        cell = self.screen.buffer[positions[-1]][rail[positions[-1]].index("Trash")]
+        cell = self.screen.buffer[positions[-1]][rail[positions[-1]].index("Recycle Bin")]
         self.assertGreater(int(cell.fg[:2], 16), int(cell.fg[2:4], 16))
         self.send(b"\x1b[D" + b"\x1b[B" * 9)
         self.until("Keys · 0")
         self.send(b"\x1b[B")
         self.until("Licenses · 0")
         self.send(b"\x1b[B")
-        self.until("Manage folders · 0")
+        self.until("Manage groups · 0")
         self.send(b"\x1b[B")
         self.until("Vault overview")
         self.send(b"\x1b[B")
         self.until("Password health · 0")
         self.send(b"\x1b[B" * 3)
-        self.until("Trash · 0")
+        self.until("Recycle Bin · 0")
         self.send(b"\x1b[A")
         self.until("Agent access ·")
         self.send(b"\x1b[A" * 4 + b"\r")
-        self.until("FOLDERS")
+        self.until("GROUPS")
         self.send(b"\x0c")
         self.finish()
 
@@ -249,10 +249,10 @@ class OwnerWorkspaceTests(Harness):
         self.until("synthetic-user")
         def row(label):
             return next(i for i, line in enumerate(self.screen.display) if label in line[:20])
-        bottom = row("Trash")
+        bottom = row("Recycle Bin")
         self.send(b"r")
         self.until("synthetic-live-secret")
-        self.assertEqual(row("Trash"), bottom)
+        self.assertEqual(row("Recycle Bin"), bottom)
         self.assertLess(row("Keys"), bottom)
         self.send(b"\x1b")
         self.until("Fields hidden")
@@ -260,12 +260,12 @@ class OwnerWorkspaceTests(Harness):
         self.drain(0.3)
         self.send(b"\x1b[D")
         self.until("─ Library ")
-        y = row("Trash") + 1
+        y = row("Recycle Bin") + 1
         self.send(f"\x1b[<0;7;{y}M\x1b[<0;7;{y}m".encode())
         self.drain(0.3)
         if "─ Library " in self.text():
             self.send(b"\x1b[C")
-        self.until("Trash · 0")
+        self.until("Recycle Bin · 0")
         self.assertNotIn("synthetic-live-secret", self.text())
         self.finish()
 
@@ -276,16 +276,16 @@ class OwnerWorkspaceTests(Harness):
         self.resize(100, 18)
         self.drain(0.4)
         def trash_row():
-            return next(i for i, line in enumerate(self.screen.display) if "Trash" in line[:20])
+            return next(i for i, line in enumerate(self.screen.display) if "Recycle Bin" in line[:20])
         bottom = trash_row()
         self.assertGreater(bottom, 9)
         self.send(b"\x1b[D" + b"\x1b[B" * 9)
         self.until("Keys · 0")
         self.assertEqual(bottom, trash_row())
         self.send(b"\x1b[B" * 7)
-        self.until("Trash · 0")
+        self.until("Recycle Bin · 0")
         self.assertEqual(bottom, trash_row())
-        selected = self.screen.buffer[bottom][self.screen.display[bottom].index("Trash")]
+        selected = self.screen.buffer[bottom][self.screen.display[bottom].index("Recycle Bin")]
         self.assertEqual(selected.fg, "ffffff")
         self.assertGreater(int(selected.bg[:2], 16), int(selected.bg[2:4], 16))
         self.send(b"\x1b[A")
@@ -402,7 +402,7 @@ class KeePassWorkspaceTests(Harness):
                            capture_output=True, text=True, check=True, timeout=30)
         test = getattr(self, self._testMethodName)
         if getattr(test, "inline_login", False):
-            add("add", record={"version": 2, "label": "Test login", "category": "password", "tags": ["Sample"],
+            add("add", record={"version": 2, "label": "Test login", "category": "login", "tags": ["Sample"],
                                "fields": {"otp": "JBSWY3DPEHPK3PXP", "password": "synthetic-only-password"},
                                "fieldTypes": {"otp": "mfa"}})
         for name, title, data in getattr(test, "files", []):

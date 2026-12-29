@@ -1,36 +1,40 @@
 import Foundation
 
 public enum Category: String, Codable, CaseIterable, Sendable {
-    case password, apiKey = "api-key", secureNote = "secure-note"
-    case creditCard = "credit-card", walletRecovery = "wallet-recovery", totp
+    case login, secret, apiKey = "api-key", secureNote = "secure-note"
+    case card, walletRecovery = "wallet-recovery", totp
     case environmentKey = "environment-key", vaultPassword = "vault-password"
-    case wifi, recoveryCode = "recovery-code", deleted, passkey
-    case debitCard = "debit-card", loyaltyCard = "loyalty-card", driversLicense = "drivers-license"
+    case wifi, recoveryCode = "recovery-code", deleted, archived, passkey
+    case loyaltyCard = "loyalty-card", driversLicense = "drivers-license"
     case identityDocument = "identity-document", passport, bankAccount = "bank-account"
     case serverConnection = "server-connection", databaseConnection = "database-connection", softwareLicense = "software-license"
 
+    public var isActive: Bool { self != .deleted && self != .archived }
+
     public var belongsToWallet: Bool {
         switch self {
-        case .creditCard, .debitCard, .walletRecovery, .loyaltyCard, .driversLicense, .identityDocument, .passport, .bankAccount: true
+        case .card, .walletRecovery, .loyaltyCard, .driversLicense, .identityDocument, .passport, .bankAccount: true
         default: false
         }
     }
 
     public var displayPath: String {
         switch self {
-        case .password: "Logins"
+        case .login: "Logins"
+        case .secret: "Secrets"
         case .apiKey: "Secrets / API Keys"
         case .secureNote: "Notes"
-        case .creditCard: "Wallet / Cards"
+        case .card: "Wallet / Cards"
         case .walletRecovery: "Wallet / Recovery phrases"
         case .totp: "Codes"
         case .environmentKey: "Secrets / Environment keys"
         case .vaultPassword: "Secrets / File vaults"
         case .wifi: "Secrets / Wi-Fi"
         case .recoveryCode: "Codes / Recovery"
-        case .deleted: "Trash"
+        case .deleted: "Recycle Bin"
+        case .archived: "Archive"
         case .passkey: "Passkeys"
-        case .debitCard, .loyaltyCard, .driversLicense, .identityDocument, .passport, .bankAccount: "Wallet / \(keychainCategory)"
+        case .loyaltyCard, .driversLicense, .identityDocument, .passport, .bankAccount: "Wallet / \(keychainCategory)"
         case .serverConnection, .databaseConnection: "Secrets / \(keychainCategory)"
         case .softwareLicense: "Licenses"
         }
@@ -111,7 +115,11 @@ public struct SecretItem: Codable, Equatable, Sendable {
         try self.init(id: summary.id, label: summary.label, category: summary.category,
                       fields: row.decode([String: String].self, forKey: .fields),
                       tags: row.decode([String].self, forKey: .tags), now: summary.createdAt, fieldTypes: types, metadata: metadata, storagePolicy: summary.storagePolicy ?? .iCloud)
-        guard summary.updatedAt >= summary.createdAt, summary.linkedLoginID == nil || summary.category == .totp else { throw ChainError.invalidInput }
+        guard summary.updatedAt >= summary.createdAt else { throw ChainError.invalidInput }
+        if summary.linkedLoginID != nil, summary.category != .totp {
+            guard summary.category == .archived, case .object(let marker) = metadata["chain.archive"],
+                  marker["category"] == .string(Category.totp.rawValue) else { throw ChainError.invalidInput }
+        }
         self.summary = summary
     }
 }

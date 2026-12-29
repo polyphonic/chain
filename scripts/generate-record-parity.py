@@ -62,24 +62,24 @@ def add_item(name, row):
 
 # Login validation and website parsing.
 login = {"username": "synthetic-person", "password": "synthetic-pass", "url": "https://login.example.com/path?x=1"}
-add_item("login-valid", item("password", login))
-add_item("login-no-url", item("password", {"password": "p"}))
-add_item("login-empty-password", item("password", {"password": ""}))
-add_item("login-missing-password", item("password", {"username": "u"}))
-add_item("login-extra-field", item("password", dict(login, extra="x")))
-add_item("login-extra-typed-field", item("password", dict(login, extra="x"), types={"extra": "plaintext"}))
-add_item("login-notes", item("password", dict(login, notes="line\nnext")))
+add_item("login-valid", item("login", login))
+add_item("login-no-url", item("login", {"password": "p"}))
+add_item("login-empty-password", item("login", {"password": ""}))
+add_item("login-missing-password", item("login", {"username": "u"}))
+add_item("login-extra-field", item("login", dict(login, extra="x")))
+add_item("login-extra-typed-field", item("login", dict(login, extra="x"), types={"extra": "plaintext"}))
+add_item("login-notes", item("login", dict(login, notes="line\nnext")))
 for name, password in [("newline", "a\nb"), ("cr", "a\rb"), ("crlf", "a\r\nb"), ("nul", "a\u0000b"),
                        ("tab", "a\tb"), ("unicode", "pässwörd🔑"), ("4096", "p" * 4096), ("4097", "p" * 4097),
                        ("combining-newline", "a\ńb")]:
-    add_item(f"login-password-{name}", item("password", {"password": password}))
+    add_item(f"login-password-{name}", item("login", {"password": password}))
 for name, username in [("control", "a\u0007b"), ("format", "a‎b"), ("256", "u" * 256), ("257", "u" * 257),
                        ("soft-hyphen", "a­b"), ("zwsp", "a​b")]:
-    add_item(f"login-username-{name}", item("password", {"password": "p", "username": username}))
+    add_item(f"login-username-{name}", item("login", {"password": "p", "username": username}))
 for name, label in [("blank", "   "), ("zwsp-only", "​"), ("nbsp-only", " "), ("control", "a\u0001"),
                     ("256", "L" * 256), ("257", "L" * 257), ("emoji", "🔐 Bank"), ("format", "a⁦b"),
                     ("empty", ""), ("line-sep", "a b")]:
-    add_item(f"login-label-{name}", item("password", {"password": "p"}, label=label))
+    add_item(f"login-label-{name}", item("login", {"password": "p"}, label=label))
 
 websites = ["https://example.com", "http://example.com", "HTTPS://EXAMPLE.COM/a", "ftp://example.com",
             "https://", "https:///path", "https://user@example.com", "https://user:pw@example.com",
@@ -95,7 +95,7 @@ websites = ["https://example.com", "http://example.com", "HTTPS://EXAMPLE.COM/a"
             "https://example.com/<x>", "https://example.com/~ok", "https://example.com/;p=1", "https://ex!$&'()*+,;=ample.com"]
 for i, url in enumerate(websites):
     add("website", f"url-{i}", url)
-    add_item(f"login-url-{i}", item("password", {"password": "p", "url": url}))
+    add_item(f"login-url-{i}", item("login", {"password": "p", "url": url}))
     add_item(f"apikey-url-{i}", item("api-key", {"value": "k", "url": url}))
 
 # API keys, notes, cards.
@@ -104,17 +104,17 @@ add_item("apikey-missing", item("api-key", {"username": "u"}))
 add_item("note-valid", item("secure-note", {"value": "body"}))
 add_item("note-empty-value", item("secure-note", {"value": ""}))
 add_item("note-extra", item("secure-note", {"value": "b", "url": "x"}))
-card = {"number": "4111111111111111", "expiryMonth": "12", "expiryYear": "2030"}
-add_item("card-valid", item("credit-card", dict(card, cardholder="Synthetic Person", securityCode="123")))
+card = {"number": "4111111111111111", "expiry": "12/2030"}
+add_item("card-valid", item("card", dict(card, cardholder="Synthetic Person", securityCode="123")))
 for name, change in [("short", {"number": "4" * 11}), ("min", {"number": "4" * 12}), ("max", {"number": "4" * 19}),
                      ("long", {"number": "4" * 20}), ("spaces", {"number": "4111 1111 1111 1111"}),
-                     ("arabic-digits", {"number": "٤" * 16}), ("month0", {"expiryMonth": "0"}),
-                     ("month13", {"expiryMonth": "13"}), ("month-plus", {"expiryMonth": "+1"}),
-                     ("month-padded", {"expiryMonth": "012"}), ("year-short", {"expiryYear": "30"}),
-                     ("year1999", {"expiryYear": "1999"}), ("year9999", {"expiryYear": "9999"}),
+                     ("arabic-digits", {"number": "٤" * 16}), ("month0", {"expiry": "0/2030"}),
+                     ("month13", {"expiry": "13/2030"}), ("month-plus", {"expiry": "+1/2030"}),
+                     ("month-padded", {"expiry": "012/2030"}), ("year-short", {"expiry": "12/30"}),
+                     ("year1999", {"expiry": "12/1999"}), ("year9999", {"expiry": "12/9999"}),
                      ("cvc2", {"securityCode": "12"}), ("cvc4", {"securityCode": "1234"}), ("cvc5", {"securityCode": "12345"}),
-                     ("cvc-alpha", {"securityCode": "12a"}), ("month-huge", {"expiryMonth": "99999999999999999999"})]:
-    add_item(f"card-{name}", item("credit-card", dict(card, **change)))
+                     ("cvc-alpha", {"securityCode": "12a"}), ("month-huge", {"expiry": "99999999999999999999/2030"})]:
+    add_item(f"card-{name}", item("card", dict(card, **change)))
 
 # Wallet material (storage-only).
 pw = {"recoveryPhrase": "password", "mnemonicPassphrase": "password", "privateKey": "password"}
@@ -159,7 +159,7 @@ add_item("passkey-local", item("passkey", passkey, types={"privateKey": "passwor
 # One-time passwords and URIs.
 add_item("totp-valid", item("totp", {"value": SEED, "issuer": "Example", "account": "person"}))
 add_item("totp-linked", item("totp", {"value": SEED}, linkedLoginID=LOGIN_ID))
-add_item("login-linked", item("password", {"password": "p"}, linkedLoginID=LOGIN_ID))
+add_item("login-linked", item("login", {"password": "p"}, linkedLoginID=LOGIN_ID))
 for name, fields in [("sha256", {"algorithm": "SHA256", "digits": "8", "period": "60"}), ("bad-algo", {"algorithm": "sha1"}),
                      ("digits7", {"digits": "7"}), ("period0", {"period": "0"}), ("period301", {"period": "301"}),
                      ("digits-plus", {"digits": "+6"}), ("period-space", {"period": " 30"})]:
@@ -219,16 +219,16 @@ for name, body, meta in [("catalog", {"version": 1, "folders": [folder]}, {"chai
                          ("catalog-no-marker", {"version": 1, "folders": []}, None)]:
     add_item(f"folders-{name}", item("secure-note", {"value": json.dumps(body)}, label="Chain folders", metadata=meta, id=FOLDERS))
 add_item("folders-system-marker-user-id", item("secure-note", {"value": "x"}, metadata={"chain.system": "folders"}))
-add_item("folder-assigned", item("password", {"password": "p"}, metadata={"chain.folderID": folder["id"].lower()}))
+add_item("folder-assigned", item("login", {"password": "p"}, metadata={"chain.folderID": folder["id"].lower()}))
 
 # Favorites metadata.
 for name, meta in [("true", {"chain": {"favorite": True}}), ("false", {"chain": {"favorite": False}}),
                    ("absent", {"chain": {"color": "red"}}), ("bad-flag", {"chain": {"favorite": 1}}),
                    ("bad-app", {"chain": "favorite"}), ("none", {"other": True})]:
-    add_item(f"favorite-{name}", item("password", {"password": "p"}, metadata=meta))
+    add_item(f"favorite-{name}", item("login", {"password": "p"}, metadata=meta))
 
 # Recently Deleted tombstones.
-def marker(category="password", deleted="2026-03-01T00:00:00Z", expires="2026-03-31T00:00:00Z", version=1, **extra):
+def marker(category="login", deleted="2026-03-01T00:00:00Z", expires="2026-03-31T00:00:00Z", version=1, **extra):
     row = {"version": version, "category": category, "deletedAt": deleted, "expiresAt": expires}
     row.update(extra)
     return row
@@ -241,29 +241,29 @@ for name, m, types in [("valid", marker(), {"password": "password"}), ("bad-rete
     add_item(f"trash-{name}", item("deleted", fields, types=types, metadata={"chain.trash": m}))
 add_item("trash-no-marker", item("deleted", {"password": "p"}))
 add_item("trash-linked", item("deleted", {"value": SEED}, metadata={"chain.trash": marker(category="totp")}, linkedLoginID=LOGIN_ID))
-add_item("trash-marker-on-login", item("password", {"password": "p"}, metadata={"chain.trash": marker()}))
+add_item("trash-marker-on-login", item("login", {"password": "p"}, metadata={"chain.trash": marker()}))
 
 # Schema versions, field types and structural bounds.
-add_item("schema-omitted", item("password", {"password": "p"}, version="omit"))
+add_item("schema-omitted", item("login", {"password": "p"}, version="omit"))
 for v in [0, 5, -1]:
-    add_item(f"schema-{v}", item("password", {"password": "p"}, version=v))
-add_item("schema1-with-types", item("password", {"password": "p"}, version=1, types={"password": "password"}))
-add_item("schema2-no-types", item("password", {"password": "p"}, version=2))
-add_item("schema3-no-meta", item("password", {"password": "p"}, version=3))
-add_item("schema2-with-meta", item("password", {"password": "p"}, version=2, types={"password": "password"}, metadata={"a": 1}))
-add_item("schema3-with-types", item("password", {"password": "p"}, version=3, types={"password": "password"}, metadata={"a": 1}))
-add_item("schema4-icloud", item("password", {"password": "p"}, version=4))
-add_item("schema4-local", item("password", {"password": "p"}, storagePolicy="localOnly"))
-add_item("schema3-local", item("password", {"password": "p"}, version=3, metadata={"a": 1}, storagePolicy="localOnly"))
-add_item("schema1-icloud-explicit", item("password", {"password": "p"}, storagePolicy="iCloud"))
-add_item("schema-float", item("password", {"password": "p"}, version=1.0))
-add_item("schema-string", item("password", {"password": "p"}, version="1"))
-add_item("storage-unknown", item("password", {"password": "p"}, storagePolicy="cloud"))
-add_item("updated-before-created", item("password", {"password": "p"}, updatedAt="2025-01-01T00:00:00Z"))
-add_item("no-revision", item("password", {"password": "p"}, revision=None))
-add_item("bad-revision", item("password", {"password": "p"}, revision="nope"))
-add_item("lowercase-id", item("password", {"password": "p"}, id=ID.lower()))
-add_item("bad-id", item("password", {"password": "p"}, id="not-a-uuid"))
+    add_item(f"schema-{v}", item("login", {"password": "p"}, version=v))
+add_item("schema1-with-types", item("login", {"password": "p"}, version=1, types={"password": "password"}))
+add_item("schema2-no-types", item("login", {"password": "p"}, version=2))
+add_item("schema3-no-meta", item("login", {"password": "p"}, version=3))
+add_item("schema2-with-meta", item("login", {"password": "p"}, version=2, types={"password": "password"}, metadata={"a": 1}))
+add_item("schema3-with-types", item("login", {"password": "p"}, version=3, types={"password": "password"}, metadata={"a": 1}))
+add_item("schema4-icloud", item("login", {"password": "p"}, version=4))
+add_item("schema4-local", item("login", {"password": "p"}, storagePolicy="localOnly"))
+add_item("schema3-local", item("login", {"password": "p"}, version=3, metadata={"a": 1}, storagePolicy="localOnly"))
+add_item("schema1-icloud-explicit", item("login", {"password": "p"}, storagePolicy="iCloud"))
+add_item("schema-float", item("login", {"password": "p"}, version=1.0))
+add_item("schema-string", item("login", {"password": "p"}, version="1"))
+add_item("storage-unknown", item("login", {"password": "p"}, storagePolicy="cloud"))
+add_item("updated-before-created", item("login", {"password": "p"}, updatedAt="2025-01-01T00:00:00Z"))
+add_item("no-revision", item("login", {"password": "p"}, revision=None))
+add_item("bad-revision", item("login", {"password": "p"}, revision="nope"))
+add_item("lowercase-id", item("login", {"password": "p"}, id=ID.lower()))
+add_item("bad-id", item("login", {"password": "p"}, id="not-a-uuid"))
 add_item("unknown-category", item("bitcoin", {"password": "p"}))
 for name, stamp in [("fraction", "2026-01-02T03:04:05.5Z"), ("offset", "2026-01-02T05:04:05+02:00"), ("lower-z", "2026-01-02t03:04:05z"),
                     ("no-zone", "2026-01-02T03:04:05"), ("space", "2026-01-02 03:04:05Z"), ("leap", "2026-12-31T23:59:60Z"),
@@ -277,14 +277,14 @@ for name, stamp in [("fraction", "2026-01-02T03:04:05.5Z"), ("offset", "2026-01-
                     ("leap-feb29", "2028-02-29T00:00:00Z"), ("non-leap-feb29", "2027-02-29T00:00:00Z"), ("plus-year", "+2026-01-02T03:04:05Z"),
                     ("trailing-text", "2026-01-02T03:04:05Z%"), ("greedy-seconds-hour-offset", "2026-01-02T03:04:02026-01-02T03:04:05Z5Z"),
                     ("hour-offset", "2026-01-02T03:04:05+02"), ("long-year", "02026-01-02T03:04:05Z")]:
-    add_item(f"date-{name}", item("password", {"password": "p"}, createdAt=stamp, updatedAt="2027-01-01T00:00:00Z"))
-row = item("password", {"password": "p"})
+    add_item(f"date-{name}", item("login", {"password": "p"}, createdAt=stamp, updatedAt="2027-01-01T00:00:00Z"))
+row = item("login", {"password": "p"})
 row["unknown"] = 1
 add_item("unknown-top-key", row)
-row = item("password", {"password": "p"})
+row = item("login", {"password": "p"})
 row["summary"]["unknown"] = 1
 add_item("unknown-summary-key", row)
-row = item("password", {"password": "p"})
+row = item("login", {"password": "p"})
 del row["tags"]
 add_item("missing-tags", row)
 for count in [32, 33]:
@@ -292,26 +292,26 @@ for count in [32, 33]:
     fields.update({f"custom{i}": "v" for i in range(count - 1)})
     add_item(f"fields-{count}", item("secure-note", dict(fields, value="v"), types={k: "plaintext" for k in fields}))
 for count in [32, 33]:
-    add_item(f"tags-{count}", item("password", {"password": "p"}, tags=[f"t{i}" for i in range(count)]))
+    add_item(f"tags-{count}", item("login", {"password": "p"}, tags=[f"t{i}" for i in range(count)]))
 for name, tag in [("128", "t" * 128), ("129", "t" * 129), ("empty", ""), ("control", "a\u0085"), ("blank", " ")]:
-    add_item(f"tag-{name}", item("password", {"password": "p"}, tags=[tag]))
-add_item("tags-duplicate", item("password", {"password": "p"}, tags=["a", "a"]))
+    add_item(f"tag-{name}", item("login", {"password": "p"}, tags=[tag]))
+add_item("tags-duplicate", item("login", {"password": "p"}, tags=["a", "a"]))
 for name, key in [("64", "k" * 64), ("65", "k" * 65), ("empty", ""), ("control", "a\u0009"), ("unicode", "ключ"), ("format", "a‍b")]:
     add_item(f"fieldkey-{name}", item("secure-note", {"value": "v", key: "x"}, types={key: "plaintext"} if key else None))
 for size in [16384, 16385]:
     add_item(f"value-{size}", item("secure-note", {"value": "v" * size}))
 add_item("value-multibyte-limit", item("secure-note", {"value": "é" * 8192}))
 add_item("value-multibyte-over", item("secure-note", {"value": "é" * 8192 + "x"}))
-add_item("types-not-subset", item("password", {"password": "p"}, types={"username": "plaintext"}))
-add_item("types-unknown", item("password", {"password": "p"}, types={"password": "secret"}))
+add_item("types-not-subset", item("login", {"password": "p"}, types={"username": "plaintext"}))
+add_item("types-unknown", item("login", {"password": "p"}, types={"password": "secret"}))
 for name, value in [("int", "42"), ("neg", "-7"), ("plus", "+7"), ("decimal", "3.14"), ("trailing-dot", "3."),
                     ("exp", "1e5"), ("space", " 1"), ("arabic", "٤٢"), ("empty", ""), ("dot", ".5")]:
     add_item(f"number-{name}", item("secure-note", {"value": "v", "n": value}, types={"n": "number"}))
-add_item("declassify-password", item("password", {"password": "p"}, types={"password": "plaintext"}))
-add_item("declassify-card", item("credit-card", card, types={"number": "plaintext"}))
+add_item("declassify-password", item("login", {"password": "p"}, types={"password": "plaintext"}))
+add_item("declassify-card", item("card", card, types={"number": "plaintext"}))
 for t in ["mfa", "attachment", "plaintext", "number"]:
-    add_item(f"legacy-value-{t}", item("password", {"value": "p", "password": "p"}, types={"value": t}))
-add_item("legacy-value-mfa-seed", item("password", {"value": SEED, "password": "p"}, types={"value": "mfa"}))
+    add_item(f"legacy-value-{t}", item("login", {"value": "p", "password": "p"}, types={"value": t}))
+add_item("legacy-value-mfa-seed", item("login", {"value": SEED, "password": "p"}, types={"value": "mfa"}))
 attachment = json.dumps({"name": "note.txt", "data": base64.b64encode(b"synthetic").decode()})
 for name, value in [("valid", attachment), ("slash", json.dumps({"name": "a/b", "data": ""})),
                     ("large", json.dumps({"name": "a", "data": base64.b64encode(bytes(16385)).decode()})),
@@ -336,7 +336,7 @@ metas = {"ints": {"a": 1, "b": -0, "c": 9223372036854775807, "d": -9223372036854
          "small-float": {"a": 5e-324}, "sort-utf16": {"\uff5e": 1, "\U0001F510": 2, "\u00e9": 3, "z": 4},
          "float-edges": {"a": 0.0001, "b": 0.00001, "c": 4503599627370495.5, "d": -1.25e-5, "e": 0.1, "f": 1e15 + 0.5, "g": 2.5e-4, "h": 123.456e-5, "i": 1e16 + 2.5}, "neg-zero-float": {"a": -0.0}, "tiny": {"a": 1e-300}, "huge": {"a": 1.7976931348623157e308}}
 for name, meta in metas.items():
-    add_item(f"meta-{name}", item("password", {"password": "p"}, metadata=meta))
+    add_item(f"meta-{name}", item("login", {"password": "p"}, metadata=meta))
 add("item", "meta-literal-exp", '{"schemaVersion":3,"summary":' + json.dumps(summary("password")) + ',"fields":{"password":"p"},"tags":[],"metadata":{"a":1E2,"b":1e-2,"c":-1.0e+1,"d":0.0,"e":100000000000000000000}}')
 add("item", "meta-nonfinite", '{"schemaVersion":3,"summary":' + json.dumps(summary("password")) + ',"fields":{"password":"p"},"tags":[],"metadata":{"a":1e400}}')
 add("item", "meta-escaped-key-dup", '{"schemaVersion":3,"summary":' + json.dumps(summary("password")) + ',"fields":{"password":"p"},"tags":[],"metadata":{"a":1,"\\u0061":2}}')
@@ -354,7 +354,7 @@ add("item", "raw-control", '{"schemaVersion":1,"summary":' + json.dumps(summary(
 add("item", "bad-escape", '{"schemaVersion":1,"summary":' + json.dumps(summary("password")) + ',"fields":{"password":"\\x"},"tags":[]}')
 add("item", "nul-byte", b'{"schemaVersion":1,"fields":{"password":"a\x00"}}')
 add("item", "invalid-utf8", b'{"schemaVersion":1,"summary":{},"fields":{"password":"\xff"},"tags":[]}')
-add("item", "bom", b'\xef\xbb\xbf' + json.dumps(item("password", {"password": "p"})).encode())
+add("item", "bom", b'\xef\xbb\xbf' + json.dumps(item("login", {"password": "p"})).encode())
 add("item", "top-array", "[]")
 add("item", "empty", "")
 deep = "1"
@@ -428,11 +428,11 @@ for i, (fmt, text) in enumerate(csvs):
 
 # Owner metadata search: candidates and Foundation localizedStandardContains.
 search_items = [
-    item("password", {"password": "hidden-pass", "username": "Synthetic.Person", "url": "https://login.example.com/hidden-path?token=q", "notes": "hidden-note"}, label="Café Straße", tags=["Shared work", "ﬁnance"]),
+    item("login", {"password": "hidden-pass", "username": "Synthetic.Person", "url": "https://login.example.com/hidden-path?token=q", "notes": "hidden-note"}, label="Café Straße", tags=["Shared work", "ﬁnance"]),
     item("api-key", {"value": "sk-hidden", "website": "ex\u00e4mple.org/path"}, label="Ｆｕｌｌ Width", types={"website": "plaintext"}),
     item("api-key", {"value": "sk-hidden", "url": "xn--exmple-cua.com"}, label="Punycode"),
-    item("password", {"password": "p", "url": "ftp://files.example.net"}, label="FTP host"),
-    item("password", {"password": "p", "username": "secret-user"}, label="Typed username", types={"username": "password"}),
+    item("login", {"password": "p", "url": "ftp://files.example.net"}, label="FTP host"),
+    item("login", {"password": "p", "username": "secret-user"}, label="Typed username", types={"username": "password"}),
     item("wifi", {"ssid": "HomeNet", "authentication": "nopass"}, label="İstanbul Ağ"),
     item("recovery-code", {"value": "CODE-HIDDEN", "service": "Ørsted", "account": "acct@example.com"}, label="Recovery"),
     item("secure-note", {"value": "note-body"}, label="Résumé ǅ ﬀ", tags=["ⅷ", "Ⅸ"]),
@@ -461,7 +461,7 @@ for i in range(400):
     add("search", f"search-random-{i}", json.dumps(row, ensure_ascii=False), query=query)
 
 # In-memory values mutated after decoding (not revalidated by Swift helpers).
-value_seeds = [item("password", {"password": "p", "username": "synthetic-user"}),
+value_seeds = [item("login", {"password": "p", "username": "synthetic-user"}),
                item("deleted", {"password": "p"}, types={"password": "password"}, metadata={"chain.trash": marker()}),
                item("secure-note", {"value": json.dumps({"version": 1, "folders": [folder]})}, label="Chain folders", metadata={"chain.system": "folders"}, id=FOLDERS),
                item("totp", {"value": SEED}, label="synthetic otp")]
