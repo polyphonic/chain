@@ -18,6 +18,16 @@ Chain identifies Archive and the Recycle Bin by UUID. It recreates a missing Arc
 
 Chain keeps an encrypted copy before saving these changes. Opening an already prepared file leaves its bytes alone. AutoFill, agent requests, backup inspection and one-off list and search commands skip this setup. Agent grants live on the device and require a separate decision. After another editor saves the database, review and grant access again.
 
+## Fields and history in other editors
+
+The Apple library lists additional KeePass strings on supported active entries under **KeePass Fields**. Reveal or copy a value to read it. Chain checks the open file and entry revision and records that access. Edit these fields in the original editor. Chain excludes reserved names, OTP settings and passkey material from this list. A field name alone never authorizes an agent.
+
+Chain reads a supported `otpauth://totp/` URI in the native `otp` field. Even if the Chain descriptor is unreadable, an owner can generate a code from a valid URI on an active entry. That does not establish a login identity for AutoFill. Keep other OTP fields in their original editor. KeePassXC's `KPEX_PASSKEY_` attributes use a different key representation and credential ID encoding. Chain leaves those strings in place. Use a supported credential transfer for passkeys.
+
+For a field edit, Chain adds the previous entry to native `History` without nesting older history. Setup leaves history intact. Chain preserves `HistoryMaxItems` and `HistoryMaxSize` but does not enforce those limits or provide a history browser. Use another editor to inspect or prune old versions. The activity log records access, and encrypted snapshots hold earlier copies of the whole file.
+
+Chain uses UUIDs to look up entries and groups. It preserves `OverrideURL`, Auto-Type settings, placeholders and [field references](https://keepass.info/help/base/fieldrefs.html) as data. It does not run commands, type sequences or resolve references for disclosure. The password generator and search are Chain features. To recover a damaged database, restore an encrypted copy under a new name. If you need KeePass repair, work on a separate copy and compare the recovered groups and entries before using it.
+
 ## Why a `.chainlock` file appears
 
 When the CLI creates or saves `Personal.kdbx`, it uses an empty file beside it called `Personal.kdbx.chainlock`. Chain takes an exclusive operating system lock on that file while writing. The lock stays on the same file even as Chain replaces the encrypted database. A second local Chain writer has to wait and retry.
