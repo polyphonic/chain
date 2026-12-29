@@ -572,6 +572,9 @@ fn execute(request: Request) -> io::Result<Value> {
             }
             for (id, label) in session.entries() {
                 let parent = session.entry_group(id);
+                if search.as_ref().is_some_and(|q| !q.trim().is_empty()) && !session.entry_searchable(id) {
+                    continue;
+                }
                 if group.is_some() && group != parent {
                     continue;
                 }

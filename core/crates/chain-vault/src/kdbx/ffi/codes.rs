@@ -126,7 +126,7 @@ extern "C" fn chain_document_codes(
                 let Some(code) = code else { continue };
                 rows.push(
                     serde_json::json!({"id":id,"title":title,"period":code.0.period,
-                    "revision":revision}),
+                    "revision":revision, "excludedFromSearch":!session.entry_searchable(id)}),
                 );
                 if profiles.insert(id, code).is_some() {
                     return Err(invalid("Duplicate code identifier"));

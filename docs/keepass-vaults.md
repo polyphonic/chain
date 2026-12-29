@@ -94,6 +94,10 @@ chain --vault "$file" ls --group "$work"
 
 Use the ID returned by `group create` for `work`. `ls --group` lists direct entries only. `group rm` requires `--yes` and refuses the root and groups that still contain items or subgroups.
 
+On Mac, open a group’s shortcut menu and choose **Add Subgroup**. On iPhone or iPad, touch and hold the group. A new subgroup starts with its parent’s icon. Changing an icon later affects that group alone. Chain preserves native icon references and displays its own group symbols.
+
+For a text search, Chain uses the nearest explicit `EnableSearching` setting, starting with the entry’s own group. With no setting, search is enabled. You can still browse excluded entries directly. Search exclusion is a display preference and doesn’t revoke permissions. Chain preserves `EnableAutoType` and `DefaultAutoTypeSequence` and resolves them up the same tree. It doesn’t send keystrokes or run Auto-Type sequences.
+
 ## Attach a file to an existing entry
 
 Use `attachment add` for a native binary attachment up to 16 MiB. Chain takes the name from the source file and refuses a duplicate name. Use absolute paths. Inspect the entry again after saving to get the new revision, attachment names and byte counts.

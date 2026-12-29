@@ -5,7 +5,7 @@ mod ffi;
 mod groups;
 mod import;
 mod maintenance;
-pub use groups::{GroupChange, GroupInfo};
+pub use groups::{GroupChange, GroupInfo, GroupSettings};
 pub use archive::ArchivedEntry;
 pub use import::ImportPlan;
 mod records;

@@ -1,12 +1,73 @@
 mod common;
 
 use chain_engine::record::lifecycle::Action;
-use chain_vault::kdbx::{key, Session};
+use chain_vault::kdbx::{key, GroupChange, Session};
 use keepass::{db::EntryId, Database};
 use std::fs;
 
 const DESCRIPTOR: &str = "chain.v1.keepass.record";
 const REVISION: &str = "chain.v1.revision";
+
+#[test]
+fn new_subgroups_copy_the_icon_and_resolve_the_nearest_native_settings() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("inheritance.kdbx");
+    let master = common::password();
+    let factors = || key(&master, None).unwrap();
+    let mut db = Database::new();
+    let (parent, icon, hidden, visible) = {
+        let mut root = db.root_mut();
+        root.default_autotype_sequence = Some("{USERNAME}".into());
+        let mut parent = root.add_group();
+        parent.name = "Parent".into();
+        parent.enable_searching = Some(false);
+        parent.enable_autotype = Some(false);
+        let icon = parent.set_icon_custom_new(vec![1, 2, 3, 4]).id();
+        let mut child = parent.add_group();
+        child.name = "Original".into();
+        child.set_icon_builtin(24);
+        let hidden = child.add_entry().id().uuid();
+        let mut leaf = child.add_group();
+        leaf.enable_searching = Some(true);
+        leaf.default_autotype_sequence = Some("{TAB}".into());
+        let visible = leaf.add_entry().id().uuid();
+        (parent.id(), icon, hidden, visible)
+    };
+    db.save(&mut fs::File::create(&path).unwrap(), factors())
+        .unwrap();
+    let mut session = Session::open(&path, factors(), None).unwrap();
+    let id = uuid::Uuid::new_v4();
+    session
+        .change_group(GroupChange::Create {
+            parent: parent.uuid(),
+            id,
+            name: "New".into(),
+        })
+        .unwrap();
+    session.save_in(dir.path(), None).unwrap();
+    let session = Session::open(&path, factors(), None).unwrap();
+    assert!(!session.entry_searchable(hidden));
+    assert!(session.entry_searchable(visible));
+    let inherited = session.group_settings(id).unwrap();
+    assert!(!inherited.auto_type && !inherited.searching);
+    assert_eq!(inherited.default_sequence.as_deref(), Some("{USERNAME}"));
+    let leaf = session
+        .group_settings(session.entry_group(visible).unwrap())
+        .unwrap();
+    assert!(leaf.searching && !leaf.auto_type);
+    assert_eq!(leaf.default_sequence.as_deref(), Some("{TAB}"));
+    let db = Database::open(&mut fs::File::open(&path).unwrap(), factors()).unwrap();
+    let child = db.group(keepass::db::GroupId::from_uuid(id)).unwrap();
+    assert_eq!(child.parent().unwrap().id(), parent);
+    assert_eq!(child.custom_icon().unwrap().id(), icon);
+    assert!(child.enable_autotype.is_none() && child.enable_searching.is_none());
+    assert!(child.default_autotype_sequence.is_none());
+    let original = db.entry(EntryId::from_uuid(hidden)).unwrap();
+    assert_eq!(
+        original.parent().icon(),
+        Some(&keepass::db::Icon::BuiltIn(24))
+    );
+}
 
 #[test]
 fn damaged_siblings_only_block_changes_to_the_referenced_login() {

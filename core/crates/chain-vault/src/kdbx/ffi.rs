@@ -230,6 +230,7 @@ unsafe extern "C" fn chain_document_list(
                     .and_then(|r| r.field(name));
                 Some(serde_json::json!({
                     "id": id, "title": title, "groupID": group,
+                    "excludedFromSearch": !session.entry_searchable(id),
                     "nativeCodePeriod": if item.is_none() { codes::native_period(session, id) } else { None },
                     "loginAttachments": attachments,
                     // Older clients use this value to enable password editing.
@@ -487,6 +488,7 @@ extern "C" fn chain_document_groups(
                         (
                             order,
                             serde_json::json!({"id":g.id, "name":group.name,
+                            "parentID":group.parent().map(|p| p.id().uuid()).filter(|id| *id != session.root_id()),
                             "symbol":style.map_or("folder.fill", |(_, s)| s.symbol.as_str()),
                             "color":style.map_or("graphite", |(_, s)| s.color.as_str())}),
                         )
@@ -517,6 +519,20 @@ unsafe extern "C" fn chain_document_set_group_layout(
         session.set_group_layout(&styles)
     })
     .is_some()
+}
+
+#[no_mangle]
+unsafe extern "C" fn chain_document_create_subgroup(
+    session: &mut Session,
+    parent: *const c_char,
+    id: *const c_char,
+    name: *const c_char,
+) -> bool {
+    call(|| session.change_group(super::GroupChange::Create {
+        parent: unsafe { identifier(parent)? },
+        id: unsafe { identifier(id)? },
+        name: unsafe { text(name)? }.into(),
+    })).is_some()
 }
 
 #[no_mangle]

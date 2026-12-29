@@ -98,6 +98,7 @@ bool chain_document_groups(const ChainDocument *, void *context, void (*receive)
 // Complete ordered list of {id,symbol,color}. Preserved in encrypted database custom data.
 bool chain_document_set_group_layout(ChainDocument *, const uint8_t *groups, size_t length);
 bool chain_document_group_change(ChainDocument *, const char *action, const char *id, const char *name);
+bool chain_document_create_subgroup(ChainDocument *, const char *parent, const char *id, const char *name);
 bool chain_document_assign_group(ChainDocument *, const char *id, const char *revision, const char *destination);
 bool chain_document_add(ChainDocument *, const char *title, const char *username,
                         const uint8_t *password, size_t length);

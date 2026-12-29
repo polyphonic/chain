@@ -748,10 +748,27 @@ impl Portable {
                 }
                 let (xml, _) = keepass::project_entry_xml(&model).map_err(|_| structure())?;
                 let fragment = parse(std::str::from_utf8(&xml).map_err(|_| structure())?)?;
-                edits.push(insert_at_end(
-                    group_node(&doc, *parent)?,
-                    markup(group_node(&fragment, *id)?).to_owned(),
-                )?);
+                let parent = group_node(&doc, *parent)?;
+                let new_group = group_node(&fragment, *id)?;
+                let mut child_xml = markup(new_group).to_owned();
+                if !reserved && parent.parent().is_some_and(|node| node.has_tag_name("Group")) {
+                    // KeePass icons are explicit references, unlike the tristate
+                    // flags. Copy a subgroup's initial icon without duplicating art.
+                    let mut icon = String::new();
+                    for key in ["IconID", "CustomIconUUID"] {
+                        if let Some(node) = child(parent, key)? {
+                            let value = node.text().unwrap_or_default();
+                            if !value.is_empty() {
+                                icon.push_str(&format!("<{key}>{}</{key}>", escape(value)));
+                            }
+                        }
+                    }
+                    if !icon.is_empty() {
+                        let position = required(new_group, "Name")?.range().end - new_group.range().start;
+                        child_xml.insert_str(position, &icon);
+                    }
+                }
+                edits.push(insert_at_end(parent, child_xml)?);
             }
             Rename { id, name } => {
                 let group = group_node(&doc, *id)?;

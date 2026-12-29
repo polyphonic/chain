@@ -55,6 +55,14 @@ pub struct GroupInfo {
     pub id: Uuid,
     pub path: String,
 }
+
+/// Effective settings are resolved independently. No inherited setting is
+/// written back to a child, so subsequent parent edits still take effect.
+pub struct GroupSettings {
+    pub searching: bool,
+    pub auto_type: bool,
+    pub default_sequence: Option<String>,
+}
 pub enum GroupChange {
     Create {
         parent: Uuid,
@@ -76,6 +84,39 @@ pub enum GroupChange {
 }
 
 impl Session {
+    pub fn group_settings(&self, group: Uuid) -> Option<GroupSettings> {
+        let mut next = Some(GroupId::from_uuid(group));
+        let (mut searching, mut auto_type, mut default_sequence) = (None, None, None);
+        while let Some(id) = next {
+            let current = self.database.group(id)?;
+            searching = searching.or(current.enable_searching);
+            auto_type = auto_type.or(current.enable_autotype);
+            if default_sequence.is_none() {
+                default_sequence = current.default_autotype_sequence.as_ref()
+                    .filter(|s| !s.is_empty()).cloned();
+            }
+            next = current.parent().map(|p| p.id());
+        }
+        Some(GroupSettings {
+            searching: searching.unwrap_or(true),
+            auto_type: auto_type.unwrap_or(true),
+            default_sequence,
+        })
+    }
+
+    pub fn entry_searchable(&self, id: Uuid) -> bool {
+        let Some(entry) = self.database.entry(EntryId::from_uuid(id)) else { return false };
+        let mut next = Some(entry.parent().id());
+        while let Some(id) = next {
+            let Some(group) = self.database.group(id) else { return false };
+            if let Some(enabled) = group.enable_searching {
+                return enabled;
+            }
+            next = group.parent().map(|p| p.id());
+        }
+        true
+    }
+
     pub(super) fn group_path(&self, id: Uuid) -> io::Result<Vec<String>> {
         let bin = self.database.recycle_bin().map(|b| b.id());
         let archive = super::archive::group(&self.database)?;

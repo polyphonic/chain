@@ -477,6 +477,7 @@ pub struct Row {
     pub filter_label: &'static str,
     pub title: String,
     /// Approved search metadata only. Never render these strings in the list.
+    pub searchable: bool,
     pub search: zeroize::Zeroizing<Vec<String>>,
     pub kind: String,
     pub collection: Option<crate::browser::Section>,
@@ -616,9 +617,10 @@ impl Library {
                         .as_ref()
                         .is_none_or(|kind| kind == row.filter_in(self.section))
                     && (query.is_empty()
-                        || chain_engine::record::search::matches_candidates(&row.search, &query)
-                            .unwrap_or(false)
-                        || row.kind.to_lowercase().contains(&query))
+                        || (row.searchable
+                            && (chain_engine::record::search::matches_candidates(&row.search, &query)
+                                .unwrap_or(false)
+                                || row.kind.to_lowercase().contains(&query))))
             })
             .map(|(i, _)| i)
             .collect();
