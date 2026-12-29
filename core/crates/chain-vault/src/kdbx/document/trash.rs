@@ -1,5 +1,4 @@
 use super::*;
-use crate::kdbx::GroupChange;
 
 impl Portable {
     pub(in crate::kdbx) fn trash_location(
@@ -26,11 +25,7 @@ impl Portable {
                     ));
                 }
                 let bin = Uuid::new_v4();
-                self.group_change(&GroupChange::Create {
-                    parent: database.root().id().uuid(),
-                    id: bin,
-                    name: "Recycle Bin".into(),
-                })?;
+                self.add_reserved_group(database.root().id().uuid(), bin, "Deleted")?;
                 let doc = parse(&self.xml)?;
                 let meta = required(doc.root_element(), "Meta")?;
                 let mut edits = Vec::new();
@@ -57,10 +52,11 @@ impl Portable {
             if Some(entry.parent().id()) != bin {
                 return Ok(());
             }
+            let archive = crate::kdbx::archive::group(database)?;
             let original = entry.previous_parent().filter(|g| {
                 let mut current = Some(g.id());
                 while let Some(group) = current {
-                    if Some(group) == bin {
+                    if Some(group) == bin || Some(group) == archive {
                         return false;
                     }
                     current = database

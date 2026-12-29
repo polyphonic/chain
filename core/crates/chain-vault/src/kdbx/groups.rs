@@ -76,11 +76,15 @@ pub enum GroupChange {
 }
 
 impl Session {
-    fn group_path(&self, id: Uuid) -> io::Result<Vec<String>> {
+    pub(super) fn group_path(&self, id: Uuid) -> io::Result<Vec<String>> {
         let bin = self.database.recycle_bin().map(|b| b.id());
+        let archive = super::archive::group(&self.database)?;
         let mut next = Some(GroupId::from_uuid(id));
         let mut names = Vec::new();
         while let Some(id) = next {
+            if Some(id) == archive {
+                return Err(invalid("Choose a group outside Archive"));
+            }
             if Some(id) == bin {
                 return Err(invalid("Choose a group outside the Recycle Bin"));
             }
@@ -116,6 +120,11 @@ impl Session {
         groups
     }
     pub fn change_group(&mut self, change: GroupChange) -> io::Result<()> {
+        if let GroupChange::Create { name, .. } | GroupChange::Rename { name, .. } = &change {
+            if ["Archive", "Deleted", "Categories"].iter().any(|reserved| name.trim().eq_ignore_ascii_case(reserved)) {
+                return Err(invalid("Archive, Deleted and Categories are reserved folder names"));
+            }
+        }
         let mut candidate = self.portable.clone();
         let mut reviewed = None;
         match &change {

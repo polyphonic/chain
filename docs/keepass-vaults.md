@@ -42,7 +42,7 @@ Run these commands in a terminal for a hidden password prompt, or pass `--stdin-
   "record": {
     "version": 1,
     "label": "Example",
-    "category": "password",
+    "category": "login",
     "fields": { "username": "fixture", "password": "synthetic-item" }
   }
 }

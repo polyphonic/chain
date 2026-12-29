@@ -55,7 +55,7 @@ impl Matches {
             }
             match session.record(id) {
                 Ok(item)
-                    if matches!(item.summary.category, Category::Password | Category::Totp) =>
+                    if matches!(item.summary.category, Category::Login | Category::Totp) =>
                 {
                     bytes += item.encode().len();
                     if bytes > 16 * 1024 * 1024 {
@@ -135,7 +135,7 @@ impl Session {
         let mut labels = HashSet::new();
         for (_, row) in &input.records {
             labels.insert(csv::title_key(&row.label));
-            if row.category == Category::Password {
+            if row.category == Category::Login {
                 if let Some(user) = row.fields.get("username").filter(|s| !s.is_empty()) {
                     let next = format!("{} ({user})", row.label);
                     if next.len() <= 256 {
@@ -181,7 +181,7 @@ impl Session {
                     (status, prior) = matches.classify(&item);
                 }
             }
-            if item.summary.category == Category::Password && status != "conflict" {
+            if item.summary.category == Category::Login && status != "conflict" {
                 let id = prior.unwrap_or(&item).summary.id.clone();
                 logins.insert(n, (id, item.summary.label.clone()));
             }

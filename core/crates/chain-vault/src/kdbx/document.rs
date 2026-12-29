@@ -258,14 +258,43 @@ impl Portable {
         Ok(())
     }
     pub(super) fn change(&mut self, id: Uuid, previous: &Item, next: &Item) -> io::Result<()> {
-        let old = Image::new(previous)?;
-        let new = Image::new(next)?;
+        let mut old = Image::new(previous)?;
+        let mut new = Image::new(next)?;
         let doc = parse(&self.xml)?;
         let entry = find_entry(&doc, id)?;
         let mut edits = Vec::new();
         let mut additions = String::new();
         let mut pool = Vec::new();
-        let external = keyed(entry, "String", records::DESCRIPTOR)?.is_none();
+        let descriptor = keyed(entry, "String", records::DESCRIPTOR)?;
+        let external = descriptor.is_none();
+        if let Some(field) = descriptor.filter(|_| old.wallet && new.wallet) {
+            let node = required(field, "Value")?;
+            let raw = node.text().ok_or_else(structure)?;
+            let decoded;
+            let text = if node.attribute("Protected").is_some_and(|s| s.eq_ignore_ascii_case("true")) {
+                decoded = Zeroizing::new(STANDARD.decode(raw).map_err(|_| structure())?);
+                std::str::from_utf8(&decoded).map_err(|_| structure())?
+            } else { raw };
+            old.keep_wallet_bindings(text)?;
+            new.keep_wallet_bindings(text)?;
+        }
+        if old.expiry != new.expiry {
+            let times = required(entry, "Times")?;
+            let mut missing = String::new();
+            let mut update = |name: &str, value: &str| -> io::Result<()> {
+                if let Some(node) = child(times, name)? {
+                    edits.push(plain_body(node, value)?);
+                } else {
+                    missing.push_str(&format!("<{name}>{value}</{name}>"));
+                }
+                Ok(())
+            };
+            update("Expires", if new.expiry.is_some() { "True" } else { "False" })?;
+            if let Some(seconds) = new.expiry {
+                update("ExpiryTime", &STANDARD.encode((seconds + 62_135_596_800).to_le_bytes()))?;
+            }
+            if !missing.is_empty() { edits.push(insert_at_end(times, missing)?); }
+        }
         for (name, value) in &new.fields {
             let field = keyed(entry, "String", name)?;
             // A document-only entry from another editor may omit Notes or
@@ -613,9 +642,12 @@ impl Portable {
     }
 
     pub(super) fn set_group_layout(&mut self, json: &str) -> io::Result<()> {
+        self.set_custom_data(super::groups::LAYOUT_KEY, json)
+    }
+
+    pub(super) fn set_custom_data(&mut self, key: &str, json: &str) -> io::Result<()> {
         let doc = parse(&self.xml)?;
         let meta = required(doc.root_element(), "Meta")?;
-        let key = super::groups::LAYOUT_KEY;
         let fragment = format!(
             "<Item><Key>{key}</Key><Value>{}</Value></Item>",
             escape(json)
@@ -632,6 +664,14 @@ impl Portable {
     }
 
     pub(super) fn group_change(&mut self, change: &super::GroupChange) -> io::Result<()> {
+        self.edit_group(change, false)
+    }
+
+    pub(super) fn add_reserved_group(&mut self, parent: Uuid, id: Uuid, name: &str) -> io::Result<()> {
+        self.edit_group(&super::GroupChange::Create { parent, id, name: name.into() }, true)
+    }
+
+    fn edit_group(&mut self, change: &super::GroupChange, reserved: bool) -> io::Result<()> {
         use super::GroupChange::*;
         let doc = parse(&self.xml)?;
         let now = timestamp();
@@ -639,11 +679,15 @@ impl Portable {
         match change {
             Create { parent, id, name } => {
                 let mut model = Database::new();
-                model
-                    .root_mut()
+                let mut root = model.root_mut();
+                let mut group = root
                     .add_group_with_id(keepass::db::GroupId::from_uuid(*id))
-                    .map_err(|_| structure())?
-                    .name = name.clone();
+                    .map_err(|_| structure())?;
+                group.name = name.clone();
+                if reserved {
+                    group.enable_searching = Some(false);
+                    group.enable_autotype = Some(false);
+                }
                 let (xml, _) = keepass::project_entry_xml(&model).map_err(|_| structure())?;
                 let fragment = parse(std::str::from_utf8(&xml).map_err(|_| structure())?)?;
                 edits.push(insert_at_end(
@@ -774,7 +818,7 @@ mod tests {
             "<String><Key>URL</Key><Value> </Value></String>",
             "<String><Key>URL</Key><Value Ref='0'/></String>",
             "<String><Key>URL</Key><Value/><Value/></String>",
-            "<String><Key>Chain.bank</Key><Value/></String>",
+            "<String><Key>bank</Key><Value/></String>",
             &blank.repeat(2),
         ] {
             let mut doc = with_field(field);
@@ -830,7 +874,7 @@ mod tests {
         };
         let login = Interchange::new(
             "Untitled",
-            Category::Password,
+            Category::Login,
             Map(vec![("password".into(), "synthetic-old".into())]),
             vec![],
             Map::default(),

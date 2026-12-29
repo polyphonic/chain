@@ -12,6 +12,9 @@ use serde_json::Value as Json;
 use std::{collections::BTreeMap, io};
 
 pub(super) const DESCRIPTOR: &str = "chain.v1.keepass.record";
+// This property travels with the Keychain record and wire format only.
+// KDBX has one authoritative pair: Times/Expires and Times/ExpiryTime.
+pub(super) const ENTRY_EXPIRY: &str = "entryExpiryV1";
 pub(super) const STANDARD_FIELDS: [&str; 4] = ["Password", "UserName", "URL", "Notes"];
 #[derive(Serialize, Deserialize, PartialEq, Eq)]
 enum Binding {
@@ -22,37 +25,115 @@ enum Binding {
 
 #[derive(PartialEq, Eq)]
 pub(super) struct Image {
+    pub(super) wallet: bool,
+    pub(super) expiry: Option<i64>,
     pub(super) descriptor: String,
     pub(super) fields: BTreeMap<String, Value<String>>,
     pub(super) binaries: BTreeMap<String, Vec<u8>>,
     pub(super) tags: Vec<String>,
 }
 
-// Preserve the native names of standard fields. Namespace every other
-// name so a Chain custom field named "Title" cannot overwrite the entry title.
-fn field_name(category: Category, key: &str) -> String {
+fn custom_name(metadata: &record::Map<record::Value>, key: &str) -> Option<String> {
+    let id = uuid::Uuid::parse_str(key.strip_prefix("cf_")?).ok()?;
+    let app = metadata.get("chain")?.as_object()?;
+    let record::Value::Array(labels) = app.get("customFieldsV1")? else { return None };
+    let label = labels.iter().find_map(|field| {
+        let field = field.as_object()?;
+        if uuid::Uuid::parse_str(field.get("id")?.as_str()?).ok()? != id {
+            return None;
+        }
+        field.get("label")?.as_str()
+    })?.trim();
+    if label.is_empty() || label.len() > 64 || label.chars().any(char::is_control) {
+        return None;
+    }
+    Some(safe_name(label))
+}
+
+// A label must never turn a custom field into an instruction for another client.
+fn safe_name(name: &str) -> String {
+    let lower = name.to_lowercase();
+    if matches!(lower.as_str(), "title" | "username" | "password" | "url" | "notes" | "otp")
+        || ["chain.", "kpex_", "keepass", "timeotp-", "hmacotp-", "totp ", "autotype", "custom: "]
+            .iter().any(|prefix| lower.starts_with(prefix))
+    {
+        format!("Custom: {name}")
+    } else {
+        name.to_owned()
+    }
+}
+
+fn field_name(category: Category, key: &str, metadata: &record::Map<record::Value>) -> String {
+    let file = || metadata.get("chain").and_then(record::Value::as_object)
+        .and_then(|app| app.get("kind")).and_then(record::Value::as_str) == Some("file");
     match (category, key) {
-        (Category::Password, "otp") => "otp".into(),
+        (Category::Login, "otp") => "otp".into(),
         (_, "username") => "UserName".into(),
         (_, "password")
-        | (Category::ApiKey | Category::RecoveryCode | Category::VaultPassword, "value") => {
+        | (Category::Secret | Category::ApiKey | Category::RecoveryCode | Category::VaultPassword, "value") => {
             "Password".into()
         }
         (_, "url") => "URL".into(),
+        (Category::SecureNote, "value") if file() => "File name".into(),
         (Category::SecureNote, "value") => "Notes".into(),
-        (Category::SecureNote, "notes") => "Chain.notes".into(),
+        (Category::SecureNote, "notes") if !file() => "Additional notes".into(),
         (_, "notes") => "Notes".into(),
-        _ => format!("Chain.{key}"),
+        (Category::Card, "number") => "Card number".into(),
+        (Category::Card, "cardType") => "Card type".into(),
+        (Category::Card, "cardholder") => "Name on card".into(),
+        (_, "expiry") => "Expiry".into(),
+        (_, "securityCode") => "Security code".into(),
+        (_, "bankAccountID") => "Bank account UUID".into(),
+        (_, "variableName") => "Variable name".into(),
+        (_, "accountNumber") => "Account number".into(),
+        (_, "routingNumber") => "Routing number".into(),
+        (_, "licenseKey") => "License key".into(),
+        (_, "accessKeyID") => "Access key ID".into(),
+        (_, "secretKey") => "Secret key".into(),
+        (Category::WalletRecovery, field) => match field {
+            "value" | "recoveryPhrase" => "Recovery phrase",
+            "mnemonicPassphrase" => "Mnemonic passphrase",
+            "privateKey" => "Private key",
+            "phraseFormat" => "Recovery phrase format",
+            "keyFormat" => "Private key format",
+            "network" => "Blockchain",
+            "address" => "Wallet address",
+            "wallet" => "Wallet",
+            "ens" => "ENS",
+            "sns" => "SNS",
+            _ => return custom_name(metadata, key).unwrap_or_else(|| safe_name(key)),
+        }.into(),
+        _ => custom_name(metadata, key).unwrap_or_else(|| safe_name(key)),
     }
 }
 
 impl Image {
+    // An existing V1 wallet may use the logical key as its native attribute
+    // name. Keep those bindings on ordinary edits, including Archive moves.
+    pub(super) fn keep_wallet_bindings(&mut self, original: &str) -> io::Result<()> {
+        let old: Json = serde_json::from_str(original).map_err(|_| invalid_descriptor())?;
+        let mut body: Json = serde_json::from_str(&self.descriptor)?;
+        for key in ["value", "recoveryPhrase", "mnemonicPassphrase", "privateKey", "phraseFormat",
+                    "keyFormat", "network", "address", "wallet", "ens", "sns"] {
+            if old["fields"][key]["Text"].as_str() != Some(key) { continue; }
+            let Some(native) = body["fields"][key]["Text"].as_str() else { continue };
+            if native == key { continue; }
+            let value = self.fields.remove(native).ok_or_else(invalid_descriptor)?;
+            if self.fields.insert(key.to_owned(), value).is_some() { return Err(invalid_descriptor()); }
+            body["fields"][key]["Text"] = key.into();
+        }
+        self.descriptor = serde_json::to_string(&body)?;
+        Ok(())
+    }
+
     pub(super) fn new(item: &Item) -> io::Result<Self> {
         if item.storage_policy() == StoragePolicy::LocalOnly {
             return Err(invalid("This record requires device-only custody"));
         }
         let category = if item.summary.category == Category::Deleted {
             record::trash_marker(item).map_err(edit_error)?.category
+        } else if item.summary.category == Category::Archived {
+            record::lifecycle::archive_marker(item).map_err(edit_error)?.0
         } else {
             item.summary.category
         };
@@ -81,10 +162,11 @@ impl Image {
                 }
                 Binding::Binary(filename)
             } else {
-                let native = field_name(category, name);
+                let native = field_name(category, name, &item.metadata);
                 // Keep the native Password field protected even for categories
                 // whose presentation rules allow the owner to display a value.
-                let field = if kind.concealed() || native == "Password" {
+                let field = if kind.concealed() || chain_engine::policy::default_field_type(category, name).concealed()
+                    || matches!(native.as_str(), "Password" | "Notes" | "Additional notes") {
                     Value::protected(value.clone())
                 } else {
                     Value::unprotected(value.clone())
@@ -108,6 +190,15 @@ impl Image {
         descriptor["fields"] = serde_json::to_value(bindings)?;
         let obj = descriptor.as_object_mut().ok_or_else(invalid_descriptor)?;
         obj.remove("tags");
+        let expiry = match item.metadata.get(ENTRY_EXPIRY) {
+            None => None,
+            Some(record::Value::Integer(s @ -62_135_596_800..=253_402_300_799)) => Some(*s),
+            _ => return Err(invalid("Invalid entry expiry")),
+        };
+        if let Some(metadata) = obj.get_mut("metadata").and_then(Json::as_object_mut) {
+            metadata.remove(ENTRY_EXPIRY);
+            if metadata.is_empty() { obj.remove("metadata"); }
+        }
         let summary = obj["summary"]
             .as_object_mut()
             .ok_or_else(invalid_descriptor)?;
@@ -115,6 +206,8 @@ impl Image {
             summary.remove(native);
         }
         Ok(Self {
+            wallet: category == Category::WalletRecovery,
+            expiry,
             descriptor: serde_json::to_string(&descriptor)?,
             fields,
             binaries,
@@ -123,6 +216,12 @@ impl Image {
     }
 
     fn apply(self, mut entry: EntryMut<'_>) {
+        if let Some(seconds) = self.expiry {
+            let epoch = keepass::db::Times::epoch();
+            let delta = std::time::Duration::from_secs(seconds.unsigned_abs());
+            entry.times.expiry = if seconds < 0 { epoch - delta } else { epoch + delta };
+            entry.times.expires = Some(true);
+        }
         for (name, value) in self.fields {
             entry.set(name, value);
         }
@@ -139,10 +238,21 @@ fn invalid_descriptor() -> io::Error {
 }
 
 pub(super) fn is_managed(entry: &EntryRef<'_>) -> bool {
-    entry.fields.contains_key(DESCRIPTOR)
+    entry.fields.contains_key(DESCRIPTOR) || future_descriptor(entry)
+}
+
+fn future_descriptor(entry: &EntryRef<'_>) -> bool {
+    entry.fields.keys().any(|name| {
+        name != DESCRIPTOR && name.strip_prefix("chain.v")
+            .and_then(|suffix| suffix.strip_suffix(".keepass.record"))
+            .is_some_and(|version| !version.is_empty() && version.bytes().all(|b| b.is_ascii_digit()))
+    })
 }
 
 pub(super) fn read(entry: &EntryRef<'_>) -> io::Result<Item> {
+    if future_descriptor(entry) {
+        return Err(invalid("Open this entry with a compatible version of Chain"));
+    }
     let mut body: Json =
         serde_json::from_str(entry.get(DESCRIPTOR).ok_or_else(invalid_descriptor)?)
             .map_err(|_| invalid_descriptor())?;
@@ -153,6 +263,7 @@ pub(super) fn read(entry: &EntryRef<'_>) -> io::Result<Item> {
     )
     .map_err(|_| invalid_descriptor())?;
     let mut fields = serde_json::Map::new();
+    let owns_notes = bindings.values().any(|b| matches!(b, Binding::Text(key) if key == "Notes"));
     let otp = if bindings.values().any(|b| *b == Binding::Otp) {
         Some(
             record::totp_from_uri(entry.get("otp").ok_or_else(invalid_descriptor)?)
@@ -163,7 +274,16 @@ pub(super) fn read(entry: &EntryRef<'_>) -> io::Result<Item> {
     };
     for (name, binding) in bindings {
         let value = match binding {
-            Binding::Text(key) => entry.get(&key).ok_or_else(invalid_descriptor)?.to_owned(),
+            Binding::Text(key) => {
+                // Other editors can remove optional native strings completely.
+                if matches!((name.as_str(), key.as_str()), ("notes", "Notes") | ("otp", "otp") |
+                    ("url", "URL") | ("username", "UserName"))
+                    && entry.get(&key).is_none() {
+                    if let Some(types) = body["fieldTypes"].as_object_mut() { types.remove(&name); }
+                    continue;
+                }
+                entry.get(&key).ok_or_else(invalid_descriptor)?.to_owned()
+            }
             Binding::Binary(filename) => {
                 let data = entry
                     .attachment_by_name(&filename)
@@ -197,6 +317,29 @@ pub(super) fn read(entry: &EntryRef<'_>) -> io::Result<Item> {
         };
         fields.insert(name, Json::String(value));
     }
+    // A descriptor says which fields Chain last wrote. It is not an inventory
+    // of the fields that may exist after a save in another editor.
+    if !owns_notes && !fields.contains_key("notes") {
+        if let Some(notes) = entry.get("Notes").filter(|s| !s.is_empty()) {
+            fields.insert("notes".into(), notes.into());
+        }
+    }
+    if body["summary"]["category"] == "login" {
+        for (name, key) in [("username", "UserName"), ("url", "URL"), ("otp", "otp")] {
+            if fields.contains_key(name) { continue; }
+            let Some(value) = entry.get(key).filter(|s| !s.is_empty()) else { continue };
+            if name == "otp" {
+                if record::totp_from_uri(value).is_err() { continue; }
+                body["fieldTypes"][name] = "mfa".into();
+            } else if entry.fields[key].is_protected() {
+                body["fieldTypes"][name] = "password".into();
+            }
+            fields.insert(name.into(), value.into());
+        }
+    }
+    if body["fieldTypes"].as_object().is_some_and(|t| t.is_empty()) {
+        body.as_object_mut().ok_or_else(invalid_descriptor)?.remove("fieldTypes");
+    }
     let created = entry.times.creation.ok_or_else(invalid_descriptor)?;
     let modified = entry.times.last_modification.unwrap_or(created);
     body["summary"]["label"] = entry.get_title().ok_or_else(invalid_descriptor)?.into();
@@ -208,6 +351,19 @@ pub(super) fn read(entry: &EntryRef<'_>) -> io::Result<Item> {
         record::date::encode(modified.and_utc().timestamp() as f64).into();
     body["fields"] = Json::Object(fields);
     body["tags"] = serde_json::to_value(&entry.tags)?;
+    if let Some(metadata) = body.get_mut("metadata").and_then(Json::as_object_mut) {
+        metadata.remove(ENTRY_EXPIRY);
+    }
+    if entry.times.expires == Some(true) {
+        body["metadata"][ENTRY_EXPIRY] = entry.times.expiry.and_utc().timestamp().into();
+    }
+    // A native edit can add or remove the only metadata or typed field.
+    // Never coerce an unknown version or a device-only schema.
+    if matches!(body["schemaVersion"].as_i64(), Some(1..=3)) {
+        body["schemaVersion"] = if body["metadata"].as_object().is_some_and(|m| !m.is_empty()) {
+            3
+        } else if body.get("fieldTypes").is_some() { 2 } else { 1 }.into();
+    }
     let item = Item::decode(&serde_json::to_vec(&body)?).map_err(edit_error)?;
     if item.metadata.get("chain").and_then(|m| m.as_object()).is_some_and(|m| m.contains("nativeFileV1")) {
         let name = record::presentation::native_file(&item).ok_or_else(invalid_descriptor)?;
@@ -244,17 +400,17 @@ pub(super) fn transfer_fields(
         .fields
         .0
         .iter()
-        .map(|(name, _)| (field_name(Category::Password, name), name.clone()))
+        .map(|(name, _)| (field_name(out.category, name, &out.metadata), name.clone()))
         .collect::<std::collections::HashMap<_, _>>();
     for (key, value) in &entry.fields {
         if let Some(name) = known.get(key) {
-            if value.is_protected()
+            if key != "Notes" && value.is_protected()
                 && !out
                     .field_types
                     .get(name)
                     .is_some_and(|kind| kind.concealed())
             {
-                let kind = chain_engine::policy::default_field_type(Category::Password, name);
+                let kind = chain_engine::policy::default_field_type(out.category, name);
                 if !kind.concealed() {
                     out.field_types.insert(name, FieldType::Password);
                 }

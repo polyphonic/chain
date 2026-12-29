@@ -193,11 +193,15 @@ unsafe extern "C" fn chain_document_list(
     receive: extern "C" fn(*mut c_void, *const u8, usize),
 ) -> bool {
     call(|| {
-        let rows: Vec<_> = session
+        let mut rows: Vec<_> = session
             .entries()
             .into_iter()
-            .map(|(id, title)| {
-                let item = session.record(id).ok();
+            .filter_map(|(id, title)| {
+                let item = match session.library_record(id) {
+                    Ok(None) => return None,
+                    Ok(item) => item,
+                    Err(_) => None,
+                };
                 let category = item.as_ref().map(|r| r.summary.category);
                 let trash = item.as_ref().and_then(|r| record::trash_marker(r).ok());
                 let group = session.entry_group(id).filter(|id| *id != session.root_id());
@@ -211,7 +215,7 @@ unsafe extern "C" fn chain_document_list(
                         // File previews and multipart key exports have a separate,
                         // reviewed path. Only list additional binaries here.
                         let bound: Vec<_> = r.fields.0.iter()
-                            .filter(|(key, _)| r.summary.category != Category::Password && r.field_type(key) == FieldType::Attachment)
+                            .filter(|(key, _)| r.summary.category != Category::Login && r.field_type(key) == FieldType::Attachment)
                             .filter_map(|(_, value)| record::validate::attachment(value).ok().map(|a| a.0))
                             .collect();
                         Some(session.attachments(id).ok()?.into_iter()
@@ -223,11 +227,11 @@ unsafe extern "C" fn chain_document_list(
                     && r.summary.category == Category::RecoveryCode && r.storage_policy() != StoragePolicy::LocalOnly);
                 let hint = |name: &str| recovery.filter(|r| r.field_type(name) == FieldType::Plaintext)
                     .and_then(|r| r.field(name));
-                serde_json::json!({
+                Some(serde_json::json!({
                     "id": id, "title": title, "groupID": group,
                     "loginAttachments": attachments,
                     // Older clients use this value to enable password editing.
-                    "revision": revision.as_ref().filter(|_| category == Some(Category::Password)),
+                    "revision": revision.as_ref().filter(|_| category == Some(Category::Login)),
                     "recordRevision": revision, "category": category.map(record::category_name),
                     "originalCategory": trash.as_ref().map(|t| record::category_name(t.category)),
                     "deletedSeconds": trash.as_ref().map(|t| t.deleted_at),
@@ -241,9 +245,13 @@ unsafe extern "C" fn chain_document_list(
                         && r.storage_policy() != StoragePolicy::LocalOnly).map(|r| &r.tags),
                     "linkedLoginID": item.as_ref().and_then(|r| r.summary.linked_login_id.as_ref()),
                     "favorite": item.as_ref().and_then(|r| record::is_favorite(r).ok()).unwrap_or(false)
-                })
+                }))
             })
             .collect();
+        rows.extend(session.archived_entries()?.into_iter().map(|row| serde_json::json!({
+            "id": row.id, "title": row.title, "category": "archived", "favorite": false,
+            "recordRevision": row.revision, "originalCategory": record::category_name(row.category)
+        })));
         let bytes = serde_json::to_vec(&rows)?;
         receive(context, bytes.as_ptr(), bytes.len());
         Ok(())
@@ -315,13 +323,13 @@ unsafe extern "C" fn chain_document_login_attachment(
 fn wallet_category(category: Category) -> bool {
     matches!(
         category,
-        Category::Password
+        Category::Login
+            | Category::Secret
             | Category::ApiKey
             | Category::SecureNote
             | Category::Totp
             | Category::Passkey
-            | Category::CreditCard
-            | Category::DebitCard
+            | Category::Card
             | Category::WalletRecovery
             | Category::BankAccount
             | Category::LoyaltyCard
@@ -440,7 +448,7 @@ fn full_owner_records_exclude_recovery_codes_and_system_categories() {
         assert!(!wallet_category(category));
     }
     for category in [
-        Category::CreditCard,
+        Category::Card,
         Category::SoftwareLicense,
         Category::Wifi,
         Category::DatabaseConnection,
@@ -663,6 +671,8 @@ unsafe extern "C" fn chain_document_transition(
             }
             "favorite.add" => Action::Favorite(true),
             "favorite.remove" => Action::Favorite(false),
+            "archive.move" => Action::Archive,
+            "archive.restore" => Action::Unarchive,
             "trash.move" => Action::Trash,
             "trash.restore" => Action::Restore,
             "recovery.consume" => Action::ConsumeRecoveryCode,

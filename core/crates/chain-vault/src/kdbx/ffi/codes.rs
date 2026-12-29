@@ -32,7 +32,7 @@ fn profile(item: &record::Item) -> Option<Code> {
     }
     let mut profile = match item.summary.category {
         Category::Totp => validate::totp_from_item(item),
-        Category::Password if item.field_type("otp") == FieldType::Mfa => {
+        Category::Login if item.field_type("otp") == FieldType::Mfa => {
             let value = item.field("otp")?;
             if value.starts_with("otpauth://") {
                 validate::totp_from_uri(value)
