@@ -402,7 +402,7 @@ class KeePassWorkspaceTests(Harness):
                            capture_output=True, text=True, check=True, timeout=30)
         test = getattr(self, self._testMethodName)
         if getattr(test, "inline_login", False):
-            add("add", record={"version": 2, "label": "Test login", "category": "password", "tags": ["Sample"],
+            add("add", record={"version": 2, "label": "Test login", "category": "login", "tags": ["Sample"],
                                "fields": {"otp": "JBSWY3DPEHPK3PXP", "password": "synthetic-only-password"},
                                "fieldTypes": {"otp": "mfa"}})
         for name, title, data in getattr(test, "files", []):

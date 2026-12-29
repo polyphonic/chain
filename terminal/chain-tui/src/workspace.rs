@@ -226,14 +226,15 @@ pub(crate) fn heading(app: &App, title: &str) -> Text {
 pub fn categories(include_passkey: bool) -> Vec<chain_engine::policy::Category> {
     use chain_engine::policy::Category::*;
     let mut kinds = vec![
-        Password,
+        Login,
         SecureNote,
         ApiKey,
+        Secret,
         Totp,
         Wifi,
         RecoveryCode,
-        CreditCard,
-        DebitCard,
+        Card,
+
         WalletRecovery,
         LoyaltyCard,
         DriversLicense,
@@ -513,6 +514,9 @@ impl Row {
 
     pub(crate) fn belongs_to(&self, section: crate::browser::Section) -> bool {
         use crate::browser::Section;
+        if self.collection == Some(Section::Archive) {
+            return section == Section::Archive;
+        }
         if self.deleted || section == Section::Deleted {
             return self.deleted && section == Section::Deleted;
         }
@@ -613,7 +617,7 @@ impl Library {
             .enumerate()
             .filter(|(_, row)| {
                 row.belongs_to(crate::browser::SECTIONS[self.section])
-                    && (row.deleted || self.scopes[self.scope].matches(row))
+                    && (!self.can_filter() || self.scopes[self.scope].matches(row))
                     && self
                         .kind_filter
                         .as_ref()
@@ -661,6 +665,7 @@ impl Library {
                 | Section::Review
                 | Section::Activity
                 | Section::Agents
+                | Section::Archive
                 | Section::Deleted
         )
     }
@@ -679,8 +684,10 @@ impl Library {
                 use crate::browser::{Section, SECTIONS};
                 match SECTIONS[self.section] {
                     Section::Overview => {
-                        return overview(self.rows.iter().map(|r| (r.deleted, r.favorite, r.key)))
+                        return overview(self.rows.iter().filter(|r| r.collection != Some(Section::Archive))
+                            .map(|r| (r.deleted, r.favorite, r.key)))
                     }
+                    Section::Archive => return "Archived items stay here until you restore them.".into(),
                     Section::Activity => {
                         return "Press Enter to review recent access on this device.".into()
                     }

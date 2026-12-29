@@ -524,7 +524,7 @@ mod tests {
 
     #[test]
     fn grant_review_shows_scope_and_needs_room() {
-        let summary: Summary = serde_json::from_value(json!({"id":"00000000-0000-0000-0000-000000000100","label":"Synthetic Login","category":"password","createdAt":"2026-01-01T00:00:00Z","updatedAt":"2026-01-01T00:00:00Z"})).unwrap();
+        let summary: Summary = serde_json::from_value(json!({"id":"00000000-0000-0000-0000-000000000100","label":"Synthetic Login","category":"login","createdAt":"2026-01-01T00:00:00Z","updatedAt":"2026-01-01T00:00:00Z"})).unwrap();
         let grant = GrantView {
             raw: json!({}),
             id: "a".into(),

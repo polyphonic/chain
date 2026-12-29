@@ -133,7 +133,7 @@ pub(super) fn pick(
             if (item.summary.category == Category::Deleted) != matches!(filter, "t" | "u" | "D")
                 || (matches!(filter, "k" | "g") && item.summary.category != Category::Totp)
                 || (matches!(filter, "p" | "P" | "login")
-                    && item.summary.category != Category::Password)
+                    && item.summary.category != Category::Login)
                 || (filter == "x" && item.summary.category != Category::RecoveryCode)
                 || (filter == "favorites" && !record::is_favorite(&item).unwrap_or(false))
                 || (filter == "grant" && !super::permissions::grantable(&item))
@@ -248,6 +248,12 @@ impl Change {
 
     pub(super) fn confirm(&self, id: Uuid) -> io::Result<bool> {
         Ok(match self {
+            Self::Lifecycle(Action::Archive, _) => {
+                prompt(&format!("Type ARCHIVE to archive {id} and revoke agent access: "))? == "ARCHIVE"
+            }
+            Self::Lifecycle(Action::Unarchive, _) => {
+                prompt(&format!("Type RESTORE to unarchive {id} without granting agent access: "))? == "RESTORE"
+            }
             Self::Purge => {
                 prompt(&format!(
                     "Type PURGE {id} to delete this item and its history from the file: "

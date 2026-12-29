@@ -736,7 +736,7 @@ mod tests {
         assert_eq!(parse_tags(" a, b ,a"), None, "duplicates refused");
         assert_eq!(parse_tags("a, ,b"), Some(vec!["a".into(), "b".into()]));
         assert_eq!(parse_tags(""), Some(vec![]));
-        let summary: Summary = serde_json::from_value(json!({"id":"00000000-0000-0000-0000-000000000100","label":"Synthetic Login","category":"password","createdAt":"2026-01-01T00:00:00Z","updatedAt":"2026-01-01T00:00:00Z"})).unwrap();
+        let summary: Summary = serde_json::from_value(json!({"id":"00000000-0000-0000-0000-000000000100","label":"Synthetic Login","category":"login","createdAt":"2026-01-01T00:00:00Z","updatedAt":"2026-01-01T00:00:00Z"})).unwrap();
         let mut prompt = Prompt::new(
             Purpose::GrantConfirm(
                 summary,

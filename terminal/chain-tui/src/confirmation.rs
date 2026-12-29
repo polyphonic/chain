@@ -20,6 +20,8 @@ impl Review {
     pub fn word(&self) -> &'static str {
         match self.operation {
             Operation::UseRecoveryCode => "USE",
+            Operation::Trash(TrashOperation::Archive) => "ARCHIVE",
+            Operation::Trash(TrashOperation::Unarchive) => "RESTORE",
             Operation::Trash(TrashOperation::Restore(_)) => "RESTORE",
             _ => "DELETE",
         }
@@ -27,6 +29,8 @@ impl Review {
     pub fn heading(&self) -> &'static str {
         match self.operation {
             Operation::UseRecoveryCode => "Use this recovery code?",
+            Operation::Trash(TrashOperation::Archive) => "Archive this entry?",
+            Operation::Trash(TrashOperation::Unarchive) => "Unarchive this entry?",
             Operation::Trash(TrashOperation::Move) => "Move to Trash?",
             Operation::Trash(TrashOperation::Restore(_)) => "Restore this entry?",
             Operation::Trash(TrashOperation::Purge) => "Permanently delete this entry?",
@@ -35,6 +39,8 @@ impl Review {
     pub fn warning(&self) -> &'static str {
         match self.operation {
             Operation::UseRecoveryCode => "Marks this code used in Chain before showing it for 20 seconds. Submit it to the service yourself. This does not coordinate use on another device.",
+            Operation::Trash(TrashOperation::Archive) => "Keep indefinitely. Linked codes move too. Agent permissions will be revoked.",
+            Operation::Trash(TrashOperation::Unarchive) => "Return to the library. Agent permissions stay revoked.",
             Operation::Trash(TrashOperation::Move) => {
                 "Recoverable for 30 days. Permissions and OTP links are removed."
             }
@@ -128,7 +134,7 @@ mod tests {
     }
     #[test]
     fn full_label_and_warning_must_fit_before_confirmation() {
-        let summary=serde_json::from_value(json!({"id":"00000000-0000-0000-0000-000000000100","label":"Synthetic".repeat(25),"category":"password","createdAt":"2026-01-01T00:00:00Z","updatedAt":"2026-01-01T00:00:00Z"})).unwrap();
+        let summary=serde_json::from_value(json!({"id":"00000000-0000-0000-0000-000000000100","label":"Synthetic".repeat(25),"category":"login","createdAt":"2026-01-01T00:00:00Z","updatedAt":"2026-01-01T00:00:00Z"})).unwrap();
         let mut review = Review {
             summary,
             revision: "unused".into(),

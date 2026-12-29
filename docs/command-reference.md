@@ -35,7 +35,7 @@ The Mac catalog has 141 commands. The portable catalog has 47, including 35 data
 
 ### Categories
 
-`password`, `api-key`, `secure-note`, `credit-card`, `wallet-recovery`, `totp`, `environment-key`, `vault-password`, `wifi`, `recovery-code`, `deleted`, `passkey`, `debit-card`, `loyalty-card`, `drivers-license`, `identity-document`, `passport`, `bank-account`, `server-connection`, `database-connection`, `software-license`.
+`password`, `api-key`, `secure-note`, `card`, `wallet-recovery`, `totp`, `environment-key`, `vault-password`, `wifi`, `recovery-code`, `deleted`, `passkey`, `loyalty-card`, `drivers-license`, `identity-document`, `passport`, `bank-account`, `server-connection`, `database-connection`, `software-license`.
 
 ### CLI by task
 

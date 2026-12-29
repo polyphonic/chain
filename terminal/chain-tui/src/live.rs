@@ -389,7 +389,7 @@ impl App {
         row: &Summary,
         linked: &std::collections::HashSet<String>,
     ) -> &'static str {
-        if self.section == Section::Otp && row.category == Category::Password {
+        if self.section == Section::Otp && row.category == Category::Login {
             return "Authenticator";
         }
         if self.section == Section::Files && row.category == Category::RecoveryCode {
@@ -499,7 +499,7 @@ impl App {
             && !self.searching
             && self.focus != Focus::Details
             && self.selected().is_some_and(|row| {
-                !matches!(row.category, Category::Deleted | Category::RecoveryCode)
+                row.is_active() && row.category != Category::RecoveryCode
             })
     }
     fn selected(&self) -> Option<&Summary> {
@@ -575,7 +575,7 @@ impl App {
         self.hide();
         self.reveal_until = Some(now + Duration::from_secs(10));
         let action = if row.category == Category::Totp
-            || (self.section == Section::Otp && row.category == Category::Password)
+            || (self.section == Section::Otp && row.category == Category::Login)
         {
             Action::Code(self.serial, row)
         } else {
@@ -621,6 +621,10 @@ impl App {
                     self.presentation_for = Some(key);
                     self.presentation = None;
                     self.deleted = None;
+                    if row.category == Category::Archived {
+                        self.presentation_request = None;
+                        return true;
+                    }
                     self.presentation_request = Some(self.serial);
                     let status = self.status;
                     let action = if row.category == Category::Deleted {
@@ -751,7 +755,7 @@ impl App {
                 self.lifetime = lifetime;
                 self.searching = false;
                 self.focus = Focus::Items;
-                if self.rows.iter().all(|r| r.category == Category::Deleted) {
+                if self.rows.iter().all(|r| !r.is_active()) {
                     // Nothing to search yet: keep single-key shortcuts live.
                     self.status = "This vault is empty. Press n to add the first item.";
                 } else {
@@ -834,6 +838,8 @@ impl App {
                     self.deleted = None;
                     self.set_rows(rows);
                     self.status = match operation {
+                        TrashOperation::Archive => "Archived. Agent permissions revoked.",
+                        TrashOperation::Unarchive => "Unarchived. Agent permissions stay revoked.",
                         TrashOperation::Move => "Moved to Trash. Recoverable for 30 days.",
                         TrashOperation::Restore(_) => {
                             "Restored. Permissions and OTP links must be set up again."
@@ -1755,7 +1761,7 @@ impl App {
                         let logins: Vec<_> = self
                             .rows
                             .iter()
-                            .filter(|r| r.category == Category::Password)
+                            .filter(|r| r.category == Category::Login)
                             .collect();
                         let target = if index == 0 {
                             None
@@ -1771,7 +1777,7 @@ impl App {
                 let count = self
                     .rows
                     .iter()
-                    .filter(|r| r.category == Category::Password)
+                    .filter(|r| r.category == Category::Login)
                     .count();
                 let (_, index) = self.linking.as_mut().unwrap();
                 match key.code {
@@ -1967,7 +1973,7 @@ impl App {
                     if self.pending.is_none()
                         && self
                             .selected()
-                            .is_some_and(|r| r.category != Category::Deleted) =>
+                            .is_some_and(|r| r.is_active()) =>
                 {
                     let row = self.selected().cloned().unwrap();
                     if key.code == KeyCode::Char('#') {
@@ -2001,7 +2007,7 @@ impl App {
                     if self.pending.is_none()
                         && self
                             .selected()
-                            .is_some_and(|r| r.category == Category::Password) =>
+                            .is_some_and(|r| r.category == Category::Login) =>
                 {
                     let row = self.selected().cloned().unwrap();
                     self.open_prompt(
@@ -2024,7 +2030,7 @@ impl App {
                     if self.pending.is_none()
                         && self
                             .selected()
-                            .is_some_and(|r| r.category != Category::Deleted) =>
+                            .is_some_and(|r| r.is_active()) =>
                 {
                     let saving = key.code == KeyCode::Char('*');
                     self.open_panel(match key.code {
@@ -2084,7 +2090,7 @@ impl App {
                         self.status = "Choose a category first (1–9 or C) to add an entry here.";
                     }
                 }
-                KeyCode::Char('o') if self.pending.is_none() => {
+                KeyCode::Char('o') if self.pending.is_none() && self.selected().is_some_and(|r| r.is_active()) => {
                     if let Some(row) = self.selected().cloned() {
                         let mut targets = vec![row.clone()];
                         targets.extend(
@@ -2149,7 +2155,7 @@ impl App {
                     if self.pending.is_none()
                         && self
                             .selected()
-                            .is_some_and(|r| r.category != Category::Deleted) =>
+                            .is_some_and(|r| r.is_active()) =>
                 {
                     if let Some(row) = self.selected().cloned() {
                         self.hide();
@@ -2160,7 +2166,7 @@ impl App {
                     if self.pending.is_none()
                         && self
                             .selected()
-                            .is_some_and(|r| r.category != Category::Deleted) =>
+                            .is_some_and(|r| r.is_active()) =>
                 {
                     if let Some(row) = self.selected().cloned() {
                         self.hide();
@@ -2170,10 +2176,25 @@ impl App {
                 KeyCode::Char('r')
                     if self
                         .selected()
-                        .is_some_and(|r| r.category != Category::Deleted)
+                        .is_some_and(|r| r.is_active())
                         && self.pending.is_none() =>
                 {
                     self.reveal(now);
+                }
+                KeyCode::Char('z') if self.pending.is_none() => {
+                    if let Some(row) = self.selected().cloned().filter(|r| r.category != Category::Deleted && r.linked_login_id.is_none()) {
+                        let Some(revision) = row.revision.clone() else {
+                            self.status = "Save the entry before archiving it.";
+                            return false;
+                        };
+                        self.hide();
+                        self.change_review = Some(Review {
+                            operation: Operation::Trash(if row.is_active() { TrashOperation::Archive } else { TrashOperation::Unarchive }),
+                            summary: row,
+                            revision,
+                            typed: String::new(),
+                        });
+                    }
                 }
                 KeyCode::Char(action @ ('d' | 'u')) if self.pending.is_none() => {
                     if let Some(row) = self.selected().cloned() {
@@ -2203,7 +2224,7 @@ impl App {
                                     self.status="Recovery period expired. Only permanent deletion is available.";
                                 }
                             }
-                        } else if action == 'd' {
+                        } else if action == 'd' && row.is_active() {
                             self.hide();
                             self.submit(Action::PrepareDelete(self.serial, row));
                         }
@@ -2357,7 +2378,7 @@ impl App {
         let entries = self
             .rows
             .iter()
-            .filter(|r| r.category != Category::Deleted)
+            .filter(|r| r.is_active())
             .count();
         if !self.query.trim().is_empty() {
             vec![
@@ -2380,6 +2401,8 @@ impl App {
                 "",
                 "Press Enter to review recent access on this Mac.",
             ]
+        } else if self.section == Section::Archive {
+            vec!["Archive is empty", "", "Archived entries stay here until you restore them."]
         } else if self.section == Section::Deleted {
             vec![
                 "Nothing in Trash",
@@ -2409,7 +2432,7 @@ impl App {
             "Filter titles while typing; Enter also searches usernames, domains and tags.",
         )];
         let row = self.selected();
-        if self.section != Section::Deleted {
+        if !matches!(self.section, Section::Deleted | Section::Archive) {
             actions.push((
                 'n',
                 "New item in this category",
@@ -2417,6 +2440,9 @@ impl App {
             ));
         }
         match row {
+            Some(row) if row.category == Category::Archived => {
+                actions.push(('z', "Unarchive…", "Return to the library. Agent permissions stay revoked."));
+            }
             Some(row) if row.category == Category::Deleted => {
                 actions.push((
                     'u',
@@ -2470,7 +2496,7 @@ impl App {
                         "Show expiring codes; the OTP seed stays in the helper.",
                     ));
                 }
-                if row.category == Category::Password {
+                if row.category == Category::Login {
                     actions.push((
                         'm',
                         "Add an authenticator…",
@@ -2527,6 +2553,9 @@ impl App {
                     "Review agent access",
                     "Default deny. Grant exact fields, revoke a grant or revoke a client.",
                 ));
+                if row.linked_login_id.is_none() {
+                    actions.push(('z', "Archive…", "Keep indefinitely and revoke agent permissions."));
+                }
                 actions.push((
                     'd',
                     "Move to Trash…",
@@ -2611,7 +2640,7 @@ impl App {
         } else {
             self.rows
                 .iter()
-                .filter(|r| r.category == Category::Password)
+                .filter(|r| r.category == Category::Login)
                 .nth(index - 1)
                 .map(|r| display_safe(&r.label))
                 .unwrap_or_default()
@@ -2691,10 +2720,10 @@ mod tests {
     use chain_engine::wire::Envelope;
     use serde_json::json;
     fn row() -> Summary {
-        serde_json::from_value(json!({"id":"00000000-0000-0000-0000-000000000100","label":"Synthetic Login","category":"password","createdAt":"2026-01-01T00:00:00Z","updatedAt":"2026-01-01T00:00:00Z"})).unwrap()
+        serde_json::from_value(json!({"id":"00000000-0000-0000-0000-000000000100","label":"Synthetic Login","category":"login","createdAt":"2026-01-01T00:00:00Z","updatedAt":"2026-01-01T00:00:00Z"})).unwrap()
     }
     fn envelope() -> Envelope {
-        Envelope::parse(json!({"revision":format!("legacy-{}","0".repeat(64)),"item":{"schemaVersion":2,"summary":{"id":"00000000-0000-0000-0000-000000000100","label":"Synthetic Login","category":"password","createdAt":"2026-01-01T00:00:00Z","updatedAt":"2026-01-01T00:00:00Z"},"fields":{"password":"synthetic-live-secret","customMFA":"synthetic-seed"},"fieldTypes":{"customMFA":"mfa"},"tags":[]}}),&row()).unwrap()
+        Envelope::parse(json!({"revision":format!("legacy-{}","0".repeat(64)),"item":{"schemaVersion":2,"summary":{"id":"00000000-0000-0000-0000-000000000100","label":"Synthetic Login","category":"login","createdAt":"2026-01-01T00:00:00Z","updatedAt":"2026-01-01T00:00:00Z"},"fields":{"password":"synthetic-live-secret","customMFA":"synthetic-seed"},"fieldTypes":{"customMFA":"mfa"},"tags":[]}}),&row()).unwrap()
     }
     fn render(app: &mut App, width: u16, height: u16) -> String {
         crate::surface::snapshot(width, height, |frame| app.draw(frame))
@@ -2927,6 +2956,13 @@ mod tests {
         app.set_rows(vec![wifi]);
         assert_eq!(titled(&app, 'Q'), Some("Show Wi-Fi QR code"));
         assert_eq!(titled(&app, 'X'), Some("Export Wi-Fi QR…"));
+        let mut archived = row();
+        archived.category = Category::Archived;
+        app.set_rows(vec![archived]);
+        assert!(app.visible.is_empty());
+        app.section(Section::Archive);
+        assert_eq!(titled(&app, 'z'), Some("Unarchive…"));
+        assert!(!keys(&app).contains(['c', 'r', 'e', 'd', 'n', '*']));
         let mut deleted = row();
         deleted.category = Category::Deleted;
         app.set_rows(vec![deleted]);

@@ -32,6 +32,9 @@ test-panic = []
 libc = "=0.2.191"
 signal-hook = "=0.3.18"
 
+[dev-dependencies]
+tempfile = "=3.23.0"
+
 [target.'cfg(windows)'.dependencies]
 chain-windows = { path = "../../windows/chain-windows" }
 tempfile = "=3.23.0"

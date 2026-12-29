@@ -68,7 +68,7 @@ fn unlock(
     Ok(session)
 }
 
-fn snapshot(session: &kdbx::Session) -> (Vec<Row>, Vec<Option<Reviewed>>) {
+fn snapshot(session: &kdbx::Session) -> io::Result<(Vec<Row>, Vec<Option<Reviewed>>)> {
     use chain_engine::record::presentation::{note_kind, NoteKind};
     use chain_engine::wire::Collection;
     let folders: std::collections::HashMap<_, _> = session
@@ -199,7 +199,7 @@ fn snapshot(session: &kdbx::Session) -> (Vec<Row>, Vec<Option<Reviewed>>) {
             attachments: !attachments.is_empty(),
             key: matches!(hint, Some(Collection::KeyFile | Collection::SigningLink)),
             recovery_file: category == Category::RecoveryCode && item.field("sourceFile").is_some(),
-            inline_code: category == Category::Password && kdbx::code_field(&item).is_some(),
+            inline_code: category == Category::Login && kdbx::code_field(&item).is_some(),
             filter_label: crate::browser::filter_label(category, hint, false),
             title,
             search: zeroize::Zeroizing::new(record::search::candidates(&item)),
@@ -223,7 +223,7 @@ fn snapshot(session: &kdbx::Session) -> (Vec<Row>, Vec<Option<Reviewed>>) {
     for (row, entry) in rows.iter_mut().zip(&reviewed) {
         if let Some(login) = entry
             .as_ref()
-            .filter(|entry| entry.category == Category::Password)
+            .filter(|entry| entry.category == Category::Login)
         {
             row.filter_label = crate::browser::filter_label(
                 login.category,
@@ -232,7 +232,31 @@ fn snapshot(session: &kdbx::Session) -> (Vec<Row>, Vec<Option<Reviewed>>) {
             );
         }
     }
-    (rows, reviewed)
+    for entry in session.archived_entries()? {
+        let title = crate::ui::display_safe(&entry.title);
+        rows.push(Row {
+            folder: None,
+            tags: vec![],
+            attachments: false,
+            recovery_file: false,
+            inline_code: false,
+            filter_label: "Archived",
+            search: zeroize::Zeroizing::new(vec![title.clone()]),
+            title,
+            kind: crate::browser::category_title(entry.category).into(),
+            key: false,
+            collection: Some(crate::browser::Section::Archive),
+            favorite: false,
+            deleted: false,
+            details: "Archived indefinitely. Unarchive to use this item again.".into(),
+        });
+        reviewed.push(Some(Reviewed {
+            id: entry.id, revision: entry.revision, category: Category::Archived,
+            favorite: false, grantable: false, recovery_available: false,
+            fields: vec![], attachments: vec![],
+        }));
+    }
+    Ok((rows, reviewed))
 }
 
 enum Edit {
@@ -255,7 +279,13 @@ fn item_actions(row: &Reviewed) -> Vec<(String, String, Edit)> {
     let mut add = |label: String, detail: &str, action| {
         actions.push((label, detail.into(), action));
     };
-    if row.category == Category::Deleted {
+    if row.category == Category::Archived {
+        add(
+            "Unarchive".into(),
+            "Return to the library. Agent permissions stay revoked.",
+            Edit::Change(records::Change::Lifecycle(Action::Unarchive, "archive.restore")),
+        );
+    } else if row.category == Category::Deleted {
         add(
             "Restore item".into(),
             "Return to the library",
@@ -344,6 +374,11 @@ fn item_actions(row: &Reviewed) -> Vec<(String, String, Edit)> {
                 Edit::Change(records::Change::RemoveAttachment(name.clone())),
             );
         }
+        add(
+            "Archive".into(),
+            "Keep indefinitely and revoke agent permissions",
+            Edit::Change(records::Change::Lifecycle(Action::Archive, "archive.move")),
+        );
         add(
             crate::browser::MOVE_TO_BIN.into(),
             "You can restore this item later",
@@ -434,7 +469,7 @@ fn browse(
     let fingerprint = session.fingerprint();
     let (rows, reviewed) = store
         .access(vault, &session)?
-        .owner_metadata(&session, None, || Ok(snapshot(&session)))?;
+        .owner_metadata(&session, None, || snapshot(&session))?;
     let access = store.access(vault, &session)?;
     let session = std::rc::Rc::new(session);
     let titles: Vec<_> = rows.iter().map(|r| r.title.clone()).collect();
@@ -461,6 +496,7 @@ fn browse(
             let session = session.clone();
             move |index, codes| {
                 let row = reviewed[index].as_ref()?;
+                if matches!(row.category, Category::Archived | Category::Deleted) { return None; }
                 let field = if codes || row.category == Category::Totp {
                     None
                 } else {
@@ -530,7 +566,7 @@ fn browse(
                     .into_iter()
                     .nth(index)
                     .map(|(_, _, edit)| edit),
-                Command::Edit if row.category != Category::Deleted => {
+                Command::Edit if !matches!(row.category, Category::Archived | Category::Deleted) => {
                     if !record::edit::template(row.category).is_empty()
                         && !matches!(row.category, Category::RecoveryCode | Category::Totp)
                     {
@@ -566,7 +602,7 @@ fn browse(
                         }
                     }
                 }
-                Command::Favorite if row.category != Category::Deleted => Some(Edit::Change(
+                Command::Favorite if !matches!(row.category, Category::Archived | Category::Deleted) => Some(Edit::Change(
                     records::Change::Lifecycle(Action::Favorite(!row.favorite), "favorite.set"),
                 )),
                 _ => None,
@@ -700,7 +736,7 @@ fn browse(
     Ok(Command::Lock)
 }
 
-#[cfg(all(test, windows))]
+#[cfg(test)]
 #[test]
 fn files_and_grants_follow_active_records_only() {
     use crate::browser::Section;
@@ -719,7 +755,7 @@ fn files_and_grants_follow_active_records_only() {
         br#"{"version":1,"label":"OTP","category":"totp","fields":{"value":"JBSWY3DPEHPK3PXP","account":"example:owner"}}"#,
     ).unwrap();
     db.add_record(&otp).unwrap();
-    let (rows, reviewed) = snapshot(&db);
+    let (rows, reviewed) = snapshot(&db).unwrap();
     assert_eq!(rows.len(), 2);
     assert!(rows[0].belongs_to(Section::Files) && rows[0].belongs_to(Section::Logins));
     assert!(rows[0].details.contains("fixture.txt (17 bytes)"));
@@ -737,9 +773,19 @@ fn files_and_grants_follow_active_records_only() {
     };
     assert!(offers_grant(&reviewed[0]));
     assert!(!offers_grant(&reviewed[1]));
+    let token = db.transition(login, &db.password_revision(login).unwrap(), Action::Archive).unwrap();
+    let (rows, reviewed) = snapshot(&db).unwrap();
+    let i = rows.iter().position(|r| r.belongs_to(Section::Archive)).unwrap();
+    assert!(!rows[i].belongs_to(Section::Files));
+    assert!(!rows[i].belongs_to(Section::Search));
+    assert!(!rows[i].belongs_to(Section::Deleted));
+    assert!(!rows[i].details.contains("fixture.txt"));
+    assert!(!offers_grant(&reviewed[i]));
+    assert_eq!(item_actions(reviewed[i].as_ref().unwrap()).len(), 1);
+    db.transition(login, &token, Action::Unarchive).unwrap();
     db.transition(login, &db.password_revision(login).unwrap(), Action::Trash)
         .unwrap();
-    let (rows, reviewed) = snapshot(&db);
+    let (rows, reviewed) = snapshot(&db).unwrap();
     let i = reviewed
         .iter()
         .position(|r| r.as_ref().is_some_and(|r| r.id == login))

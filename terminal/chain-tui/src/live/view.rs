@@ -318,6 +318,10 @@ impl App {
                         theme.accent(),
                     ));
                 }
+            } else if let Some(row) = self.selected().filter(|r| r.category == Category::Archived) {
+                content.push(Line::styled(display_safe(&row.label), theme.accent()));
+                content.push(Line::from("Archived indefinitely"));
+                content.push(Line::from("z unarchive"));
             } else if let Some(row) = self.selected().filter(|r| r.category == Category::Deleted) {
                 content.push(Line::styled(display_safe(&row.label), theme.accent()));
                 content.push(Line::from("Trash"));
@@ -421,7 +425,7 @@ impl App {
                     content.push(Line::styled("Loading selected entry…", theme.muted()));
                 }
             } else if self.section == Section::Overview {
-                let overview = crate::workspace::overview(self.rows.iter().map(|row| {
+                let overview = crate::workspace::overview(self.rows.iter().filter(|row| row.category != Category::Archived).map(|row| {
                     (
                         row.category == Category::Deleted,
                         self.favorites.contains(&row.id.to_ascii_lowercase()),
@@ -467,7 +471,7 @@ impl App {
                 entries.extend(
                     self.rows
                         .iter()
-                        .filter(|r| r.category == Category::Password)
+                        .filter(|r| r.category == Category::Login)
                         .map(|r| TextRows::new(display_safe(&r.label))),
                 );
                 let mut selection = Selection::default();
@@ -565,7 +569,7 @@ impl App {
             "← Items   ↑↓ Scroll   Enter Actions   Ctrl-L Lock"
         } else if compact {
             "← → Panes   ↑↓ Select   F2 Actions   Ctrl-L Lock"
-        } else if self.section == Section::Deleted {
+        } else if matches!(self.section, Section::Deleted | Section::Archive) {
             "← Library   ↑↓ Select   F2 Actions   Ctrl-L Lock"
         } else if self.selected().is_none() {
             "Ctrl-F Find   N New   F2 Actions   Ctrl-L Lock"

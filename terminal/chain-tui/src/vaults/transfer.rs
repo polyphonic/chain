@@ -71,7 +71,7 @@ impl Open {
                         .into_iter()
                         .filter(|(id, _)| {
                             s.record(*id).is_ok_and(|item| {
-                                item.summary.category == Category::Password
+                                item.summary.category == Category::Login
                                     && item.storage_policy() != StoragePolicy::LocalOnly
                                     && chain_engine::record::require_user_record(&item).is_ok()
                             })
