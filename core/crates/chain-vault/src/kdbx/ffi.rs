@@ -21,7 +21,7 @@ mod properties;
 // the UTF-8 base64 salt and specifies memory in MiB. Bound work before allocation.
 #[cfg(target_vendor = "apple")]
 #[no_mangle]
-unsafe extern "C" fn chain_import_argon2id(
+unsafe extern "C" fn chain_document_import_argon2id(
     password: *const u8, length: usize, salt: *const c_char, iterations: u32,
     memory_mib: u32, lanes: u32, output: *mut u8,
 ) -> bool {
