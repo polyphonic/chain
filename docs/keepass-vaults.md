@@ -18,6 +18,12 @@ Chain identifies Archive and the Recycle Bin by UUID. It recreates a missing Arc
 
 Chain keeps an encrypted copy before saving these changes. Opening an already prepared file leaves its bytes alone. AutoFill, agent requests, backup inspection and one-off list and search commands skip this setup. Agent grants live on the device and require a separate decision. After another editor saves the database, review and grant access again.
 
+### Record versions and upgrades
+
+The `v1` in `chain.v1.keepass.record` identifies the KeePass mapping. Its `schemaVersion` describes the portable record: 1 for basic fields, 2 for typed fields and 3 for metadata. A native edit can change which version the record needs. Chain reads the current KeePass values, including tags and entry expiry, and keeps existing field bindings. A mapping identifies how to read an entry. It proves neither who created it nor who may use it.
+
+Chain leaves unknown mapping versions and malformed descriptors untouched. There is no separate upgrade command yet. A future upgrade must preview changes, check the reviewed file again and save an encrypted predecessor. It must keep UUIDs, unknown fields, native history, attachments and group membership, then reopen the saved file to verify the result. It must never convert an unreadable entry by guessing its type or carry a grant across a changed file.
+
 ## Fields and history in other editors
 
 The Apple library lists additional KeePass strings on supported active entries under **KeePass Fields**. Reveal or copy a value to read it. Chain checks the open file and entry revision and records that access. Edit these fields in the original editor. Chain excludes reserved names, OTP settings and passkey material from this list. A field name alone never authorizes an agent.
@@ -27,6 +33,8 @@ Chain reads a supported `otpauth://totp/` URI in the native `otp` field. Even if
 For a field edit, Chain adds the previous entry to native `History` without nesting older history. Setup leaves history intact. Chain preserves `HistoryMaxItems` and `HistoryMaxSize` but does not enforce those limits or provide a history browser. Use another editor to inspect or prune old versions. The activity log records access, and encrypted snapshots hold earlier copies of the whole file.
 
 Chain uses UUIDs to look up entries and groups. It preserves `OverrideURL`, Auto-Type settings, placeholders and [field references](https://keepass.info/help/base/fieldrefs.html) as data. It does not run commands, type sequences or resolve references for disclosure. The password generator and search are Chain features. To recover a damaged database, restore an encrypted copy under a new name. If you need KeePass repair, work on a separate copy and compare the recovered groups and entries before using it.
+
+Treat a reference as text even if it names a familiar entry. Any future expansion would need a unique active target, owner review of both entries and an audited read of the target field. Missing, ambiguous, circular, archived and recycled targets must stay unresolved. Permission to read the source entry cannot authorize another entry.
 
 ## Why a `.chainlock` file appears
 

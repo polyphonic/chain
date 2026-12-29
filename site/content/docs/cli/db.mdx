@@ -311,6 +311,30 @@ Restore a trashed item.
 chain db trash restore FILE ID --expected-revision TOKEN [--stdin-json]
 ```
 
+## chain db archive list
+
+List archived items.
+
+```text
+chain db archive list FILE [--stdin-json]
+```
+
+## chain db archive move
+
+Archive an item and revoke its grants.
+
+```text
+chain db archive move FILE ID --expected-revision TOKEN --yes [--stdin-json]
+```
+
+## chain db archive restore
+
+Unarchive an item without restoring grants.
+
+```text
+chain db archive restore FILE ID --expected-revision TOKEN --yes [--stdin-json]
+```
+
 ## chain db trash purge
 
 Permanently delete a trashed item.
