@@ -69,6 +69,16 @@ ChainDocument *chain_document_open(const char *path, bool create, const uint8_t 
 ChainDocument *chain_document_open_named(const char *path, bool create, const uint8_t *password,
                                         size_t length, const char *optional_key_file,
                                         const char *name, uint8_t slot);
+#ifdef __APPLE__
+// Owner app only. Supply a process-lifetime function (no context). Called
+// synchronously during open, save and factor checks until the document closes.
+// Solve one or two consecutive 32-byte seeds on the SAME tag, in order.
+// Fill 20 bytes per seed. No pointer may escape the callback. False cancels.
+typedef bool (*ChainDocumentChallenge)(uint8_t slot, const uint8_t *seeds, size_t count, uint8_t *responses);
+ChainDocument *chain_document_open_challenged(const char *path, bool create, const uint8_t *password,
+                                             size_t length, const char *optional_key_file,
+                                             const char *name, uint8_t slot, ChainDocumentChallenge respond);
+#endif
 // Owner only. Edits affect the working image until the normal coordinated save.
 bool chain_document_properties(const ChainDocument *, void *context, ChainReceiveJSON);
 bool chain_document_set_properties(ChainDocument *, const char *name, const char *description);

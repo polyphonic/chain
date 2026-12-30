@@ -10,9 +10,8 @@ crate-type = ["staticlib"]
 
 [dependencies]
 chain-audit = { path = "../../core/crates/chain-audit" }
-chain-vault = { path = "../../core/crates/chain-vault" }
+chain-vault = { path = "../../core/crates/chain-vault", features = ["external-challenge"] }
 
-# Only the Mac app's document API accepts a hardware slot. Keep the
-# terminal's separate Cargo build free of the USB backend.
+# Only the Mac app uses USB. iPhone supplies its own NFC transport.
 [target.'cfg(target_os = "macos")'.dependencies]
 chain-vault = { path = "../../core/crates/chain-vault", features = ["mac-yubikey"] }

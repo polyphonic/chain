@@ -1,4 +1,4 @@
-//! Owner-only ABI. No callbacks outlive a call and no secret values are listed.
+//! Owner-only ABI. Only the context-free hardware transport is retained.
 use super::{edit_error, key, Session};
 use crate::invalid;
 use chain_engine::policy::{Category, FieldType};
@@ -14,6 +14,8 @@ use std::{
 };
 use uuid::Uuid;
 mod access;
+#[cfg(feature = "external-challenge")]
+mod challenge;
 mod codes;
 mod properties;
 

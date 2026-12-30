@@ -122,8 +122,8 @@ pub fn decrypt_kdbx4(
         )));
     }
 
-    #[cfg(feature = "challenge_response")]
-    let db_key = db_key.clone().perform_challenge(&outer_header.kdf_seed)?;
+    #[cfg(any(feature = "challenge_response", feature = "external_challenge"))]
+    let db_key = db_key.clone().challenge_for_envelope(&outer_header.kdf_seed, false)?;
 
     // derive master key from composite key, transform_seed, transform_rounds and master_seed
     let key_elements = db_key.get_key_elements()?;
