@@ -16,6 +16,27 @@ mod yubikey;
 #[cfg(feature = "challenge_response")]
 pub use yubikey::{ChallengeResponseKey, ChallengeResponseKeyError};
 
+#[cfg(feature = "external_challenge")]
+type Responder = dyn Fn(&[u8], bool) -> Option<zeroize::Zeroizing<[u8; 20]>> + Send + Sync;
+
+#[cfg(feature = "external_challenge")]
+#[derive(Clone)]
+struct ExternalChallenge(std::sync::Arc<Responder>);
+
+#[cfg(feature = "external_challenge")]
+impl std::fmt::Debug for ExternalChallenge {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("ExternalChallenge")
+    }
+}
+
+#[cfg(feature = "external_challenge")]
+impl PartialEq for ExternalChallenge {
+    fn eq(&self, other: &Self) -> bool {
+        std::sync::Arc::ptr_eq(&self.0, &other.0)
+    }
+}
+
 fn parse_xml_keyfile(xml: &[u8]) -> Result<KeyElement, ParseXmlKeyFileError> {
     let mut tag_stack = Vec::new();
 
@@ -135,7 +156,10 @@ pub struct DatabaseKey {
     keyfile: Option<Vec<u8>>,
     #[cfg(feature = "challenge_response")]
     challenge_response_key: Option<ChallengeResponseKey>,
-    #[cfg(feature = "challenge_response")]
+    #[cfg(feature = "external_challenge")]
+    #[zeroize(skip)]
+    external_challenge: Option<ExternalChallenge>,
+    #[cfg(any(feature = "challenge_response", feature = "external_challenge"))]
     challenge_response_result: Option<KeyElement>,
 }
 
@@ -193,10 +217,35 @@ impl DatabaseKey {
         self
     }
 
-    /// Perform the challenge-response operation for the database key, if a challenge-response key
-    /// is present.
+    /// Supply a hardware transport without linking a USB driver. The second
+    /// argument distinguishes a freshly generated write seed from a file read.
+    #[cfg(feature = "external_challenge")]
+    pub fn with_external_challenge(mut self, respond: std::sync::Arc<Responder>) -> Self {
+        self.external_challenge = Some(ExternalChallenge(respond));
+        self
+    }
+
     #[cfg(feature = "challenge_response")]
-    pub fn perform_challenge(mut self, kdf_seed: &[u8]) -> Result<Self, DatabaseKeyError> {
+    pub fn perform_challenge(self, kdf_seed: &[u8]) -> Result<Self, DatabaseKeyError> {
+        self.challenge_for_envelope(kdf_seed, false)
+    }
+
+    #[cfg(any(feature = "challenge_response", feature = "external_challenge"))]
+    pub(crate) fn challenge_for_envelope(
+        mut self,
+        kdf_seed: &[u8],
+        _writing: bool,
+    ) -> Result<Self, DatabaseKeyError> {
+        #[cfg(feature = "external_challenge")]
+        if let Some(provider) = &self.external_challenge {
+            #[cfg(feature = "challenge_response")]
+            if self.challenge_response_key.is_some() {
+                return Err(DatabaseKeyError::IncorrectKey);
+            }
+            let result = (provider.0)(kdf_seed, _writing).ok_or(DatabaseKeyError::IncorrectKey)?;
+            self.challenge_response_result = Some(result.to_vec());
+        }
+        #[cfg(feature = "challenge_response")]
         if let Some(challenge_response_key) = &self.challenge_response_key {
             let response = challenge_response_key.perform_challenge(kdf_seed)?;
             self.challenge_response_result = Some(response);
@@ -225,13 +274,19 @@ impl DatabaseKey {
             return Err(DatabaseKeyError::EmptyKey);
         }
 
+        #[cfg(feature = "external_challenge")]
+        if self.external_challenge.is_some() && self.challenge_response_result.is_none() {
+            return Err(DatabaseKeyError::IncorrectKey);
+        }
         #[cfg(feature = "challenge_response")]
-        if let Some(result) = &self.challenge_response_result {
-            out.push(calculate_sha256(&[result]).as_slice().to_vec());
-        } else if self.challenge_response_key.is_some() {
+        if self.challenge_response_key.is_some() && self.challenge_response_result.is_none() {
             return Err(DatabaseKeyError::ChallengeResponse(
                 crate::key::yubikey::ChallengeResponseKeyError::NotPerformed,
             ));
+        }
+        #[cfg(any(feature = "challenge_response", feature = "external_challenge"))]
+        if let Some(result) = &self.challenge_response_result {
+            out.push(calculate_sha256(&[result]).as_slice().to_vec());
         }
 
         Ok(out)
@@ -355,7 +410,9 @@ mod key_tests {
             keyfile: None,
             #[cfg(feature = "challenge_response")]
             challenge_response_key: None,
-            #[cfg(feature = "challenge_response")]
+            #[cfg(feature = "external_challenge")]
+            external_challenge: None,
+            #[cfg(any(feature = "challenge_response", feature = "external_challenge"))]
             challenge_response_result: None,
         }
         .get_key_elements()
