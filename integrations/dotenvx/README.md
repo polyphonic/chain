@@ -1,6 +1,6 @@
 # dotenvx files in Chain
 
-This optional owner command saves two file records: an encrypted `.env` document and its `.env.keys` file. It never changes the source files. For an ordinary file with no per-variable encryption, use Chain's [file import](../../README.md#store-a-small-file) directly.
+This optional owner command saves two file records: an encrypted `.env` document and its `.env.keys` file. It never changes the source files. For an ordinary file with no per-variable encryption, use Chain's [file import](../../docs/terminal-guide.md#store-a-small-file) directly.
 
 ## Choose where the key lives
 
@@ -58,4 +58,6 @@ The two saves are independent. The adapter validates the pair, saves the key fir
 
 `document.mjs` exposes a `provider(filename, keys)` callback for `parseSync` in `@dotenvx/primitives` 4.3.0. It resolves only the selected key's public identifier. The [dotenvx keyring](https://dotenvx.com/docs/custody/keyring/) is a separate local custody mechanism documented for dotenvx 3.0. Chain has no official keyring registration. This command does not enable project migration, apply or execution.
 
-Run `npm test` here. Set `CHAIN_DOTENVX_CLI` to the installed dotenvx executable for the two-way compatibility test, `CHAIN_KDBX_BINARY` to a current Chain executable for file-vault tests, and `CHAIN_ENV_FIXTURE` to a separately signed build of [EnvironmentFixture.swift](../../Tests/Signing/EnvironmentFixture.swift) for synthetic Keychain storage. The tests skip missing executables. The fixture uses isolated namespaces and an in-memory audit log. It tests storage, not attended macOS authentication or sync between devices.
+Run `npm test` here. Set `CHAIN_DOTENVX_CLI` to the installed dotenvx executable for the two-way compatibility test. For file-vault tests, set `CHAIN_KDBX_BINARY` to the absolute path of the Rust `chain-tui` executable. The standalone Swift debug binary needs a separate terminal build to route file commands.
+
+Set `CHAIN_ENV_FIXTURE` to a separately signed build of [EnvironmentFixture.swift](../../Tests/Signing/EnvironmentFixture.swift) for synthetic Keychain storage. The tests skip missing executables. The fixture uses isolated namespaces and an in-memory audit log. Attended macOS authentication and sync between devices need separate tests.
