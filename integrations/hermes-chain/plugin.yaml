@@ -1,0 +1,3 @@
+name: hermes-chain
+version: 0.2.0
+description: Resolve explicitly granted Chain fields and fill origin-bound logins through Hermes browser_vault.
