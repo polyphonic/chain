@@ -429,7 +429,7 @@ pub(super) fn run(store: &mut Store, vault: Uuid, mut automatic: bool) -> io::Re
                     ("General".into(), "Lock after inactivity".into()),
                     (
                         "Appearance".into(),
-                        "18K or 999 · System, Light or Dark".into(),
+                        "18k or 999 · System, Light or Dark".into(),
                     ),
                     ("Vaults".into(), "Return to Vault Manager".into()),
                 ];
