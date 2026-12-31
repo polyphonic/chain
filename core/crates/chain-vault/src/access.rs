@@ -1029,6 +1029,35 @@ impl Access {
         )
     }
 
+    /// Owner review of an existing recovery list, including ordinary KeePass
+    /// binaries with no Chain field binding. Never stage the codes on disk.
+    #[cfg(windows)]
+    pub fn preview_login_attachment(
+        &self,
+        session: &Session,
+        id: Uuid,
+        revision: &str,
+        name: &str,
+    ) -> io::Result<zeroize::Zeroizing<Vec<u8>>> {
+        self.owner_read_with_context(
+            session,
+            "read",
+            Some(id),
+            ReceiptContext::Attachment { sharing: false },
+            || {
+                if session.record(id)?.summary.category != chain_engine::policy::Category::Login
+                    || !session
+                        .attachments(id)?
+                        .iter()
+                        .any(|(file, size)| file == name && (1..=8192).contains(size))
+                {
+                    return Err(denied());
+                }
+                session.attachment_bytes(id, revision, name)
+            },
+        )
+    }
+
     pub fn export_attachment(
         &self,
         session: &Session,

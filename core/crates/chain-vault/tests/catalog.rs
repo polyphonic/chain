@@ -325,6 +325,48 @@ fn fresh_catalog_restores_exact_version_using_original_factors_without_overwrite
     );
 }
 
+#[cfg(windows)]
+#[test]
+fn login_attachment_preview_checks_revision_size_and_current_image() {
+    use chain_vault::kdbx::{key, Session};
+    let temp = tempfile::tempdir().unwrap();
+    let file = temp.path().join("sample.kdbx");
+    let master = password();
+    let factors = || key(&master, None).unwrap();
+    let mut store = Store::open(&temp.path().join("device")).unwrap();
+    let vault = store
+        .create_kdbx("Test".into(), file.clone(), factors())
+        .unwrap();
+    let image = chain_vault::digest(&fs::read(&file).unwrap());
+    let mut session = Session::open(&file, factors(), Some(&image)).unwrap();
+    let id = session.add_login("Example", "sample", &password()).unwrap();
+    let stale = session.password_revision(id).unwrap();
+    for (name, size) in [("list.txt", 8192), ("large.txt", 8193)] {
+        let path = temp.path().join(name);
+        fs::write(&path, vec![b'x'; size]).unwrap();
+        session
+            .attach(id, &session.password_revision(id).unwrap(), &path)
+            .unwrap();
+        fs::remove_file(path).unwrap();
+    }
+    store.save_kdbx(vault, &mut session, None).unwrap();
+    let access = store.access(vault, &session).unwrap();
+    let revision = session.password_revision(id).unwrap();
+    let preview = |token: &str, name: &str| access.preview_login_attachment(&session, id, token, name);
+    let before = fs::read(&file).unwrap();
+    assert!(preview(&revision, "list.txt").unwrap().as_slice() == [b'x'; 8192]);
+    assert!(preview(&revision, "large.txt").is_err());
+    assert!(preview(&stale, "list.txt").is_err());
+    assert!(preview(&revision, "missing.txt").is_err());
+    let events = access.recent_activity(&session).unwrap();
+    assert!(events
+        .iter()
+        .any(|row| row.operation == "read" && row.outcome == "succeeded"));
+    assert!(fs::read(&file).unwrap() == before);
+    fs::write(&file, b"changed").unwrap();
+    assert!(preview(&revision, "list.txt").is_err());
+}
+
 #[test]
 fn owner_field_access_requires_a_device_receipt_and_keeps_values_out_of_history() {
     use chain_vault::kdbx::{key, Session};
