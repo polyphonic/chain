@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare synthetic CSV/OTP mutations through memory-only owner fixtures.
+"""Compare synthetic CSV, OTP and record mutations through memory-only owner fixtures.
 
 Usage: python3 Tests/owner-parser-mutation.test.py SWIFT_FIXTURE RUST_FIXTURE NEW_OUTPUT_DIR
 Each child is initialized and unlocked using the fixture's simulated authenticator.
@@ -41,6 +41,22 @@ def corpus():
                 else:
                     value = value[:position] + value[min(len(value), position + rng.randrange(1, 8)):]
             cases.append((f'mutate-{i}-{index}', method, dict(params, **{key: value})))
+    # Validation is read-only. Use a fixed synthetic ID so both fixture
+    # configurations return the same receipt for a valid draft.
+    draft = {'version': 3, 'label': 'Synthetic', 'category': 'login',
+             'fields': {'password': 'synthetic-only'}, 'metadata': {'chain': {'favorite': True}}}
+    def validate(name, record):
+        cases.append((name, 'record.validate', {
+            'id': '00000000-0000-4000-8000-000000000123', 'record': record}))
+    validate('control-record', draft)
+    nested = 'synthetic-only'
+    for _ in range(72):
+        nested = {'child': nested}
+    for key in [*draft, 'tags', 'fieldTypes', 'unexpected']:
+        for index, value in enumerate([None, False, -1, '\0', '\x1b[31m', 'e\u0301' * 512,
+                                       [], {}, ['synthetic-only'] * 2048, nested]):
+            prefix = 'overdepth' if value is nested else 'record'
+            validate(f'{prefix}-{key}-{index}', dict(draft, **{key: value}))
     return cases
 
 
@@ -50,7 +66,7 @@ def limits():
     resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
 
 
-def request(child, identifier, method, params):
+def request(child, identifier, method, params, *, overdepth=False):
     payload = (json.dumps({'jsonrpc': '2.0', 'id': identifier, 'method': method, 'params': params}, ensure_ascii=False) + '\n').encode()
     deadline = time.monotonic() + 5
     os.set_blocking(child.stdin.fileno(), False)
@@ -76,18 +92,24 @@ def request(child, identifier, method, params):
             assert len(raw) <= 1048576, 'Excessive response'
     assert b'\x1b' not in raw, 'Raw terminal control in response'
     result = json.loads(raw)
-    assert result.get('id') == identifier and result.get('jsonrpc') == '2.0'
+    assert result.get('jsonrpc') == '2.0'
+    if overdepth:
+        # The envelope failed parsing before the request ID could be trusted.
+        assert result['id'] is None and result['error']['code'] == -32700
+        assert result['error']['data']['mayHaveCommitted'] is False
+    else:
+        assert result['id'] == identifier
     return result
 
 
-def run(binary, method, params):
+def run(binary, method, params, *, overdepth=False):
     with tempfile.TemporaryFile() as errors:
         child = subprocess.Popen([str(binary)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=errors, preexec_fn=limits)
         start = time.monotonic()
         try:
             assert 'result' in request(child, 1, 'initialize', {})
             assert 'result' in request(child, 2, 'session.unlock', {})
-            result = request(child, 3, method, params)
+            result = request(child, 3, method, params, overdepth=overdepth)
             assert request(child, 4, 'record.list', {})['result'] == []
             assert request(child, 5, 'grant.list', {})['result'] == []
             if 'error' in result:
@@ -124,7 +146,7 @@ def main():
         responses = []
         try:
             for binary in binaries:
-                result, elapsed = run(binary, method, params)
+                result, elapsed = run(binary, method, params, overdepth=name.startswith('overdepth-'))
                 responses.append(result); durations.append(elapsed)
                 if name.startswith('control-'):
                     assert 'result' in result, 'Valid control failed'
@@ -140,7 +162,7 @@ def main():
         'maximum_process_seconds': round(max(durations), 4), 'differences': differences,
         'corpus_sha256': digest.hexdigest(), 'driver_sha256': hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
         'binaries': {engine: hashlib.sha256(binary.read_bytes()).hexdigest() for engine, binary in zip(['swift', 'rust'], binaries)},
-        'scope': 'Deterministic CSV/OTP mutations over real owner stdio; simulated authentication and memory-only storage',
+        'scope': 'Deterministic CSV, OTP and record mutations over real owner stdio; simulated authentication and memory-only storage',
         'limits': {'cpu_seconds_per_child': 3, 'wall_seconds_per_request': 5, 'stderr_file_bytes': 1048576},
         'all_previews_left_records_and_grants_empty': True}
     (output / 'report.json').write_text(json.dumps(report, indent=2) + '\n')

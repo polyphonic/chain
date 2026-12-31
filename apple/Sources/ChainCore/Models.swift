@@ -22,7 +22,7 @@ public enum Category: String, Codable, CaseIterable, Sendable {
         switch self {
         case .login: "Logins"
         case .secret: "Secrets"
-        case .apiKey: "Secrets / API Keys"
+        case .apiKey: "Secrets / Keys"
         case .secureNote: "Notes"
         case .card: "Wallet / Cards"
         case .walletRecovery: "Wallet / Recovery phrases"

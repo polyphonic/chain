@@ -13,7 +13,7 @@ Aliases are local to the device and catalog. A vault rename leaves the alias unc
 Use the [Linux source build](../linux/ARCHITECTURE.md). In the owner's terminal, run `chain vault list` and substitute the registered alias for `example`:
 
 ```sh
-chain agent config --db example --agent build --client hermes
+chain agent config --db example --agent build --client opencode
 chain tui --db example
 ```
 
@@ -60,7 +60,7 @@ chain pass config --client opencode --agent build --vault my-company \
   --item ID --operation https-basic --target staging.example.org
 ```
 
-Use `--client hermes` for Hermes. The preview contains an absolute launcher path, vault and item UUIDs, an agent label, an operation and its target. Review these settings before merging the one server entry into your private client config. The command makes no edits. Each AWS profile gets a distinct server name even when several profiles share a file. Remove obsolete entries when changing scope.
+The preview contains an absolute launcher path, vault and item UUIDs, an agent label, an operation and its target. Review these settings before merging the one server entry into your private client config. The command makes no edits. Each AWS profile gets a distinct server name even when several profiles share a file. Remove obsolete entries when changing scope.
 
 | Operation        | `--target`                                 | What to save in Chain                                                                                                                                       |
 | ---------------- | ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -130,7 +130,7 @@ To stop signing requests, close the connection and remove its launcher entry. Di
 
 On Mac, run `chain agent config --client opencode --agent build --vault UUID` to print a server entry. Replace `--vault UUID` with `--db UUID` for a registered KeePass vault. If the Mac app gave you a `CHAIN_HOME` directory for file sharing, set it in the server environment as well. Keep the file sharing window open.
 
-Choose `opencode`, `hermes`, `claude`, `cursor` or `vscode` for `--client`. Review the output before adding it to your client settings. The command leaves your settings and grants unchanged.
+Choose `opencode`, `claude`, `cursor` or `vscode` for `--client`. Review the output before adding it to your client settings. The command leaves your settings and grants unchanged.
 
 The [Chain skill](../skills/chain/SKILL.md) includes an optional setup script. With `chain` on your `PATH`, run `node skills/chain/scripts/setup.mjs --client opencode --agent build --vault UUID` from the repository root to preview the destination and configuration. Add `--write` to create a new private file. If the file already exists, merge the preview into it yourself. Setup creates no grants.
 
@@ -140,10 +140,6 @@ Run `chain agent instructions` for client guidance. `chain agent monitor --vault
 
 ## Install the Chain skill
 
-From a reviewed checkout, run `npx skills add . --skill chain` and choose the clients you want. For Claude Code, run `/plugin marketplace add ./` from the checkout, then `/plugin install chain@polyphonic-chain`. Start a new session and use `/chain:chain`. The `claude` setup script target is Claude Desktop, a different client.
-
-For Cursor, choose Cursor in the Skills CLI. The repository also includes a [single-plugin manifest](../.cursor-plugin/plugin.json) for review in a Cursor marketplace. It points to the same skill directory by convention. No public listing is required for local use.
-
-Once this revision is on the public default branch, the remote commands are `npx skills add polyphonic/chain --skill chain` and `/plugin marketplace add polyphonic/chain`. For a release that includes the skill, use the local directory `$(npm root -g)/chain` or `$(brew --prefix polyphonic/chain/tap)/share/chain` in place of `.` with the Skills CLI. Pass the expanded absolute directory to Claude Code.
+From a reviewed checkout, run `npx skills add . --skill chain` and choose the clients you want. For a release that includes the skill, use the local directory `$(npm root -g)/chain` or `$(brew --prefix polyphonic/chain/tap)/share/chain` in place of `.`.
 
 Installing the skill adds instructions only. It starts no server, creates no grant and makes no edits to your MCP configuration. Set up a connection separately and keep the vault UUID in saved launchers.

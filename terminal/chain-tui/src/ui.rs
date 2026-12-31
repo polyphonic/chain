@@ -44,7 +44,7 @@ pub struct App {
 fn category_title(category: Category) -> &'static str {
     match category {
         Category::Login => "Logins",
-        Category::ApiKey => "API keys",
+        Category::ApiKey => "Keys",
         Category::SecureNote => "Notes",
         Category::Card => "Cards",
         Category::WalletRecovery => "Wallets",

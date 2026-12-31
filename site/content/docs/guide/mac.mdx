@@ -32,6 +32,14 @@ In `chain tui`, press `d` on a vault to set or clear the terminal default. With 
 
 Open the same KeePass file in Chain for Mac and select Chain in AutoFill settings to use its logins in Safari. The terminal’s **Settings → AutoFill** shortcut opens System Settings. AutoFill itself requires the Mac app. You can also copy verification codes from the app’s menu bar.
 
-In **Settings → Agents**, you can pause agent access across this Mac even while the app is locked. Unlock the app before resuming. Quitting the app doesn’t pause the CLI. You can also [check access from the terminal](/docs/mcp#check-access-on-mac).
+Open a vault and choose **Settings → Developer** for CLI setup, the command alias and the Development view. Turn on that view to see Dotfiles, Environment and Keys for this vault.
+
+In **Settings → Agents**, choose whether to allow agents in the open vault. You still need to grant access to individual items. You can pause agents across this Mac even while the app is locked. Unlock the app to resume with the same permissions. Quitting the app doesn’t pause the CLI. You can also [check access from the terminal](/docs/mcp#check-access-on-mac).
+
+### Import passwords
+
+Open the destination vault and choose **File → Import**. If you want a separate vault, create it in Vault Manager first. Select Apple Passwords, Google Password Manager, 1Password or Bitwarden for export instructions. For Brave, Chrome, Firefox and LastPass, choose **Other CSV** and keep the original column headings.
+
+Check the destination and skipped items before confirming. Chain adds items to the open vault. Repeating an import can create duplicates. Anyone with the CSV can read the passwords. Delete the export after checking the saved items.
 
 See [Backup and restore](/docs/guide/recovery) for app snapshots, iCloud recovery and manual CLI backups.

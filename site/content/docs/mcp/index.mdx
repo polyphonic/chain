@@ -51,7 +51,7 @@ chain agent config --client opencode --agent build --vault UUID
 chain agent config --client opencode --agent build --db UUID
 ```
 
-Use `--vault` with a Keychain UUID or `--db` with a KeePass registration UUID. You can also use a local alias from `chain vault list` for either selector. The generated configuration keeps the resolved UUID, so an alias change won’t redirect the connection. Other client names are `hermes`, `claude` (Claude Desktop), `cursor` and `vscode`. Review the executable and arguments before adding the entry to your client. The preview writes no configuration files and grants no access.
+Use `--vault` with a Keychain UUID or `--db` with a KeePass registration UUID. You can also use a local alias from `chain vault list` for either selector. The generated configuration keeps the resolved UUID, so an alias change won’t redirect the connection. Other client names are `claude` (Claude Desktop), `cursor` and `vscode`. Review the executable and arguments before adding the entry to your client. The preview writes no configuration files and grants no access.
 
 ## Apple Keychain
 
@@ -108,8 +108,6 @@ npx skills add polyphonic/chain --skill chain
 ```
 
 To install the bundled skill instead, replace `polyphonic/chain` in the Skills CLI command with `"$(brew --prefix polyphonic/chain/tap)/share/chain"` for Homebrew or `"$(npm root -g)/chain"` for npm.
-
-For Claude Code, use `/plugin marketplace add polyphonic/chain`, then `/plugin install chain@polyphonic-chain`. Start a new session and use `/chain:chain`.
 
 From a reviewed repository checkout with `chain` on your `PATH`, you can preview a field connection and its destination file:
 

@@ -24,8 +24,6 @@ fn main() {
          "Check [device and vault access](/docs/mcp#check-access-on-mac) before connecting a client. For a field read, give one agent a [short-lived grant](/docs/mcp/grants). A successful read sends the field value to the host. To check a credential without giving it to the host, use [Chainpass](/docs/mcp/chainpass).\n\nThe `grant` and `audit` commands below apply to Keychain. For KeePass, use [Agent permissions](/docs/tui/keepass#share-one-field) and `chain db audit FILE`."),
         ("Developer keys", "keys", "Link a GnuPG signer, use a stored key or set up a Chainpass check on Mac.",
          "For [Git signing](/docs/guide/keys), use a local link to an existing key. A key file saved as an attachment is a backup, not a signer. Only the owner can use the SSH and AWS helpers.\n\nFor agents, set up a separate [Chainpass check](/docs/mcp/chainpass) or [Git connection](/docs/mcp/git). Neither connection offers field reads. The Mac asks for approval on every request."),
-        ("Files", "cryptomator", "Register a Cryptomator directory and unlock it with an external engine on Mac.",
-         "For a KeePass database, use [chain db](./db) instead. For Cryptomator, `files add` stores the directory and password in the selected Chain Keychain vault. Registration checks local marker files. The external engine validates the vault on unlock.\n\nUse a trusted engine: it receives the password on stdin. Choose a provider from `files mounters`. For WebDAV, omit `--mount` and use `org.cryptomator.frontend.webdav.mount.FallbackMounter`."),
         ("Backup and transfer", "transfer", "Move records between systems or restore an encrypted archive.",
          "Preview imports and restores before adding `--apply`. Keep plaintext exports and attachments in a private directory. A plaintext export is readable without a recovery password. See [backup and restore](/docs/guide/recovery) for exclusions and conflict handling."),
         ("Fields and records", "records", "Choose between a single field change and a whole record replacement.",
@@ -47,7 +45,6 @@ fn main() {
         let title = match section {
             "Commands" => "Portable CLI",
             "Database files" => "KeePass commands",
-            "Files" => "Cryptomator",
             _ => section,
         };
         let mut page = format!("---\ntitle: {title}\ndescription: {description}\n---\n\n{intro}\n");
