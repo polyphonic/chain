@@ -307,7 +307,9 @@ impl Portable {
                     additions.push_str(&format!("<CustomData>{item}</CustomData>"));
                 }
             }
-            if !additions.is_empty() { edits.push(insert_at_end(entry, additions)?); }
+            if !additions.is_empty() {
+                edits.push(insert_entry_fields(entry, additions)?);
+            }
         }
         self.xml = apply(&self.xml, edits)?;
         Ok(())
@@ -509,6 +511,9 @@ impl Portable {
         } else {
             additions.push_str(&format!("<CustomData>{rev_item}</CustomData>"));
         }
+        if !additions.is_empty() {
+            edits.push(insert_entry_fields(entry, additions)?);
+        }
         let mut snapshot = markup(entry).to_owned();
         if let Some(history) = child(entry, "History")? {
             let r = history.range();
@@ -516,17 +521,20 @@ impl Portable {
             snapshot.replace_range(r.start - offset..r.end - offset, "");
             edits.push((history.range(), append(history, &snapshot)?));
         } else {
-            additions.push_str(&format!("<History>{snapshot}</History>"));
-        }
-        if !additions.is_empty() {
-            let end = entry.range().end - "</Entry>".len();
-            if !markup(entry).ends_with("</Entry>") {
-                return Err(structure());
-            }
-            edits.push((end..end, additions));
+            edits.push(insert_at_end(entry, format!("<History>{snapshot}</History>"))?);
         }
         apply(entry.document().input_text(), edits)
     }
+}
+
+// Some readers process all live strings before the historical entries.
+// Preserve that order even when the source already has an empty History.
+fn insert_entry_fields(entry: Element<'_>, extra: String) -> io::Result<(Range<usize>, String)> {
+    if let Some(history) = child(entry, "History")? {
+        let pos = history.range().start;
+        return Ok((pos..pos, extra));
+    }
+    insert_at_end(entry, extra)
 }
 
 fn escape(value: &str) -> String {

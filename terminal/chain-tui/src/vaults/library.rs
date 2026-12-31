@@ -468,10 +468,9 @@ fn browse(
     offer_quick: &mut bool,
     automatic: bool,
 ) -> io::Result<Command> {
-    let mut session = unlock(store, vault, quick, offer_quick, automatic.then_some(title))?;
-    if session.prepare_library()? {
-        store.save_kdbx(vault, &mut session, None)?;
-    }
+    // Project native entries in memory. Browsing must not create a new file
+    // version or cause a sync conflict before the owner makes an edit.
+    let session = unlock(store, vault, quick, offer_quick, automatic.then_some(title))?;
     let fingerprint = session.fingerprint();
     let (rows, reviewed) = store
         .access(vault, &session)?

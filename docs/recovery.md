@@ -4,7 +4,9 @@
 
 Enable iCloud Keychain on the same Apple Account and use **Find Apple Keychain vaults** in Chain. Apple syncs eligible records, including new credentials and attachments. Check the destination before retiring the original Mac. Reconnect GnuPG, review agent permissions and set up AutoFill again. For a [KeePass vault](keepass-vaults.md#backups-and-conflicts), open the `.kdbx` file with the original factors.
 
-In the Apple app, choose **Settings → Vaults → [vault]**. **Back Up Now** checks for local changes. Automatic Keychain snapshots use a device-only key. For recovery after losing the device, enable **Back up changed vault daily** and save the recovery code independently. **Sync access history** is a separate opt-in. Both use private iCloud storage. Check the last verified dates before relying on either.
+In the Apple app, open the vault and choose **Overview → Sync**. **Back Up Now** checks for local changes. Only the original device can open automatic local Keychain snapshots.
+
+To keep a separate copy in private iCloud storage, turn on **Back up changed vault daily**. New setups include this device’s activity. Check **Last verified backup** and **Activity backed up** separately. In Vault Manager, choose **Recover from private iCloud backups** with the same Apple Account and iCloud Keychain. Only older archives may ask for a saved recovery code. A recovered KeePass file still needs its original unlock factors.
 
 ## Manual Keychain archive
 
