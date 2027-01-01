@@ -10,13 +10,13 @@ Use a trusted checkout for the release version, Node.js 24.8 or later and GnuPG.
 node scripts/release-signatures.mjs keys
 ```
 
-Put `chain-<version>.tgz`, `SHA256SUMS`, `SHA256SUMS.asc` and `SHA256SUMS.ml-dsa-87` in the same directory. Pass that directory to the verifier:
+For beta 3 onward put `chain-<version>.tgz`, `chain-<version>-source.tar.gz`, `chain-<version>-windows-x64.zip`, `SHA256SUMS`, `SHA256SUMS.asc` and `SHA256SUMS.ml-dsa-87` in the same directory. Pass that directory to the verifier:
 
 ```sh
 node scripts/release-signatures.mjs verify "$HOME/Downloads/chain-release"
 ```
 
-The verifier reads the public keys from `packaging/signing/` in the checkout. It hashes the archive and checks that the signed file contains exactly that digest and the filename for the checkout's version. It uses a temporary GnuPG keyring and makes no keyserver requests. For an independent check, verify the version you intend to install. An older signed release can still be authentic.
+The verifier reads the public keys from `packaging/signing/` in the checkout. It checks all three hashes and the exact ordered filenames. For older releases use the verifier and asset list from the corresponding signed tag. It uses a temporary GnuPG keyring and makes no keyserver requests. For an independent check, verify the version you intend to install. An older signed release can still be authentic.
 
 Homebrew checks the SHA-256 in its formula. Neither package manager runs this dual-signature check at install time. To verify before installation, check the downloaded tarball yourself.
 

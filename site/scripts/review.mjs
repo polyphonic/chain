@@ -8,7 +8,7 @@ const appleBuild = /^BUNDLE_BUILD = '(?<build>[1-9]\d*)'$/mu;
 const digest = /^[a-f0-9]{64}$/u;
 const allowed = /^(?:0\.5\.0-beta\.[1-9]\d*|1\.0\.1)$/u;
 
-export function render(item, installer, source) {
+export function render(item, installer, source, windows) {
   const { version, title: heading, paragraphs, status } = release.parse(item);
   assert.equal(
     status,
@@ -18,16 +18,18 @@ export function render(item, installer, source) {
   assert.match(version, allowed);
   assert.match(installer, digest);
   assert.match(source, digest);
+  assert.match(windows, digest);
   const title = `Chain CLI ${version}`;
   const names = [
     `chain-${version}.tgz`,
     `chain-${version}-source.tar.gz`,
+    `chain-${version}-windows-x64.zip`,
     "SHA256SUMS",
     "SHA256SUMS.asc",
     "SHA256SUMS.ml-dsa-87",
   ];
-  const tag = `${title}\n\n${installer}  ${names[0]}\n${source}  ${names[1]}`;
-  const body = `## ${heading}\n\n${paragraphs.join("\n\n")}\n\nApple build ${item.build} · [Installation](https://chainpass.dev/docs/guide) · [Verify the installer](https://github.com/polyphonic/chain/blob/v${version}/docs/release-keys.md) · [Rebuild from source](https://github.com/polyphonic/chain/blob/v${version}/docs/rebuilding.md)\n\nThe signed tag records both SHA-256 digests. The two detached signatures cover the installer.\n\n\`\`\`text\n${tag.split("\n\n")[1]}\n\`\`\``;
+  const tag = `${title}\n\n${installer}  ${names[0]}\n${source}  ${names[1]}\n${windows}  ${names[2]}`;
+  const body = `## ${heading}\n\n${paragraphs.join("\n\n")}\n\nApple build ${item.build} · [Installation](https://chainpass.dev/docs/guide) · [Verify the installer](https://github.com/polyphonic/chain/blob/v${version}/docs/release-keys.md) · [Rebuild from source](https://github.com/polyphonic/chain/blob/v${version}/docs/rebuilding.md)\n\nThe signed tag records all three SHA-256 digests. Both signatures cover the macOS package, source archive and Windows ZIP.\n\n\`\`\`text\n${tag.split("\n\n")[1]}\n\`\`\``;
   return { title, names, tag, body };
 }
 
@@ -35,11 +37,12 @@ export function checkRelease(
   item,
   installer,
   source,
+  windows,
   remote,
   message,
   publisher
 ) {
-  const { title, names, tag, body } = render(item, installer, source);
+  const { title, names, tag, body } = render(item, installer, source, windows);
   assert.ok(publisher);
   assert.equal(remote.author.login, publisher);
   assert.equal(remote.draft, false);
@@ -108,12 +111,14 @@ function review([mode, dir, metadata, annotation]) {
   }
   const installer = sha(join(dir, `chain-${version}.tgz`));
   const source = sha(join(dir, `chain-${version}-source.tar.gz`));
-  const { tag, body, title } = render(item, installer, source);
+  const windows = sha(join(dir, `chain-${version}-windows-x64.zip`));
+  const { tag, body, title } = render(item, installer, source, windows);
   if (mode === "check") {
     checkRelease(
       item,
       installer,
       source,
+      windows,
       JSON.parse(readFileSync(metadata, "utf8")),
       readFileSync(annotation, "utf8"),
       process.env.RELEASE_OPERATOR
