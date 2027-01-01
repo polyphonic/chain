@@ -42,7 +42,7 @@ fn existing_key_file_only_vault_keeps_its_original_factors() {
 }
 
 #[test]
-fn protected_sites_override_an_older_plaintext_mapping() {
+fn protected_account_fields_override_an_older_plaintext_mapping() {
     use chain_engine::{policy::FieldType, record::Interchange};
     use keepass::db::EntryId;
     let dir = tempfile::tempdir().unwrap();
@@ -61,6 +61,8 @@ fn protected_sites_override_an_older_plaintext_mapping() {
     let bank = session.add_record(&bank).unwrap();
     session.save_in(dir.path(), None).unwrap();
     let mut db = keepass::Database::open(&mut fs::File::open(&path).unwrap(), factors()).unwrap();
+    assert_eq!(session.record(mail).unwrap().field_type("username"), FieldType::Plaintext);
+    db.entry_mut(EntryId::from_uuid(mail)).unwrap().set_protected("UserName", "fixture");
     for id in [mail, bank] {
         assert_eq!(session.record(id).unwrap().field_type("url"), FieldType::Plaintext);
         let mut entry = db.entry_mut(EntryId::from_uuid(id)).unwrap();
@@ -71,6 +73,9 @@ fn protected_sites_override_an_older_plaintext_mapping() {
     db.save(&mut bytes, factors()).unwrap();
     fs::write(&path, &bytes).unwrap();
     let session = Session::open(&path, factors(), None).unwrap();
+    let login = session.record(mail).unwrap();
+    assert_eq!(login.field_type("username"), FieldType::Password);
+    assert_eq!(login.field("username"), Some("fixture"));
     for id in [mail, bank] {
         let item = session.record(id).unwrap();
         assert_eq!(item.field_type("url"), FieldType::Password);

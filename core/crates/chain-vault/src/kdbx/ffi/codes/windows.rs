@@ -34,7 +34,11 @@ impl CodeReader {
                             "account"
                         };
                         let account = searchable.then(|| {
-                            Zeroizing::new(item.field(field).unwrap_or_default().to_lowercase())
+                            if item.field_type(field) == super::FieldType::Plaintext {
+                                Zeroizing::new(item.field(field).unwrap_or_default().to_lowercase())
+                            } else {
+                                Zeroizing::default()
+                            }
                         });
                         (code, account)
                     }

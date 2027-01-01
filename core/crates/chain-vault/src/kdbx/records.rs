@@ -342,9 +342,9 @@ fn read_with_revision(entry: &EntryRef<'_>, revision: &str) -> io::Result<Item> 
                     if let Some(types) = body["fieldTypes"].as_object_mut() { types.remove(&name); }
                     continue;
                 }
-                // Another editor can protect a website without editing Chain's
-                // descriptor. Never infer public icon metadata from that value.
-                if matches!(name.as_str(), "url" | "relyingParty")
+                // Another editor can protect an account field without updating
+                // Chain's descriptor. Its native protection takes precedence.
+                if matches!(name.as_str(), "username" | "url" | "relyingParty")
                     && entry.fields.get(&key).is_some_and(|field| field.is_protected())
                     && body["fieldTypes"].get(&name).is_none_or(|kind| kind == "plaintext")
                 {
