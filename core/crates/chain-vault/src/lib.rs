@@ -3,6 +3,8 @@ pub mod access;
 #[cfg(windows)]
 pub mod activity;
 pub mod aliases;
+#[cfg(windows)]
+mod aws;
 mod backups;
 pub mod catalog;
 mod files;

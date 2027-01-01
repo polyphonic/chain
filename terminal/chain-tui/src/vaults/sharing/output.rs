@@ -58,7 +58,7 @@ mod win {
         previous: u32,
     }
     impl Output {
-        pub(in super::super) fn open() -> io::Result<Self> {
+        pub(in crate::vaults) fn open() -> io::Result<Self> {
             let handle = io::stdout().as_raw_handle();
             let mut previous = 0;
             unsafe {
@@ -82,7 +82,7 @@ mod win {
             }
             Ok(Self { handle, previous })
         }
-        pub(in super::super) fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        pub(in crate::vaults) fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
             let mut written = 0;
             if unsafe {
                 WriteFile(
@@ -119,4 +119,4 @@ mod win {
     }
 }
 #[cfg(windows)]
-pub(super) use win::Output;
+pub(in crate::vaults) use win::Output;

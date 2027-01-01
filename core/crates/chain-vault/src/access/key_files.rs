@@ -30,6 +30,7 @@ enum Output<'a> {
     Multipart,
     Restore(&'a Path),
     Batch,
+    Aws,
 }
 
 // Keep the review free of key material. The owner must consume it to export.
@@ -72,6 +73,56 @@ pub(crate) fn private_parent(path: &Path) -> io::Result<()> {
 }
 
 impl Access {
+    fn aws_read<T>(
+        &self,
+        session: &Session,
+        id: Uuid,
+        revision: &str,
+        read: impl FnOnce(&[u8]) -> Option<T>,
+        sharing: bool,
+    ) -> io::Result<T> {
+        self.owner_read_with_context(
+            session,
+            "read",
+            Some(id),
+            ReceiptContext::Attachment { sharing },
+            || {
+                let files = read_files(session, id, revision, Output::Aws)?;
+                let [(_, data)] = files.as_slice() else {
+                    return Err(denied());
+                };
+                read(data).ok_or_else(denied)
+            },
+        )
+    }
+
+    pub fn aws_profiles(
+        &self,
+        session: &Session,
+        id: Uuid,
+        revision: &str,
+    ) -> io::Result<Vec<String>> {
+        self.aws_read(session, id, revision, crate::aws::names, false)
+    }
+
+    /// Owner-only. The caller must authenticate for this request and restrict
+    /// delivery to the requesting credential_process pipe.
+    pub fn aws_process(
+        &self,
+        session: &Session,
+        id: Uuid,
+        revision: &str,
+        profile: &str,
+    ) -> io::Result<Zeroizing<Vec<u8>>> {
+        self.aws_read(
+            session,
+            id,
+            revision,
+            |data| crate::aws::response(data, profile),
+            true,
+        )
+    }
+
     pub fn review_key_files(
         &self,
         session: &Session,
@@ -213,6 +264,9 @@ fn read_files(db: &Session, id: Uuid, revision: &str, output: Output<'_>) -> io:
             .fields
             .keys()
             .any(|f| f == "chainPublicKey" || f.starts_with("chainPart"));
+    if matches!(output, Output::Aws) && (kind != "aws" || !single) {
+        return Err(denied());
+    }
     let profile = ["attachment", "chainPart2", "chainPart3", "chainPart4"];
     let index = match app.get("keyFilesV1") {
         Some(Value::Array(fields)) if native.is_none() => fields

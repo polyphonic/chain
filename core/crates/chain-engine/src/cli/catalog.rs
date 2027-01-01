@@ -418,6 +418,9 @@ const PORTABLE: &[Section] = &[KDBX,
         cmd("key export", "ID --output PATH --expected-revision TOKEN --reveal --file PATH [--stdin-json]", KEY_EXPORT).note(KEY_OUTPUT),
         #[cfg(windows)]
         cmd("key sign", "ID --file PATH --expected-revision TOKEN --fingerprint HEX --input PATH --output PATH [--stdin-json]", "Sign a file with a reviewed KeePass OpenPGP backup").note("Use a full signing fingerprint and absolute paths. GnuPG imports the backup into a temporary private home. The detached signature requires a new output file."),
+        #[cfg(windows)]
+        cmd("key aws-process", "ID --profile NAME --file PATH", "Supply a saved AWS profile to a credential_process pipe")
+            .note("Use the AWS profiles preview in Chain. Run the requesting program in a terminal. Unlock the KeePass file and type ALLOW only for a request you started. The program receives the selected credentials."),
         cmd("vault list", "", "List registered KeePass vault names, local aliases and UUIDs").readable(),
         cmd("vault alias", "--db UUID|ALIAS --name NEW", "Change a local alias without renaming the vault")
             .note("Use 1 to 64 lowercase ASCII letters, digits and single hyphens. Old aliases stay reserved for that vault.")

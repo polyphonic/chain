@@ -14,6 +14,10 @@ use std::{
 };
 use zeroize::{Zeroize, Zeroizing};
 #[cfg(windows)]
+mod key_use;
+#[cfg(windows)]
+pub(crate) use key_use::aws_process;
+#[cfg(windows)]
 mod signing;
 #[cfg(windows)]
 pub(crate) use signing::sign;

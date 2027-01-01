@@ -35,6 +35,11 @@ class WindowsTerminal(unittest.TestCase):
         self.assertTrue({"db recycle-bin list",
                          "db recycle-bin restore", "db recycle-bin purge"} <= names)
         self.assertIn("--recycle-bin", help_text("db", "list"))
+        self.assertIn("key aws-process", names)
+        aws = help_text("key", "aws-process")
+        self.assertIn("credential_process", aws)
+        self.assertIn("ALLOW", aws)
+        self.assertNotIn("--stdin-json", aws)
         for page in [catalog, help_text("--all"), *(help_text(*cmd["path"]) for cmd in commands)]:
             self.assertNotRegex(page, r"(?i)\b(trash(?:ed)?|keychain|macOS|Mac|iCloud|Finder|Touch ID|Face ID)\b|/path/|⌘")
         self.assertEqual(help_text("db", "trash"), help_text("db", "recycle-bin"))

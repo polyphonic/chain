@@ -102,6 +102,14 @@ Use `chain-tui.exe agent reference ID --field username --db UUID` to generate `c
 
 Never put unlock factors in an MCP configuration. The receiving host can keep any field it reads.
 
+## Use a saved AWS profile
+
+Open a saved AWS credentials backup in Chain, choose **AWS profiles** and select the profile you want. Copy the configuration into your AWS config file. Check both paths and give the section a unique name. The command uses the matching `chain.exe`, the item ID, `--profile NAME` and `--file PATH`. Anyone who can read the configuration can see those details.
+
+Run the requesting program in a trusted terminal. Chain asks for the master password and, if you use one, the full path to your KeePass key file. Check the vault, item and profile. Type `ALLOW` only for a request you started. Press Esc to cancel. You have one minute.
+
+`key aws-process` sends the selected access key ID, secret access key and optional session token to the requesting program through a pipe. That program can keep them. Chain cannot verify who started the request. It reads the saved backup each time, leaves the original file alone and creates no agent grant. The command rejects configuration directives, duplicate profiles, incomplete credentials and `--stdin-json`.
+
 ## Imported OpenPGP keys
 
 `key sign` signs a file of up to 1 MiB with one reviewed KeePass backup. Use the full signing fingerprint and an unused output path. Chain imports the attachment into a private temporary GnuPG home, checks the signing fingerprint, stops the agent and removes the home. The protected key can exist on disk during the operation. A crash can leave temporary files. Use encrypted local storage. GnuPG must be installed under `C:\Program Files\GnuPG\bin`. Interactive use can open pinentry. `--stdin-json` disables pinentry.

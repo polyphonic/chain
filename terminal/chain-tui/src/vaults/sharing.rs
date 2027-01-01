@@ -1,6 +1,8 @@
 //! A short-lived, owner-opened field broker. Request traffic has no path to the
 //! owner protocol. The stdio client receives neither the database nor its key.
 mod output;
+#[cfg(windows)]
+pub(super) use output::Output as PipeOutput;
 mod stdio;
 #[cfg(all(test, windows))]
 mod windows_tests;

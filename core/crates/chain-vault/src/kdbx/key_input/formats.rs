@@ -3,7 +3,7 @@
 use super::KeyFormat;
 use base64::{engine::general_purpose::STANDARD, Engine};
 use openssl_sys as ssl;
-use std::{collections::HashSet, path::Path, ptr, str};
+use std::{path::Path, ptr, str};
 use zeroize::Zeroizing;
 
 pub(super) fn recognize(
@@ -18,7 +18,7 @@ pub(super) fn recognize(
         .to_ascii_lowercase();
     let text = || str::from_utf8(bytes).ok().filter(|s| !s.contains('\0'));
     match format {
-        KeyFormat::Aws if aws(text()?) => Some(("aws", "AWS")),
+        KeyFormat::Aws if crate::aws::valid(bytes) => Some(("aws", "AWS")),
         KeyFormat::GoogleCloud if google(bytes) => Some(("googleCloud", "Google Cloud")),
         KeyFormat::Kubernetes => {
             let config = text()?;
@@ -75,53 +75,6 @@ fn google(bytes: &[u8]) -> bool {
                 | "impersonated_service_account"
         })
     ) && bytes.iter().find(|b| !b.is_ascii_whitespace()) == Some(&b'{')
-}
-
-// Match DeveloperKey.awsProfiles. Track presence only. The original bytes,
-// including comments, order and line endings, are the only backup payload.
-fn aws(text: &str) -> bool {
-    let mut profiles = HashSet::new();
-    let mut seen = 0;
-    for line in text.lines().map(str::trim) {
-        if line.is_empty() || line.starts_with(['#', ';']) {
-            continue;
-        }
-        if let Some(name) = line.strip_prefix('[').and_then(|s| s.strip_suffix(']')) {
-            if (!profiles.is_empty() && seen & 3 != 3)
-                || !(1..=128).contains(&name.len())
-                || !name
-                    .bytes()
-                    .all(|b| b.is_ascii_alphanumeric() || b"_.-".contains(&b))
-                || !profiles.insert(name)
-            {
-                return false;
-            }
-            seen = 0;
-            continue;
-        }
-        let Some((field, value)) = line.split_once('=') else {
-            return false;
-        };
-        let value = value.trim();
-        if profiles.is_empty() || value.is_empty() || !value.bytes().all(|b| b.is_ascii_graphic()) {
-            return false;
-        }
-        let field = field.trim();
-        let bit = if field.eq_ignore_ascii_case("aws_access_key_id") {
-            1
-        } else if field.eq_ignore_ascii_case("aws_secret_access_key") {
-            2
-        } else if field.eq_ignore_ascii_case("aws_session_token") {
-            4
-        } else {
-            return false;
-        };
-        if seen & bit != 0 {
-            return false;
-        }
-        seen |= bit;
-    }
-    seen & 3 == 3
 }
 
 fn pem(text: &str, apple: bool) -> Option<Zeroizing<Vec<u8>>> {
@@ -199,6 +152,7 @@ mod tests {
 
     #[test]
     fn configuration_checks_never_follow_references() {
+        let aws = |text: &str| crate::aws::valid(text.as_bytes());
         let profile = "[A-2]\r\nAWS_ACCESS_KEY_ID = example\r\naws_secret_access_key = a=b\r\n";
         assert!(aws(&format!(
             "; header\n{profile}# end\naws_session_token=abc\n{}",

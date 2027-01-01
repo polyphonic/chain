@@ -273,6 +273,31 @@ fn selected_configurations_are_backups_only_and_keep_the_original_bytes() {
         assert!(fs::read(&path).unwrap() == text.as_bytes());
         let revision = item.summary.revision_token();
         assert_eq!(access.key_origin(&session, id, &revision).unwrap(), path);
+        if kind == "aws" {
+            assert!(access.aws_profiles(&session, id, "stale").is_err());
+            assert_eq!(
+                access.aws_profiles(&session, id, &revision).unwrap(),
+                ["example"]
+            );
+            assert!(access
+                .aws_process(&session, id, &revision, "absent")
+                .is_err());
+            assert!(access
+                .aws_process(&session, id, "stale", "example")
+                .is_err());
+            let result = access
+                .aws_process(&session, id, &revision, "example")
+                .unwrap();
+            assert!(
+                serde_json::from_slice::<serde_json::Value>(&result).unwrap()
+                    == serde_json::json!({"Version":1,"AccessKeyId":"x","SecretAccessKey":"y"})
+            );
+        } else {
+            assert!(access.aws_profiles(&session, id, &revision).is_err());
+            assert!(access
+                .aws_process(&session, id, &revision, "example")
+                .is_err());
+        }
         let restore = || access.review_key_restore(&session, id, &revision, temp.path());
         assert!(restore().is_err());
         fs::remove_file(&path).unwrap();

@@ -63,6 +63,10 @@ fn run() -> io::Result<()> {
     if args.starts_with(&["key".into(), "sign".into()]) {
         return vaults::command::sign(&args[2..]);
     }
+    #[cfg(windows)]
+    if args.starts_with(&["key".into(), "aws-process".into()]) {
+        return vaults::command::aws_process(&args[2..]);
+    }
     if args.first().is_some_and(|word| word == "vault") {
         return vaults::aliases::command(&args);
     }
