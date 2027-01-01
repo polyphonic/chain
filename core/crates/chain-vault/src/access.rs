@@ -20,6 +20,12 @@ fn denied() -> io::Error {
 mod mac_policy;
 #[cfg(target_os = "macos")]
 pub use mac_policy::MacAgentPolicy;
+#[cfg(windows)]
+mod key_files;
+#[cfg(windows)]
+pub use key_files::KeyExport;
+#[cfg(windows)]
+pub(crate) use key_files::{safe_name, ssh_companion};
 
 fn now() -> io::Result<f64> {
     Ok(SystemTime::now()

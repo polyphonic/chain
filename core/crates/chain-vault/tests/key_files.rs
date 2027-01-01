@@ -1,0 +1,233 @@
+#![cfg(windows)]
+
+mod common;
+
+use base64::{engine::general_purpose::STANDARD, Engine};
+use chain_engine::{
+    policy::{Category, FieldType},
+    record::{Interchange, Map, StoragePolicy, Value},
+};
+use chain_vault::{
+    catalog::Store,
+    kdbx::{key, ssh_pair_record, Session},
+};
+use std::{cell::Cell, fs};
+use uuid::Uuid;
+
+fn packet(data: &[u8]) -> Vec<u8> {
+    [(data.len() as u32).to_be_bytes().as_slice(), data].concat()
+}
+
+// Format fixture only: the private field contains padding, never a real key.
+fn pair(size: usize) -> (Vec<u8>, String) {
+    let blob = [packet(b"ssh-ed25519"), packet(b"synthetic")].concat();
+    let mut envelope = b"openssh-key-v1\0".to_vec();
+    for field in [b"none".as_slice(), b"none", b""] {
+        envelope.extend(packet(field));
+    }
+    envelope.extend(1_u32.to_be_bytes());
+    envelope.extend(packet(&blob));
+    envelope.extend(packet(&vec![b'x'; size]));
+    (
+        format!(
+            "-----BEGIN OPENSSH PRIVATE KEY-----\r\n{}\r\n-----END OPENSSH PRIVATE KEY-----\r\n",
+            STANDARD.encode(envelope)
+        )
+        .into_bytes(),
+        format!("ssh-ed25519 {} fixture\n", STANDARD.encode(blob)),
+    )
+}
+
+#[test]
+fn import_and_export_ssh_pairs_across_the_inline_limit() {
+    let temp = tempfile::tempdir().unwrap();
+    let file = temp.path().join("fixture.kdbx");
+    let master = common::password();
+    let factors = || key(&master, None).unwrap();
+    let mut store = Store::open(&temp.path().join("device")).unwrap();
+    let vault = store
+        .create_kdbx("Test".into(), file.clone(), factors())
+        .unwrap();
+    let image = chain_vault::digest(&fs::read(&file).unwrap());
+    let mut session = Session::open(&file, factors(), Some(&image)).unwrap();
+    let path = temp.path().join("id_test");
+    let public = temp.path().join("id_test.pub");
+    let mut cases = vec![];
+    for size in [16, 16_384] {
+        let (private, companion) = pair(size);
+        fs::write(&path, &private).unwrap();
+        assert!(ssh_pair_record(&path, "Missing").is_err());
+        for malformed in [
+            companion.replace("ssh-ed25519", "ssh-other"),
+            format!("{companion}{companion}"),
+            format!("ssh-ed25519 {}", STANDARD.encode(packet(b"other"))),
+        ] {
+            fs::write(&public, malformed).unwrap();
+            assert!(ssh_pair_record(&path, "Mismatch").is_err());
+        }
+        fs::write(&public, &companion).unwrap();
+        let draft = ssh_pair_record(&path, &format!("Synthetic {size}")).unwrap();
+        cases.push((
+            draft.insert(&mut session, Uuid::new_v4()).unwrap(),
+            private,
+            companion,
+        ));
+        fs::remove_file(&public).unwrap();
+        fs::remove_file(&path).unwrap();
+    }
+    store.save_kdbx(vault, &mut session, None).unwrap();
+    let before = fs::read(&file).unwrap();
+    let session = Session::open(&file, factors(), Some(&chain_vault::digest(&before))).unwrap();
+    let access = store.access(vault, &session).unwrap();
+    let parent = temp.path().join("copies");
+    fs::create_dir(&parent).unwrap();
+    for (id, private, companion) in cases {
+        let token = session.record(id).unwrap().summary.revision_token();
+        let review = || {
+            access
+                .review_key_files(&session, id, &token, &parent)
+                .unwrap()
+        };
+        assert!(access.reviewed_key(&session, id, &token).is_err());
+        assert!(access
+            .review_key_files(&session, id, "stale", &parent)
+            .is_err());
+        let collide = review();
+        let existing = collide.directory().to_owned();
+        fs::create_dir(&existing).unwrap();
+        assert!(collide.export(&access, &session, || true).is_err());
+        assert!(fs::read_dir(&existing).unwrap().next().is_none());
+        fs::remove_dir(existing).unwrap();
+        let calls = Cell::new(0);
+        let count = fs::read_dir(&parent).unwrap().count();
+        assert!(review()
+            .export(&access, &session, || {
+                calls.set(calls.get() + 1);
+                calls.get() < 3
+            })
+            .is_err());
+        assert_eq!(fs::read_dir(&parent).unwrap().count(), count);
+        let plan = review();
+        let folder = plan.directory().to_owned();
+        assert_eq!(
+            plan.files(),
+            &[
+                ("id_test".into(), private.len()),
+                ("id_test.pub".into(), companion.len())
+            ]
+        );
+        plan.export(&access, &session, || true).unwrap();
+        assert!(fs::read(folder.join("id_test")).unwrap() == private);
+        assert!(fs::read_to_string(folder.join("id_test.pub")).unwrap() == companion);
+        assert!(!path.exists() && !public.exists());
+    }
+    assert!(fs::read(file).unwrap() == before);
+    assert!(access.list(&session).unwrap().is_empty());
+}
+
+fn profile(name: &str, lengths: &[usize], fields: &[&str]) -> Interchange {
+    let mut parts = Map(vec![("value".into(), name.to_owned())]);
+    let mut types = Map::default();
+    for (i, size) in lengths.iter().enumerate() {
+        let key = ["attachment", "chainPart2", "chainPart3", "chainPart4"][i];
+        let part = serde_json::json!({
+            "name": format!("chain-profile-{}.part", i+1),
+            "data": STANDARD.encode(vec![b'A' + i as u8; *size]),
+        });
+        parts.insert(key, part.to_string());
+        types.insert(key, FieldType::Attachment);
+    }
+    let source = Value::Object(Map(vec![
+        ("kind".into(), Value::String("apple".into())),
+        ("provider".into(), Value::String("Fixture".into())),
+        ("path".into(), Value::String("/ignored/profile".into())),
+    ]));
+    let app = Value::Object(Map(vec![
+        ("kind".into(), Value::String("file".into())),
+        ("keySourceV1".into(), source),
+        (
+            "keyFilesV1".into(),
+            Value::Array(
+                fields
+                    .iter()
+                    .map(|k| Value::String(k.to_string()))
+                    .collect(),
+            ),
+        ),
+    ]));
+    Interchange::new(
+        "Profile",
+        Category::SecureNote,
+        parts,
+        vec![],
+        types,
+        Map(vec![("chain".into(), app)]),
+        StoragePolicy::ICloud,
+    )
+    .unwrap()
+}
+
+#[test]
+fn only_complete_ordered_profiles_export_as_one_file() {
+    let temp = tempfile::tempdir().unwrap();
+    let file = temp.path().join("fixture.kdbx");
+    let master = common::password();
+    let factors = || key(&master, None).unwrap();
+    let mut store = Store::open(&temp.path().join("device")).unwrap();
+    let vault = store
+        .create_kdbx("Test".into(), file.clone(), factors())
+        .unwrap();
+    let image = chain_vault::digest(&fs::read(&file).unwrap());
+    let mut session = Session::open(&file, factors(), Some(&image)).unwrap();
+    let names = ["attachment", "chainPart2", "chainPart3", "chainPart4"];
+    let filename = "Sample.mobileprovision";
+    let mut invalid = vec![];
+    for candidate in [
+        profile(filename, &[8191, 2], &names[..2]),
+        profile(filename, &[8192, 8193], &names[..2]),
+        profile(filename, &[8192, 1], &names[..3]),
+        profile(filename, &[8192, 8192, 5], &names[..2]),
+        profile(
+            filename,
+            &[8192, 8192, 5],
+            &["attachment", "chainPart3", "chainPart2"],
+        ),
+        profile("aux.mobileprovision", &[8192, 1], &names[..2]),
+        profile("example.exe", &[8192, 1], &names[..2]),
+    ] {
+        invalid.push(session.add_record(&candidate).unwrap());
+    }
+    let id = session
+        .add_record(&profile(filename, &[8192, 8192, 8192, 1], &names))
+        .unwrap();
+    store.save_kdbx(vault, &mut session, None).unwrap();
+    let before = fs::read(&file).unwrap();
+    let session = Session::open(&file, factors(), Some(&chain_vault::digest(&before))).unwrap();
+    let access = store.access(vault, &session).unwrap();
+    let review = |id| {
+        let revision = session.record(id).unwrap().summary.revision_token();
+        access.review_key_files(&session, id, &revision, temp.path())
+    };
+    for bad in invalid {
+        assert!(review(bad).is_err());
+    }
+    let plan = review(id).unwrap();
+    let folder = plan.directory().to_owned();
+    assert_eq!(plan.files(), &[(filename.to_string(), 24577)]);
+    plan.export(&access, &session, || true).unwrap();
+    assert_eq!(fs::read_dir(&folder).unwrap().count(), 1);
+    assert!(
+        fs::read(folder.join(filename)).unwrap()
+            == [
+                vec![b'A'; 8192],
+                vec![b'B'; 8192],
+                vec![b'C'; 8192],
+                vec![b'D']
+            ]
+            .concat()
+    );
+    let stale = review(id).unwrap();
+    assert!(fs::read(&file).unwrap() == before);
+    fs::write(file, b"changed").unwrap();
+    assert!(stale.export(&access, &session, || true).is_err());
+}
