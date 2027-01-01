@@ -6,7 +6,7 @@ In `chain tui`, choose **Add vault** and then **Create in iCloud Drive**. Confir
 
 With iCloud Drive enabled, macOS syncs the encrypted file automatically. On another device, open that file with its master password and any required key file.
 
-New master passwords must be at least 12 UTF-8 bytes long. Store the password and any key file separately from the vault. On Apple devices, choose Touch ID or Face ID in the vault’s Unlock Options. Chain keeps enrollment on that device. You still need any required key file. By default Chain asks for the master password again after 14 days. You can choose 7 days, 30 days or every unlock.
+New master passwords must be at least 12 UTF-8 bytes long. Store the password and any key file separately from the vault. On Apple devices, open **Options** on the lock screen to choose Touch ID or Face ID. Chain keeps enrollment on that device. You still need any required key file. By default Chain asks for the master password again after 14 days. You can choose 7 days, 30 days or every unlock.
 
 ## What changes when you open the library
 
