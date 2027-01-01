@@ -1,10 +1,44 @@
 name: Synthetic checks
 on:
   workflow_dispatch:
+    inputs:
+      windows_sha256:
+        description: Run only the WinGet install test using this reviewed Windows ZIP SHA-256
+        type: string
+        required: false
 permissions:
   contents: read
 jobs:
+  winget:
+    if: inputs.windows_sha256 != ''
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Generate manifests from the reviewed public ZIP
+        env:
+          EXPECTED: ${{ inputs.windows_sha256 }}
+        run: |
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          if ($version -cnotmatch '^(0\.5\.0-beta\.[1-9]\d*|1\.0\.1)$' -or $env:EXPECTED -cnotmatch '^[a-f0-9]{64}$') {
+            throw 'Expected a release version and the reviewed Windows ZIP SHA-256'
+          }
+          $file = "chain-$version-windows-x64.zip"
+          $zip = Join-Path $env:RUNNER_TEMP $file
+          Invoke-WebRequest "https://github.com/polyphonic/chain/releases/download/v$version/$file" -OutFile $zip
+          if ((Get-FileHash $zip).Hash -ne $env:EXPECTED) { throw 'Windows archive digest mismatch' }
+          python scripts/winget.py $env:RUNNER_TEMP
+      - name: Validate and install without submitting to WinGet
+        run: ./scripts/test-winget.ps1 -Manifests "$env:RUNNER_TEMP/manifests"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: tested-winget-manifests
+          path: ${{ runner.temp }}/manifests
+          if-no-files-found: error
   linux:
+    if: inputs.windows_sha256 == ''
     strategy:
       matrix:
         runner: [ubuntu-24.04, ubuntu-24.04-arm]
@@ -23,6 +57,7 @@ jobs:
           "$CHAIN_KDBX_BINARY" help agent config
           python3 Tests/mcp-scoped-read.test.py --portable
   terminal:
+    if: inputs.windows_sha256 == ''
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:

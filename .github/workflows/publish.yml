@@ -235,16 +235,19 @@ jobs:
   validate-winget:
     needs: winget
     runs-on: windows-2025
-    timeout-minutes: 10
-    permissions: {}
+    timeout-minutes: 15
+    permissions:
+      contents: read
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: winget-manifests
           path: manifests
-      - env:
-          VERSION: ${{ needs.winget.outputs.version }}
-        run: winget validate --manifest "manifests/p/Polyphonic/Chain/$env:VERSION"
+      - name: Validate the manifests and test a clean CLI install
+        run: ./scripts/test-winget.ps1 -Manifests manifests
 
   submit-winget:
     needs: [winget, validate-winget]
