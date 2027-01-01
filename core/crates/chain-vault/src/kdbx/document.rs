@@ -33,7 +33,13 @@ fn parse(xml: &str) -> io::Result<Document<'_>> {
             ..Default::default()
         },
     )
-    .map_err(|_| structure())?;
+    .map_err(|error| match error {
+        roxmltree::Error::NodesLimitReached => io::Error::new(
+            io::ErrorKind::FileTooLarge,
+            "KeePass XML exceeds the node limit. The original is retained.",
+        ),
+        _ => structure(),
+    })?;
     if !doc.root_element().has_tag_name("KeePassFile") {
         return Err(structure());
     }
@@ -166,7 +172,7 @@ impl Portable {
         })
     }
 
-    pub(super) fn model(&self) -> io::Result<Database> {
+    pub(super) fn check_structure(&self) -> io::Result<()> {
         let doc = parse(&self.xml)?;
         let mut ids = HashSet::new();
         for n in doc
@@ -178,11 +184,22 @@ impl Portable {
             }
             if !n.ancestors().any(|p| p.has_tag_name("History")) {
                 let id = required(n, "UUID")?.text().ok_or_else(structure)?;
-                if !ids.insert(id) || ids.len() > 20_000 {
+                if !ids.insert(id) {
                     return Err(structure());
+                }
+                if ids.len() > 20_000 {
+                    return Err(io::Error::new(
+                        io::ErrorKind::FileTooLarge,
+                        "KeePass group and entry limit reached",
+                    ));
                 }
             }
         }
+        Ok(())
+    }
+
+    pub(super) fn model(&self) -> io::Result<Database> {
+        self.check_structure()?;
         let mut db = keepass::project_xml(self.xml.as_bytes(), &self.attachments)?;
         db.config = self.config.clone();
         Ok(db)
@@ -631,7 +648,10 @@ fn apply(source: &str, mut edits: Vec<(Range<usize>, String)>) -> io::Result<Zer
     }
     output.push_str(&source[from..]);
     if output.len() as u64 > MAX_FILE {
-        return Err(invalid("Expanded vault exceeds 128 MiB"));
+        return Err(io::Error::new(
+            io::ErrorKind::FileTooLarge,
+            "Expanded vault exceeds 128 MiB",
+        ));
     }
     Ok(output)
 }

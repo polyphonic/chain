@@ -4,6 +4,9 @@ use super::*;
 use chain_engine::record::csv;
 use std::collections::{HashMap, HashSet};
 
+const DOCUMENT_LIMIT: &str =
+    "The combined entries exceed KeePass document limits. Import fewer items or use another vault.";
+
 pub struct ImportPlan<'a> {
     data: ImportData,
     session: &'a mut Session,
@@ -12,6 +15,8 @@ struct ImportData {
     revision: String,
     rows: Vec<(usize, &'static str)>,
     pending: Vec<Item>,
+    document: Option<document::Portable>,
+    document_limit: bool,
 }
 
 impl ImportPlan<'_> {
@@ -23,16 +28,7 @@ impl ImportPlan<'_> {
     }
 
     pub fn can_apply(&self) -> bool {
-        self.data.can_apply()
-    }
-}
-impl ImportData {
-    fn can_apply(&self) -> bool {
-        !self.pending.is_empty()
-            && self
-                .rows
-                .iter()
-                .all(|(_, s)| matches!(*s, "insert" | "unchanged"))
+        self.data.document.is_some()
     }
 }
 
@@ -110,11 +106,28 @@ impl Session {
     pub fn csv_review(&self, file: &Path, format: csv::Format) -> io::Result<CsvReview> {
         let data = self.plan_csv(file, format)?;
         Ok(CsvReview {
-            can_apply: data.can_apply(),
+            can_apply: data.document.is_some(),
+            document_limit: data.document_limit,
             rows: data.rows,
             revision: data.revision,
         })
     }
+
+    /// Rebuild the reviewed batch against the current file and vault image.
+    /// The caller owns the audited update and the final encrypted save.
+    pub fn apply_csv(
+        &mut self,
+        file: &Path,
+        format: csv::Format,
+        expected: &str,
+    ) -> io::Result<usize> {
+        let plan = self.preview_csv(file, format)?;
+        if plan.revision() != expected {
+            return Err(invalid("CSV or vault changed. Preview the import again."));
+        }
+        plan.apply()
+    }
+
     fn plan_csv(&self, file: &Path, format: csv::Format) -> io::Result<ImportData> {
         self.unchanged()?;
         let data = zeroize::Zeroizing::new(files::read(file, 16 * 1024 * 1024)?);
@@ -186,50 +199,130 @@ impl Session {
                 logins.insert(n, (id, item.summary.label.clone()));
             }
             if status == "insert" {
-                if self.database.num_entries() + pending.len() >= 10_000 {
-                    return Err(invalid("Vault entry limit reached"));
-                }
                 item.validate_mutation().map_err(edit_error)?;
                 matches.stage(item.clone());
                 pending.push(item);
             }
             rows.push((n, status));
         }
+        drop(matches);
         rows.sort_by_key(|r| r.0);
+        let ready = !pending.is_empty()
+            && rows
+                .iter()
+                .all(|(_, s)| matches!(*s, "insert" | "unchanged"));
+        let document = if ready {
+            self.import_document(&pending)?
+        } else {
+            None
+        };
         self.unchanged()?;
         Ok(ImportData {
             revision,
             rows,
             pending,
+            document_limit: ready && document.is_none(),
+            document,
         })
+    }
+
+    // A row count can't predict the cost of fields, linked codes, groups or
+    // existing history. Check both the projected entries and the full XML
+    // with the same parser and limits as a save. Never change the session
+    // during preview or treat a capacity failure as a format mismatch.
+    fn import_document(&self, pending: &[Item]) -> io::Result<Option<document::Portable>> {
+        if self.database.num_entries() + pending.len() > 10_000 {
+            return Ok(None);
+        }
+        let mut candidate = self.portable.clone();
+        let result = candidate
+            .insert_many(pending)
+            .and_then(|()| candidate.check_structure());
+        match result {
+            Ok(()) => Ok(Some(candidate)),
+            Err(e) if e.kind() == io::ErrorKind::FileTooLarge => Ok(None),
+            Err(e) => Err(e),
+        }
+    }
+
+    // Manager exports have their own column mapping and conflict review.
+    // Use the normal item checks and the same bounded projection as CSV.
+    fn prepare_records(
+        &self,
+        records: &[Interchange],
+        mut check: impl FnMut() -> io::Result<()>,
+    ) -> io::Result<Option<(document::Portable, Vec<Item>)>> {
+        self.unchanged()?;
+        let remaining = 10_000usize.saturating_sub(self.database.num_entries());
+        if records.is_empty() || records.len() > remaining {
+            return Ok(None);
+        }
+        let mut pending = Vec::with_capacity(records.len());
+        let mut budget = 0;
+        for draft in records {
+            check()?;
+            if !matches!(draft.category, Category::Login | Category::SecureNote) {
+                return Err(invalid("Unsupported password manager record"));
+            }
+            let item = self.new_record(Uuid::new_v4(), draft)?;
+            budget += item.encode().len();
+            if budget > 16 * 1024 * 1024 {
+                return Ok(None);
+            }
+            pending.push(item);
+        }
+        let document = self.import_document(&pending)?;
+        self.unchanged()?;
+        Ok(document.map(|doc| (doc, pending)))
+    }
+
+    pub fn import_records_fit(&self, records: &[Interchange]) -> io::Result<bool> {
+        Ok(self.prepare_records(records, || Ok(()))?.is_some())
+    }
+
+    /// The owner must recheck the source and review before this call. This
+    /// changes only the in-memory session inside the audited store update.
+    pub fn import_records(
+        &mut self,
+        records: &[Interchange],
+        mut check: impl FnMut() -> io::Result<()>,
+    ) -> io::Result<()> {
+        let (document, pending) = self
+            .prepare_records(records, &mut check)?
+            .ok_or_else(|| invalid(DOCUMENT_LIMIT))?;
+        check()?;
+        self.install_import(document, &pending)
+    }
+
+    fn install_import(&mut self, document: document::Portable, pending: &[Item]) -> io::Result<()> {
+        self.install_document(document, pending.iter())?;
+        for item in pending {
+            self.invalidate_grants.insert(
+                Uuid::parse_str(&item.summary.id).map_err(|_| invalid("Invalid import ID"))?,
+            );
+        }
+        Ok(())
     }
 }
 pub struct CsvReview {
     pub rows: Vec<(usize, &'static str)>,
     pub revision: String,
     pub can_apply: bool,
+    pub document_limit: bool,
 }
 
 impl ImportPlan<'_> {
     pub fn apply(self) -> io::Result<usize> {
         self.session.unchanged()?;
-        if !self.can_apply() {
-            return Err(invalid(
-                "Resolve conflicting or invalid rows before importing",
-            ));
-        }
-        let Self {
-            data: ImportData { pending, .. },
-            session,
-        } = self;
-        let mut document = session.portable.clone();
-        document.insert_many(&pending)?;
-        session.install_document(document, pending.iter())?;
-        for item in &pending {
-            session.invalidate_grants.insert(
-                Uuid::parse_str(&item.summary.id).map_err(|_| invalid("Invalid import ID"))?,
-            );
-        }
-        Ok(pending.len())
+        let Self { data, session } = self;
+        let document = data.document.ok_or_else(|| {
+            invalid(if data.document_limit {
+                DOCUMENT_LIMIT
+            } else {
+                "Resolve conflicting or invalid rows before importing"
+            })
+        })?;
+        session.install_import(document, &data.pending)?;
+        Ok(data.pending.len())
     }
 }

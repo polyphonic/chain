@@ -850,6 +850,10 @@ fn tools(store: &mut Store, id: Uuid, quick: &mut Quick) -> io::Result<()> {
         let session = kdbx::Session::open(&path, key, writable_digest.as_deref())?;
         if action == "b" {
             drop(session);
+            if password.is_empty() {
+                notice!("Quick unlock requires a master password.");
+                continue;
+            }
             #[cfg(target_os = "linux")]
             let device = Some(PathBuf::from(prompt(
                 "Biometric FIDO2 device path (/dev/hidrawN): ",
@@ -903,6 +907,14 @@ fn tools(store: &mut Store, id: Uuid, quick: &mut Quick) -> io::Result<()> {
                 .owner_metadata(&session, None, || {
                     session.csv_review(Path::new(&source), format)
                 })?;
+            if preview.document_limit {
+                crate::workspace::dialog::message(
+                    "Import preview",
+                    "The combined entries exceed KeePass document limits. Import fewer items or use another vault. Nothing was imported.",
+                    false,
+                )?;
+                continue;
+            }
             let report = preview
                 .rows
                 .iter()
@@ -926,8 +938,13 @@ fn tools(store: &mut Store, id: Uuid, quick: &mut Quick) -> io::Result<()> {
             continue;
         }
         if action == "j" {
-            let agent = prompt("Exact agent launcher name: ")?;
             let access = store.access(id, &session)?;
+            #[cfg(windows)]
+            if !access.agent_access(&session)?.active() {
+                notice!("Agent access is off or paused. Use chain help agent access to review the device and vault settings.");
+                continue;
+            }
+            let agent = prompt("Exact agent launcher name: ")?;
             #[cfg(target_os = "macos")]
             let share = access.share(&session, &agent, sharing::agent_policy()?)?;
             #[cfg(not(target_os = "macos"))]
@@ -1147,8 +1164,12 @@ fn factors(create: bool) -> io::Result<kdbx::DatabaseKey> {
 }
 
 fn with_key_file(password: &str) -> io::Result<kdbx::DatabaseKey> {
-    let key_file = prompt("Key file path, or Enter for password only: ")?;
-    kdbx::key(
+    let key_file = prompt(if password.is_empty() {
+        "Key file path (required): "
+    } else {
+        "Key file path, or Enter for password only: "
+    })?;
+    kdbx::unlock_key(
         password,
         if key_file.is_empty() {
             None

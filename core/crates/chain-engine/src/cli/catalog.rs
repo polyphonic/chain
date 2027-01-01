@@ -413,11 +413,40 @@ const PORTABLE: &[Section] = &[KDBX,
             .example("chain tui --db work"),
         MENU,
         cmd("key import", "SOURCE --label NAME --file PATH [--stdin-json]", KEY_IMPORT).note(KEY_INPUT),
+        #[cfg(not(windows))]
         cmd("key list", "--file PATH [--files] [--stdin-json]", "List stored key files").readable()
             .note("Use the absolute KeePass path. Each row contains only the item ID, label and revision."),
+        #[cfg(windows)]
+        cmd("key list", "--file PATH [--files | --links] [--stdin-json]", "List stored key files or local signing links").readable()
+            .note("The default and --files list backups. Use --links for public fingerprints, local paths and link revisions on this PC."),
+        #[cfg(windows)]
+        cmd("key link", "NAME --fingerprint HEX --file PATH [--home DIR] [--provider gpg4win]", "Link an existing Gpg4win signer on this PC")
+            .note("Use the full signing fingerprint from key discover. Unlock in a terminal and check the home and fingerprint before typing ALLOW. The private key stays with GnuPG. A link grants no signing or agent access."),
+        #[cfg(windows)]
+        cmd("key unlink", "ID --expected-revision TOKEN --file PATH", "Remove a signing link from this PC")
+            .note("Get the ID and revision from key list --links --json. Unlock in a terminal and type ALLOW to remove only the link. The GnuPG key stays in its original home."),
+        #[cfg(windows)]
+        cmd("git commit", "--key NAME -m MESSAGE --file PATH", "Sign staged changes with a linked Gpg4win key")
+            .note("Review git diff --cached in a trusted worktree root. Use a one-line subject up to 120 UTF-8 bytes and an absolute KeePass path. Type ALLOW to run Git and local hooks, then review the exact commit before signing. Check Git history before retrying."),
+        #[cfg(windows)]
+        cmd("git share", "--agent NAME --db UUID|ALIAS --key ID --repo DIR", "Review Git signing requests in a separate owner terminal")
+            .note("Enable agent access for the vault. Use the link ID and a trusted worktree root. Check staged changes. Type ALLOW for local hooks, then review and approve the exact commit separately. Esc closes sharing."),
+        #[cfg(windows)]
+        cmd("git mcp", "--agent NAME --db UUID|ALIAS --key ID --repo DIR", "Offer only chain_git_commit over stdio")
+            .note("Use the same arguments as git share. Only a single-line message up to 120 UTF-8 bytes is accepted. The owner must approve Git and the signature. Check git log before retrying."),
         cmd("key export", "ID --output PATH --expected-revision TOKEN --reveal --file PATH [--stdin-json]", KEY_EXPORT).note(KEY_OUTPUT),
         #[cfg(windows)]
-        cmd("key sign", "ID --file PATH --expected-revision TOKEN --fingerprint HEX --input PATH --output PATH [--stdin-json]", "Sign a file with a reviewed KeePass OpenPGP backup").note("Use a full signing fingerprint and absolute paths. GnuPG imports the backup into a temporary private home. The detached signature requires a new output file."),
+        cmd("key discover", "[--home DIR] [--provider gpg4win]", "Show OpenPGP fingerprints and signing availability").readable()
+            .note("Choose an existing private Gpg4win home on a local drive. Chain uses GNUPGHOME or the installed default when you omit --home. This lists public certificates without opening a vault."),
+        #[cfg(windows)]
+        cmd("key sign", "ID --file PATH --expected-revision TOKEN --fingerprint HEX --input PATH --output PATH [--stdin-json]", "Sign a file with an OpenPGP backup or local link")
+            .note("For a backup, use the full signing fingerprint. GnuPG imports it into a temporary home. For a linked signer, run chain key sign --link ID --file PATH --expected-revision TOKEN --input PATH --output PATH. Check the hash and fingerprint in the terminal before typing ALLOW. Use private local folders and absolute paths. The input limit is 1 MiB. The signature needs a new output file."),
+        #[cfg(windows)]
+        cmd("key aws-process", "ID --profile NAME --file PATH", "Supply a saved AWS profile to a credential_process pipe")
+            .note("Use the AWS profiles preview in Chain. Run the requesting program in a terminal. Unlock the KeePass file and type ALLOW only for a request you started. The program receives the selected credentials."),
+        #[cfg(windows)]
+        cmd("key ssh-add", "ID --file PATH", "Load a saved SSH key into a Git for Windows agent for 15 minutes")
+            .note("Use a trusted Git for Windows agent with SSH_AUTH_SOCK set to its private local socket. Review the socket before typing ALLOW. Locking Chain leaves the key in the agent until expiry. The Windows OpenSSH service cannot enforce this lifetime."),
         cmd("vault list", "", "List registered KeePass vault names, local aliases and UUIDs").readable(),
         cmd("vault alias", "--db UUID|ALIAS --name NEW", "Change a local alias without renaming the vault")
             .note("Use 1 to 64 lowercase ASCII letters, digits and single hyphens. Old aliases stay reserved for that vault.")
@@ -426,6 +455,10 @@ const PORTABLE: &[Section] = &[KDBX,
         cmd("agent config", "--db UUID|ALIAS --agent NAME --client CLIENT [--no-prompt]", "Print a scoped KeePass MCP configuration")
             .note("Choose opencode, claude, cursor or vscode. The preview uses the registered UUID and absolute executable path. Set permissions and open a sharing window in the terminal.")
             .example("chain agent config --db work --agent build --client opencode"),
+        #[cfg(windows)]
+        cmd("agent access", "((status|enable|disable) --db UUID|ALIAS | (status|pause) --device | resume --device --db UUID|ALIAS)", "Control agent access for one vault or pause this Windows catalog")
+            .note("New vaults start with access off. Pause works while locked. To resume for all enabled vaults, unlock a vault registered before the pause. If none remain, use a current registration. Earlier versions cannot open a paused catalog or read updated permissions.")
+            .example("chain agent access enable --db work"),
         #[cfg(windows)]
         cmd("agent config", "--db UUID|ALIAS --agent NAME --client CLIENT [--no-prompt]", "Print an MCP server configuration")
             .note("Clients: opencode, claude, cursor, vscode. The preview uses the vault UUID. It grants no access and never edits client settings."),

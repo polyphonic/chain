@@ -13,10 +13,26 @@ use std::{
     path::{Component, Path, PathBuf, Prefix},
 };
 use uuid::Uuid;
-use windows_sys::Win32::Storage::FileSystem::FILE_ATTRIBUTE_REPARSE_POINT;
+use windows_sys::Win32::{
+    Storage::FileSystem::{GetDriveTypeW, FILE_ATTRIBUTE_REPARSE_POINT},
+    System::WindowsProgramming::{DRIVE_FIXED, DRIVE_REMOVABLE},
+};
 use zeroize::Zeroizing;
 
+mod batch;
+mod restore;
+pub use batch::KeyBatch;
+pub use restore::KeyRestore;
+
 type Contents = Vec<(String, Zeroizing<Vec<u8>>)>;
+
+enum Output<'a> {
+    Multipart,
+    Restore(&'a Path),
+    Batch,
+    Aws,
+    Ssh,
+}
 
 // Keep the review free of key material. The owner must consume it to export.
 pub struct KeyExport {
@@ -28,23 +44,119 @@ pub struct KeyExport {
     files: Vec<(String, usize)>,
 }
 
-fn private_parent(path: &Path) -> io::Result<()> {
-    if !path.is_absolute()
-        || !matches!(path.components().next(), Some(Component::Prefix(p)) if matches!(p.kind(), Prefix::Disk(_)))
-        || path.components().any(|p| p == Component::ParentDir)
-    {
+pub(crate) fn private_parent(path: &Path) -> io::Result<()> {
+    local_directory(path)?;
+    files::windows::private(path)
+}
+
+pub(crate) fn local_directory(path: &Path) -> io::Result<()> {
+    let Some(Component::Prefix(prefix)) = path.components().next() else {
+        return Err(denied());
+    };
+    let Prefix::Disk(letter) = prefix.kind() else {
+        return Err(denied());
+    };
+    if !path.is_absolute() || path.components().any(|p| p == Component::ParentDir) {
         return Err(denied());
     }
-    for folder in path.ancestors() {
+    let root = [letter as u16, b':' as u16, b'\\' as u16, 0];
+    // SAFETY: root is a NUL-terminated drive root. Mapped network drives can
+    // have a normal drive letter; reject them before querying any directory.
+    if !matches!(
+        unsafe { GetDriveTypeW(root.as_ptr()) },
+        DRIVE_FIXED | DRIVE_REMOVABLE
+    ) {
+        return Err(denied());
+    }
+    // Check the ancestors first, so a junction cannot redirect a later probe.
+    for folder in path.ancestors().collect::<Vec<_>>().into_iter().rev() {
         let meta = fs::symlink_metadata(folder)?;
         if !meta.is_dir() || meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
             return Err(denied());
         }
     }
-    files::windows::private(path)
+    Ok(())
 }
 
 impl Access {
+    fn aws_read<T>(
+        &self,
+        session: &Session,
+        id: Uuid,
+        revision: &str,
+        read: impl FnOnce(&[u8]) -> Option<T>,
+        sharing: bool,
+    ) -> io::Result<T> {
+        self.owner_read_with_context(
+            session,
+            "read",
+            Some(id),
+            ReceiptContext::Attachment { sharing },
+            || {
+                let files = read_files(session, id, revision, Output::Aws)?;
+                let [(_, data)] = files.as_slice() else {
+                    return Err(denied());
+                };
+                read(data).ok_or_else(denied)
+            },
+        )
+    }
+
+    pub fn aws_profiles(
+        &self,
+        session: &Session,
+        id: Uuid,
+        revision: &str,
+    ) -> io::Result<Vec<String>> {
+        self.aws_read(session, id, revision, crate::aws::names, false)
+    }
+
+    /// Owner-only. The caller must authenticate for this request and restrict
+    /// delivery to the requesting credential_process pipe.
+    pub fn aws_process(
+        &self,
+        session: &Session,
+        id: Uuid,
+        revision: &str,
+        profile: &str,
+    ) -> io::Result<Zeroizing<Vec<u8>>> {
+        self.aws_read(
+            session,
+            id,
+            revision,
+            |data| crate::aws::response(data, profile),
+            true,
+        )
+    }
+
+    /// Validate the whole backup (including the public companion if saved)
+    /// before review. No key bytes leave the vault for this step.
+    pub fn review_ssh_add(&self, session: &Session, id: Uuid, revision: &str) -> io::Result<()> {
+        self.owner_read_with_context(
+            session,
+            "read",
+            Some(id),
+            ReceiptContext::Attachment { sharing: false },
+            || ssh_private(session, id, revision).map(drop),
+        )
+    }
+
+    /// Only for the owner's approved, time-limited ssh-add stdin pipe.
+    pub fn ssh_add(
+        &self,
+        session: &Session,
+        id: Uuid,
+        revision: &str,
+    ) -> io::Result<Zeroizing<Vec<u8>>> {
+        self.owner_read_with_context(
+            session,
+            "read",
+            Some(id),
+            ReceiptContext::Attachment { sharing: true },
+            || ssh_private(session, id, revision),
+        )
+    }
+
     pub fn review_key_files(
         &self,
         session: &Session,
@@ -54,7 +166,7 @@ impl Access {
     ) -> io::Result<KeyExport> {
         private_parent(parent)?;
         self.owner_metadata(session, Some(id), || {
-            let contents = read_files(session, id, revision)?;
+            let contents = read_files(session, id, revision, Output::Multipart)?;
             Ok(KeyExport {
                 vault: self.vault,
                 image: self.image.clone(),
@@ -99,7 +211,7 @@ impl KeyExport {
             "read",
             Some(self.id),
             ReceiptContext::Attachment { sharing: true },
-            || read_files(session, self.id, &self.revision),
+            || read_files(session, self.id, &self.revision, Output::Multipart),
         )?;
         if inventory(&files) != self.files || !current() {
             return Err(denied());
@@ -130,7 +242,36 @@ pub(crate) fn safe_name(name: &str) -> bool {
         && !name.contains(['\u{2028}', '\u{2029}'])
 }
 
-fn read_files(db: &Session, id: Uuid, revision: &str) -> io::Result<Contents> {
+fn ssh_private(db: &Session, id: Uuid, revision: &str) -> io::Result<Zeroizing<Vec<u8>>> {
+    let (_, key) = read_files(db, id, revision, Output::Ssh)?
+        .into_iter()
+        .next()
+        .ok_or_else(denied)?;
+    // Match DeveloperKey.isSSH. The installed OpenSSH tools own decoding
+    // and passphrase handling. Reject bundles and non-key input here.
+    let mut lines = std::str::from_utf8(&key).map_err(|_| denied())?.lines();
+    let kind = lines
+        .next()
+        .and_then(|s| s.strip_prefix("-----BEGIN "))
+        .and_then(|s| s.strip_suffix("-----"))
+        .ok_or_else(denied)?;
+    if !matches!(
+        kind,
+        "OPENSSH PRIVATE KEY"
+            | "RSA PRIVATE KEY"
+            | "EC PRIVATE KEY"
+            | "PRIVATE KEY"
+            | "ENCRYPTED PRIVATE KEY"
+    ) || lines.next_back() != Some(format!("-----END {kind}-----").as_str())
+        || !lines.clone().any(|line| !line.trim().is_empty())
+        || lines.any(|line| line.starts_with("-----") || line.contains('\0'))
+    {
+        return Err(denied());
+    }
+    Ok(key)
+}
+
+fn read_files(db: &Session, id: Uuid, revision: &str, output: Output<'_>) -> io::Result<Contents> {
     let item = db.record(id)?;
     record::require_user_record(&item).map_err(|_| denied())?;
     let app = item
@@ -138,14 +279,24 @@ fn read_files(db: &Session, id: Uuid, revision: &str) -> io::Result<Contents> {
         .get("chain")
         .and_then(Value::as_object)
         .ok_or_else(denied)?;
-    let source = app
-        .get("keySourceV1")
-        .and_then(Value::as_object)
-        .ok_or_else(denied)?;
-    let kind = source
-        .get("kind")
-        .and_then(Value::as_str)
-        .ok_or_else(denied)?;
+    // Ordinary file imports with recognized key names can be included in an
+    // explicit batch. They have no provenance and cannot be restored in place.
+    let kind = match app.get("keySourceV1") {
+        Some(value) => {
+            let source = value.as_object().ok_or_else(denied)?;
+            if source.get("provider").and_then(Value::as_str).is_none()
+                || source.get("path").and_then(Value::as_str).is_none()
+            {
+                return Err(denied());
+            }
+            source
+                .get("kind")
+                .and_then(Value::as_str)
+                .ok_or_else(denied)?
+        }
+        None if matches!(output, Output::Batch) => "",
+        None => return Err(denied()),
+    };
     let name = item
         .field("value")
         .filter(|n| safe_name(n))
@@ -154,18 +305,42 @@ fn read_files(db: &Session, id: Uuid, revision: &str) -> io::Result<Contents> {
         || presentation::note_kind(&item) != presentation::NoteKind::KeyFile
         || item.metadata.contains("openPGPSignerV1")
         || app.get("kind").and_then(Value::as_str) != Some("file")
-        || source.get("provider").and_then(Value::as_str).is_none()
-        || source.get("path").and_then(Value::as_str).is_none()
+        || name.eq_ignore_ascii_case("chain-profile-1.part")
     {
         return Err(denied());
     }
     let native = presentation::native_file(&item);
+    if let Output::Restore(folder) = output {
+        let path = restore::origin(&item, revision)?;
+        if folder.join(name).as_os_str() != path.as_os_str() {
+            return Err(denied());
+        }
+    }
+    let single = !matches!(output, Output::Multipart)
+        && !app.contains("keyFilesV1")
+        && !item
+            .field_types
+            .0
+            .iter()
+            .any(|(field, kind)| field != "attachment" && *kind == FieldType::Attachment)
+        && !item
+            .fields
+            .keys()
+            .any(|f| f == "chainPublicKey" || f.starts_with("chainPart"));
+    if matches!(output, Output::Aws) && (kind != "aws" || !single) {
+        return Err(denied());
+    }
+    if matches!(output, Output::Ssh) && kind != "ssh" {
+        return Err(denied());
+    }
     let profile = ["attachment", "chainPart2", "chainPart3", "chainPart4"];
     let index = match app.get("keyFilesV1") {
         Some(Value::Array(fields)) if native.is_none() => fields
             .iter()
             .map(|v| v.as_str().ok_or_else(denied))
             .collect::<io::Result<Vec<_>>>()?,
+        None if single && native == Some(name) => vec![],
+        None if single && native.is_none() => vec!["attachment"],
         None if native == Some(name) && kind == "ssh" => vec!["chainPublicKey"],
         _ => return Err(denied()),
     };
@@ -197,6 +372,17 @@ fn read_files(db: &Session, id: Uuid, revision: &str) -> io::Result<Contents> {
         }
         Ok(data)
     };
+    if single {
+        let bytes = if native.is_some() {
+            db.attachment_bytes(id, revision, name)?
+        } else {
+            part("attachment", name)?
+        };
+        if bytes.is_empty() || bytes.len() as u64 > crate::kdbx::MAX_ATTACHMENT {
+            return Err(denied());
+        }
+        return Ok(vec![(name.to_owned(), bytes)]);
+    }
     match kind {
         "apple"
             if (2..=4).contains(&index.len())

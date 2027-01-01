@@ -8,6 +8,86 @@ use common::password;
 use std::fs;
 
 #[test]
+fn existing_key_file_only_vault_keeps_its_original_factors() {
+    use chain_vault::kdbx::{unlock_key, DatabaseKey};
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("Existing.kdbx");
+    let file = dir.path().join("Fixture.key");
+    let no_password = String::new();
+    let mut raw = [0u8; 32];
+    getrandom::fill(&mut raw).unwrap();
+    assert!(unlock_key(&no_password, None).is_err());
+    assert!(unlock_key(&no_password, Some(&file)).is_err());
+    fs::write(&file, []).unwrap();
+    assert!(unlock_key(&no_password, Some(&file)).is_err());
+    fs::write(&file, raw).unwrap();
+    assert!(key(&no_password, Some(&file)).is_err());
+    assert!(unlock_key(&"x".repeat(4097), Some(&file)).is_err());
+    let original = DatabaseKey::new()
+        .with_keyfile(&mut raw.as_slice())
+        .unwrap();
+    Session::create(&path, "Fixture", original.clone()).unwrap();
+    let image = fs::read(&path).unwrap();
+    let open = |input: &str| Session::open(&path, unlock_key(input, Some(&file)).unwrap(), None);
+    assert!(open(&password()).is_err());
+    let mut db = open(&no_password).unwrap();
+    assert!(fs::read(&path).unwrap() == image);
+    let id = db
+        .add_record(&Session::login_record("Mail", "demo", &password()).unwrap())
+        .unwrap();
+    db.save_in(dir.path(), None).unwrap();
+    drop(db);
+    raw[0] ^= 1;
+    fs::write(&file, raw).unwrap();
+    assert!(open(&no_password).is_err());
+    let saved = Session::open(&path, original, None).unwrap();
+    assert_eq!(saved.record(id).unwrap().summary.label, "Mail");
+}
+
+#[test]
+fn protected_account_fields_override_an_older_plaintext_mapping() {
+    use chain_engine::{policy::FieldType, record::Interchange};
+    use keepass::db::EntryId;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("sites.kdbx");
+    let master = password();
+    let factors = || key(&master, None).unwrap();
+    let mut session = Session::create(&path, "Fixture", factors()).unwrap();
+    let mut login = Session::login_record("Mail", "fixture", &password()).unwrap();
+    login.fields.insert("url", "https://mail.example.org/".into());
+    let mail = session.add_record(&login).unwrap();
+    let bank = Interchange::decode(br#"{
+        "version":2,"category":"bank-account","label":"Bank",
+        "fields":{"accountNumber":"0000","url":"https://bank.example.org/"},
+        "fieldTypes":{"url":"plaintext"}
+    }"#).unwrap().normalized().unwrap();
+    let bank = session.add_record(&bank).unwrap();
+    session.save_in(dir.path(), None).unwrap();
+    let mut db = keepass::Database::open(&mut fs::File::open(&path).unwrap(), factors()).unwrap();
+    assert_eq!(session.record(mail).unwrap().field_type("username"), FieldType::Plaintext);
+    db.entry_mut(EntryId::from_uuid(mail)).unwrap().set_protected("UserName", "fixture");
+    for id in [mail, bank] {
+        assert_eq!(session.record(id).unwrap().field_type("url"), FieldType::Plaintext);
+        let mut entry = db.entry_mut(EntryId::from_uuid(id)).unwrap();
+        let value = entry.get("URL").unwrap().to_owned();
+        entry.set_protected("URL", value);
+    }
+    let mut bytes = Vec::new();
+    db.save(&mut bytes, factors()).unwrap();
+    fs::write(&path, &bytes).unwrap();
+    let session = Session::open(&path, factors(), None).unwrap();
+    let login = session.record(mail).unwrap();
+    assert_eq!(login.field_type("username"), FieldType::Password);
+    assert_eq!(login.field("username"), Some("fixture"));
+    for id in [mail, bank] {
+        let item = session.record(id).unwrap();
+        assert_eq!(item.field_type("url"), FieldType::Password);
+        assert!(item.field("url").is_some());
+    }
+    assert_eq!(fs::read(path).unwrap(), bytes);
+}
+
+#[test]
 fn wallet_attributes_and_entry_expiry_round_trip_independently() {
     use chain_engine::record::{edit::Mutation, Interchange, Value};
     use keepass::db::EntryId;
@@ -662,6 +742,41 @@ fn offline_branches_merge_into_a_new_file_or_report_same_entry_conflict() {
     let refused = path("conflict.kdbx");
     assert!(left.merge_copy(&base, &right, &refused).is_err());
     assert!(!refused.exists());
+}
+
+#[test]
+fn manager_batches_check_limits_and_cancellation_before_installing() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("Synthetic.kdbx");
+    let key = key(&uuid::Uuid::new_v4().to_string(), None).unwrap();
+    let mut db = Session::create(&path, "Synthetic", key.clone()).unwrap();
+    let before = fs::read(&path).unwrap();
+    let mut records: Vec<_> = (0..5000)
+        .map(|n| Session::login_record(&format!("Mail {n}"), "demo", &password()).unwrap())
+        .collect();
+    // The exact same row count can fit with fewer fields.
+    assert!(db.import_records_fit(&records).unwrap());
+    for record in &mut records {
+        record.fields.insert("url", "https://example.test".into());
+    }
+    assert!(!db.import_records_fit(&records).unwrap());
+    assert!(db.import_records(&records, || Ok(())).is_err());
+    let small = &records[..2];
+    assert!(db.import_records_fit(small).unwrap());
+    let mut checks = 0;
+    let result = db.import_records(small, || {
+        checks += 1;
+        if checks > small.len() {
+            return Err(std::io::ErrorKind::Interrupted.into());
+        }
+        Ok(())
+    });
+    assert_eq!(result.unwrap_err().kind(), std::io::ErrorKind::Interrupted);
+    assert!(db.entries().is_empty());
+    assert!(fs::read(&path).unwrap() == before);
+    db.import_records(small, || Ok(())).unwrap();
+    db.save_in(dir.path(), None).unwrap();
+    assert_eq!(Session::open(&path, key, None).unwrap().entries().len(), 2);
 }
 
 #[test]
