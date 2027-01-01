@@ -1,9 +1,18 @@
-name: Publish the Chain CLI to npm and Homebrew
+name: Publish the Chain CLI to npm, Homebrew and WinGet
 on:
   workflow_dispatch:
     inputs:
+      channel:
+        description: Release channel
+        type: choice
+        options: [macos, winget]
+        default: macos
+      submit_winget:
+        description: Open a WinGet PR after verification
+        type: boolean
+        default: false
       sha256:
-        description: SHA-256 of the reviewed release tarball
+        description: SHA-256 of the reviewed macOS tarball or Windows ZIP
         required: true
         type: string
 
@@ -14,7 +23,7 @@ concurrency:
 
 jobs:
   verify:
-    if: github.repository == 'polyphonic/chain' && github.ref == 'refs/heads/production' && github.ref_protected
+    if: inputs.channel == 'macos' && github.repository == 'polyphonic/chain' && github.ref == 'refs/heads/production' && github.ref_protected
     runs-on: macos-15
     timeout-minutes: 20
     permissions:
@@ -199,3 +208,115 @@ jobs:
             }) { commit { url } }
           }' -f head="$head" -f message="build(formula): update chain to $VERSION" \
             -f formula="$FORMULA" --jq '.data.createCommitOnBranch.commit.url'
+
+  winget:
+    outputs:
+      version: ${{ steps.windows.outputs.version }}
+    if: inputs.channel == 'winget' && github.repository == 'polyphonic/chain' && github.ref == 'refs/heads/production' && github.ref_protected
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Require the designated release operator
+        env:
+          RELEASE_OPERATOR: ${{ vars.RELEASE_OPERATOR }}
+        run: |
+          [[ -n "$RELEASE_OPERATOR" && "$GITHUB_ACTOR" == "$RELEASE_OPERATOR" && "$GITHUB_TRIGGERING_ACTOR" == "$RELEASE_OPERATOR" ]] || exit 1
+      - id: windows
+        name: Verify the Windows tag, immutable ZIP and both release signatures
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED: ${{ inputs.sha256 }}
+          RELEASE_OPERATOR: ${{ vars.RELEASE_OPERATOR }}
+          RELEASE_GIT_FINGERPRINT: ${{ vars.RELEASE_GIT_FINGERPRINT }}
+        run: |
+          set -euo pipefail
+          [[ "$EXPECTED" =~ ^[0-9a-f]{64}$ ]]
+          version=$(node -p 'require("./package.json").version')
+          [[ "$version" =~ ^(0\.5\.0-beta\.[1-9][0-9]*|1\.0\.1)$ ]]
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          ref="v$version-windows"
+          archive="chain-$version-windows-x64.zip"
+          tag=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$ref" --jq 'select(.object.type == "tag") | .object.sha')
+          bash scripts/verify-release-git.sh "$tag" "$GITHUB_SHA"
+          gh api "repos/$GITHUB_REPOSITORY/git/tags/$tag" | jq -e --arg ref "$ref" --arg sha "$GITHUB_SHA" --arg line "$EXPECTED  $archive" '
+            .tag == $ref and .verification.verified and .object.type == "commit" and .object.sha == $sha and
+            (.verification.payload | split("\n") | index($line) != null)'
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$ref" | jq -e --arg actor "$RELEASE_OPERATOR" --arg zip "$archive" '
+            .immutable and (.draft | not) and .author.login == $actor and
+            ([.assets[].name] | sort) == ([$zip, "SHA256SUMS", "SHA256SUMS.asc", "SHA256SUMS.ml-dsa-87"] | sort) and
+            all(.assets[]; .state == "uploaded" and .uploader.login == $actor)'
+          gh release download "$ref" --dir "$RUNNER_TEMP/windows" --pattern "$archive" --pattern 'SHA256SUMS*'
+          unset GH_TOKEN
+          echo "$EXPECTED  $RUNNER_TEMP/windows/$archive" | sha256sum --check
+          node scripts/release-signatures.mjs verify-windows "$RUNNER_TEMP/windows"
+          python3 scripts/winget.py "$RUNNER_TEMP/windows"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: winget-manifests
+          path: ${{ runner.temp }}/windows/manifests
+          if-no-files-found: error
+
+  validate-winget:
+    needs: winget
+    runs-on: windows-2025
+    timeout-minutes: 10
+    permissions: {}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: winget-manifests
+          path: manifests
+      - env:
+          VERSION: ${{ needs.winget.outputs.version }}
+        run: winget validate --manifest "manifests/p/Polyphonic/Chain/$env:VERSION"
+
+  submit-winget:
+    needs: [winget, validate-winget]
+    if: inputs.submit_winget && github.actor == vars.RELEASE_OPERATOR && github.triggering_actor == vars.RELEASE_OPERATOR
+    environment: winget
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: winget-manifests
+          path: manifests
+      - name: Submit the manifests to microsoft/winget-pkgs
+        env:
+          version: ${{ needs.winget.outputs.version }}
+          GH_TOKEN: ${{ secrets.WINGET_TOKEN }}
+          RELEASE_OPERATOR: ${{ vars.RELEASE_OPERATOR }}
+        run: |
+          set -euo pipefail
+          : "${GH_TOKEN:?Configure WINGET_TOKEN for the release operator's WinGet fork}"
+          [[ "$(gh api user --jq .login)" == "$RELEASE_OPERATOR" ]]
+          fork="$RELEASE_OPERATOR/winget-pkgs"
+          upstream=microsoft/winget-pkgs
+          branch="chain-$version-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          path="manifests/p/Polyphonic/Chain/$version"
+          [[ "$(gh api "repos/$fork" --jq .parent.full_name)" == "$upstream" ]]
+          [[ "$(gh pr list -R "$upstream" --search "Polyphonic.Chain $version in:title" --json number --jq length)" == 0 ]]
+          head=$(gh api "repos/$upstream/git/ref/heads/master" --jq .object.sha)
+          files=$(for file in "$path"/*.yaml; do
+            jq -nc --arg path "$file" --arg contents "$(base64 -w0 "$file")" '{path:$path,contents:$contents}'
+          done | jq -s '.')
+          [[ "$(jq length <<< "$files")" == 3 ]]
+          gh api "repos/$fork/git/refs" -f ref="refs/heads/$branch" -f sha="$head"
+          query='mutation($input:CreateCommitOnBranchInput!){createCommitOnBranch(input:$input){commit{oid}}}'
+          title="Polyphonic.Chain version $version"
+          jq -n --arg query "$query" --arg repo "$fork" --arg branch "$branch" --arg head "$head" --arg title "$title" --argjson files "$files" \
+            '{query:$query,variables:{input:{branch:{repositoryNameWithOwner:$repo,branchName:$branch},expectedHeadOid:$head,message:{headline:$title},fileChanges:{additions:$files}}}}' |
+            gh api graphql --input -
+          gh pr create -R "$upstream" --head "$RELEASE_OPERATOR:$branch" --base master --title "$title" \
+            --body "Chain for Windows x64 (moniker: chain). Release: https://github.com/polyphonic/chain/releases/tag/v$version-windows" >> "$GITHUB_STEP_SUMMARY"

@@ -61,6 +61,15 @@ class ReleaseSignatures(unittest.TestCase):
     def verify(self, success):
         self.command('node', self.script, 'verify', self.assets, success=success)
 
+    def test_windows_signatures_are_specific_to_the_zip(self):
+        archive = self.assets / 'chain-1.2.3-test.1-windows-x64.zip'
+        archive.write_bytes(self.archive.read_bytes())
+        self.command('node', self.script, 'sign-windows', self.assets, self.digest, self.private)
+        self.command('node', self.script, 'verify-windows', self.assets)
+        self.command('node', self.script, 'verify', self.assets, success=False)
+        archive.write_bytes(b'changed')
+        self.command('node', self.script, 'verify-windows', self.assets, success=False)
+
     def test_signs_only_the_reviewed_digest_and_preserves_existing_signatures(self):
         self.sign('0' * 64, success=False)
         self.private.chmod(0o644)

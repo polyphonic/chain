@@ -112,14 +112,14 @@ function loadKeys(home) {
   return { ml, primary, signer };
 }
 
-async function checksum(dir) {
+async function checksum(dir, windows) {
   const { version } = JSON.parse(
     readFileSync(new URL("../package.json", import.meta.url))
   );
   if (!versionPattern.test(version)) {
     throw new Error("Invalid release version.");
   }
-  const name = `chain-${version}.tgz`;
+  const name = windows ? `chain-${version}-windows-x64.zip` : `chain-${version}.tgz`;
   const archive = join(dir, name);
   regularFile(archive, 256 * 1024 * 1024);
   const hash = createHash("sha256");
@@ -208,6 +208,10 @@ async function run(home, [action, directory, expected, privateKey, ...extra]) {
   if (action === "keys" && !directory) {
     return;
   }
+  const windows = action === "verify-windows" || action === "sign-windows";
+  if (windows) {
+    action = action.slice(0, -"-windows".length);
+  }
   const signing = action === "sign" && expected && privateKey;
   if (
     !directory ||
@@ -215,11 +219,11 @@ async function run(home, [action, directory, expected, privateKey, ...extra]) {
     !(signing || (action === "verify" && !expected))
   ) {
     throw new Error(
-      "Use keys, verify DIRECTORY or sign DIRECTORY REVIEWED_SHA256 ML_DSA_KEY."
+      "Use keys, verify[-windows] DIRECTORY or sign[-windows] DIRECTORY REVIEWED_SHA256 ML_DSA_KEY."
     );
   }
   const dir = resolve(directory);
-  const { digest, contents } = await checksum(dir);
+  const { digest, contents } = await checksum(dir, windows);
   writeFileSync(join(home, manifest), contents, { flag: "wx" });
   if (signing) {
     if (expected !== digest) {
