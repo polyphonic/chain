@@ -26,7 +26,7 @@ def verify_runtime(executable):
         raise ValueError(f'{executable.name} contains a local account path. Rebuild before release.')
     # otool cannot identify code linked from a static archive. Catch accidental
     # use of the upstream video build or the Mac app's USB feature here too.
-    if any(marker in data for marker in (b'libusb_', b'challenge_response', b'FFmpeg',
+    if any(marker in data for marker in (b'libusb_', b'challenge_response', b'nusb::', b'/nusb-', b'FFmpeg',
                                          b'avcodec_', b'avformat_', b'av_frame_')):
         raise ValueError(f'{executable.name} contains a USB or video library. Rebuild before release.')
 

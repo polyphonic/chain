@@ -29,7 +29,8 @@ def inputs_digest(apple):
     flags = os.environ.get('CARGO_ENCODED_RUSTFLAGS', os.environ.get('RUSTFLAGS', ''))
     digest.update(flags.encode() + b'\0')
     files = [ROOT / 'Cargo.toml', ROOT / 'Cargo.lock', ROOT / 'rust-toolchain.toml', Path(__file__).resolve()]
-    for crate in ['core/crates/chain-engine', 'core/crates/chain-audit', 'core/crates/chain-vault', 'apple/chain-apple-library', 'core/vendor/keepass']:
+    for crate in ['core/crates/chain-engine', 'core/crates/chain-audit', 'core/crates/chain-vault',
+                  'apple/chain-apple-library', 'core/vendor/keepass', 'core/vendor/challenge_response']:
         files += sorted(path for path in (ROOT / crate).rglob('*') if path.is_file())
     for path in files:
         digest.update(str(path.relative_to(ROOT)).encode() + b'\0' + path.read_bytes() + b'\0')

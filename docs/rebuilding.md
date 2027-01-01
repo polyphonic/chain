@@ -24,7 +24,7 @@ The Mac build uses OpenTUI 0.9.17 at `cb9e089dc7df546336f04580886bb3277e4ac7bd`.
 
 `scripts/opentui_macos.py` verifies the native source tree before running the upstream preparation script and `zig build -Doptimize=ReleaseFast -Dlibrary-target=aarch64-macos.13.0 -Dvideo=false`. This excludes FFmpeg and its bundled zlib. For a modified OpenTUI build, review the changes, update `NATIVE_SHA256` in your own copy and build in a fresh directory. The digest covers each relative file path in sorted order, a zero byte and the 32-byte SHA-256 digest of that file.
 
-The workspace lock includes `libusb1-sys` for the Mac app's YubiKey feature. The terminal builds separately with that feature disabled. The Mac linker drops the unused document code from `chain`. To check the target dependencies and both finished executables:
+The Mac app uses `nusb` for YubiKey support. Chain's copy of `challenge_response` in `core/vendor` uses the IOKit device ID on macOS. The terminal builds separately with USB disabled. The Mac linker drops the unused document code from `chain`. To check the target dependencies and both finished executables:
 
 ```sh
 cargo +1.89.0 fetch --locked --manifest-path Cargo.toml
