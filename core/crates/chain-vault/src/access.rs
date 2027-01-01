@@ -29,7 +29,7 @@ pub(crate) use key_files::{private_parent, safe_name, ssh_companion};
 #[cfg(windows)]
 mod signers;
 #[cfg(windows)]
-pub use signers::{SavedSigner, SignerReview, SigningLink};
+pub use signers::{SavedSigner, SignatureReview, SignerReview, SigningLink};
 
 fn now() -> io::Result<f64> {
     Ok(SystemTime::now()

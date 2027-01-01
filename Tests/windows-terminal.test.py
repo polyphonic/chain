@@ -40,6 +40,7 @@ class WindowsTerminal(unittest.TestCase):
         for text in ("--home", "gpg4win", "GNUPGHOME"):
             self.assertIn(text, discovery)
         self.assertIn("--links", help_text("key", "list"))
+        self.assertIn("--link", help_text("key", "sign"))
         for verb in ("link", "unlink"):
             self.assertIn("key " + verb, names)
             self.assertIn("ALLOW", help_text("key", verb))

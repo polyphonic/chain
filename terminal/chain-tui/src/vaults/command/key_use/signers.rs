@@ -11,6 +11,51 @@ pub(crate) fn signer(args: &[OsString]) -> io::Result<()> {
     perform_signer(args).map_err(|_| failure())
 }
 
+pub(crate) fn sign_link(args: &[OsString]) -> io::Result<()> {
+    detached(args).map_err(|_| io::Error::other("Could not sign with this link. Check the link revision, keyring, private local files and history. Use a new output path."))
+}
+
+fn detached(args: &[OsString]) -> io::Result<()> {
+    let words = words(args)?;
+    let args = words.iter().map(String::as_str).collect::<Vec<_>>();
+    let [id, "--file", raw, "--expected-revision", revision, "--input", source, "--output", destination] =
+        args.as_slice()
+    else {
+        return Err(failure());
+    };
+    if !io::stdin().is_terminal()
+        || !io::stdout().is_terminal()
+        || ![raw, source, destination].iter().all(|s| {
+            local(s) && !record::text::has_control(s) && !s.contains(['\u{2028}', '\u{2029}'])
+        })
+    {
+        return Err(failure());
+    }
+    let id = Uuid::parse_str(id).map_err(|_| failure())?;
+    let console = Console::open()?;
+    let current = || Instant::now() < console.deadline;
+    console.show(&format!("\r\nChain: create a detached OpenPGP signature\r\nVault: {raw}\r\nPress Esc to cancel. Input is hidden.\r\n"))?;
+    let (access, session) = owner(&console, path(raw)?)?;
+    let review = access.review_detached(
+        &session,
+        id,
+        revision,
+        Path::new(source),
+        Path::new(destination),
+        current,
+    )?;
+    let link = review.signature().link();
+    let fingerprint = link.fingerprint.clone();
+    let digest = review.signature().digest().to_owned();
+    console.show(&format!(
+        "Sign with {}?\r\nHome: {}\r\nPrimary: {}\r\nSigner: {fingerprint}\r\nInput: {source}\r\nBytes: {}\r\nSHA-256: {digest}\r\nNew signature: {destination}\r\nGnuPG may ask for your passphrase or token.\r\n",
+        link.name, link.source.home.display(), link.primary, review.size()
+    ))?;
+    confirm(&console)?;
+    review.sign(&access, &session, current)?;
+    output(json!({"signed":true,"fingerprint":fingerprint,"sha256":digest}))
+}
+
 fn perform_signer(args: &[OsString]) -> io::Result<()> {
     let args = words(args)?;
     let mut args = args.iter().map(String::as_str);

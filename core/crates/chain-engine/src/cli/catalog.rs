@@ -430,7 +430,8 @@ const PORTABLE: &[Section] = &[KDBX,
         cmd("key discover", "[--home DIR] [--provider gpg4win]", "Show OpenPGP fingerprints and signing availability").readable()
             .note("Choose an existing private Gpg4win home on a local drive. Chain uses GNUPGHOME or the installed default when you omit --home. This lists public certificates without opening a vault."),
         #[cfg(windows)]
-        cmd("key sign", "ID --file PATH --expected-revision TOKEN --fingerprint HEX --input PATH --output PATH [--stdin-json]", "Sign a file with a reviewed KeePass OpenPGP backup").note("Use a full signing fingerprint and absolute paths. GnuPG imports the backup into a temporary private home. The detached signature requires a new output file."),
+        cmd("key sign", "ID --file PATH --expected-revision TOKEN --fingerprint HEX --input PATH --output PATH [--stdin-json]", "Sign a file with an OpenPGP backup or local link")
+            .note("For a backup, use the full signing fingerprint. GnuPG imports it into a temporary home. For a linked signer, run chain key sign --link ID --file PATH --expected-revision TOKEN --input PATH --output PATH. Check the hash and fingerprint in the terminal before typing ALLOW. Use private local folders and absolute paths. The input limit is 1 MiB. The signature needs a new output file."),
         #[cfg(windows)]
         cmd("key aws-process", "ID --profile NAME --file PATH", "Supply a saved AWS profile to a credential_process pipe")
             .note("Use the AWS profiles preview in Chain. Run the requesting program in a terminal. Unlock the KeePass file and type ALLOW only for a request you started. The program receives the selected credentials."),

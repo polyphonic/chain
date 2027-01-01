@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use std::{
     ffi::OsString,
     fs::{self, File, OpenOptions},
-    io::{self, Read},
+    io::{self, Read, Write},
     os::windows::{
         ffi::OsStringExt,
         fs::{MetadataExt, OpenOptionsExt},
@@ -30,6 +30,9 @@ use windows_sys::Win32::{
 };
 
 mod inventory;
+mod signing;
+pub(crate) use signing::signature;
+pub use signing::DetachedReview;
 
 const BIN: &str = r"C:\Program Files\GnuPG\bin";
 const PINENTRY: &str = r"C:\Program Files\Gpg4win\bin";
@@ -311,83 +314,130 @@ impl Installation {
     }
 }
 
-// Avoid blocking on a full pipe or inheriting an unbounded wait on an
-// agent. There is exactly one reader; drain only the reported byte count.
+// There is exactly one reader per pipe. Never wait for a full buffer or an
+// EOF held open by another process.
+fn drain(
+    pipe: &mut (impl Read + AsRawHandle),
+    data: &mut Vec<u8>,
+    limit: usize,
+) -> io::Result<bool> {
+    let mut available = 0;
+    // SAFETY: the pipe and byte count remain live. No data buffer is requested.
+    if unsafe {
+        PeekNamedPipe(
+            pipe.as_raw_handle(),
+            ptr::null_mut(),
+            0,
+            ptr::null_mut(),
+            &mut available,
+            ptr::null_mut(),
+        )
+    } == 0
+        && io::Error::last_os_error().raw_os_error() != Some(ERROR_BROKEN_PIPE as i32)
+    {
+        return Err(failure());
+    }
+    let mut buf = [0; 16384];
+    let n = buf.len().min(available as usize);
+    if n == 0 {
+        return Ok(false);
+    }
+    if data.len() + n > limit {
+        return Err(failure());
+    }
+    pipe.read_exact(&mut buf[..n])?;
+    data.extend_from_slice(&buf[..n]);
+    Ok(true)
+}
+
 fn collect(cmd: &mut Command, limit: usize, current: &impl Fn() -> bool) -> io::Result<Vec<u8>> {
+    run(cmd, limit, None, current).map(|(out, _)| out)
+}
+
+fn run(
+    cmd: &mut Command,
+    limit: usize,
+    payload: Option<&[u8]>,
+    current: &impl Fn() -> bool,
+) -> io::Result<(Vec<u8>, Vec<u8>)> {
     let start = Instant::now();
     if !current() {
         return Err(failure());
     }
-    let mut child = cmd.spawn()?;
-    let result = (|| {
-        let mut pipe = child.stdout.take().ok_or_else(failure)?;
-        let mut data = Vec::new();
-        let mut buf = [0; 16384];
-        let mut done = false;
-        loop {
-            if !current() || start.elapsed() >= Duration::from_secs(30) {
-                return Err(failure());
-            }
-            let mut available = 0;
-            // SAFETY: the pipe and byte count remain live. No data buffer is requested.
-            if unsafe {
-                PeekNamedPipe(
-                    pipe.as_raw_handle(),
-                    ptr::null_mut(),
-                    0,
-                    ptr::null_mut(),
-                    &mut available,
-                    ptr::null_mut(),
-                )
-            } == 0
-                && io::Error::last_os_error().raw_os_error() != Some(ERROR_BROKEN_PIPE as i32)
-            {
-                return Err(failure());
-            }
-            if available > 0 {
-                let n = buf.len().min(available as usize);
-                if data.len() + n > limit {
-                    return Err(failure());
-                }
-                pipe.read_exact(&mut buf[..n])?;
-                data.extend_from_slice(&buf[..n]);
-            } else if done {
-                return Ok(data);
-            } else if let Some(exit) = child.try_wait()? {
-                if !exit.success() {
-                    return Err(failure());
-                }
-                done = true;
-            } else {
-                std::thread::sleep(Duration::from_millis(10));
-            }
-        }
-    })();
-    if result.is_err() {
-        let _ = child.kill();
-        let _ = child.wait();
+    if payload.is_some() {
+        cmd.stdin(Stdio::piped()).stderr(Stdio::piped());
     }
-    result
+    let mut child = cmd.spawn()?;
+    std::thread::scope(|scope| {
+        let writer = payload.map(|bytes| {
+            let input = child.stdin.take();
+            scope.spawn(move || input.ok_or_else(failure)?.write_all(bytes))
+        });
+        let result = (|| {
+            let mut pipe = child.stdout.take().ok_or_else(failure)?;
+            let (mut data, mut status) = (Vec::new(), Vec::new());
+            let mut done = false;
+            loop {
+                if !current() || start.elapsed() >= Duration::from_secs(30) {
+                    return Err(failure());
+                }
+                let mut read = drain(&mut pipe, &mut data, limit)?;
+                if let Some(errors) = &mut child.stderr {
+                    read |= drain(errors, &mut status, 65536)?;
+                }
+                if read {
+                    continue;
+                } else if done {
+                    return Ok((data, status));
+                } else if let Some(exit) = child.try_wait()? {
+                    if !exit.success() {
+                        return Err(failure());
+                    }
+                    done = true;
+                } else {
+                    std::thread::sleep(Duration::from_millis(10));
+                }
+            }
+        })();
+        if result.is_err() {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+        if let Some(writer) = writer {
+            writer.join().map_err(|_| failure())??;
+        }
+        result
+    })
+}
+
+struct Profile {
+    inventory: Inventory,
+    install: Installation,
+    _pins: Vec<File>,
 }
 
 /// Resolve only on an explicit discovery action. Ignore the caller's PATH,
 /// and let gpgconf resolve the default when no home was specified.
 pub fn discover(home: Option<&Path>, current: impl Fn() -> bool) -> io::Result<Inventory> {
-    inspect(home, None, &current).map_err(|_| failure())
+    inspect(home, None, &current)
+        .map(|p| p.inventory)
+        .map_err(|_| failure())
 }
 
 pub(crate) fn rediscover(source: &Source, current: &impl Fn() -> bool) -> io::Result<Inventory> {
     if !source.valid() {
         return Err(failure());
     }
-    inspect(Some(&source.home), Some(source), current).map_err(|_| failure())
+    inspect(Some(&source.home), Some(source), current)
+        .map(|p| p.inventory)
+        .map_err(|_| failure())
 }
 
 fn inspect(
     home: Option<&Path>,
     expected: Option<&Source>,
     current: &impl Fn() -> bool,
-) -> io::Result<Inventory> {
+) -> io::Result<Profile> {
     if !current() {
         return Err(failure());
     }
@@ -428,16 +478,8 @@ fn inspect(
     let pins = pins.ok_or_else(failure)?;
     let directory_id = identifier(pins.last().ok_or_else(failure)?)?;
     check_profile(&home)?;
-    let mut cmd = install.command("gpg.exe", Some(&home));
+    let mut cmd = install.gpg(&home);
     cmd.args([
-        "--no-options",
-        "--batch",
-        "--no-tty",
-        "--no-auto-check-trustdb",
-        "--disable-dirmngr",
-        "--no-auto-key-retrieve",
-        "--no-auto-key-import",
-        "--no-auto-key-locate",
         "--pinentry-mode",
         "error",
         "--with-colons",
@@ -454,16 +496,38 @@ fn inspect(
         .duration_since(UNIX_EPOCH)
         .map_err(|_| failure())?
         .as_secs();
-    Ok(Inventory {
+    let inventory = Inventory {
         source: Source {
             provider: "gpg4win".into(),
             program: Path::new(BIN).join("gpg.exe"),
             home,
             directory_id,
-            executable_id: install.executable_id,
+            executable_id: install.executable_id.clone(),
         },
         keys: inventory::parse(&listing, now)?,
+    };
+    Ok(Profile {
+        inventory,
+        install,
+        _pins: pins,
     })
+}
+
+impl Installation {
+    fn gpg(&self, home: &Path) -> Command {
+        let mut cmd = self.command("gpg.exe", Some(home));
+        cmd.args([
+            "--no-options",
+            "--batch",
+            "--no-tty",
+            "--no-auto-check-trustdb",
+            "--disable-dirmngr",
+            "--no-auto-key-retrieve",
+            "--no-auto-key-import",
+            "--no-auto-key-locate",
+        ]);
+        cmd
+    }
 }
 
 #[cfg(test)]

@@ -4,7 +4,7 @@ use super::*;
 use crate::vaults::sharing::PipeOutput;
 mod signers;
 mod ssh;
-pub(crate) use signers::signer;
+pub(crate) use signers::{sign_link, signer};
 pub(crate) use ssh::{ssh_add, ssh_prompt};
 use std::{
     fs::{File, OpenOptions},

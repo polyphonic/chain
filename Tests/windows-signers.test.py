@@ -1,5 +1,6 @@
 """Exercise owner-only Gpg4win links in an isolated ConPTY and a disposable home."""
 import json
+import hashlib
 import os
 from pathlib import Path
 import re
@@ -33,7 +34,7 @@ class Signers(unittest.TestCase):
         self.assertTrue(result.returncode == 0 and not result.stderr)
         return json.loads(result.stdout)
 
-    def command(self, args, mode="approve", before=None):
+    def command(self, args, mode="approve", before=None, review=()):
         from winpty import Backend, PtyProcess
         terminal = PtyProcess.spawn([str(BIN), "key", *map(str, args)], env=self.env,
                                     dimensions=(42, 180), backend=Backend.ConPTY, cwd=str(self.root))
@@ -59,15 +60,70 @@ class Signers(unittest.TestCase):
             expect("Key file path", "\rALLOW" if mode == "queued" else "")
             if mode not in ("password", "queued", "invalid"):
                 expect("Type ALLOW")
+                for text in review:
+                    self.assertTrue(text in re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]", "", transcript),
+                                    "Missing signing review detail")
                 if before:
                     before()
                 terminal.write({"cancel": "\x1b", "deny": "NO\r"}.get(mode, "ALLOW\r"))
             if mode == "approve":
-                expect('"removed":' if args[0] == "unlink" else '"revision":')
+                expect({"unlink": '"removed":', "sign": '"signed":true'}.get(args[0], '"revision":'))
             else:
-                expect("Could not complete the signing link request")
+                expect("Could not sign with this link" if args[0] == "sign" else "Could not complete the signing link request")
         finally:
             terminal.close(True)
+
+    def test_detached_signature_uses_reviewed_bytes_and_exact_subkey(self):
+        self.gpg("--quick-generate-key", "Fixture <fixture@example.invalid>", "ed25519", "cert", "1d")
+        primary = self.discover("--json")["keys"][0]["fingerprint"]
+        self.gpg("--quick-add-key", primary, "ed25519", "sign", "1d")
+        signing = self.discover("--json")["keys"][1]["fingerprint"]
+        self.gpg("--quick-add-key", primary, "ed25519", "sign", "1d")
+        db = self.root / "Sign.kdbx"
+        self.cli("db", "create", db)
+        image = db.read_bytes()
+        self.command(("link", "Temporary", "--fingerprint", signing, "--file", db))
+        row, = self.cli("key", "list", "--links", "--file", db)
+        payload = self.root / "File é.bin"
+        output = self.root / "File é.bin.asc"
+        data = bytes(range(256)) * 4096
+        payload.write_bytes(data)
+        cmd = ("sign", "--link", row["id"], "--file", db, "--expected-revision", row["revision"],
+               "--input", payload, "--output", output)
+        self.cli("key", *cmd, reject=True)
+        self.command((*cmd[:6], "0" * 64, *cmd[7:]), "invalid")
+        for mode in ["cancel", "password", "queued", "deny"]:
+            self.command(cmd, mode)
+            self.assertFalse(output.exists())
+        self.command(cmd, "changed", lambda: payload.write_bytes(b"x" * len(data)))
+        self.assertFalse(output.exists())
+        payload.write_bytes(data)
+        def replace_input():
+            payload.rename(self.root / "old.bin")
+            payload.write_bytes(data)
+        self.command(cmd, "changed", replace_input)
+        self.assertFalse(output.exists())
+        sibling = self.root / "alias"
+        os.link(payload, sibling)
+        self.command(cmd, "invalid")
+        sibling.unlink()
+        self.assertFalse(output.exists())
+        self.command(cmd, "changed", lambda: output.write_bytes(b"occupied"))
+        self.assertEqual(output.read_bytes(), b"occupied")
+        output.unlink()
+        self.command(cmd, "changed", lambda: db.write_bytes(b"changed"))
+        self.assertFalse(output.exists())
+        db.write_bytes(image)
+        self.command(cmd, review=(signing, primary, hashlib.sha256(data).hexdigest(), "1048576", "Temporary"))
+        self.assertTrue(output.read_bytes().startswith(b"-----BEGIN PGP SIGNATURE-----"))
+        valid, = [s for s in self.gpg("--status-fd=1", "--verify", output, payload).splitlines()
+                  if s.startswith(b"[GNUPG:] VALIDSIG ")]
+        self.assertTrue(valid.split()[2] == signing.encode() and valid.split()[-1] == primary.encode())
+        output.unlink()
+        saved, = self.catalog.rglob("signers.v1.dat")
+        self.command(cmd, "changed", saved.unlink)
+        self.assertFalse(output.exists())
+        self.assertTrue(db.read_bytes() == image and payload.read_bytes() == data)
 
     def test_review_recheck_restart_and_remove(self):
         self.gpg("--quick-generate-key", "Chain Fixture <fixture@example.invalid>", "ed25519", "cert", "1d")

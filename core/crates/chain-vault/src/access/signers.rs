@@ -37,6 +37,27 @@ pub struct SignerReview {
     token: bool,
 }
 
+/// One signing request, bound to a saved revision, a vault image and exact bytes.
+pub struct SignatureReview {
+    signer: SavedSigner,
+    image: String,
+    vault: Uuid,
+    token: bool,
+    digest: String,
+}
+
+impl SignatureReview {
+    pub(crate) fn signer(&self) -> &SavedSigner {
+        &self.signer
+    }
+    pub fn link(&self) -> &SigningLink {
+        &self.signer.link
+    }
+    pub fn digest(&self) -> &str {
+        &self.digest
+    }
+}
+
 impl SignerReview {
     pub fn link(&self) -> &SigningLink {
         &self.link
@@ -138,6 +159,93 @@ impl Access {
 
     pub fn signers(&self, session: &Session) -> io::Result<Vec<SavedSigner>> {
         self.owner_metadata(session, None, || self.load_signers())
+    }
+
+    fn require_signer(&self, session: &Session, saved: &SavedSigner) -> io::Result<()> {
+        self.check(session)?;
+        if !self
+            .load_signers()?
+            .iter()
+            .any(|s| s.id == saved.id && s.revision == saved.revision && s.link == saved.link)
+        {
+            return Err(denied());
+        }
+        Ok(())
+    }
+
+    pub(crate) fn publish_signature(
+        &self,
+        session: &Session,
+        signer: &SavedSigner,
+        publish: impl FnOnce() -> io::Result<()>,
+    ) -> io::Result<()> {
+        let _lock = files::lock(&self.directory.join("access.lock"))?;
+        self.require_signer(session, signer)?;
+        publish()
+    }
+
+    pub fn review_signature(
+        &self,
+        session: &Session,
+        id: Uuid,
+        revision: &str,
+        bytes: &[u8],
+        current: impl Fn() -> bool,
+    ) -> io::Result<SignatureReview> {
+        if !(1..=1_048_576).contains(&bytes.len()) || !current() {
+            return Err(denied());
+        }
+        let signer = self
+            .signers(session)?
+            .into_iter()
+            .find(|s| s.id == id && s.revision == revision)
+            .ok_or_else(denied)?;
+        let link = &signer.link;
+        let inventory = gnupg::rediscover(&link.source, &current)?;
+        let (fresh, token) = SigningLink::select(&link.name, &link.fingerprint, &inventory)?;
+        if fresh != *link || !current() {
+            return Err(denied());
+        }
+        self.require_signer(session, &signer)?;
+        Ok(SignatureReview {
+            signer,
+            image: self.image.clone(),
+            vault: self.vault,
+            token,
+            digest: files::digest(bytes),
+        })
+    }
+
+    /// Owner use only. Obtain fresh approval after showing the review. Never
+    /// hold the access lock across pinentry: a concurrent removal must work.
+    pub fn sign_reviewed(
+        &self,
+        session: &Session,
+        review: SignatureReview,
+        bytes: &[u8],
+        current: impl Fn() -> bool,
+    ) -> io::Result<Vec<u8>> {
+        if review.vault != self.vault
+            || review.image != self.image
+            || !(1..=1_048_576).contains(&bytes.len())
+            || review.digest != files::digest(bytes)
+            || !current()
+        {
+            return Err(denied());
+        }
+        let saved = review.signer;
+        let check = || {
+            if !current() {
+                return Err(denied());
+            }
+            self.require_signer(session, &saved)
+        };
+        let result = self.owner_read(session, "read", Some(saved.id), || {
+            check()?;
+            gnupg::signature(&saved.link, review.token, bytes, &current, check)
+        })?;
+        check()?;
+        Ok(result)
     }
 
     pub fn review_signer(

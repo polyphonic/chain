@@ -140,6 +140,18 @@ Unlock in the terminal and check the vault, home, primary fingerprint and signer
 
 `chain key list --links --file PATH --json` shows the saved links after you unlock. To remove one, use `chain key unlink ID --expected-revision TOKEN --file PATH` with its `id` and `revision`. Check the name and fingerprint before typing `ALLOW`. Removal works even when the keyring is offline. To list backups, leave out `--links`.
 
+### Sign a file with a link
+
+Use the link’s `id` and `revision` from `key list --links`. Choose a file of 1 byte to 1 MiB and a new path for the detached signature. Both folders must be private and on fixed local drives.
+
+```powershell
+chain key sign --link ID --file "C:\Work\Test.kdbx" --expected-revision TOKEN --input "C:\Work\Release.txt" --output "C:\Work\Release.txt.asc"
+```
+
+Unlock the vault in the terminal. Check the signing fingerprint, input path, byte count, SHA-256 and output path. Type `ALLOW` to sign or press Esc to cancel. Chain checks the file again before it sends the reviewed bytes to GnuPG. A changed installation or keyring folder can require a new link.
+
+Use a GnuPG home and agent configuration you trust. GnuPG handles passphrases, pinentry and hardware tokens. It can use a cached passphrase. Chain allows one minute for the request and up to 30 seconds for each GnuPG process. A failed delivery can still leave a signing operation in the local history.
+
 ## Imported OpenPGP keys
 
 `key sign` signs a file of up to 1 MiB with one reviewed KeePass backup. Use the full signing fingerprint and an unused output path. Chain imports the attachment into a private temporary GnuPG home, checks the signing fingerprint, stops the agent and removes the home. The protected key can exist on disk during the operation. A crash can leave temporary files. Use encrypted local storage. GnuPG must be installed under `C:\Program Files\GnuPG\bin`. Interactive use can open pinentry. `--stdin-json` disables pinentry.

@@ -128,6 +128,9 @@ impl Home {
 }
 
 pub(crate) fn sign(args: &[OsString]) -> io::Result<()> {
+    if args.first().is_some_and(|arg| arg == "--link") {
+        return super::key_use::sign_link(&args[1..]);
+    }
     let mut args = words(args)?;
     let stdin = args.last().is_some_and(|s| s == "--stdin-json");
     if stdin {
