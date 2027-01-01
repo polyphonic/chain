@@ -19,6 +19,9 @@ use windows_sys::Win32::{
 };
 use zeroize::Zeroizing;
 
+mod restore;
+pub use restore::KeyRestore;
+
 type Contents = Vec<(String, Zeroizing<Vec<u8>>)>;
 
 // Keep the review free of key material. The owner must consume it to export.
@@ -70,7 +73,7 @@ impl Access {
     ) -> io::Result<KeyExport> {
         private_parent(parent)?;
         self.owner_metadata(session, Some(id), || {
-            let contents = read_files(session, id, revision)?;
+            let contents = read_files(session, id, revision, None)?;
             Ok(KeyExport {
                 vault: self.vault,
                 image: self.image.clone(),
@@ -115,7 +118,7 @@ impl KeyExport {
             "read",
             Some(self.id),
             ReceiptContext::Attachment { sharing: true },
-            || read_files(session, self.id, &self.revision),
+            || read_files(session, self.id, &self.revision, None),
         )?;
         if inventory(&files) != self.files || !current() {
             return Err(denied());
@@ -146,7 +149,12 @@ pub(crate) fn safe_name(name: &str) -> bool {
         && !name.contains(['\u{2028}', '\u{2029}'])
 }
 
-fn read_files(db: &Session, id: Uuid, revision: &str) -> io::Result<Contents> {
+fn read_files(
+    db: &Session,
+    id: Uuid,
+    revision: &str,
+    restore_to: Option<&Path>,
+) -> io::Result<Contents> {
     let item = db.record(id)?;
     record::require_user_record(&item).map_err(|_| denied())?;
     let app = item
@@ -176,12 +184,31 @@ fn read_files(db: &Session, id: Uuid, revision: &str) -> io::Result<Contents> {
         return Err(denied());
     }
     let native = presentation::native_file(&item);
+    if let Some(folder) = restore_to {
+        let path = restore::origin(&item, revision)?;
+        if folder.join(name).as_os_str() != path.as_os_str() {
+            return Err(denied());
+        }
+    }
+    let single = restore_to.is_some()
+        && !app.contains("keyFilesV1")
+        && !item
+            .field_types
+            .0
+            .iter()
+            .any(|(field, kind)| field != "attachment" && *kind == FieldType::Attachment)
+        && !item
+            .fields
+            .keys()
+            .any(|f| f == "chainPublicKey" || f.starts_with("chainPart"));
     let profile = ["attachment", "chainPart2", "chainPart3", "chainPart4"];
     let index = match app.get("keyFilesV1") {
         Some(Value::Array(fields)) if native.is_none() => fields
             .iter()
             .map(|v| v.as_str().ok_or_else(denied))
             .collect::<io::Result<Vec<_>>>()?,
+        None if single && native == Some(name) => vec![],
+        None if single && native.is_none() => vec!["attachment"],
         None if native == Some(name) && kind == "ssh" => vec!["chainPublicKey"],
         _ => return Err(denied()),
     };
@@ -213,6 +240,17 @@ fn read_files(db: &Session, id: Uuid, revision: &str) -> io::Result<Contents> {
         }
         Ok(data)
     };
+    if single {
+        let bytes = if native.is_some() {
+            db.attachment_bytes(id, revision, name)?
+        } else {
+            part("attachment", name)?
+        };
+        if bytes.is_empty() || bytes.len() as u64 > crate::kdbx::MAX_ATTACHMENT {
+            return Err(denied());
+        }
+        return Ok(vec![(name.to_owned(), bytes)]);
+    }
     match kind {
         "apple"
             if (2..=4).contains(&index.len())

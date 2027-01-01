@@ -271,6 +271,29 @@ fn selected_configurations_are_backups_only_and_keep_the_original_bytes() {
         assert!(source.get("path").and_then(Value::as_str) == path.to_str());
         assert_eq!(item.field("value"), Some(name));
         assert!(fs::read(&path).unwrap() == text.as_bytes());
+        let revision = item.summary.revision_token();
+        assert_eq!(access.key_origin(&session, id, &revision).unwrap(), path);
+        let restore = || access.review_key_restore(&session, id, &revision, temp.path());
+        assert!(restore().is_err());
+        fs::remove_file(&path).unwrap();
+        assert!(access
+            .review_key_restore(&session, id, &revision, &temp.path().join("device"))
+            .is_err());
+        assert!(access
+            .review_key_restore(&session, id, "stale", temp.path())
+            .is_err());
+        let cancelled = restore().unwrap();
+        assert!(cancelled.restore(&access, &session, || false).is_err());
+        assert!(!path.exists());
+        let pending = restore().unwrap();
+        fs::write(&path, b"new").unwrap();
+        assert!(pending.restore(&access, &session, || true).is_err());
+        assert_eq!(fs::read(&path).unwrap(), b"new");
+        fs::remove_file(&path).unwrap();
+        let plan = restore().unwrap();
+        assert_eq!(plan.files(), &[(name.to_owned(), text.len())]);
+        plan.restore(&access, &session, || true).unwrap();
+        assert!(fs::read(&path).unwrap() == text.as_bytes());
         fs::remove_file(path).unwrap();
         let bytes = access
             .reviewed_key(&session, id, &item.summary.revision_token())
@@ -361,6 +384,47 @@ fn import_and_export_ssh_pairs_across_the_inline_limit() {
         assert!(fs::read(folder.join("id_test")).unwrap() == private);
         assert!(fs::read_to_string(folder.join("id_test.pub")).unwrap() == companion);
         assert!(!path.exists() && !public.exists());
+        let restore = || access.review_key_restore(&session, id, &token, temp.path());
+        let all = restore().unwrap();
+        assert_eq!(all.files().len(), 2);
+        fs::write(&public, &companion).unwrap();
+        assert!(all.restore(&access, &session, || true).is_err());
+        assert!(!path.exists());
+        let one = restore().unwrap();
+        assert_eq!(one.files(), &[("id_test".into(), private.len())]);
+        fs::write(&public, "different").unwrap();
+        assert!(one.restore(&access, &session, || true).is_err());
+        assert!(restore().is_err());
+        assert!(!path.exists());
+        fs::remove_file(&public).unwrap();
+        let interrupted = restore().unwrap();
+        assert!(interrupted
+            .restore(&access, &session, || !public.exists())
+            .is_err());
+        assert!(fs::read_to_string(&public).unwrap() == companion && !path.exists());
+        restore()
+            .unwrap()
+            .restore(&access, &session, || true)
+            .unwrap();
+        assert!(fs::read(&path).unwrap() == private);
+        assert!(restore().is_err());
+        fs::remove_file(&public).unwrap();
+        let sibling = restore().unwrap();
+        assert_eq!(sibling.files(), &[("id_test.pub".into(), companion.len())]);
+        sibling.restore(&access, &session, || true).unwrap();
+        assert!(fs::read_to_string(&public).unwrap() == companion);
+        fs::remove_file(&public).unwrap();
+        fs::remove_file(&path).unwrap();
+        restore()
+            .unwrap()
+            .restore(&access, &session, || true)
+            .unwrap();
+        assert!(
+            fs::read(&path).unwrap() == private
+                && fs::read_to_string(&public).unwrap() == companion
+        );
+        fs::remove_file(&public).unwrap();
+        fs::remove_file(&path).unwrap();
     }
     assert!(fs::read(file).unwrap() == before);
     assert!(access.list(&session).unwrap().is_empty());

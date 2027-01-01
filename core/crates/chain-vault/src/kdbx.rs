@@ -746,6 +746,12 @@ impl Session {
     }
 
     pub(crate) fn write_attachment(&self, destination: &Path, data: &[u8]) -> io::Result<()> {
+        self.write_attachment_if(destination, data, || Ok(()))
+    }
+
+    pub(crate) fn write_attachment_if(
+        &self, destination: &Path, data: &[u8], before_publish: impl FnOnce() -> io::Result<()>,
+    ) -> io::Result<()> {
         use std::io::Write;
         let mut temp = tempfile::NamedTempFile::new_in(
             destination
@@ -757,6 +763,7 @@ impl Session {
         temp.as_file().sync_all()?;
         self.unchanged()?;
         files::require_private(temp.as_file())?;
+        before_publish()?;
         temp.persist_noclobber(destination).map_err(|e| e.error)?;
         files::sync_parent(destination)
     }
