@@ -48,6 +48,7 @@ Tags:
   - tui""")
 emit(".installer", "installer", f"""InstallerType: zip
 NestedInstallerType: portable
+ArchiveBinariesDependOnPath: true
 NestedInstallerFiles:
   - RelativeFilePath: chain.exe
     PortableCommandAlias: chain

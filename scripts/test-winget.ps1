@@ -36,10 +36,12 @@ $env:CHAIN_HOME = (New-Item -ItemType Directory "$env:RUNNER_TEMP/chain-home").F
 $install = Join-Path $env:RUNNER_TEMP 'chain-install'
 winget install --manifest $manifest --scope user --location $install --disable-interactivity --accept-source-agreements --accept-package-agreements
 if (!(Test-Path "$install/opentui.dll")) { throw 'Missing OpenTUI runtime' }
-$env:Path = "$env:LOCALAPPDATA\Microsoft\WinGet\Links;$env:Path"
-$alias = (Get-Command chain.exe -CommandType Application).Source
-if ((Get-FileHash $alias).Hash -ne (Get-FileHash "$install/chain.exe").Hash) { throw 'Unexpected chain alias' }
-$installed = & $alias --version
+# Only use PATH entries WinGet persisted for the user. A link outside the
+# package directory prevents the Windows loader from finding opentui.dll.
+$env:Path = [Environment]::GetEnvironmentVariable('Path', 'User') + ';' + $env:Path
+$command = (Get-Command chain.exe -CommandType Application).Source
+if ($command -ne "$install\chain.exe") { throw "Unexpected command location: $command" }
+$installed = pwsh -NoProfile -Command 'chain --version'
 if ($installed -ne $version) { throw "Expected $version, installed $installed" }
-Write-Host "Installed chain $installed via $alias"
-& $alias engine self-test --require-rust
+Write-Host "Installed chain $installed via $command"
+chain engine self-test --require-rust

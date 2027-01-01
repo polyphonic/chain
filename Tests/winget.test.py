@@ -30,6 +30,9 @@ class WinGet(unittest.TestCase):
             subprocess.run([sys.executable, "scripts/winget.py", str(root)], check=True)
             directory = root / "manifests/p/Polyphonic/Chain" / version
             self.assertEqual(len(list(directory.glob("*.yaml"))), 3)
+            # Launch chain.exe beside opentui.dll, not via WinGet's separate Links directory.
+            installer = (directory / "Polyphonic.Chain.installer.yaml").read_text()
+            self.assertIn("ArchiveBinariesDependOnPath: true", installer.splitlines())
             text = "".join(p.read_text() for p in directory.glob("*.yaml"))
             for line in ["Moniker: chain", "  - chain", "    PortableCommandAlias: chain",
                          "  - RelativeFilePath: chain.exe", f"PackageVersion: {version}"]:
