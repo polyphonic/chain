@@ -767,24 +767,29 @@ impl Access {
         self.audited_read(|| self.check(session), operation, item, context, read)
     }
 
-    // The codes-only handle has no working copy, database key or other fields.
-    // Check the registered provider image itself on both sides of the receipt.
+    pub(crate) fn check_code_image(&self) -> io::Result<()> {
+        self.catalog_binding()?;
+        let bytes = files::read(&self.vault_path, crate::kdbx::MAX_FILE)?;
+        if files::digest(&bytes) != self.image {
+            return Err(denied());
+        }
+        Ok(())
+    }
+
+    // The codes-only handle has no working copy or database key. Check the
+    // registered provider image itself on both sides of the receipt.
     pub(crate) fn owner_code<T>(
         &self,
         id: Uuid,
         read: impl FnOnce(f64) -> io::Result<T>,
     ) -> io::Result<T> {
-        let check = || {
-            self.catalog_binding()?;
-            let bytes = files::read(&self.vault_path, crate::kdbx::MAX_FILE)?;
-            if files::digest(&bytes) != self.image {
-                return Err(denied());
-            }
-            Ok(())
-        };
-        self.audited_read(check, "read", Some(id), ReceiptContext::Ordinary, || {
-            read(now()?)
-        })
+        self.audited_read(
+            || self.check_code_image(),
+            "read",
+            Some(id),
+            ReceiptContext::Ordinary,
+            || read(now()?),
+        )
     }
 
     fn audited_read<T>(

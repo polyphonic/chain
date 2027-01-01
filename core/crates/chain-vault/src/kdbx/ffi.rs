@@ -17,6 +17,8 @@ mod access;
 #[cfg(feature = "external-challenge")]
 mod challenge;
 mod codes;
+#[cfg(windows)]
+pub use codes::CodeReader;
 mod properties;
 
 // Use the same upstream Argon2 implementation as KeePass. Bitwarden hashes

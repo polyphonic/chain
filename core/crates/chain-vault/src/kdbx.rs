@@ -2,6 +2,8 @@
 mod document;
 mod archive;
 mod ffi;
+#[cfg(windows)]
+pub use ffi::CodeReader;
 mod groups;
 mod import;
 #[cfg(windows)]
