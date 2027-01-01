@@ -2,15 +2,27 @@
 
 ## One release for all channels
 
-Use one signed `v<version>` tag, one immutable GitHub release and one pair of detached signatures. Never add a platform suffix to the tag. The macOS and WinGet dispatches verify the same six assets but retain separate publishing controls.
+Use one signed `v<version>` tag, one immutable GitHub release and one pair of detached signatures. Never add a platform suffix to the tag. Run `publish.yml` once from protected `production` with `channel: all` to verify both platforms before either channel publishes.
 
 Run the [Windows checks](windows.md). Put `chain.exe` and the matching `opentui.dll` at the root of `chain-<version>-windows-x64.zip`. Include the project and OpenTUI notices. Check the extracted ZIP on a clean Windows account. Record its SHA-256 and place it with the npm and source archives before signing.
 
-After publication, choose `winget` in `publish.yml` and enter the reviewed ZIP digest. Leave `submit_winget` off for validation only. Test the generated manifests locally before submission. The operator needs a fork of `microsoft/winget-pkgs` and `WINGET_TOKEN` in the `winget` environment restricted to `production`. Select `submit_winget` to open the PR. After acceptance check `winget show --moniker chain --exact --source winget` resolves to `Polyphonic.Chain`. For npm and Homebrew select `macos` and enter the npm tarball digest.
+After publishing the GitHub release, use the two independently reviewed SHA-256 values:
+
+```sh
+gh workflow run publish.yml --repo polyphonic/chain --ref production \
+  -f channel=all -f sha256="$NPM_SHA256" -f windows_sha256="$WINDOWS_SHA256" \
+  -f submit_winget=true
+```
+
+Both platforms check the signed release. A fresh Windows runner validates the manifests and installs the ZIP. It checks that `chain` resolves beside `opentui.dll`, reports the release version and passes the Rust self-test. After both platforms pass, the workflow requests approval for npm staging and submits the tested manifests to Microsoft in parallel. Leave `submit_winget` off to test WinGet while still releasing npm and Homebrew. npm requires a separate 2FA approval before Homebrew can update.
+
+For a single channel, choose `macos` with the tarball digest or `winget` with the ZIP digest in `sha256`. For an install test alone, run `ci.yml` with `windows_sha256` set to the reviewed ZIP digest. This uses the public release matching `package.json` and has no publishing credentials.
+
+The operator needs a fork of `microsoft/winget-pkgs` and `WINGET_TOKEN` in the `winget` environment restricted to `production`. Follow Microsoft's validation and review on the PR. If a PR already exists for this version, update that branch and repeat the Windows test for any manifest changes. Once the catalog updates, check that `winget show --moniker chain --exact --source winget` resolves to `Polyphonic.Chain` and shows the submitted version.
 
 ## macOS
 
-Both installers use the same signed macOS CLI tarball. The [Homebrew tap](https://github.com/polyphonic/homebrew-chain) tracks npm's `latest` tag. The formula keeps `chain` and `chain-tui` together in `libexec/Chain.app` and links only `chain` into `bin`. The Homebrew CLI runs without Node.js. The optional skill setup script uses Node.js.
+For beta.3, npm and Homebrew use the same signed Apple silicon CLI tarball. The Windows x64 CLI ships separately as a ZIP. The [Homebrew tap](https://github.com/polyphonic/homebrew-chain) tracks npm's `latest` tag. The formula keeps `chain` and `chain-tui` together in `libexec/Chain.app` and links only `chain` into `bin`. The Homebrew CLI runs without Node.js. The optional skill setup script uses Node.js.
 
 ## Version policy
 
@@ -113,7 +125,9 @@ Any change to an archive requires fresh review. Use the generated `tag.txt` as t
 
 ## Publish
 
-Create a signed annotated `v<version>` tag on the reviewed `production` commit. GitHub must verify the tag signature. Create a draft named `Chain CLI <version>` and mark betas as prereleases. Attach exactly `chain-<version>.tgz`, `chain-<version>-source.tar.gz`, `chain-<version>-windows-x64.zip`, `SHA256SUMS`, `SHA256SUMS.asc` and `SHA256SUMS.ml-dsa-87`. Check the draft body, uploader and attachments before publishing. The workflow checks those fields against the reviewed notes and signed tag, then shows the notes again in the verification job summary before npm approval. Manually dispatch `publish.yml` from protected `production` with the SHA-256 recorded at review. The workflow requires the tag to point to that exact commit. Before unpacking, the macOS job checks the digest, filename and both signatures against the keys in `signing/`. It compares the package with the checkout and verifies arm64, Developer ID signing, Gatekeeper and the stapled ticket.
+Create a signed annotated `v<version>` tag on the reviewed `production` commit. GitHub must verify the tag signature. Create a draft named `Chain CLI <version>` and mark betas as prereleases. Attach exactly `chain-<version>.tgz`, `chain-<version>-source.tar.gz`, `chain-<version>-windows-x64.zip`, `SHA256SUMS`, `SHA256SUMS.asc` and `SHA256SUMS.ml-dsa-87`. Check the draft body, uploader and attachments before publishing. The workflow checks those fields against the reviewed notes and signed tag, then shows the notes again in the verification job summary before npm approval.
+
+Start the [combined run](#one-release-for-all-channels) while `production` still points to the signed release commit. Before unpacking, the macOS job checks the digest, filename and both signatures against the keys in `packaging/signing/`. It compares the package with the checkout and verifies arm64, Developer ID signing, Gatekeeper and the stapled ticket.
 
 The job installs the formula from the reviewed tarball, compares the installed bundle byte for byte and runs `brew test polyphonic/chain/tap`. The next job stages those same bytes for `latest` using OIDC. The runner needs npm 11.15.0 or newer. npm provenance requires a public source repository.
 
