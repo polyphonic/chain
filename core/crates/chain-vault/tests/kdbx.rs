@@ -8,6 +8,44 @@ use common::password;
 use std::fs;
 
 #[test]
+fn protected_sites_override_an_older_plaintext_mapping() {
+    use chain_engine::{policy::FieldType, record::Interchange};
+    use keepass::db::EntryId;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("sites.kdbx");
+    let master = password();
+    let factors = || key(&master, None).unwrap();
+    let mut session = Session::create(&path, "Fixture", factors()).unwrap();
+    let mut login = Session::login_record("Mail", "fixture", &password()).unwrap();
+    login.fields.insert("url", "https://mail.example.org/".into());
+    let mail = session.add_record(&login).unwrap();
+    let bank = Interchange::decode(br#"{
+        "version":2,"category":"bank-account","label":"Bank",
+        "fields":{"accountNumber":"0000","url":"https://bank.example.org/"},
+        "fieldTypes":{"url":"plaintext"}
+    }"#).unwrap().normalized().unwrap();
+    let bank = session.add_record(&bank).unwrap();
+    session.save_in(dir.path(), None).unwrap();
+    let mut db = keepass::Database::open(&mut fs::File::open(&path).unwrap(), factors()).unwrap();
+    for id in [mail, bank] {
+        assert_eq!(session.record(id).unwrap().field_type("url"), FieldType::Plaintext);
+        let mut entry = db.entry_mut(EntryId::from_uuid(id)).unwrap();
+        let value = entry.get("URL").unwrap().to_owned();
+        entry.set_protected("URL", value);
+    }
+    let mut bytes = Vec::new();
+    db.save(&mut bytes, factors()).unwrap();
+    fs::write(&path, &bytes).unwrap();
+    let session = Session::open(&path, factors(), None).unwrap();
+    for id in [mail, bank] {
+        let item = session.record(id).unwrap();
+        assert_eq!(item.field_type("url"), FieldType::Password);
+        assert!(item.field("url").is_some());
+    }
+    assert_eq!(fs::read(path).unwrap(), bytes);
+}
+
+#[test]
 fn wallet_attributes_and_entry_expiry_round_trip_independently() {
     use chain_engine::record::{edit::Mutation, Interchange, Value};
     use keepass::db::EntryId;
