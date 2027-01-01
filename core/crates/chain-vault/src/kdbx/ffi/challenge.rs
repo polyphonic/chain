@@ -5,7 +5,7 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 use zeroize::Zeroizing;
 
-type Respond = extern "C" fn(u8, *const u8, usize, *mut u8) -> bool;
+pub type Respond = extern "C" fn(u8, *const u8, usize, *mut u8) -> bool;
 type Response = Zeroizing<[u8; 20]>;
 
 #[derive(Default)]
@@ -135,6 +135,46 @@ mod tests {
     }
 }
 
+/// Session binding shared by the original key and any replacement password
+/// or key file that keeps the same hardware slot.
+#[derive(Clone)]
+pub struct HardwareSlot {
+    slot: u8,
+    respond: Respond,
+    tag: Arc<Mutex<Tag>>,
+}
+
+impl HardwareSlot {
+    /// Each synchronous call supplies one or two 32-byte seeds and space for
+    /// one 20-byte answer per seed. Do not retain pointers after returning.
+    pub fn new(slot: u8, respond: Respond) -> std::io::Result<Self> {
+        if !matches!(slot, 1 | 2) {
+            return Err(invalid("Unsupported hardware slot"));
+        }
+        Ok(Self {
+            slot,
+            respond,
+            tag: Arc::default(),
+        })
+    }
+
+    #[cfg(windows)]
+    pub fn number(&self) -> u8 {
+        self.slot
+    }
+
+    pub fn attach(&self, key: keepass::DatabaseKey) -> keepass::DatabaseKey {
+        let binding = self.clone();
+        key.with_external_challenge(Arc::new(move |seed, writing| {
+            binding
+                .tag
+                .try_lock()
+                .ok()?
+                .challenge(binding.slot, binding.respond, seed, writing)
+        }))
+    }
+}
+
 #[no_mangle]
 unsafe extern "C" fn chain_document_open_challenged(
     path: *const c_char,
@@ -156,11 +196,8 @@ unsafe extern "C" fn chain_document_open_challenged(
         } else {
             Some(Path::new(unsafe { text(file)? }))
         };
-        let tag = Mutex::new(Tag::default());
-        let factors =
-            key(unsafe { secret(password, length)? }, file)?.with_external_challenge(Arc::new(
-                move |seed, writing| tag.try_lock().ok()?.challenge(slot, respond, seed, writing),
-            ));
+        let factors = HardwareSlot::new(slot, respond)?
+            .attach(key(unsafe { secret(password, length)? }, file)?);
         if create {
             Session::create(path, unsafe { text(name)? }, factors)
         } else {

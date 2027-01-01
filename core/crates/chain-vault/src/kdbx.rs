@@ -4,6 +4,8 @@ mod archive;
 mod ffi;
 #[cfg(windows)]
 pub use ffi::CodeReader;
+#[cfg(all(windows, feature = "external-challenge"))]
+pub use ffi::HardwareSlot;
 mod groups;
 mod import;
 #[cfg(windows)]

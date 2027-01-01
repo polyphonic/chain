@@ -16,6 +16,8 @@ use uuid::Uuid;
 mod access;
 #[cfg(feature = "external-challenge")]
 mod challenge;
+#[cfg(all(windows, feature = "external-challenge"))]
+pub use challenge::HardwareSlot;
 mod codes;
 #[cfg(windows)]
 pub use codes::CodeReader;
