@@ -48,6 +48,10 @@ fn file_workspace<T: Default>(mut open: impl FnMut() -> io::Result<T>) -> io::Re
 }
 fn run() -> io::Result<()> {
     let mut args: Vec<_> = std::env::args_os().skip(1).collect();
+    #[cfg(windows)]
+    if std::env::var_os("CHAIN_SSH_PROMPT").is_some() {
+        return vaults::command::ssh_prompt(&args);
+    }
     if args.len() == 1 && (args[0] == "--version" || args[0] == "-V") {
         print!("{}", chain_engine::cli::VERSION);
         return Ok(());
@@ -66,6 +70,10 @@ fn run() -> io::Result<()> {
     #[cfg(windows)]
     if args.starts_with(&["key".into(), "aws-process".into()]) {
         return vaults::command::aws_process(&args[2..]);
+    }
+    #[cfg(windows)]
+    if args.starts_with(&["key".into(), "ssh-add".into()]) {
+        return vaults::command::ssh_add(&args[2..]);
     }
     if args.first().is_some_and(|word| word == "vault") {
         return vaults::aliases::command(&args);

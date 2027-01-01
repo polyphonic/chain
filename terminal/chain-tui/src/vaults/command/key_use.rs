@@ -1,7 +1,9 @@
-//! Owner-only credential_process. The client owns stdin, stdout and stderr.
+//! Owner-only key use. An AWS client can own stdin, stdout and stderr.
 //! Read the owner's approval and factors only from the attached console.
 use super::*;
 use crate::vaults::sharing::PipeOutput;
+mod ssh;
+pub(crate) use ssh::{ssh_add, ssh_prompt};
 use std::{
     fs::{File, OpenOptions},
     os::windows::io::AsRawHandle,
@@ -15,7 +17,7 @@ use windows_sys::Win32::{
             PeekConsoleInputW, ReadConsoleInputW, WriteConsoleW, FOCUS_EVENT, INPUT_RECORD,
             KEY_EVENT,
         },
-        Threading::WaitForSingleObject,
+        Threading::WaitForMultipleObjects,
     },
 };
 
@@ -88,8 +90,21 @@ impl Console {
     // Input records bypass line editing, console history and echo. No global
     // console mode changes survive cancellation, Ctrl+C or a parent exit.
     fn hidden(&self, label: &str) -> io::Result<Zeroizing<String>> {
+        self.hidden_while(label, &[])
+    }
+
+    fn hidden_while(
+        &self,
+        label: &str,
+        owners: &[std::os::windows::io::OwnedHandle],
+    ) -> io::Result<Zeroizing<String>> {
         self.show(label)?;
         let input = self.input.as_raw_handle();
+        let mut handles = owners
+            .iter()
+            .map(AsRawHandle::as_raw_handle)
+            .collect::<Vec<_>>();
+        handles.push(input);
         let mut units = Zeroizing::new(Vec::<u16>::with_capacity(4096));
         loop {
             let left = self
@@ -102,7 +117,12 @@ impl Console {
             // record. Check the discriminant before reading either union.
             let key = unsafe {
                 if left == 0
-                    || WaitForSingleObject(input, left as u32) != WAIT_OBJECT_0
+                    || WaitForMultipleObjects(
+                        handles.len() as u32,
+                        handles.as_ptr(),
+                        0,
+                        left as u32,
+                    ) != WAIT_OBJECT_0 + owners.len() as u32
                     || ReadConsoleInputW(input, &mut event, 1, &mut count) == 0
                     || count != 1
                 {
@@ -172,6 +192,47 @@ fn perform(args: &[OsString]) -> io::Result<()> {
     let console = Console::open()?;
     let file = path(raw)?;
     console.show(&format!("\r\nChain: supply AWS credentials to the requesting program\r\nVault: {raw}\r\nItem: {id}\r\nProfile: {profile}\r\nPress Esc to cancel. Input is hidden.\r\n"))?;
+    let backup = unlock(&console, file, id)?;
+    if !backup
+        .access
+        .aws_profiles(&backup.session, id, &backup.revision)?
+        .iter()
+        .any(|s| s == profile)
+    {
+        return Err(denied());
+    }
+    approve(
+        &console,
+        &backup,
+        &format!("The requesting program can keep the credentials for {profile}."),
+    )?;
+    let response = backup
+        .access
+        .aws_process(&backup.session, id, &backup.revision, profile)?;
+    let mut bytes = response.as_slice();
+    while !bytes.is_empty() {
+        if Instant::now() >= console.deadline {
+            return Err(denied());
+        }
+        match pipe.write(&bytes[..bytes.len().min(4096)]) {
+            Ok(n) => bytes = &bytes[n..],
+            Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
+                std::thread::sleep(Duration::from_millis(10))
+            }
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(())
+}
+
+struct Backup {
+    session: kdbx::Session,
+    access: chain_vault::access::Access,
+    label: String,
+    revision: String,
+}
+
+fn unlock(console: &Console, file: PathBuf, id: Uuid) -> io::Result<Backup> {
     let key = {
         let password = console.hidden("Master password: ")?;
         if password.is_empty() {
@@ -196,33 +257,21 @@ fn perform(args: &[OsString]) -> io::Result<()> {
             item.summary.revision_token(),
         ))
     })?;
-    if !access
-        .aws_profiles(&session, id, &revision)?
-        .iter()
-        .any(|s| s == profile)
+    Ok(Backup {
+        session,
+        access,
+        label,
+        revision,
+    })
+}
+
+fn approve(console: &Console, backup: &Backup, message: &str) -> io::Result<()> {
+    console.show(&format!("Backup: {}\r\n{message}\r\n", backup.label))?;
+    console.require_fresh_input()?;
+    if console.hidden("Type ALLOW to continue: ")?.as_str() != "ALLOW"
+        || Instant::now() >= console.deadline
     {
         return Err(denied());
-    }
-    console.show(&format!(
-        "Backup: {label}\r\nThe requesting program can keep the credentials for {profile}.\r\n"
-    ))?;
-    console.require_fresh_input()?;
-    if console.hidden("Type ALLOW to continue: ")?.as_str() != "ALLOW" {
-        return Err(denied());
-    }
-    let response = access.aws_process(&session, id, &revision, profile)?;
-    let mut bytes = response.as_slice();
-    while !bytes.is_empty() {
-        if Instant::now() >= console.deadline {
-            return Err(denied());
-        }
-        match pipe.write(&bytes[..bytes.len().min(4096)]) {
-            Ok(n) => bytes = &bytes[n..],
-            Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
-                std::thread::sleep(Duration::from_millis(10))
-            }
-            Err(e) => return Err(e),
-        }
     }
     Ok(())
 }

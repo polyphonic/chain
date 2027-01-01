@@ -273,6 +273,13 @@ fn selected_configurations_are_backups_only_and_keep_the_original_bytes() {
         assert!(fs::read(&path).unwrap() == text.as_bytes());
         let revision = item.summary.revision_token();
         assert_eq!(access.key_origin(&session, id, &revision).unwrap(), path);
+        if kind == "ssh" {
+            access.review_ssh_add(&session, id, &revision).unwrap();
+            assert!(access.ssh_add(&session, id, &revision).unwrap().as_slice() == text.as_bytes());
+        } else {
+            assert!(access.review_ssh_add(&session, id, &revision).is_err());
+            assert!(access.ssh_add(&session, id, &revision).is_err());
+        }
         if kind == "aws" {
             assert!(access.aws_profiles(&session, id, "stale").is_err());
             assert_eq!(
@@ -469,6 +476,10 @@ fn import_and_export_ssh_pairs_across_the_inline_limit() {
                 .unwrap()
         };
         assert!(access.reviewed_key(&session, id, &token).is_err());
+        assert!(access.review_ssh_add(&session, id, "stale").is_err());
+        assert!(access.ssh_add(&session, id, "stale").is_err());
+        access.review_ssh_add(&session, id, &token).unwrap();
+        assert!(access.ssh_add(&session, id, &token).unwrap().as_slice() == private);
         assert!(access
             .review_key_files(&session, id, "stale", &parent)
             .is_err());

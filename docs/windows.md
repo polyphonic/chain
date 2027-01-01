@@ -110,6 +110,16 @@ Run the requesting program in a trusted terminal. Chain asks for the master pass
 
 `key aws-process` sends the selected access key ID, secret access key and optional session token to the requesting program through a pipe. That program can keep them. Chain cannot verify who started the request. It reads the saved backup each time, leaves the original file alone and creates no agent grant. The command rejects configuration directives, duplicate profiles, incomplete credentials and `--stdin-json`.
 
+## Load a saved SSH key for 15 minutes
+
+Use Git for Windows installed under `C:\Program Files\Git`. Start a trusted Git for Windows `ssh-agent` and set `SSH_AUTH_SOCK` to its private local socket in the same terminal. The Windows OpenSSH service can’t enforce the time limit.
+
+Run `chain key ssh-add ID --file PATH` with the backup’s item ID and the full KeePass path. Unlock the file, then check the backup name and socket before you type `ALLOW`. Press Esc to cancel. Chain gives you one minute and accepts no redirected input.
+
+Chain checks both files if the backup includes a public key. It sends the private key to Git’s `ssh-add` through stdin. If OpenSSH asks for a passphrase, Chain accepts one hidden answer in the same terminal. Keep the matching `opentui.dll` beside `chain.exe` for this prompt.
+
+The agent receives the key and enforces the 15-minute limit. Anyone who can use that agent can use the key during that time. Locking Chain won’t unload it. History records the handoff to `ssh-add` even if you cancel the key passphrase. If the command times out, check the agent before retrying.
+
 ## Imported OpenPGP keys
 
 `key sign` signs a file of up to 1 MiB with one reviewed KeePass backup. Use the full signing fingerprint and an unused output path. Chain imports the attachment into a private temporary GnuPG home, checks the signing fingerprint, stops the agent and removes the home. The protected key can exist on disk during the operation. A crash can leave temporary files. Use encrypted local storage. GnuPG must be installed under `C:\Program Files\GnuPG\bin`. Interactive use can open pinentry. `--stdin-json` disables pinentry.

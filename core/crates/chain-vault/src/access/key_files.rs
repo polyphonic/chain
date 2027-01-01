@@ -31,6 +31,7 @@ enum Output<'a> {
     Restore(&'a Path),
     Batch,
     Aws,
+    Ssh,
 }
 
 // Keep the review free of key material. The owner must consume it to export.
@@ -123,6 +124,34 @@ impl Access {
         )
     }
 
+    /// Validate the whole backup (including the public companion if saved)
+    /// before review. No key bytes leave the vault for this step.
+    pub fn review_ssh_add(&self, session: &Session, id: Uuid, revision: &str) -> io::Result<()> {
+        self.owner_read_with_context(
+            session,
+            "read",
+            Some(id),
+            ReceiptContext::Attachment { sharing: false },
+            || ssh_private(session, id, revision).map(drop),
+        )
+    }
+
+    /// Only for the owner's approved, time-limited ssh-add stdin pipe.
+    pub fn ssh_add(
+        &self,
+        session: &Session,
+        id: Uuid,
+        revision: &str,
+    ) -> io::Result<Zeroizing<Vec<u8>>> {
+        self.owner_read_with_context(
+            session,
+            "read",
+            Some(id),
+            ReceiptContext::Attachment { sharing: true },
+            || ssh_private(session, id, revision),
+        )
+    }
+
     pub fn review_key_files(
         &self,
         session: &Session,
@@ -208,6 +237,35 @@ pub(crate) fn safe_name(name: &str) -> bool {
         && !name.contains(['\u{2028}', '\u{2029}'])
 }
 
+fn ssh_private(db: &Session, id: Uuid, revision: &str) -> io::Result<Zeroizing<Vec<u8>>> {
+    let (_, key) = read_files(db, id, revision, Output::Ssh)?
+        .into_iter()
+        .next()
+        .ok_or_else(denied)?;
+    // Match DeveloperKey.isSSH. The installed OpenSSH tools own decoding
+    // and passphrase handling. Reject bundles and non-key input here.
+    let mut lines = std::str::from_utf8(&key).map_err(|_| denied())?.lines();
+    let kind = lines
+        .next()
+        .and_then(|s| s.strip_prefix("-----BEGIN "))
+        .and_then(|s| s.strip_suffix("-----"))
+        .ok_or_else(denied)?;
+    if !matches!(
+        kind,
+        "OPENSSH PRIVATE KEY"
+            | "RSA PRIVATE KEY"
+            | "EC PRIVATE KEY"
+            | "PRIVATE KEY"
+            | "ENCRYPTED PRIVATE KEY"
+    ) || lines.next_back() != Some(format!("-----END {kind}-----").as_str())
+        || !lines.clone().any(|line| !line.trim().is_empty())
+        || lines.any(|line| line.starts_with("-----") || line.contains('\0'))
+    {
+        return Err(denied());
+    }
+    Ok(key)
+}
+
 fn read_files(db: &Session, id: Uuid, revision: &str, output: Output<'_>) -> io::Result<Contents> {
     let item = db.record(id)?;
     record::require_user_record(&item).map_err(|_| denied())?;
@@ -265,6 +323,9 @@ fn read_files(db: &Session, id: Uuid, revision: &str, output: Output<'_>) -> io:
             .keys()
             .any(|f| f == "chainPublicKey" || f.starts_with("chainPart"));
     if matches!(output, Output::Aws) && (kind != "aws" || !single) {
+        return Err(denied());
+    }
+    if matches!(output, Output::Ssh) && kind != "ssh" {
         return Err(denied());
     }
     let profile = ["attachment", "chainPart2", "chainPart3", "chainPart4"];

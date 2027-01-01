@@ -421,6 +421,9 @@ const PORTABLE: &[Section] = &[KDBX,
         #[cfg(windows)]
         cmd("key aws-process", "ID --profile NAME --file PATH", "Supply a saved AWS profile to a credential_process pipe")
             .note("Use the AWS profiles preview in Chain. Run the requesting program in a terminal. Unlock the KeePass file and type ALLOW only for a request you started. The program receives the selected credentials."),
+        #[cfg(windows)]
+        cmd("key ssh-add", "ID --file PATH", "Load a saved SSH key into a Git for Windows agent for 15 minutes")
+            .note("Use a trusted Git for Windows agent with SSH_AUTH_SOCK set to its private local socket. Review the socket before typing ALLOW. Locking Chain leaves the key in the agent until expiry. The Windows OpenSSH service cannot enforce this lifetime."),
         cmd("vault list", "", "List registered KeePass vault names, local aliases and UUIDs").readable(),
         cmd("vault alias", "--db UUID|ALIAS --name NEW", "Change a local alias without renaming the vault")
             .note("Use 1 to 64 lowercase ASCII letters, digits and single hyphens. Old aliases stay reserved for that vault.")

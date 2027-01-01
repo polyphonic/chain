@@ -40,6 +40,11 @@ class WindowsTerminal(unittest.TestCase):
         self.assertIn("credential_process", aws)
         self.assertIn("ALLOW", aws)
         self.assertNotIn("--stdin-json", aws)
+        self.assertIn("key ssh-add", names)
+        ssh = help_text("key", "ssh-add")
+        for text in ("15 minutes", "Git for Windows", "SSH_AUTH_SOCK", "ALLOW"):
+            self.assertIn(text, ssh)
+        self.assertNotIn("--stdin-json", ssh)
         for page in [catalog, help_text("--all"), *(help_text(*cmd["path"]) for cmd in commands)]:
             self.assertNotRegex(page, r"(?i)\b(trash(?:ed)?|keychain|macOS|Mac|iCloud|Finder|Touch ID|Face ID)\b|/path/|⌘")
         self.assertEqual(help_text("db", "trash"), help_text("db", "recycle-bin"))
