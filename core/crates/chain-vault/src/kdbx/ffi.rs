@@ -200,25 +200,7 @@ unsafe extern "C" fn chain_document_open_named(
 
 #[no_mangle]
 extern "C" fn chain_document_backup_eligible(session: &Session) -> bool {
-    call(|| {
-        for entry in session.database.iter_all_entries() {
-            if super::records::is_managed(&entry) {
-                super::records::read(&entry)?;
-            }
-            if let Some(history) = &entry.history {
-                for index in 0..history.get_entries().len() {
-                    let old = entry
-                        .historical(index)
-                        .ok_or_else(|| invalid("Unreadable entry history"))?;
-                    if super::records::is_managed(&old) {
-                        super::records::read(&old)?;
-                    }
-                }
-            }
-        }
-        Ok(())
-    })
-    .is_some()
+    call(|| session.backup_image().map(|_| ())).is_some()
 }
 
 #[no_mangle]

@@ -6,6 +6,53 @@ use chain_vault::catalog::{Location, Store};
 use common::password;
 use std::fs;
 
+#[cfg(windows)]
+#[test]
+fn local_snapshot_uses_the_current_authenticated_image_and_audits_access() {
+    use chain_vault::kdbx::{key, Session};
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("Snapshot.kdbx");
+    let mut store = Store::open(dir.path()).unwrap();
+    let secret = password();
+    let factors = || key(&secret, None).unwrap();
+    let id = store
+        .create_kdbx("Snapshot".into(), file.clone(), factors())
+        .unwrap();
+    let original = fs::read(&file).unwrap();
+    let db = Session::open(&file, factors(), Some(&chain_vault::digest(&original))).unwrap();
+    let access = store.access(id, &db).unwrap();
+    let attempts = std::cell::Cell::new(0);
+    assert!(access
+        .local_snapshot(&db, || {
+            attempts.set(attempts.get() + 1);
+            attempts.get() == 1
+        })
+        .is_err());
+    assert!(access.versions(&db).unwrap().is_empty());
+    assert!(access.local_snapshot(&db, || true).unwrap());
+    assert!(!access.local_snapshot(&db, || true).unwrap());
+    let versions = access.versions(&db).unwrap();
+    assert_eq!(versions.len(), 1);
+    let path = &versions[0];
+    assert_eq!(fs::read(path).unwrap(), original);
+    assert_eq!(
+        Session::open(path, factors(), None).unwrap().root_id(),
+        db.root_id()
+    );
+    let audit = access.activity(&db).unwrap();
+    for outcome in ["failed", "started", "succeeded"] {
+        assert!(audit
+            .rows
+            .iter()
+            .any(|event| event.operation == "backup" && event.outcome == outcome));
+    }
+    assert_eq!(fs::read(&file).unwrap(), original);
+    fs::write(&file, b"unrelated replacement").unwrap();
+    assert!(access.local_snapshot(&db, || true).is_err());
+    assert_eq!(fs::read(path).unwrap(), original);
+    assert_eq!(fs::read(&file).unwrap(), b"unrelated replacement");
+}
+
 #[test]
 fn locate_checks_saved_identity_before_replacing_known_location() {
     let dir = tempfile::tempdir().unwrap();

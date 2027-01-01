@@ -107,35 +107,78 @@ impl Backups {
     }
 
     pub(crate) fn preserve(&self, bytes: &[u8]) -> io::Result<()> {
+        self.write(bytes, "backup", 10, || Ok(()))
+    }
+
+    #[cfg(windows)]
+    pub(crate) fn snapshot(
+        &self,
+        bytes: &[u8],
+        check: impl Fn() -> io::Result<()>,
+    ) -> io::Result<bool> {
+        if let Some(latest) = self
+            .versions()?
+            .into_iter()
+            .find(|p| Self::kind(p, "snapshot"))
+        {
+            if files::read_private(&latest, MAX_FILE)? == bytes {
+                check()?;
+                // Finish retention if the last run stopped after committing.
+                self.prune(&latest, "snapshot", 7)?;
+                return Ok(false);
+            }
+        }
+        self.write(bytes, "snapshot", 7, check)?;
+        Ok(true)
+    }
+
+    fn kind(path: &Path, kind: &str) -> bool {
+        path.file_stem()
+            .is_some_and(|s| Path::new(s).extension().is_some_and(|k| k == kind))
+    }
+
+    fn write(
+        &self,
+        bytes: &[u8],
+        kind: &str,
+        keep: usize,
+        check: impl Fn() -> io::Result<()>,
+    ) -> io::Result<()> {
         if !(1..=MAX_FILE).contains(&(bytes.len() as u64)) {
             return Err(invalid("Invalid backup size"));
         }
         self.prepare()?;
         let path = self.folder.join(format!(
-            "{}.{}.backup.kdbx",
+            "{}.{}.{kind}.kdbx",
             self.source.to_string().to_uppercase(),
             Uuid::new_v4()
         ));
-        files::stage(&path, bytes)?
-            .persist_noclobber(&path)
-            .map_err(|e| e.error)?;
+        let staged = files::stage(&path, bytes)?;
+        check()?;
+        staged.persist_noclobber(&path).map_err(|e| e.error)?;
         files::sync_parent(&path)?;
-        if files::read(&path, MAX_FILE)? != bytes {
+        let verified = if kind == "snapshot" {
+            files::read_private(&path, MAX_FILE)?
+        } else {
+            files::read(&path, MAX_FILE)?
+        };
+        if verified != bytes {
             return Err(invalid(
                 "Could not verify the encrypted backup. Vault unchanged.",
             ));
         }
-        // Never prune the new point, pending edits, conflicts, or snapshots.
-        // Keep a verified predecessor even after a clock change.
+        check()?;
+        self.prune(&path, kind, keep)
+    }
+
+    // Keep the verified new point even after a clock change. Never
+    // charge pending edits, conflicts or other kinds to this budget.
+    fn prune(&self, path: &Path, kind: &str, keep: usize) -> io::Result<()> {
         for old in self
             .versions()?
             .into_iter()
-            .filter(|p| {
-                *p != path
-                    && p.file_stem()
-                        .is_some_and(|s| Path::new(s).extension().is_some_and(|k| k == "backup"))
-            })
-            .skip(9)
+            .filter(|p| *p != path && Self::kind(p, kind))
+            .skip(keep - 1)
         {
             fs::remove_file(old)?;
         }
@@ -197,5 +240,33 @@ mod tests {
         assert_eq!(copies.versions().unwrap().len(), 13);
         assert_eq!(other.versions().unwrap().len(), 1);
         assert_eq!(fs::read_dir(copies.folder).unwrap().count(), 14);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn snapshots_have_their_own_budget_and_cancel_before_installation() {
+        let home = tempfile::tempdir().unwrap();
+        let copies = Backups::new(home.path(), Uuid::new_v4());
+        let other = Backups::new(home.path(), Uuid::new_v4());
+        assert!(other.snapshot(b"other", || Ok(())).unwrap());
+        for i in 0..12 {
+            copies.preserve(&[i]).unwrap();
+            assert!(copies.snapshot(&[i], || Ok(())).unwrap());
+        }
+        let prior = copies.versions().unwrap();
+        assert_eq!(prior.len(), 17);
+        assert_eq!(
+            prior
+                .iter()
+                .filter(|p| Backups::kind(p, "snapshot"))
+                .count(),
+            7
+        );
+        assert_eq!(other.versions().unwrap().len(), 1);
+        assert!(copies
+            .snapshot(b"cancel", || Err(invalid("locked")))
+            .is_err());
+        assert_eq!(copies.versions().unwrap(), prior);
+        assert_eq!(fs::read_dir(&copies.folder).unwrap().count(), 18);
     }
 }

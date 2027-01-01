@@ -365,6 +365,27 @@ impl Session {
         self.catalog_receipt.as_deref()
     }
 
+    /// Validate managed records, including their history, before allowing a
+    /// new snapshot to displace an older recovery point.
+    pub(crate) fn backup_image(&self) -> io::Result<&[u8]> {
+        for entry in self.database.iter_all_entries() {
+            if records::is_managed(&entry) {
+                records::read(&entry)?;
+            }
+            if let Some(history) = &entry.history {
+                for index in 0..history.get_entries().len() {
+                    let old = entry
+                        .historical(index)
+                        .ok_or_else(|| invalid("Unreadable entry history"))?;
+                    if records::is_managed(&old) {
+                        records::read(&old)?;
+                    }
+                }
+            }
+        }
+        Ok(&self.original)
+    }
+
     /// Recover the authenticated ciphertext verbatim, without relying on the old device.
     pub(crate) fn restore_copy(&self, destination: &Path) -> io::Result<()> {
         self.unchanged()?;

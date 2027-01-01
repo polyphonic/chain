@@ -479,6 +479,23 @@ impl Access {
         self.local_backups()?.versions()
     }
 
+    /// Checkpoint only this authenticated image, without changing the vault,
+    /// catalog or grants. Serialize with edits and other desktop instances.
+    #[cfg(windows)]
+    pub fn local_snapshot(&self, session: &Session, current: impl Fn() -> bool) -> io::Result<bool> {
+        let _guard = files::lock(&self.directory.join("access.lock"))?;
+        self.owner_read(session, "backup", None, || {
+            if !current() {
+                return Err(denied());
+            }
+            let bytes = session.backup_image()?;
+            self.local_backups()?.snapshot(bytes, || {
+                self.check(session)?;
+                current().then_some(()).ok_or_else(denied)
+            })
+        })
+    }
+
     fn surviving_grants(&self, session: &Session) -> io::Result<Vec<Grant>> {
         let mut grants = self.read()?;
         let count = grants.len();
