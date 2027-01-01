@@ -303,6 +303,97 @@ fn selected_configurations_are_backups_only_and_keep_the_original_bytes() {
 }
 
 #[test]
+fn key_batch_reviews_each_item_and_publishes_only_a_complete_folder() {
+    use chain_vault::kdbx::text_file_record;
+    let temp = tempfile::tempdir().unwrap();
+    let file = temp.path().join("fixture.kdbx");
+    let master = common::password();
+    let factors = || key(&master, None).unwrap();
+    let mut store = Store::open(&temp.path().join("device")).unwrap();
+    let vault = store
+        .create_kdbx("Test".into(), file.clone(), factors())
+        .unwrap();
+    let image = chain_vault::digest(&fs::read(&file).unwrap());
+    let mut session = Session::open(&file, factors(), Some(&image)).unwrap();
+    let mut add = |name, text| {
+        text_file_record(name, "Synthetic", text)
+            .unwrap()
+            .insert(&mut session, Uuid::new_v4())
+            .unwrap()
+    };
+    let a = add("id_test.pub", "First public file");
+    let b = add("id_test.pub", "Second public file");
+    let unrelated = add(".env.test.asc", "EXAMPLE=unrelated");
+    let (private, public) = pair(16);
+    let path = temp.path().join("id_test");
+    fs::write(&path, &private).unwrap();
+    fs::write(path.with_extension("pub"), &public).unwrap();
+    let ssh = ssh_pair_record(&path, "SSH")
+        .unwrap()
+        .insert(&mut session, Uuid::new_v4())
+        .unwrap();
+    store.save_kdbx(vault, &mut session, None).unwrap();
+    let before = fs::read(&file).unwrap();
+    let session = Session::open(&file, factors(), Some(&chain_vault::digest(&before))).unwrap();
+    let access = store.access(vault, &session).unwrap();
+    let folder = temp.path().join("copies");
+    fs::create_dir(&folder).unwrap();
+    let row = |id| (id, session.record(id).unwrap().summary.revision_token());
+    let review = |items| access.review_key_batch(&session, &folder, items, || true);
+    assert!(review(vec![]).is_err());
+    assert!(review(vec![row(a), row(a)]).is_err());
+    assert!(review(vec![row(a), row(unrelated)]).is_err());
+    assert!(review(vec![row(a), (b, "stale".into())]).is_err());
+    assert!(access
+        .review_key_batch(&session, &folder, vec![row(a)], || false)
+        .is_err());
+    let all = || review(vec![row(a), row(b), row(ssh)]).unwrap();
+    let replaced = all();
+    fs::rename(&folder, temp.path().join("previous")).unwrap();
+    fs::create_dir(&folder).unwrap();
+    assert!(replaced.export(&access, &session, || true).is_err());
+    let collision = all();
+    fs::create_dir(collision.directory()).unwrap();
+    let existing = collision.directory().to_owned();
+    assert!(collision.export(&access, &session, || true).is_err());
+    fs::remove_dir(existing).unwrap();
+    let cancelled = all();
+    assert!(cancelled
+        .export(&access, &session, || {
+            !fs::read_dir(&folder).unwrap().any(|stage| {
+                stage
+                    .unwrap()
+                    .path()
+                    .join(a.to_string())
+                    .join("id_test.pub")
+                    .exists()
+            })
+        })
+        .is_err());
+    assert_eq!(fs::read_dir(&folder).unwrap().count(), 0);
+    let plan = all();
+    assert_eq!(
+        plan.groups()
+            .map(|(id, files)| (id, files.len()))
+            .collect::<Vec<_>>(),
+        [(a, 1), (b, 1), (ssh, 2)]
+    );
+    let target = plan.directory().to_owned();
+    assert!(!target.exists());
+    plan.export(&access, &session, || true).unwrap();
+    assert_eq!(fs::read_dir(&target).unwrap().count(), 3);
+    let copy = |id: Uuid, name: &str| fs::read(target.join(id.to_string()).join(name)).unwrap();
+    assert!(copy(a, "id_test.pub") == b"First public file");
+    assert!(copy(b, "id_test.pub") == b"Second public file");
+    assert!(copy(ssh, "id_test") == private && copy(ssh, "id_test.pub") == public.as_bytes());
+    assert!(fs::read(&file).unwrap() == before);
+    let stale = all();
+    fs::write(&file, b"changed").unwrap();
+    assert!(stale.export(&access, &session, || true).is_err());
+    assert_eq!(fs::read_dir(&folder).unwrap().count(), 1);
+}
+
+#[test]
 fn import_and_export_ssh_pairs_across_the_inline_limit() {
     let temp = tempfile::tempdir().unwrap();
     let file = temp.path().join("fixture.kdbx");

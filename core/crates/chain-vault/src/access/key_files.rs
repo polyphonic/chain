@@ -19,10 +19,18 @@ use windows_sys::Win32::{
 };
 use zeroize::Zeroizing;
 
+mod batch;
 mod restore;
+pub use batch::KeyBatch;
 pub use restore::KeyRestore;
 
 type Contents = Vec<(String, Zeroizing<Vec<u8>>)>;
+
+enum Output<'a> {
+    Multipart,
+    Restore(&'a Path),
+    Batch,
+}
 
 // Keep the review free of key material. The owner must consume it to export.
 pub struct KeyExport {
@@ -73,7 +81,7 @@ impl Access {
     ) -> io::Result<KeyExport> {
         private_parent(parent)?;
         self.owner_metadata(session, Some(id), || {
-            let contents = read_files(session, id, revision, None)?;
+            let contents = read_files(session, id, revision, Output::Multipart)?;
             Ok(KeyExport {
                 vault: self.vault,
                 image: self.image.clone(),
@@ -118,7 +126,7 @@ impl KeyExport {
             "read",
             Some(self.id),
             ReceiptContext::Attachment { sharing: true },
-            || read_files(session, self.id, &self.revision, None),
+            || read_files(session, self.id, &self.revision, Output::Multipart),
         )?;
         if inventory(&files) != self.files || !current() {
             return Err(denied());
@@ -149,12 +157,7 @@ pub(crate) fn safe_name(name: &str) -> bool {
         && !name.contains(['\u{2028}', '\u{2029}'])
 }
 
-fn read_files(
-    db: &Session,
-    id: Uuid,
-    revision: &str,
-    restore_to: Option<&Path>,
-) -> io::Result<Contents> {
+fn read_files(db: &Session, id: Uuid, revision: &str, output: Output<'_>) -> io::Result<Contents> {
     let item = db.record(id)?;
     record::require_user_record(&item).map_err(|_| denied())?;
     let app = item
@@ -162,14 +165,24 @@ fn read_files(
         .get("chain")
         .and_then(Value::as_object)
         .ok_or_else(denied)?;
-    let source = app
-        .get("keySourceV1")
-        .and_then(Value::as_object)
-        .ok_or_else(denied)?;
-    let kind = source
-        .get("kind")
-        .and_then(Value::as_str)
-        .ok_or_else(denied)?;
+    // Ordinary file imports with recognized key names can be included in an
+    // explicit batch. They have no provenance and cannot be restored in place.
+    let kind = match app.get("keySourceV1") {
+        Some(value) => {
+            let source = value.as_object().ok_or_else(denied)?;
+            if source.get("provider").and_then(Value::as_str).is_none()
+                || source.get("path").and_then(Value::as_str).is_none()
+            {
+                return Err(denied());
+            }
+            source
+                .get("kind")
+                .and_then(Value::as_str)
+                .ok_or_else(denied)?
+        }
+        None if matches!(output, Output::Batch) => "",
+        None => return Err(denied()),
+    };
     let name = item
         .field("value")
         .filter(|n| safe_name(n))
@@ -178,19 +191,18 @@ fn read_files(
         || presentation::note_kind(&item) != presentation::NoteKind::KeyFile
         || item.metadata.contains("openPGPSignerV1")
         || app.get("kind").and_then(Value::as_str) != Some("file")
-        || source.get("provider").and_then(Value::as_str).is_none()
-        || source.get("path").and_then(Value::as_str).is_none()
+        || name.eq_ignore_ascii_case("chain-profile-1.part")
     {
         return Err(denied());
     }
     let native = presentation::native_file(&item);
-    if let Some(folder) = restore_to {
+    if let Output::Restore(folder) = output {
         let path = restore::origin(&item, revision)?;
         if folder.join(name).as_os_str() != path.as_os_str() {
             return Err(denied());
         }
     }
-    let single = restore_to.is_some()
+    let single = !matches!(output, Output::Multipart)
         && !app.contains("keyFilesV1")
         && !item
             .field_types

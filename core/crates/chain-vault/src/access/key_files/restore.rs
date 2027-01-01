@@ -1,7 +1,8 @@
 //! Restore only missing files to a freshly selected private folder. The saved
 //! path is display and comparison data. Never open a path from the database.
 use super::{
-    denied, private_parent, read_files, safe_name, Access, Contents, ReceiptContext, Session,
+    denied, private_parent, read_files, safe_name, Access, Contents, Output, ReceiptContext,
+    Session,
 };
 use crate::files;
 use chain_engine::record::{self, presentation, Item, Value};
@@ -67,7 +68,7 @@ pub(super) fn origin(item: &Item, revision: &str) -> io::Result<PathBuf> {
     Ok(path.into())
 }
 
-fn directory(path: &Path) -> io::Result<(File, (u64, [u8; 16]))> {
+pub(super) fn directory(path: &Path) -> io::Result<(File, (u64, [u8; 16]))> {
     private_parent(path)?;
     let handle = OpenOptions::new()
         .access_mode(FILE_LIST_DIRECTORY | FILE_READ_ATTRIBUTES | READ_CONTROL)
@@ -150,7 +151,7 @@ impl Access {
         chosen: &Path,
     ) -> io::Result<KeyRestore> {
         self.owner_metadata(session, Some(id), || {
-            let files = read_files(session, id, revision, Some(chosen))?;
+            let files = read_files(session, id, revision, Output::Restore(chosen))?;
             let (_handle, folder_id) = directory(chosen)?;
             let (missing, _) = check_targets(chosen, &files)?;
             Ok(KeyRestore {
@@ -204,7 +205,14 @@ impl KeyRestore {
             "read",
             Some(self.id),
             ReceiptContext::Attachment { sharing: true },
-            || read_files(session, self.id, &self.revision, Some(&self.directory)),
+            || {
+                read_files(
+                    session,
+                    self.id,
+                    &self.revision,
+                    Output::Restore(&self.directory),
+                )
+            },
         )?;
         let (missing, mut held) = check_targets(&self.directory, &files)?;
         if missing != self.missing {
