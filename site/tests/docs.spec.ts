@@ -1,7 +1,29 @@
 import { createHash } from "node:crypto";
 import { expect, test } from "@playwright/test";
+import latest from "../public/latest.json" with { type: "json" };
 
 const staleSetup = /chain@next|pending publication|developer preview/iu;
+
+test("the CLI badge, release page and Markdown identify the same release", async ({
+  page,
+  request,
+}) => {
+  const { version } = latest;
+  await page.goto("/");
+  const badge = page.getByRole("link", { name: `CLI ${version}`, exact: true });
+  await expect(badge).toHaveAttribute("href", "/docs/guide/releases");
+  await expect(page.getByRole("link", { name: "Windows x64" })).toHaveAttribute(
+    "href",
+    "/docs/guide#windows-x64"
+  );
+  await badge.click();
+  await expect(page.locator("article h2").first()).toContainText(`${version}:`);
+  const notes = await request.get("/docs/guide/releases.md");
+  expect(await notes.text()).toContain(`chain@${version}`);
+  await page.goto("/docs/guide#windows-x64");
+  await expect(page.locator("#windows-x64")).toBeVisible();
+  await expect(page.locator("article")).toContainText("opentui.dll");
+});
 
 test("the HTML and Markdown guides link to the same access controls", async ({
   page,
