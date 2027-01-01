@@ -45,6 +45,7 @@ python Tests/mcp-scoped-read.test.py --portable
 python Tests/kdbx-command.test.py
 python Tests/windows-owner.test.py -v
 python Tests/windows-discovery.test.py -v
+python Tests/windows-signers.test.py -v
 python Tests/windows-terminal.test.py -v
 cargo test --locked --release -p chain-tui keepass_windows_sharing_over_stdio -- --ignored
 ```
@@ -130,6 +131,14 @@ Run `chain key discover` in a trusted terminal. To choose a different keyring, u
 Look for **signer** or **token** beside the full fingerprint. A certificate can have a separate signing subkey. Check the fingerprint with the key owner. A token entry can still require the hardware. `--json` includes the local profile path and public identities, so keep the output private.
 
 Chain checks the installed programs under `C:\Program Files\GnuPG` and `C:\Program Files\Gpg4win` against the local Windows trust cache and the publisher `g10 Code GmbH`. It requires a private home on a fixed drive. Discovery asks GnuPG for a public listing and local key availability. GnuPG can start its agent and update its own locks and trust database. Chain opens no vault, exports no key and creates no agent grant.
+
+### Keep a signing link on this PC
+
+Use `chain key link NAME --fingerprint HEX --file PATH` with the full signing fingerprint and an absolute KeePass path. If you used `--home DIR` for discovery, pass the same folder here. Choose a name of up to 48 ASCII letters, digits, dots, hyphens or underscores. Start with a letter or digit.
+
+Unlock in the terminal and check the vault, home, primary fingerprint and signer. Type `ALLOW` to save the public reference. Press Esc to cancel. Windows protects the link for your account and PC. The private key stays with GnuPG. A link grants no signing permission and makes no change to the KeePass file.
+
+`chain key list --links --file PATH --json` shows the saved links after you unlock. To remove one, use `chain key unlink ID --expected-revision TOKEN --file PATH` with its `id` and `revision`. Check the name and fingerprint before typing `ALLOW`. Removal works even when the keyring is offline. To list backups, leave out `--links`.
 
 ## Imported OpenPGP keys
 

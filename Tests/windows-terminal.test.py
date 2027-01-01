@@ -39,6 +39,11 @@ class WindowsTerminal(unittest.TestCase):
         discovery = help_text("key", "discover")
         for text in ("--home", "gpg4win", "GNUPGHOME"):
             self.assertIn(text, discovery)
+        self.assertIn("--links", help_text("key", "list"))
+        for verb in ("link", "unlink"):
+            self.assertIn("key " + verb, names)
+            self.assertIn("ALLOW", help_text("key", verb))
+            self.assertNotIn("--stdin-json", help_text("key", verb))
         self.assertIn("key aws-process", names)
         aws = help_text("key", "aws-process")
         self.assertIn("credential_process", aws)

@@ -68,6 +68,16 @@ fn run() -> io::Result<()> {
         return vaults::command::discover(&args[2..]);
     }
     #[cfg(windows)]
+    if args.first().is_some_and(|a| a == "key")
+        && args.get(1).is_some_and(|a| {
+            a == "link"
+                || a == "unlink"
+                || (a == "list" && args[2..].iter().any(|s| s == "--links"))
+        })
+    {
+        return vaults::command::signer(&args[1..]);
+    }
+    #[cfg(windows)]
     if args.starts_with(&["key".into(), "sign".into()]) {
         return vaults::command::sign(&args[2..]);
     }

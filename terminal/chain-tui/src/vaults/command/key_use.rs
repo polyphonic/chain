@@ -2,7 +2,9 @@
 //! Read the owner's approval and factors only from the attached console.
 use super::*;
 use crate::vaults::sharing::PipeOutput;
+mod signers;
 mod ssh;
+pub(crate) use signers::signer;
 pub(crate) use ssh::{ssh_add, ssh_prompt};
 use std::{
     fs::{File, OpenOptions},
@@ -232,7 +234,10 @@ struct Backup {
     revision: String,
 }
 
-fn unlock(console: &Console, file: PathBuf, id: Uuid) -> io::Result<Backup> {
+fn owner(
+    console: &Console,
+    file: PathBuf,
+) -> io::Result<(chain_vault::access::Access, kdbx::Session)> {
     let key = {
         let password = console.hidden("Master password: ")?;
         let factor = console.hidden(if password.is_empty() {
@@ -251,6 +256,11 @@ fn unlock(console: &Console, file: PathBuf, id: Uuid) -> io::Result<Backup> {
     let mut store = Store::open(&catalog::default_directory()?)?;
     let (vault, session) = open(&mut store, file, key)?;
     let access = store.access(vault, &session)?;
+    Ok((access, session))
+}
+
+fn unlock(console: &Console, file: PathBuf, id: Uuid) -> io::Result<Backup> {
+    let (access, session) = owner(console, file)?;
     let (label, revision) = access.owner_metadata(&session, Some(id), || {
         let item = session.record(id)?;
         Ok((
@@ -268,6 +278,10 @@ fn unlock(console: &Console, file: PathBuf, id: Uuid) -> io::Result<Backup> {
 
 fn approve(console: &Console, backup: &Backup, message: &str) -> io::Result<()> {
     console.show(&format!("Backup: {}\r\n{message}\r\n", backup.label))?;
+    confirm(console)
+}
+
+fn confirm(console: &Console) -> io::Result<()> {
     console.require_fresh_input()?;
     if console.hidden("Type ALLOW to continue: ")?.as_str() != "ALLOW"
         || Instant::now() >= console.deadline

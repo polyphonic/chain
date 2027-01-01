@@ -26,6 +26,10 @@ mod key_files;
 pub use key_files::{KeyBatch, KeyExport, KeyRestore};
 #[cfg(windows)]
 pub(crate) use key_files::{private_parent, safe_name, ssh_companion};
+#[cfg(windows)]
+mod signers;
+#[cfg(windows)]
+pub use signers::{SavedSigner, SignerReview, SigningLink};
 
 fn now() -> io::Result<f64> {
     Ok(SystemTime::now()

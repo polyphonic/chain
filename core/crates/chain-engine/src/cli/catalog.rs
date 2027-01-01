@@ -413,8 +413,18 @@ const PORTABLE: &[Section] = &[KDBX,
             .example("chain tui --db work"),
         MENU,
         cmd("key import", "SOURCE --label NAME --file PATH [--stdin-json]", KEY_IMPORT).note(KEY_INPUT),
+        #[cfg(not(windows))]
         cmd("key list", "--file PATH [--files] [--stdin-json]", "List stored key files").readable()
             .note("Use the absolute KeePass path. Each row contains only the item ID, label and revision."),
+        #[cfg(windows)]
+        cmd("key list", "--file PATH [--files | --links] [--stdin-json]", "List stored key files or local signing links").readable()
+            .note("The default and --files list backups. Use --links for public fingerprints, local paths and link revisions on this PC."),
+        #[cfg(windows)]
+        cmd("key link", "NAME --fingerprint HEX --file PATH [--home DIR] [--provider gpg4win]", "Link an existing Gpg4win signer on this PC")
+            .note("Use the full signing fingerprint from key discover. Unlock in a terminal and check the home and fingerprint before typing ALLOW. The private key stays with GnuPG. A link grants no signing or agent access."),
+        #[cfg(windows)]
+        cmd("key unlink", "ID --expected-revision TOKEN --file PATH", "Remove a signing link from this PC")
+            .note("Get the ID and revision from key list --links --json. Unlock in a terminal and type ALLOW to remove only the link. The GnuPG key stays in its original home."),
         cmd("key export", "ID --output PATH --expected-revision TOKEN --reveal --file PATH [--stdin-json]", KEY_EXPORT).note(KEY_OUTPUT),
         #[cfg(windows)]
         cmd("key discover", "[--home DIR] [--provider gpg4win]", "Show OpenPGP fingerprints and signing availability").readable()

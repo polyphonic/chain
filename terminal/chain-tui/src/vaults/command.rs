@@ -16,7 +16,7 @@ use zeroize::{Zeroize, Zeroizing};
 #[cfg(windows)]
 mod key_use;
 #[cfg(windows)]
-pub(crate) use key_use::{aws_process, ssh_add, ssh_prompt};
+pub(crate) use key_use::{aws_process, signer, ssh_add, ssh_prompt};
 #[cfg(windows)]
 mod signing;
 #[cfg(windows)]

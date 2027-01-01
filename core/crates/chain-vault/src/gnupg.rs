@@ -69,7 +69,27 @@ fn safe(s: &str) -> bool {
     !chain_engine::record::text::has_control(s) && !s.contains(['\u{2028}', '\u{2029}'])
 }
 
-fn local(path: &Path) -> io::Result<()> {
+impl Source {
+    // Purely structural. Viewing a saved link must not probe its home, a
+    // drive letter or a program path, including after an uninstall.
+    pub(crate) fn valid(&self) -> bool {
+        fn hex(s: &str, len: usize) -> bool {
+            s.len() == len
+                && s.bytes()
+                    .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+        }
+        self.provider == "gpg4win"
+            && self.program.as_os_str() == Path::new(BIN).join("gpg.exe").as_os_str()
+            && drive(&self.home).is_ok()
+            && hex(&self.executable_id, 64)
+            && self
+                .directory_id
+                .split_once(':')
+                .is_some_and(|(volume, file)| hex(volume, 16) && hex(file, 32))
+    }
+}
+
+fn drive(path: &Path) -> io::Result<u8> {
     let Some(Component::Prefix(p)) = path.components().next() else {
         return Err(failure());
     };
@@ -88,7 +108,11 @@ fn local(path: &Path) -> io::Result<()> {
     {
         return Err(failure());
     }
-    let root = [u16::from(letter), b':' as u16, b'\\' as u16, 0];
+    Ok(letter)
+}
+
+fn local(path: &Path) -> io::Result<()> {
+    let root = [u16::from(drive(path)?), b':' as u16, b'\\' as u16, 0];
     // SAFETY: the drive root is NUL-terminated. Do this before any path probe.
     if unsafe { GetDriveTypeW(root.as_ptr()) } != DRIVE_FIXED {
         return Err(failure());
@@ -349,10 +373,24 @@ fn collect(cmd: &mut Command, limit: usize, current: &impl Fn() -> bool) -> io::
 /// Resolve only on an explicit discovery action. Ignore the caller's PATH,
 /// and let gpgconf resolve the default when no home was specified.
 pub fn discover(home: Option<&Path>, current: impl Fn() -> bool) -> io::Result<Inventory> {
-    inspect(home, &current).map_err(|_| failure())
+    inspect(home, None, &current).map_err(|_| failure())
 }
 
-fn inspect(home: Option<&Path>, current: &impl Fn() -> bool) -> io::Result<Inventory> {
+pub(crate) fn rediscover(source: &Source, current: &impl Fn() -> bool) -> io::Result<Inventory> {
+    if !source.valid() {
+        return Err(failure());
+    }
+    inspect(Some(&source.home), Some(source), current).map_err(|_| failure())
+}
+
+fn inspect(
+    home: Option<&Path>,
+    expected: Option<&Source>,
+    current: &impl Fn() -> bool,
+) -> io::Result<Inventory> {
+    if !current() {
+        return Err(failure());
+    }
     let requested = home
         .map(Path::to_owned)
         .or_else(|| std::env::var_os("GNUPGHOME").map(PathBuf::from));
@@ -360,10 +398,22 @@ fn inspect(home: Option<&Path>, current: &impl Fn() -> bool) -> io::Result<Inven
         .as_deref()
         .map(|p| directories(p, false))
         .transpose()?;
+    if let Some(source) = expected {
+        let directory = pins
+            .as_ref()
+            .and_then(|dirs| dirs.last())
+            .ok_or_else(failure)?;
+        if identifier(directory)? != source.directory_id {
+            return Err(failure());
+        }
+    }
     if let Some(path) = requested.as_deref() {
         check_profile(path)?;
     }
     let install = Installation::open()?;
+    if expected.is_some_and(|s| s.executable_id != install.executable_id) {
+        return Err(failure());
+    }
     let mut conf = install.command("gpgconf.exe", requested.as_deref());
     let raw = collect(conf.args(["--list-dirs", "homedir"]), 8192, current)?;
     let path = std::str::from_utf8(&raw).map_err(|_| failure())?;
@@ -414,4 +464,42 @@ fn inspect(home: Option<&Path>, current: &impl Fn() -> bool) -> io::Result<Inven
         },
         keys: inventory::parse(&listing, now)?,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn saved_profile_is_only_probed_on_use_and_must_match_before_launch() {
+        let temp = tempfile::tempdir().unwrap();
+        let home = temp.path().join("synthetic");
+        let mut source = Source {
+            provider: "gpg4win".into(),
+            program: Path::new(BIN).join("gpg.exe"),
+            home: home.clone(),
+            directory_id: format!("{}:{}", "0".repeat(16), "0".repeat(32)),
+            executable_id: "0".repeat(64),
+        };
+        assert!(source.valid());
+        assert!(rediscover(&source, &|| false).is_err());
+        assert!(!home.exists());
+        source.program = home.join("gpg.exe");
+        assert!(!source.valid());
+        source.program = Path::new(BIN).join("gpg.exe");
+        crate::files::private_dir(&home).unwrap();
+        fs::write(home.join("pubring.kbx"), b"fixture").unwrap();
+        // Stop even if an unexpected path would have reached the process runner.
+        let calls = std::cell::Cell::new(0);
+        let current = || {
+            calls.set(calls.get() + 1);
+            calls.get() == 1
+        };
+        assert!(rediscover(&source, &current).is_err());
+        assert_eq!(calls.get(), 1);
+        source.directory_id = identifier(&directory(&home).unwrap()).unwrap();
+        calls.set(0);
+        assert!(rediscover(&source, &current).is_err());
+        assert_eq!(calls.get(), 1);
+    }
 }
