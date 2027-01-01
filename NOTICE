@@ -9,6 +9,6 @@ permission to relicense. Third-party components retain their own licenses.
 The Chain banner was carried forward from the existing Chain project.
 Brand assets are not a grant to impersonate the official Chain project.
 
-The Apple silicon CLI and terminal omit libusb and FFmpeg. The workspace also
-contains the Mac app library, which uses libusb for YubiKey support.
+The Apple silicon CLI and terminal omit USB support and FFmpeg.
+The Mac app library uses nusb for YubiKey support.
 Include THIRD_PARTY_NOTICES.txt and core/THIRD_PARTY_NOTICES.md with binaries.

@@ -30,10 +30,7 @@ chain-audit = { path = "../chain-audit" }
 
 [features]
 external-challenge = ["keepass/external_challenge"]
-mac-yubikey = ["keepass/challenge_response", "dep:rusb"]
-
-[target.'cfg(target_os = "macos")'.dependencies]
-rusb = { version = "=0.9.4", features = ["vendored"], optional = true }
+mac-yubikey = ["keepass/challenge_response"]
 
 [target.'cfg(windows)'.dependencies]
 chain-audit = { path = "../chain-audit" }

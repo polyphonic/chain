@@ -47,7 +47,7 @@ class RuntimeTests(unittest.TestCase):
     def test_release_rejects_static_video_and_usb_components(self):
         listing = b'chain:\n\t/usr/lib/libSystem.B.dylib (compatibility version 1.0.0)\n'
         for name in ('chain', 'chain-tui'):
-            for marker in (b'_libusb_open', b'_avcodec_open2', b'_avformat_open_input', b'FFmpeg'):
+            for marker in (b'_libusb_open', b'nusb::', b'/nusb-0.2.9/', b'_avcodec_open2', b'_avformat_open_input', b'FFmpeg'):
                 with self.subTest(name=name, marker=marker), \
                         patch.object(self.verifier, 'run', side_effect=[b'arm64\n', listing]), \
                         patch.object(Path, 'read_bytes', return_value=marker):

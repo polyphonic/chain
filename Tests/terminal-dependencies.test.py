@@ -15,12 +15,13 @@ spec.loader.exec_module(opentui)
 
 class TerminalDependencies(unittest.TestCase):
     def test_only_the_mac_application_library_enables_usb(self):
-        usb = {'rusb', 'libusb1-sys', 'challenge_response'}
+        usb = {'rusb', 'libusb1-sys', 'nusb', 'challenge_response'}
         for package, target, expected in [
             ('chain-engine', 'aarch64-apple-darwin', set()),
             ('chain-tui', 'aarch64-apple-darwin', set()),
-            ('chain-apple-library', 'aarch64-apple-darwin', usb),
+            ('chain-apple-library', 'aarch64-apple-darwin', {'nusb', 'challenge_response'}),
             ('chain-apple-library', 'aarch64-apple-ios', set()),
+            ('chain-apple-library', 'aarch64-apple-ios-sim', set()),
         ]:
             with self.subTest(package=package, target=target):
                 tree = subprocess.check_output([

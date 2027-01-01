@@ -14,7 +14,7 @@ sections = ['# Rust dependency notices\n\n'
             'Regenerate with `python3 scripts/rust-notices.py` after `cargo fetch --locked`\n'
             'from the Rust workspace. Full upstream license texts follow.\n']
 for package in sorted(metadata['packages'], key=lambda p: (p['name'], p['version'])):
-    if not package['source'] and package['name'] != 'keepass':
+    if not package['source'] and package['name'] not in ('keepass', 'challenge_response'):
         continue
     directory = Path(package['manifest_path']).parent
     candidates = {p for p in directory.iterdir()
@@ -31,14 +31,11 @@ for package in sorted(metadata['packages'], key=lambda p: (p['name'], p['version
     if package['name'] == 'openssl-src':
         candidates.add(directory / 'openssl/LICENSE.txt')
     license_note = None
-    if package['name'] == 'libusb1-sys':
-        if package['version'] != '0.7.0':
-            raise SystemExit('Review the bundled libusb version and license')
-        candidates.update([directory / 'libusb/COPYING', directory / 'libusb/AUTHORS'])
-        license_note = ('The MIT license covers the Rust bindings. The Mac app library uses '
-                        'libusb 1.0.27 (LGPL-2.1-or-later) for YubiKey support. '
-                        'The distributed CLI and terminal omit this feature. '
-                        'See libusb/AUTHORS and libusb/COPYING below.')
+    if package['name'] in ('rusb', 'libusb1-sys'):
+        raise SystemExit('Unexpected USB dependency. Check the target features and license terms.')
+    if package['name'] == 'challenge_response':
+        license_note = ('Chain uses the MIT license for this copy. The Mac USB backend uses '
+                        'nusb device IDs and leaves system interfaces attached.')
     license_root = directory
     if not candidates and package['name'] == 'proc-macro-hack-impl':
         parent = next(p for p in metadata['packages'] if p['name'] == 'proc-macro-hack'
