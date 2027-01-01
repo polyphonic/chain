@@ -19,7 +19,7 @@ zeroize = "=1.9.2"
 tempfile = "=3.23.0"
 
 [target.'cfg(not(windows))'.dependencies]
-rusqlite = { version = "=0.43.0", default-features = false, features = ["bundled-sqlcipher"] }
+rusqlite = { version = "=0.44.0", default-features = false, features = ["bundled-sqlcipher"] }
 
 [target.'cfg(windows)'.dependencies]
 chain-windows = { path = "../../../windows/chain-windows" }
