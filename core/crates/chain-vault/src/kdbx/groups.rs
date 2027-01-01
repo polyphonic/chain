@@ -9,21 +9,21 @@ use uuid::Uuid;
 pub(super) const LAYOUT_KEY: &str = "chain.v1.group-layout";
 
 #[derive(serde::Deserialize, serde::Serialize)]
-pub(super) struct GroupStyle {
+pub struct GroupStyle {
     pub id: Uuid,
     pub color: String,
     pub symbol: String,
 }
 
 impl Session {
-    pub(super) fn group_layout(&self) -> io::Result<Vec<GroupStyle>> {
+    pub fn group_layout(&self) -> io::Result<Vec<GroupStyle>> {
         match self.portable.group_layout()? {
             Some(text) => Ok(serde_json::from_str(&text)?),
             None => Ok(Vec::new()),
         }
     }
 
-    pub(super) fn set_group_layout(&mut self, layout: &[GroupStyle]) -> io::Result<()> {
+    pub fn set_group_layout(&mut self, layout: &[GroupStyle]) -> io::Result<()> {
         let mut ids: std::collections::HashSet<_> = self
             .groups()
             .into_iter()
@@ -54,6 +54,8 @@ impl Session {
 pub struct GroupInfo {
     pub id: Uuid,
     pub path: String,
+    pub name: String,
+    pub parent: Option<Uuid>,
 }
 
 /// Effective settings are resolved independently. No inherited setting is
@@ -154,6 +156,8 @@ impl Session {
                 Some(GroupInfo {
                     id,
                     path: self.group_path(id).ok()?.join(" / "),
+                    name: g.name.clone(),
+                    parent: g.parent().map(|p| p.id().uuid()),
                 })
             })
             .collect();

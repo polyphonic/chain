@@ -21,6 +21,8 @@ jobs:
       - name: Check the distribution scripts and the brand kit
         run: |
           bash -n scripts/verify-release-git.sh
+          bash -n scripts/verify-published-release.sh
+          python3 Tests/winget.test.py
           node --check scripts/release-signatures.mjs
           node --test Tests/homebrew.test.mjs
           python3 packaging/brand/scripts/check-kit.py

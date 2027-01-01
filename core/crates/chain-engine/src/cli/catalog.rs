@@ -318,7 +318,7 @@ const MAC: &[Section] = &[
             .note("Use --vault for Keychain or --db for a KeePass registration. Changes require Mac authentication. Existing grants still apply. To check or pause all vaults, use chain agent access status|pause|resume --device.")
             .example("chain agent access enable --vault UUID"),
         cmd("agent config", "(--vault UUID|ALIAS | --db UUID|ALIAS) --agent NAME --client CLIENT [--no-prompt]", "Print a scoped MCP configuration")
-            .note("Clients: opencode, hermes, claude, cursor, vscode. Aliases resolve to fixed UUIDs. Review the JSON before installing. Configuring a server grants no access."),
+            .note("Clients: opencode, claude, cursor, vscode. Aliases resolve to fixed UUIDs. Review the JSON before installing. Configuring a server grants no access."),
         cmd("agent reference", "ID --field FIELD (--vault UUID|ALIAS | --db UUID|ALIAS)", "Make a vault-scoped reference without reading a value"),
         cmd("agent resolve", "URI (--vault UUID|ALIAS | --db UUID|ALIAS)", "Validate a reference and print chain_read arguments")
             .note("Only accepts references for the specified vault. The agent still needs permission for this field."),
@@ -353,7 +353,7 @@ const MAC: &[Section] = &[
         cmd("git commit", "--key NAME -m MESSAGE --vault UUID|ALIAS", "Sign the staged changes with a linked OpenPGP key")
             .note("Use a trusted repository. Review the staged changes first. Git runs its normal hooks. Chain asks for approval on each commit. GnuPG handles passphrases.")
             .example("chain git commit --key work -m Update --vault UUID"),
-        cmd("pass config", "--client opencode|hermes --agent NAME --vault UUID|ALIAS --item ID --operation OP --target NAME", "Preview a Chainpass connection without saving settings or granting access")
+        cmd("pass config", "--client opencode --agent NAME --vault UUID|ALIAS --item ID --operation OP --target NAME", "Preview a Chainpass connection without saving settings or granting access")
             .note("Choose aws-identity with a profile, https-basic with a hostname, vercel-project or neon-project with a project ID, or gcp-project with a project number. Use a dedicated credential without read grants.")
             .example("chain pass config --client opencode --agent build --vault UUID --item ID --operation aws-identity --target work"),
         cmd("pass adopt", "--vault UUID|ALIAS --operation OP --target ID --stdin", "Save one project access token in iCloud Keychain with owner approval")
@@ -395,14 +395,6 @@ const MAC: &[Section] = &[
         cmd("record inspect", "ID", "Inspect record metadata").readable(),
         cmd("record get", "ID --reveal", "Reveal a whole record and its revision"),
     ]),
-    ("Files", &[
-        cmd("files inspect", "PATH", "Check the file vault format"),
-        cmd("files add", "PATH --label NAME --stdin", "Register a file vault using stdin"),
-        cmd("files list", "", "List registered file vaults").readable(),
-        cmd("files mounters", "--engine PATH", "List providers from the selected file vault engine"),
-        cmd("files unlock", "ID --engine PATH --mounter PROVIDER [--mount PATH]", "Unlock a registered file vault")
-            .note("Use absolute paths. Filesystem providers require an empty mount directory. Omit --mount for WebDAV FallbackMounter."),
-    ]),
     ("Diagnostics and integration", &[
         cmd("capabilities", "[--json]", "Report backend features and limits as JSON"),
         ENGINE,
@@ -432,11 +424,11 @@ const PORTABLE: &[Section] = &[KDBX,
             .example("chain vault alias --db my-company --name work"),
         #[cfg(not(windows))]
         cmd("agent config", "--db UUID|ALIAS --agent NAME --client CLIENT [--no-prompt]", "Print a scoped KeePass MCP configuration")
-            .note("Choose opencode, hermes, claude, cursor or vscode. The preview uses the registered UUID and absolute executable path. Set permissions and open a sharing window in the terminal.")
+            .note("Choose opencode, claude, cursor or vscode. The preview uses the registered UUID and absolute executable path. Set permissions and open a sharing window in the terminal.")
             .example("chain agent config --db work --agent build --client opencode"),
         #[cfg(windows)]
         cmd("agent config", "--db UUID|ALIAS --agent NAME --client CLIENT [--no-prompt]", "Print an MCP server configuration")
-            .note("Clients: opencode, hermes, claude, cursor, vscode. The preview uses the vault UUID. It grants no access and never edits client settings."),
+            .note("Clients: opencode, claude, cursor, vscode. The preview uses the vault UUID. It grants no access and never edits client settings."),
         #[cfg(windows)]
         cmd("agent reference", "ID --field FIELD --db UUID|ALIAS", "Make a field reference without reading the item")
             .note("A reference grants no access."),

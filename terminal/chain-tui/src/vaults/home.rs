@@ -80,7 +80,7 @@ fn tiles(store: &Store, apple: bool, mac_default: Option<uuid::Uuid>) -> Vec<Til
         2,
         "appearance",
         "Appearance",
-        "18K  ·  999",
+        "18k  ·  999",
         "Choose a metal and follow the system, light or dark appearance.",
     );
     add(
@@ -476,7 +476,8 @@ pub(super) fn appearance() -> io::Result<()> {
     let app = workspace::terminal()?;
     let saved = Theme::load();
     let metal = TabSelect::new(&app)
-        .options([("18K", "Gold"), ("999", "Silver")])
+        .options(["18k", "999"])
+        .show_description(false)
         .tab_width(15)
         .select(saved.preset);
     let mode = TabSelect::new(&app)

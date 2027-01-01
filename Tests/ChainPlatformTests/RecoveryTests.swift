@@ -5,6 +5,73 @@ import Darwin
 @testable import ChainCLI
 
 final class RecoveryTests: XCTestCase {
+    func testEncryptedRestorePreflightsCapacityAndConflictsAndResumesAfterCancellation() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false,
+                                                attributes: [.posixPermissions: 0o700])
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let file = directory.appendingPathComponent("synthetic.aea")
+        let password = UUID().uuidString
+        let records = try ["First", "Second"].map {
+            try SecretItem(label: $0, category: .login, fields: ["password": UUID().uuidString])
+        }
+        let bundle = try RecoveryBundle(items: records)
+        try RecoveryArchive.encrypt(Codec.encode(bundle), to: file, password: password)
+        let original = try Data(contentsOf: file)
+        final class CancelAfterFirstWrite: AuditSink {
+            let audit = MemoryAudit()
+            let cancellation = Progress(totalUnitCount: 2)
+            func append(_ event: AuditEvent) throws {
+                try audit.append(event)
+                if event.operation == .create && event.outcome == .succeeded { cancellation.cancel() }
+            }
+            func events() throws -> [AuditEvent] { try audit.events() }
+        }
+        let store = MemoryStore(), audit = CancelAfterFirstWrite()
+        let access = AccessController(store: store, audit: audit, recovery: AppleRecoveryEngine())
+        func restore(apply: Bool) throws -> RestorePlan {
+            try access.restoreArchive(from: file, password: password, apply: apply, caller: .human)
+        }
+
+        // One slot left for a two-record archive: even the first insert must wait.
+        for _ in 0..<9_999 {
+            try store.insert(SecretItem(label: "Synthetic", category: .login, fields: ["password": "fixture"]))
+        }
+        for apply in [false, true] {
+            XCTAssertThrowsError(try restore(apply: apply)) { XCTAssertEqual($0 as? ChainError, .invalidInput) }
+            XCTAssertEqual(try store.summaries().count, 9_999)
+        }
+        for row in try store.summaries() { try store.delete(row.id) }
+        var conflict = records[1]
+        conflict.fields["password"] = "synthetic-change"
+        try store.insert(conflict)
+        XCTAssertEqual(try restore(apply: false).conflicts, [conflict.summary.id])
+        XCTAssertThrowsError(try restore(apply: true)) { XCTAssertEqual($0 as? ChainError, .conflict) }
+        XCTAssertEqual(try store.summaries().map(\.id), [conflict.summary.id])
+        XCTAssertTrue(try Codec.encode(store.read(conflict.summary.id)) == Codec.encode(conflict))
+        try store.delete(conflict.summary.id)
+
+        XCTAssertFalse(audit.cancellation.isCancelled)
+        XCTAssertThrowsError(try access.withOperationCheckpoint({ [cancellation = audit.cancellation] in
+            if cancellation.isCancelled { throw ChainError.cancelled }
+        }) { try restore(apply: true) }) { error in
+            let receipt = MachineError(error)
+            XCTAssertEqual(receipt.code, "cancelled")
+            XCTAssertTrue(receipt.mayHaveCommitted)
+            XCTAssertEqual(receipt.restoreProgress?.attempts.first?.id, bundle.items[0].summary.id)
+        }
+        let retry = try restore(apply: false)
+        XCTAssertEqual(retry.unchanged, [bundle.items[0].summary.id])
+        XCTAssertEqual(retry.insert, [bundle.items[1].summary.id])
+        XCTAssertEqual(try restore(apply: true).insert, retry.insert)
+        XCTAssertEqual(try restore(apply: false).unchanged.count, 2)
+        for item in records {
+            XCTAssertTrue(try Codec.encode(store.read(item.summary.id)) == Codec.encode(item))
+        }
+        XCTAssertTrue(try store.grants().isEmpty)
+        XCTAssertTrue(try Data(contentsOf: file) == original)
+    }
+
     func testKeychainFileAndKeyImportsCheckSizeBeforeSaving() throws {
         let dir = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().appending(path: UUID().uuidString)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])

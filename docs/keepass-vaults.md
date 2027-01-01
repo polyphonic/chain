@@ -10,19 +10,23 @@ New master passwords must be at least 12 UTF-8 bytes long. Store the password an
 
 ## What changes when you open the library
 
-When you unlock a file in the library, Chain adds a protected `chain.v1.keepass.record` string and a `chain.v1.revision` entry in CustomData where needed. This happens even with agent access off. A login mapping points to KeePass fields such as `UserName` and `Password`. The password stays in its original field. Chain leaves entry UUIDs, groups, timestamps, history and attachments in place.
+In the current Apple and terminal source, you can open and search a KeePass file without rewriting it. Chain reads native login fields directly. The device keeps its own access history and agent grants. Giving or revoking access in the Apple app leaves the encrypted file unchanged. After another editor saves the database, review and grant access again.
 
-If you remove the mapping in another editor, Chain adds it again on the next library open. It can’t recover every app-specific choice from the native fields. Entries without a clear mapping get a generic descriptor. Chain preserves damaged and newer descriptors and lists unrecognized active entries as read-only. Check their titles, groups and UUIDs in All Items, then inspect the originals in KeePass.
+The Windows app source still calls library setup on open. That step can save metadata and create reserved groups. Use a separate copy on Windows if you need the original file to stay byte-for-byte identical.
 
-Chain identifies Archive and the Recycle Bin by UUID. It recreates a missing Archive as an empty group, even if the old one went into the Recycle Bin. A missing enabled Recycle Bin also comes back empty. Chain respects a disabled Recycle Bin. An ordinary group with the same name keeps its contents.
+Saving an edit can add a protected `chain.v1.keepass.record` string and a `chain.v1.revision` entry in CustomData. The mapping points to KeePass fields such as `UserName` and `Password`. The password stays in its native field. If another editor removes the mapping, the native fields alone may not describe every Chain setting. Chain leaves unknown or damaged mappings alone. Inspect read-only entries in their original editor.
 
-Chain keeps an encrypted copy before saving these changes. Opening an already prepared file leaves its bytes alone. AutoFill, agent requests, backup inspection and one-off list and search commands skip this setup. Agent grants live on the device and require a separate decision. After another editor saves the database, review and grant access again.
+In KeePassXC, a login’s username, password, URL and notes appear in the usual fields. KeePassXC treats the protected mapping as an additional attribute. The revision is a separate value that Chain checks when you save an edit. An edit based on an older revision will fail. Keep both values when editing in another app.
 
-### Record versions and upgrades
+Chain uses the mapping to distinguish a login from a recovery code stored in `Password`, to link a separate authenticator to a login and to remember a favorite or an archived item’s previous location. KeePassXC can read the underlying fields without interpreting these settings. A Chain passkey’s attributes do not register it as a KeePassXC passkey.
+
+Chain keeps an encrypted copy before replacing a file. Archive and the Recycle Bin use group UUIDs. Archiving or deleting an entry can create a missing group. Chain respects a disabled Recycle Bin. An ordinary group with the same name keeps its contents.
+
+### Record versions
 
 The `v1` in `chain.v1.keepass.record` identifies the KeePass mapping. Its `schemaVersion` describes the portable record: 1 for basic fields, 2 for typed fields and 3 for metadata. A native edit can change which version the record needs. Chain reads the current KeePass values, including tags and entry expiry, and keeps existing field bindings. A mapping identifies how to read an entry. It proves neither who created it nor who may use it.
 
-Chain leaves unknown mapping versions and malformed descriptors untouched. There is no separate upgrade command yet. A future upgrade must preview changes, check the reviewed file again and save an encrypted predecessor. It must keep UUIDs, unknown fields, native history, attachments and group membership, then reopen the saved file to verify the result. It must never convert an unreadable entry by guessing its type or carry a grant across a changed file.
+Version 4 identifies a device-local record in the shared model. Keep those records on the original device. The version numbers describe which fields a record needs. Opening a vault does not require a schema upgrade.
 
 ## Fields and history in other editors
 
@@ -30,7 +34,7 @@ The Apple library lists additional KeePass strings on supported active entries u
 
 Chain reads a supported `otpauth://totp/` URI in the native `otp` field. Even if the Chain descriptor is unreadable, an owner can generate a code from a valid URI on an active entry. That does not establish a login identity for AutoFill. Keep other OTP fields in their original editor. KeePassXC's `KPEX_PASSKEY_` attributes use a different key representation and credential ID encoding. Chain leaves those strings in place. Use a supported credential transfer for passkeys.
 
-For a field edit, Chain adds the previous entry to native `History` without nesting older history. Setup leaves history intact. Chain preserves `HistoryMaxItems` and `HistoryMaxSize` but does not enforce those limits or provide a history browser. Use another editor to inspect or prune old versions. The activity log records access, and encrypted snapshots hold earlier copies of the whole file.
+For a field edit, Chain adds the previous entry to native `History` without nesting older history. Chain preserves `HistoryMaxItems` and `HistoryMaxSize` but does not enforce those limits or provide a history browser. Use another editor to inspect or prune old versions. The activity log records access, and encrypted snapshots hold earlier copies of the whole file.
 
 Chain uses UUIDs to look up entries and groups. It preserves `OverrideURL`, Auto-Type settings, placeholders and [field references](https://keepass.info/help/base/fieldrefs.html) as data. It does not run commands, type sequences or resolve references for disclosure. The password generator and search are Chain features. To recover a damaged database, restore an encrypted copy under a new name. If you need KeePass repair, work on a separate copy and compare the recovered groups and entries before using it.
 
@@ -171,4 +175,4 @@ Run `chain db status FILE` and use a path from `localBackups` as `BACKUP`. **Res
 
 Check `chain db status FILE` for the provider's upload report and available [history capacity](threat-model.md#local-history). An upload report cannot confirm delivery to another device. If the provider reports conflicting versions, preserve both files. Use F2 **Compare backup or conflict copy**, resolve the conflict in the provider, then reopen and inspect the selected copy before making a new edit.
 
-`chain db audit FILE` shows recent access receipts on this device. It cannot report actions in other editors. In the Apple app, **Settings → Vaults → [vault] → Sync access history** uploads encrypted batches while the vault is unlocked. This is separate from iCloud Drive and daily backups.
+`chain db audit FILE` shows recent access receipts on this device. It cannot report actions in other editors. In the Apple app, **Overview → Activity** shows the local log. New [private daily backups](recovery.md) include a separate encrypted history for each participating device. Recovery lets you read that history without adding it to the current log.

@@ -235,7 +235,14 @@ class OwnerWorkspaceTests(Harness):
         self.send(b"\x1b[B")
         self.until("Password health · 0")
         self.send(b"\x1b[B" * 3)
+        self.until("Archive · 0")
+        # Archive scrolls into view above the pinned Recycle Bin.
+        self.assertIn("Archive", self.screen.display[positions[-1] - 1][:20])
+        self.assertIn("Recycle Bin", self.screen.display[positions[-1]][:20])
+        self.send(b"\x1b[B")
         self.until("Recycle Bin · 0")
+        self.send(b"\x1b[A")
+        self.until("Archive · 0")
         self.send(b"\x1b[A")
         self.until("Agent access ·")
         self.send(b"\x1b[A" * 4 + b"\r")
@@ -283,11 +290,15 @@ class OwnerWorkspaceTests(Harness):
         self.until("Keys · 0")
         self.assertEqual(bottom, trash_row())
         self.send(b"\x1b[B" * 7)
+        self.until("Archive · 0")
+        self.send(b"\x1b[B")
         self.until("Recycle Bin · 0")
         self.assertEqual(bottom, trash_row())
         selected = self.screen.buffer[bottom][self.screen.display[bottom].index("Recycle Bin")]
         self.assertEqual(selected.fg, "ffffff")
         self.assertGreater(int(selected.bg[:2], 16), int(selected.bg[2:4], 16))
+        self.send(b"\x1b[A")
+        self.until("Archive · 0")
         self.send(b"\x1b[A")
         self.until("Agent access ·")
         self.assertEqual(bottom, trash_row())
@@ -401,6 +412,11 @@ class KeePassWorkspaceTests(Harness):
                            input=json.dumps({"masterPassword": self.master_password.decode(), **fields}),
                            capture_output=True, text=True, check=True, timeout=30)
         test = getattr(self, self._testMethodName)
+        if getattr(test, "native_login", False):
+            subprocess.run([os.environ["KEEPASSXC_CLI"], "add", "-p", "-u", "tester", path, "Native login"],
+                           input=self.master_password + b"\n" + self.secret + b"\n",
+                           capture_output=True, check=True, timeout=30)
+            self.original_kdbx = path.read_bytes()
         if getattr(test, "inline_login", False):
             add("add", record={"version": 2, "label": "Test login", "category": "login", "tags": ["Sample"],
                                "fields": {"otp": "JBSWY3DPEHPK3PXP", "password": "synthetic-only-password"},
@@ -525,6 +541,21 @@ class KeePassWorkspaceTests(Harness):
         self.until("Appearance")
         self.assertNotIn(self.master_password, self.output)
         self.finish()
+
+    @unittest.skipUnless(os.environ.get("KEEPASSXC_CLI"), "Requires KeePassXC")
+    @terminal_test
+    def test_browsing_a_native_login_preserves_the_encrypted_file(self):
+        self.unlock()
+        self.send(b"/Native login\r")
+        self.until("All items · 1")
+        self.assertIn("Native login", self.text())
+        self.send(b"\x1b")
+        self.until("All items · 2")
+        self.finish()
+        self.assertNotIn(self.secret, self.output)
+        self.assertTrue(Path(self.arguments[1]).read_bytes() == self.original_kdbx, "Browsing rewrote the KDBX")
+
+    test_browsing_a_native_login_preserves_the_encrypted_file.native_login = True
 
     @terminal_test
     def test_clearing_search_keeps_the_selected_login_and_masks_its_fields(self):

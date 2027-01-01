@@ -5,7 +5,7 @@ mod ffi;
 mod groups;
 mod import;
 mod maintenance;
-pub use groups::{GroupChange, GroupInfo, GroupSettings};
+pub use groups::{GroupChange, GroupInfo, GroupSettings, GroupStyle};
 pub use archive::ArchivedEntry;
 pub use import::ImportPlan;
 mod records;
@@ -87,17 +87,72 @@ pub fn key_record(source: &str, label: &str) -> io::Result<FileImport> {
     file_import(Path::new(source), label, true)
 }
 
+/// Only for an explicit owner request to include the adjacent .pub file.
+/// Never follow a source path from a stored record.
+#[cfg(windows)]
+pub fn ssh_pair_record(path: &Path, label: &str) -> io::Result<FileImport> {
+    use crate::access::{safe_name, ssh_companion};
+    use record::Value;
+    let name = path.file_name().and_then(|n| n.to_str()).ok_or_else(|| invalid("Choose a key file"))?;
+    let companion = format!("{name}.pub");
+    if !path.is_absolute() || !safe_name(name) || !safe_name(&companion) {
+        return Err(invalid("Choose a portable key filename"));
+    }
+    let bytes = zeroize::Zeroizing::new(files::read_private(path, MAX_ATTACHMENT)?);
+    let public_path = path.with_file_name(companion);
+    let public = files::read_private(&public_path, record::validate::INLINE_BYTES as u64)?;
+    if !ssh_companion(&bytes, &public) {
+        return Err(invalid("Choose a matching OpenSSH public key"));
+    }
+    let mut file = file_draft(path, label, bytes, true)?;
+    file.draft.fields.insert("chainPublicKey", encode_attachment(&public_path, public)?);
+    file.draft.field_types.insert("chainPublicKey", chain_engine::policy::FieldType::Attachment);
+    if file.binary.is_none() {
+        let mut app = file.draft.metadata.get("chain").and_then(Value::as_object)
+            .ok_or_else(|| invalid("Missing key metadata"))?.clone();
+        app.insert("keyFilesV1", Value::Array(vec![
+            Value::String("attachment".into()), Value::String("chainPublicKey".into()),
+        ]));
+        file.draft.metadata.insert("chain", Value::Object(app));
+    }
+    file.draft = file.draft.normalized().map_err(edit_error)?;
+    Ok(file)
+}
+
 pub fn file_record(path: &Path, label: &str) -> io::Result<FileImport> {
     file_import(path, label, false)
 }
 
 fn file_import(path: &Path, label: &str, key: bool) -> io::Result<FileImport> {
-    use record::Value;
-    let mut bytes = zeroize::Zeroizing::new(if key {
+    let bytes = zeroize::Zeroizing::new(if key {
         files::read_private(path, MAX_ATTACHMENT)?
     } else {
         files::read(path, MAX_ATTACHMENT)?
     });
+    file_draft(path, label, bytes, key)
+}
+
+/// Create a UTF-8 file in the vault without staging plaintext on disk.
+pub fn text_file_record(name: &str, label: &str, text: &str) -> io::Result<FileImport> {
+    if !portable_name(name) || name.contains(':') || text.is_empty() || text.len() as u64 > MAX_ATTACHMENT {
+        return Err(invalid("Choose a filename and enter up to 16 MiB of text"));
+    }
+    file_draft(Path::new(name), label, zeroize::Zeroizing::new(text.as_bytes().to_vec()), false)
+}
+
+#[test]
+fn text_drafts_use_an_attachment_without_a_source_path() {
+    let draft = text_file_record(".env.test", "Testing", "EXAMPLE=1").unwrap().draft;
+    let (name, bytes) = record::validate::attachment(draft.fields.get("attachment").unwrap()).unwrap();
+    assert_eq!(name, ".env.test");
+    assert_eq!(bytes, b"EXAMPLE=1");
+    for name in ["../.env", r"..\.env", "C:.env", ""] {
+        assert!(text_file_record(name, "Testing", "EXAMPLE=1").is_err());
+    }
+}
+
+fn file_draft(path: &Path, label: &str, mut bytes: zeroize::Zeroizing<Vec<u8>>, key: bool) -> io::Result<FileImport> {
+    use record::Value;
     let name = path
         .file_name()
         .and_then(|s| s.to_str())

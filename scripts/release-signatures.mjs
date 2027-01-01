@@ -119,15 +119,21 @@ async function checksum(dir) {
   if (!versionPattern.test(version)) {
     throw new Error("Invalid release version.");
   }
-  const name = `chain-${version}.tgz`;
-  const archive = join(dir, name);
-  regularFile(archive, 256 * 1024 * 1024);
-  const hash = createHash("sha256");
-  for await (const chunk of createReadStream(archive)) {
-    hash.update(chunk);
+  const digests = [];
+  const lines = [];
+  for (const suffix of [".tgz", "-source.tar.gz", "-windows-x64.zip"]) {
+    const name = `chain-${version}${suffix}`;
+    const archive = join(dir, name);
+    regularFile(archive, 256 * 1024 * 1024);
+    const hash = createHash("sha256");
+    for await (const chunk of createReadStream(archive)) {
+      hash.update(chunk);
+    }
+    const digest = hash.digest("hex");
+    digests.push(digest);
+    lines.push(`${digest}  ${name}\n`);
   }
-  const digest = hash.digest("hex");
-  return { digest, contents: Buffer.from(`${digest}  ${name}\n`) };
+  return { digests, contents: Buffer.from(lines.join("")) };
 }
 
 function checkSignatures(home, keys, contents, openPgp, mlDsa) {
@@ -203,26 +209,23 @@ function sign(home, keys, keyFile) {
   return [openPgp, mlDsa];
 }
 
-async function run(home, [action, directory, expected, privateKey, ...extra]) {
+async function run(home, [action, directory, ...args]) {
   const keys = loadKeys(home);
-  if (action === "keys" && !directory) {
+  if (action === "keys" && !directory && !args.length) {
     return;
   }
-  const signing = action === "sign" && expected && privateKey;
-  if (
-    !directory ||
-    extra.length ||
-    !(signing || (action === "verify" && !expected))
-  ) {
+  const signing = action === "sign" && args.length === 4;
+  if (!directory || !(signing || (action === "verify" && !args.length))) {
     throw new Error(
-      "Use keys, verify DIRECTORY or sign DIRECTORY REVIEWED_SHA256 ML_DSA_KEY."
+      "Use keys, verify DIRECTORY or sign DIRECTORY NPM_SHA256 SOURCE_SHA256 WINDOWS_SHA256 ML_DSA_KEY."
     );
   }
   const dir = resolve(directory);
-  const { digest, contents } = await checksum(dir);
+  const { digests, contents } = await checksum(dir);
   writeFileSync(join(home, manifest), contents, { flag: "wx" });
   if (signing) {
-    if (expected !== digest) {
+    const privateKey = args[3];
+    if (digests.some((digest, i) => args[i] !== digest)) {
       throw new Error("Archive differs from the reviewed SHA-256.");
     }
     if ([manifest, pgp, pq].some((name) => existsSync(join(dir, name)))) {

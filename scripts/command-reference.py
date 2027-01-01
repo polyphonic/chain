@@ -71,7 +71,9 @@ def render(check=False):
         passes.update(profile)
     assert tools("automatic", scoped=True) == {"chain_read": normal["chain_read"]}
     categories = normal["chain_list"]["properties"]["category"]["enum"]
-    assert json.loads(subprocess.check_output(["dist/chain", "capabilities", "--json"], cwd=ROOT))["categories"] == categories
+    # The owner can browse the archive. The agent's chain_list schema omits it.
+    owner = json.loads(subprocess.check_output(["dist/chain", "capabilities", "--json"], cwd=ROOT))["categories"]
+    assert owner.count("archived") == 1 and [c for c in owner if c != "archived"] == categories
     lines = [f"The Mac catalog has {len(mac)} commands. The portable catalog has {len(portable)}, "
              f"including {sum(k.startswith('db ') for k in portable)} database commands. "
              "These counts exclude aliases and startup shortcuts.",
@@ -81,6 +83,7 @@ def render(check=False):
         args = [parameter(k, v, schema.get("required", [])) for k, v in schema["properties"].items()]
         lines.append(f"- `{name}`: " + ("; ".join(args) if args else "empty object `{}`") + ".")
     lines += ["", "### Categories", "", ", ".join(f"`{v}`" for v in categories) + ".",
+              "", "These are the `chain_list` filters. The owner CLI also recognizes `archived`.",
               "", "### CLI by task", "",
               "Entries marked **Both** accept the same syntax on Mac and portable builds. "
               "Unmarked entries require the Mac CLI. See [file vaults](#file-vaults) for clipboard requirements."]

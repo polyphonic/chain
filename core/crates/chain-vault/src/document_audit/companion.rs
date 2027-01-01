@@ -128,8 +128,7 @@ fn send_version(home: &Path, path: &Path, mut output: impl Write) -> io::Result<
     let source = path
         .file_name()
         .and_then(|s| s.to_str())
-        .and_then(|name| name.split('.').next())
-        .and_then(|s| Uuid::parse_str(s).ok())
+        .and_then(crate::backups::Backups::source_id)
         .ok_or_else(unavailable)?;
     // Only return ciphertext from the fixed, private inventory. Never open a
     // path supplied by the caller, even if it names the same file via a link.

@@ -106,7 +106,7 @@ fn bright(r: u8, g: u8, b: u8) -> Color {
         _ => Color::BRIGHT_MAGENTA,
     }
 }
-pub const PRESETS: [(&str, (u8, u8, u8)); 2] = [("18K", (229, 196, 91)), ("999", (195, 200, 208))];
+pub const PRESETS: [(&str, (u8, u8, u8)); 2] = [("18k", (229, 196, 91)), ("999", (195, 200, 208))];
 
 fn system_light() -> bool {
     static LIGHT: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
@@ -319,7 +319,7 @@ impl Theme {
         if let Some(saved) = saved {
             #[cfg(windows)]
             if saved["version"].as_u64() != Some(1)
-                || !matches!(saved["accent"].as_str(), Some("18K" | "999" | "Silver"))
+                || !matches!(saved["accent"].as_str(), Some("18k" | "18K" | "999" | "Silver"))
                 || !saved
                     .get("light")
                     .is_some_and(|v| v.is_boolean() || v.is_null())
@@ -617,7 +617,7 @@ mod tests {
     use super::*;
     #[test]
     fn chain_default_has_readable_neutral_surfaces_and_terminal_fallbacks() {
-        assert_eq!(PRESETS[Theme::new().preset].0, "18K");
+        assert_eq!(PRESETS[Theme::new().preset].0, "18k");
         // Check the emitted (including quantized) colours, not just source RGB.
         let luminance_of = |c: Color| luminance(c.r, c.g, c.b);
         for light in [false, true] {

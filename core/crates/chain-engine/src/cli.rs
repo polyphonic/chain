@@ -21,7 +21,7 @@ pub mod help;
 pub mod kdbx;
 pub mod launcher;
 use catalog::Edition;
-pub const VERSION: &str = "0.5.0-beta.2\n";
+pub const VERSION: &str = "0.5.0-beta.3\n";
 
 /// Where the Swift dispatcher raises a grammar rejection.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1245,7 +1245,8 @@ fn plan_for(argv: &[String], interactive: bool) -> Plan {
     }
     // Only metadata and diagnostics opt into a human display. In particular,
     // --json on export is part of the required disclosure syntax.
-    let readable = entry
+    // Keep the legacy file-vault listing's JSON flag working off-catalog.
+    let readable = (name == "files" && args.values.first().is_some_and(|s| s == "list")) || entry
         .or_else(|| {
             let action = args.values.first()?;
             if name.len() > 64 || action.len() > 64 {
