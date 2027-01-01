@@ -23,7 +23,7 @@ pub use mac_policy::MacAgentPolicy;
 #[cfg(windows)]
 mod key_files;
 #[cfg(windows)]
-pub(crate) use key_files::{private_parent, safe_name, ssh_companion};
+pub(crate) use key_files::{local_directory, private_parent, safe_name, ssh_companion};
 #[cfg(windows)]
 pub use key_files::{KeyBatch, KeyExport, KeyRestore};
 #[cfg(windows)]

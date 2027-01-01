@@ -45,6 +45,11 @@ pub struct KeyExport {
 }
 
 pub(crate) fn private_parent(path: &Path) -> io::Result<()> {
+    local_directory(path)?;
+    files::windows::private(path)
+}
+
+pub(crate) fn local_directory(path: &Path) -> io::Result<()> {
     let Some(Component::Prefix(prefix)) = path.components().next() else {
         return Err(denied());
     };
@@ -70,7 +75,7 @@ pub(crate) fn private_parent(path: &Path) -> io::Result<()> {
             return Err(denied());
         }
     }
-    files::windows::private(path)
+    Ok(())
 }
 
 impl Access {

@@ -21,6 +21,7 @@ use windows_sys::Win32::{
     },
     Storage::FileSystem::{
         GetFileInformationByHandle, BY_HANDLE_FILE_INFORMATION, FILE_ATTRIBUTE_REPARSE_POINT,
+        FILE_TRAVERSE, SYNCHRONIZE,
     },
     System::{
         SystemServices::{ACCESS_ALLOWED_ACE_TYPE, ACCESS_DENIED_ACE_TYPE},
@@ -90,8 +91,28 @@ pub fn same_user_pid(pid: u32) -> io::Result<()> {
     }
     Ok(())
 }
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Policy {
+    Private,
+    ProfileRoot,
+}
+
 pub fn private(path: &Path) -> io::Result<()> {
-    if std::fs::symlink_metadata(path)?.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+    check_path(path, Policy::Private)
+}
+
+/// Only for traversing the selected profile root to reach known private
+/// subdirectories. Never use this to enumerate, read or write the root itself.
+pub fn profile_root(path: &Path) -> io::Result<()> {
+    check_path(path, Policy::ProfileRoot)
+}
+
+fn check_path(path: &Path, policy: Policy) -> io::Result<()> {
+    let meta = std::fs::symlink_metadata(path)?;
+    if meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0
+        || policy == Policy::ProfileRoot && !meta.is_dir()
+    {
         return Err(denied());
     }
     let mut name: Vec<u16> = path.as_os_str().encode_wide().collect();
@@ -99,7 +120,7 @@ pub fn private(path: &Path) -> io::Result<()> {
         return Err(denied());
     }
     name.push(0);
-    check_access(Target::Path(&name))
+    check_access(Target::Path(&name), policy)
 }
 
 /// Validate the file used for I/O even if a parent directory was renamed.
@@ -112,7 +133,7 @@ pub fn private_file(file: &std::fs::File) -> io::Result<()> {
     {
         return Err(denied());
     }
-    check_access(Target::File(file))
+    check_access(Target::File(file), Policy::Private)
 }
 
 enum Target<'a> {
@@ -120,7 +141,7 @@ enum Target<'a> {
     File(&'a std::fs::File),
 }
 
-fn check_access(target: Target<'_>) -> io::Result<()> {
+fn check_access(target: Target<'_>, policy: Policy) -> io::Result<()> {
     // SAFETY: the terminated path or open handle outlives the call. Both
     // routines return a LocalAlloc descriptor owning the owner and ACL pointers.
     unsafe {
@@ -149,10 +170,15 @@ fn check_access(target: Target<'_>) -> io::Result<()> {
             }
         }
         let _guard = Descriptor(descriptor);
-        let user = token_user(GetCurrentProcess())?;
+        let token = token_user(GetCurrentProcess())?;
+        let user = (*token.as_ptr().cast::<TOKEN_USER>()).User.Sid;
+        let profile = policy == Policy::ProfileRoot;
         if acl.is_null()
             || owner.is_null()
-            || EqualSid((*user.as_ptr().cast::<TOKEN_USER>()).User.Sid, owner) == 0
+            || (EqualSid(user, owner) == 0
+                && !(profile
+                    && (IsWellKnownSid(owner, WinBuiltinAdministratorsSid) != 0
+                        || IsWellKnownSid(owner, WinLocalSystemSid) != 0)))
             || IsValidAcl(acl) == 0
         {
             return Err(denied());
@@ -175,7 +201,14 @@ fn check_access(target: Target<'_>) -> io::Result<()> {
             if IsValidSid(sid) == 0 {
                 return Err(denied());
             }
-            if EqualSid(owner, sid) == 0
+            // Windows can grant traversal of the profile to other principals.
+            // Neither directory listing nor any write access is implied.
+            if profile
+                && (*ace.cast::<ACCESS_ALLOWED_ACE>()).Mask & !(FILE_TRAVERSE | SYNCHRONIZE) == 0
+            {
+                continue;
+            }
+            if EqualSid(user, sid) == 0
                 && ![
                     WinLocalSystemSid,
                     WinBuiltinAdministratorsSid,

@@ -122,6 +122,40 @@ fn discovery_is_metadata_only_and_limited_to_the_selected_locations() {
 }
 
 #[test]
+fn profile_traversal_does_not_allow_listing_shared_folders() {
+    let temp = tempfile::tempdir().unwrap();
+    let home = temp.path();
+    let keys = home.join(".ssh");
+    fs::create_dir(&keys).unwrap();
+    let key = keys.join("id_ed25519");
+    fs::write(&key, b"fixture").unwrap();
+    fs::write(home.join("id_rsa"), b"ignored").unwrap();
+    let grant = |path: &std::path::Path, rights: &str| {
+        let result = std::process::Command::new(
+            std::path::PathBuf::from(std::env::var_os("SystemRoot").unwrap())
+                .join("System32/icacls.exe"),
+        )
+        .arg(path)
+        .args(["/grant:r", rights])
+        .output()
+        .unwrap();
+        assert!(result.status.success());
+    };
+    grant(home, "*S-1-1-0:(X,S)");
+    assert!(KeySearch::Folder.find(home, || true).is_err());
+    let results = KeySearch::Home.find(home, || true).unwrap();
+    assert_eq!(results.len(), 1);
+    assert_eq!(results[0].path(), key);
+    grant(&keys, "*S-1-1-0:(X,S)");
+    assert!(KeySearch::Home.find(home, || true).unwrap().is_empty());
+    assert!(!results[0].is_current());
+    grant(home, "*S-1-1-0:(R)");
+    assert!(KeySearch::Home.find(home, || true).is_err());
+    grant(home, "*S-1-1-0:(WD)");
+    assert!(KeySearch::Home.find(home, || true).is_err());
+}
+
+#[test]
 fn discovery_skips_links_and_broad_permissions_and_rejects_overflow() {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path();

@@ -44,9 +44,12 @@ impl KeySearch {
         {
             return Err(changed());
         }
-        private_parent(folder)?;
         let mut results = Vec::new();
         if self == Self::Home {
+            // Windows can own the profile directory. Never list it: every
+            // component below it must still pass the full private ACL check.
+            crate::access::local_directory(folder)?;
+            chain_windows::profile_root(folder)?;
             for &(source, relative) in LOCATIONS {
                 let mut child = folder.to_owned();
                 if Path::new(relative).iter().all(|part| {
@@ -57,6 +60,7 @@ impl KeySearch {
                 }
             }
         } else {
+            private_parent(folder)?;
             self.collect(folder, &current, &mut results)?;
         }
         if !current() {
