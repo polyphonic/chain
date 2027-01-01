@@ -907,6 +907,14 @@ fn tools(store: &mut Store, id: Uuid, quick: &mut Quick) -> io::Result<()> {
                 .owner_metadata(&session, None, || {
                     session.csv_review(Path::new(&source), format)
                 })?;
+            if preview.document_limit {
+                crate::workspace::dialog::message(
+                    "Import preview",
+                    "The combined entries exceed KeePass document limits. Import fewer items or use another vault. Nothing was imported.",
+                    false,
+                )?;
+                continue;
+            }
             let report = preview
                 .rows
                 .iter()

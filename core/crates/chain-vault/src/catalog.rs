@@ -678,11 +678,7 @@ impl Store {
     ) -> io::Result<usize> {
         let root = session.root_id();
         self.update_record(vault, session, root, "database.import", |session| {
-            let plan = session.preview_csv(source, format)?;
-            if plan.revision() != expected {
-                return Err(invalid("CSV or vault changed. Preview the import again."));
-            }
-            plan.apply()
+            session.apply_csv(source, format, expected)
         })
     }
 

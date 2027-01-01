@@ -737,6 +737,41 @@ fn offline_branches_merge_into_a_new_file_or_report_same_entry_conflict() {
 }
 
 #[test]
+fn manager_batches_check_limits_and_cancellation_before_installing() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("Synthetic.kdbx");
+    let key = key(&uuid::Uuid::new_v4().to_string(), None).unwrap();
+    let mut db = Session::create(&path, "Synthetic", key.clone()).unwrap();
+    let before = fs::read(&path).unwrap();
+    let mut records: Vec<_> = (0..5000)
+        .map(|n| Session::login_record(&format!("Mail {n}"), "demo", "synthetic-only").unwrap())
+        .collect();
+    // The exact same row count can fit with fewer fields.
+    assert!(db.import_records_fit(&records).unwrap());
+    for record in &mut records {
+        record.fields.insert("url", "https://example.test".into());
+    }
+    assert!(!db.import_records_fit(&records).unwrap());
+    assert!(db.import_records(&records, || Ok(())).is_err());
+    let small = &records[..2];
+    assert!(db.import_records_fit(small).unwrap());
+    let mut checks = 0;
+    let result = db.import_records(small, || {
+        checks += 1;
+        if checks > small.len() {
+            return Err(std::io::ErrorKind::Interrupted.into());
+        }
+        Ok(())
+    });
+    assert_eq!(result.unwrap_err().kind(), std::io::ErrorKind::Interrupted);
+    assert!(db.entries().is_empty());
+    assert!(fs::read(&path).unwrap() == before);
+    db.import_records(small, || Ok(())).unwrap();
+    db.save_in(dir.path(), None).unwrap();
+    assert_eq!(Session::open(&path, key, None).unwrap().entries().len(), 2);
+}
+
+#[test]
 fn reviewed_csv_batches_preserve_links_and_rerun_without_duplicates() {
     use chain_engine::record::csv::Format;
     let dir = tempfile::tempdir().unwrap();

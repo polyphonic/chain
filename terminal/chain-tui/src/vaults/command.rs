@@ -386,7 +386,11 @@ fn execute(request: Request) -> io::Result<Value> {
                 session.csv_review(source, format)
             })?;
             let rows = plan.rows.into_iter().map(|(row, status)| json!({"row":row,"status":status})).collect::<Vec<_>>();
-            Ok(json!({"revision":plan.revision,"rows":rows,"canApply":plan.can_apply}))
+            let mut response = json!({"revision":plan.revision,"rows":rows,"canApply":plan.can_apply});
+            if plan.document_limit {
+                response["documentLimit"] = json!(true);
+            }
+            Ok(response)
         }
         Merge { base, other, output, review } => {
             let Extra::Merge(base_key, other_key) = extra else { return Err(invalid()) };

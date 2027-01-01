@@ -472,7 +472,7 @@ impl Session {
         self.insert_with_file(id, record, None)
     }
 
-    fn insert_with_file(&mut self, id: Uuid, record: &Interchange, bytes: Option<&[u8]>) -> io::Result<Uuid> {
+    fn new_record(&self, id: Uuid, record: &Interchange) -> io::Result<Item> {
         if self.database.entry(EntryId::from_uuid(id)).is_some()
             || self
                 .database
@@ -487,7 +487,7 @@ impl Session {
         if record.storage_policy == StoragePolicy::LocalOnly {
             return Err(invalid("This record requires device-only custody"));
         }
-        let item = record
+        record
             .item(
                 &id.to_string(),
                 &Uuid::new_v4().to_string(),
@@ -507,7 +507,11 @@ impl Session {
                     }
                 }
                 edit_error(error)
-            })?;
+            })
+    }
+
+    fn insert_with_file(&mut self, id: Uuid, record: &Interchange, bytes: Option<&[u8]>) -> io::Result<Uuid> {
+        let item = self.new_record(id, record)?;
         let mut candidate = self.portable.clone();
         candidate.insert_many(std::slice::from_ref(&item))?;
         if let Some(bytes) = bytes {
