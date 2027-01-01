@@ -20,19 +20,13 @@ Find a login, copy a verification code or manage your SSH keys without leaving t
       height="48"
       alt=""
     ><br><br>
-    <strong>Join the TestFlight</strong>
+    <strong>Join the iOS early preview</strong>
   </a>
 </p>
 
-[Architecture](ARCHITECTURE.md) · [Apple](apple/ARCHITECTURE.md) · [Windows](windows/ARCHITECTURE.md) · [Linux](linux/ARCHITECTURE.md) · [Terminal](terminal/chain-tui/README.md)
-
 ## Install Chain
 
-On Linux, [build the KeePass CLI, terminal UI and MCP server from source](linux/ARCHITECTURE.md). This is a development build for x86-64 and ARM64 Linux with glibc.
-
-The packaged CLI beta runs on Apple silicon Macs with macOS 15 or later. Windows support is coming soon.
-
-Choose one installer. Both include the same signed CLI and terminal UI.
+On Apple silicon Macs with macOS 15 or later, choose either installer. Both include the same signed CLI and terminal UI.
 
 **npm** (arm64 Node.js 22 or later)
 
@@ -47,6 +41,12 @@ brew install polyphonic/tap/chain
 ```
 
 Chain’s first native npm release was `0.5.0-beta.1`. Versions through `0.4.2` and `1.0.0` belong to a different project.
+
+**Windows x64:** Download the [CLI beta ZIP](https://github.com/polyphonic/chain/releases/tag/v0.5.0-beta.3) and extract it. Keep `chain.exe` and `opentui.dll` together.
+
+**Linux:** [Build the KeePass CLI, terminal UI and MCP server from source](linux/ARCHITECTURE.md). This is a development build for x86-64 and ARM64 Linux with glibc.
+
+Keep your Chain clients up to date for security fixes.
 
 ## Try the demo
 
@@ -63,6 +63,10 @@ An agent can ask which AWS account a profile belongs to. With Chainpass, you cho
 A [scoped MCP read](https://chainpass.dev/docs/mcp) works differently: the requesting host receives the field you grant in plain text. [Choose the right connection](https://github.com/polyphonic/chain/blob/production/docs/mcp.md).
 
 [Terminal guide](https://chainpass.dev/docs/tui) · [CLI reference](https://chainpass.dev/docs/cli) · [Release notes](https://chainpass.dev/docs/guide/releases) · [Support](https://support.chainpasswords.com/)
+
+## Architecture
+
+[Overview](ARCHITECTURE.md) · [Apple](apple/ARCHITECTURE.md) · [Windows](windows/ARCHITECTURE.md) · [Linux](linux/ARCHITECTURE.md) · [Terminal](terminal/chain-tui/README.md)
 
 Chain core is [open source](https://github.com/polyphonic/chain/blob/production/LICENSE) under GPL-3.0-only. We welcome pull requests. Changes to sensitive code require maintainer verification. Read the [contribution guide](https://github.com/polyphonic/chain/blob/production/CONTRIBUTING.md) or [report a security issue privately](https://github.com/polyphonic/chain/blob/production/SECURITY.md).
 
