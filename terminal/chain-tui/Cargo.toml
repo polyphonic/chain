@@ -7,7 +7,7 @@ license.workspace = true
 publish = false
 
 [dependencies]
-opentui = "=0.9.17"
+opentui = "=0.9.18"
 qrcode = { version = "=0.15.0", default-features = false }
 chain-vault = { path = "../../core/crates/chain-vault" }
 zeroize = "=1.9.2"
