@@ -11,7 +11,7 @@ export const overview = `# Chain
 
 > ${description}
 
-Install the signed CLI (${version}) on Apple silicon with macOS 15 or later. Use Homebrew (\`brew install polyphonic/chain/tap\`) or, with arm64 Node.js 22+, npm (\`npm install -g chain\`). Choose one. Check \`chain --version\` and \`chain help --all\`. Try \`chain tui --demo\` with sample data. The CLI works without the Mac app. It cannot read Apple Passwords.
+Install the signed CLI (${version}) on Apple silicon with macOS 15 or later. Use Homebrew (\`brew install polyphonic/tap/chain\`) or, with arm64 Node.js 22+, npm (\`npm install -g chain\`). Choose one. Check \`chain --version\` and \`chain help --all\`. Try \`chain tui --demo\` with sample data. The CLI works without the Mac app. It cannot read Apple Passwords.
 
 The owner controls agent access on this Mac and for each vault. New vaults start with access off. Use a separate local stdio connection for each task:
 

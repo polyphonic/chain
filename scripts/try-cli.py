@@ -42,7 +42,14 @@ def main():
     parser.add_argument('--demo', action='store_true', help='open only the comparison build in demo mode')
     parser.add_argument('--tests', action='store_true', help='exercise both launchers in synthetic terminals')
     options = parser.parse_args()
-    prefix = Path(output('/opt/homebrew/bin/brew', '--prefix', 'polyphonic/chain/tap'))
+    # Both formulas link the same command. Use the installed keg without
+    # triggering an automatic tap or fetching an unpublished formula.
+    launcher = Path('/opt/homebrew/bin/chain')
+    if not launcher.is_symlink():
+        parser.error('Install the CLI with Homebrew before running this comparison')
+    prefix = (launcher.parent / launcher.readlink()).parent.parent.resolve(strict=True)
+    if prefix.parent not in (Path('/opt/homebrew/Cellar/chain'), Path('/opt/homebrew/Cellar/tap')):
+        parser.error('Expected the Chain CLI from polyphonic/tap/chain or polyphonic/chain/tap')
     app = prefix / 'libexec/Chain.app'
     exercise('Homebrew', prefix / 'bin/chain', app, False, options.tests)
     if options.dev:

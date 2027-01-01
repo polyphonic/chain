@@ -72,6 +72,12 @@ def main():
             return text
 
     source = Path(run([installed, '--repository']).strip()).resolve()
+    # Newer brew requires its signed package index even for an unrelated local
+    # tap. Seed only the public index, never the user's taps or download cache.
+    for index in (Path.home() / 'Library/Caches/Homebrew/api/internal').glob('packages.*.jws.json'):
+        target = output / 'cache/api/internal' / index.name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(index, target)
     run(['git', 'clone', '--local', '--no-hardlinks', '--quiet', source, prefix])
     run(['/usr/bin/ditto', source / 'Library/Homebrew/vendor', prefix / 'Library/Homebrew/vendor'], timeout=120)
     brew = prefix / 'bin/brew'
@@ -85,12 +91,12 @@ def main():
     history = preserved / 'audit.jsonl'
     history.write_text('{"synthetic":"preserve-on-uninstall"}\n')
     history_bytes = history.read_bytes()
-    tap = prefix / 'Library/Taps/polyphonic/homebrew-chain'
-    formula = tap / 'Formula/tap.rb'
+    tap = prefix / 'Library/Taps/polyphonic/homebrew-tap'
+    formula = tap / 'Formula/chain.rb'
     formula.parent.mkdir(parents=True)
-    cellar = prefix / 'Cellar/tap'
+    cellar = prefix / 'Cellar/chain'
     installed_binary = prefix / 'bin/chain'
-    token = 'polyphonic/chain/tap'
+    token = 'polyphonic/tap/chain'
     archive_digests = {}
 
     def prepare(version, *, wrong_checksum=False):
@@ -179,9 +185,19 @@ def main():
     run([brew, 'uninstall', token], timeout=120)
     assert not cellar.exists() and not installed_binary.exists() and not installed_binary.is_symlink()
     assert history.read_bytes() == history_bytes
+    legacy = prefix / 'Library/Taps/polyphonic/homebrew-chain/Formula/tap.rb'
+    legacy.parent.mkdir(parents=True)
+    legacy.write_text(formula.read_text().replace('class Chain < Formula', 'class Tap < Formula'))
+    token = 'polyphonic/chain/tap'
+    cellar = prefix / 'Cellar/tap'
+    install()
+    check_install('0.0.0-synthetic.2', second)
+    run([brew, 'uninstall', token], timeout=120)
+    assert not cellar.exists() and not installed_binary.is_symlink() and history.read_bytes() == history_bytes
+    print('Original tap still installs the same CLI alongside a checkout of the new tap', flush=True)
     report = {'homebrew': brew_version, 'syntheticOnly': True, 'signatureVerified': False, 'payloadLaunched': True,
               'nativeCustodyAccessed': False, 'checks': ['checksum refusal', 'existing command preserved',
-               'install', 'version', 'upgrade', 'uninstall', 'external state preserved'], 'archiveSHA256': archive_digests}
+               'install', 'version', 'upgrade', 'uninstall', 'original tap', 'external state preserved'], 'archiveSHA256': archive_digests}
     (output / 'report.json').write_text(json.dumps(report, indent=2) + '\n')
     print('Uninstall removed the CLI and preserved external state; report.json written', flush=True)
 

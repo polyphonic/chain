@@ -22,7 +22,7 @@ The operator needs a fork of `microsoft/winget-pkgs` and `WINGET_TOKEN` in the `
 
 ## macOS
 
-For beta.3, npm and Homebrew use the same signed Apple silicon CLI tarball. The Windows x64 CLI ships separately as a ZIP. The [Homebrew tap](https://github.com/polyphonic/homebrew-chain) tracks npm's `latest` tag. The formula keeps `chain` and `chain-tui` together in `libexec/Chain.app` and links only `chain` into `bin`. The Homebrew CLI runs without Node.js. The optional skill setup script uses Node.js.
+For beta.3, npm and Homebrew use the same signed Apple silicon CLI tarball. The Windows x64 CLI ships separately as a ZIP. The [original tap](https://github.com/polyphonic/homebrew-chain) tracks npm's `latest` tag. The formula keeps `chain` and `chain-tui` together in `libexec/Chain.app` and links only `chain` into `bin`. The Homebrew CLI runs without Node.js. The optional skill setup script uses Node.js.
 
 ## Version policy
 
@@ -92,7 +92,7 @@ Package the corresponding source before sign-off. Review all three archives and 
 
 ## Configure publishing
 
-Set the repository variables `RELEASE_OPERATOR` to the designated GitHub login and `RELEASE_GIT_FINGERPRINT` to the full, uppercase OpenPGP fingerprint for signing Git commits and tags. The key must be registered with that account. Do not use the installer signing key for Git. The workflow checks the dispatcher, reruns, release author and asset uploaders. Require review on the GitHub `npm` environment. Restrict the `npm` and `homebrew` environments to protected `production` in `polyphonic/chain`. In `homebrew`, set `HOMEBREW_TAP_TOKEN` to a fine-grained GitHub token with **Contents: Read and write** only for `polyphonic/homebrew-chain`. The source repository's `GITHUB_TOKEN` cannot update another repository. The public tap is separate from Homebrew core.
+Set the repository variables `RELEASE_OPERATOR` to the designated GitHub login and `RELEASE_GIT_FINGERPRINT` to the full, uppercase OpenPGP fingerprint for signing Git commits and tags. The key must be registered with that account. Do not use the installer signing key for Git. The workflow checks the dispatcher, reruns, release author and asset uploaders. Require review on the GitHub `npm` environment. Restrict the `npm` and `homebrew` environments to protected `production` in `polyphonic/chain`. In `homebrew`, set `HOMEBREW_TAP_TOKEN` to a fine-grained GitHub token with **Contents: Read and write** only for `polyphonic/homebrew-tap` and `polyphonic/homebrew-chain`. The source repository's `GITHUB_TOKEN` cannot update another repository. Before enabling the new command, seed the new tap's `main` branch with the reviewed beta.3 formula and verify installation in a clean prefix. Keep the original tap available for upgrades.
 
 On npm, enable account 2FA for each maintainer and register a security key. In **chain → Settings → Publishing access**, choose **Require two-factor authentication and disallow tokens**. Review existing trusted publishers separately: OIDC can still publish directly if granted that permission.
 
@@ -129,11 +129,11 @@ Create a signed annotated `v<version>` tag on the reviewed `production` commit. 
 
 Start the [combined run](#one-release-for-all-channels) while `production` still points to the signed release commit. Before unpacking, the macOS job checks the digest, filename and both signatures against the keys in `packaging/signing/`. It compares the package with the checkout and verifies arm64, Developer ID signing, Gatekeeper and the stapled ticket.
 
-The job installs the formula from the reviewed tarball, compares the installed bundle byte for byte and runs `brew test polyphonic/chain/tap`. The next job stages those same bytes for `latest` using OIDC. The runner needs npm 11.15.0 or newer. npm provenance requires a public source repository.
+The job installs the formula from the reviewed tarball, compares the installed bundle byte for byte and runs `brew test polyphonic/tap/chain`. The next job stages those same bytes for `latest` using OIDC. The runner needs npm 11.15.0 or newer. npm provenance requires a public source repository.
 
 In npm’s [Staged Packages](https://docs.npmjs.com/staged-publishing/) tab, check the version and `latest` tag. Download the staged tarball and compare its SHA-256 with the reviewed digest. **Approve** with 2FA publishes the package and changes the default install immediately.
 
-The `homebrew` job waits up to 30 minutes for `chain@latest` to point to the reviewed version. It downloads the public tarball and checks its SHA-256 before updating `Formula/tap.rb` on the tap's `main` branch. If approval takes longer or the tap update fails, use **Re-run failed jobs** after resolving the issue. This resumes Homebrew without staging npm again. If the digest differs, investigate the published package before retrying.
+The `homebrew` job waits up to 30 minutes for `chain@latest` to point to the reviewed version. It downloads the public tarball and checks its SHA-256 before updating `Formula/chain.rb` in `homebrew-tap` and `Formula/tap.rb` in `homebrew-chain`. If approval takes longer or either update fails, use **Re-run failed jobs** after resolving the issue. This resumes Homebrew without staging npm again. If the digest differs, investigate the published package before retrying.
 
 After both channels pass installation checks, change only the matching entry’s status to `released`. Run `(cd site && node scripts/releases.mjs && npm test)` and commit the JSON and generated `site/content/docs/guide/releases.mdx` together. Deploy the approved production revision and check [the public notes](https://chainpass.dev/docs/guide/releases). The site build never calls the drafting model.
 
@@ -142,12 +142,12 @@ After both channels pass installation checks, change only the matching entry’s
 On a clean Apple silicon Mac running macOS 15 or later, test each installer separately. Both provide a command named `chain`.
 
 ```sh
-brew install polyphonic/chain/tap
-brew test polyphonic/chain/tap
+brew install polyphonic/tap/chain
+brew test polyphonic/tap/chain
 chain --version
 ```
 
-The `tap` formula installs the `chain` command. Use `brew upgrade polyphonic/chain/tap` for updates. For npm, run `npm install -g chain` with arm64 Node.js 22 or later and check `chain --version` against the same release.
+Use `brew upgrade polyphonic/tap/chain` for updates. Existing installations can keep using `brew upgrade polyphonic/chain/tap`. Uninstall the original formula before switching because both link `chain`. For npm, run `npm install -g chain` with arm64 Node.js 22 or later and check `chain --version` against the same release.
 
 Run `chain tui --demo` from each install. Check that the library opens, `/` searches sample records and Ctrl-L locks the screen. On the test Mac with the `make test-tui` environment, run `.build/tui-venv/bin/python Tests/installed-terminal.test.py "$(command -v chain)"` to exercise the installed launcher in a real terminal session.
 

@@ -28,7 +28,7 @@ test("a release page cannot write over the next setup prompt", async ({
     .poll(clipboard)
     .toBe(await page.locator(".prompt p").textContent());
   for (const [name, command] of [
-    ["Homebrew", "brew install polyphonic/chain/tap"],
+    ["Homebrew", "brew install polyphonic/tap/chain"],
     ["npm", "npm install -g chain"],
   ]) {
     await page.getByRole("tab", { name, exact: true }).click();

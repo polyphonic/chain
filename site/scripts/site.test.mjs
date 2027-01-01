@@ -84,7 +84,7 @@ test("installation and the agent skill use the same package commands", () => {
   const skill = readFileSync("skills/chain-setup/SKILL.md", "utf8");
   for (const command of [
     "npm install -g chain",
-    "brew install polyphonic/chain/tap",
+    "brew install polyphonic/tap/chain",
     "chain --version",
     "chain tui --demo",
   ]) {

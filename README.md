@@ -43,7 +43,7 @@ npm install -g chain
 **Homebrew** (no Node.js required)
 
 ```sh
-brew install polyphonic/chain/tap
+brew install polyphonic/tap/chain
 ```
 
 Chain’s first native npm release was `0.5.0-beta.1`. Versions through `0.4.2` and `1.0.0` belong to a different project.

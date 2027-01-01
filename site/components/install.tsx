@@ -9,10 +9,10 @@ import { CopyAction } from "./copy-action";
 const methods = [
   {
     name: "Homebrew",
-    command: "brew install polyphonic/chain/tap",
+    command: "brew install polyphonic/tap/chain",
     note: "Apple silicon · macOS 15+",
     check:
-      "Check that Homebrew is installed. Verify the tap formula in polyphonic/homebrew-chain against the release in polyphonic/chain on GitHub.",
+      "Check that Homebrew is installed. Verify the chain formula in polyphonic/homebrew-tap against the release in polyphonic/chain on GitHub.",
   },
   {
     name: "npm",

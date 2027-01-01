@@ -60,7 +60,7 @@ test("the setup and MCP guides describe the public CLI", async ({
   );
   for (const text of [intro, setup, catalog]) {
     expect(text).not.toContain("chainpasswords.com/beta");
-    expect(text).toContain("brew install polyphonic/chain/tap");
+    expect(text).toContain("brew install polyphonic/tap/chain");
     expect(text).toContain("npm install -g chain");
     expect(text).not.toMatch(staleSetup);
   }
