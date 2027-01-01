@@ -35,6 +35,10 @@ class WindowsTerminal(unittest.TestCase):
         self.assertTrue({"db recycle-bin list",
                          "db recycle-bin restore", "db recycle-bin purge"} <= names)
         self.assertIn("--recycle-bin", help_text("db", "list"))
+        self.assertIn("key discover", names)
+        discovery = help_text("key", "discover")
+        for text in ("--home", "gpg4win", "GNUPGHOME"):
+            self.assertIn(text, discovery)
         self.assertIn("key aws-process", names)
         aws = help_text("key", "aws-process")
         self.assertIn("credential_process", aws)

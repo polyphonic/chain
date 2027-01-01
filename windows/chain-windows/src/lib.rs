@@ -1,6 +1,8 @@
 //! Validate the Windows ACL of device-local policy and catalog storage. Portable
 //! vault files may live on shared providers and use their own access policy.
 #![cfg(windows)]
+mod trust;
+pub use trust::{machine_installation, signed_program};
 use std::{
     io,
     os::windows::{

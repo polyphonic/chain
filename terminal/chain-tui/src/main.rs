@@ -64,6 +64,10 @@ fn run() -> io::Result<()> {
         return vaults::agent::command(&args[1..]);
     }
     #[cfg(windows)]
+    if args.starts_with(&["key".into(), "discover".into()]) {
+        return vaults::command::discover(&args[2..]);
+    }
+    #[cfg(windows)]
     if args.starts_with(&["key".into(), "sign".into()]) {
         return vaults::command::sign(&args[2..]);
     }

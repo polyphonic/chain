@@ -35,5 +35,7 @@ mod document_audit;
 #[cfg(windows)]
 mod dpapi;
 #[cfg(windows)]
+pub mod gnupg;
+#[cfg(windows)]
 pub mod hello;
 pub mod quick_unlock;

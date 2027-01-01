@@ -1,5 +1,5 @@
-//! Owner-only detached signatures. Do not use a PATH lookup, the user's keyring
-//! or an export path from a backup. Only GnuPG handles the secret packets.
+//! Owner-only Gpg4win discovery and detached signatures. Imported backups
+//! always use an isolated home. Only GnuPG handles the secret packets.
 use super::*;
 use std::{
     fs,
@@ -7,6 +7,40 @@ use std::{
 };
 
 const BIN: &str = r"C:\Program Files\GnuPG\bin";
+
+pub(crate) fn discover(args: &[OsString]) -> io::Result<()> {
+    let usage = || io::Error::other("See chain help key discover.");
+    let words = words(args)?;
+    let mut options = words.iter().map(String::as_str);
+    let (mut home, mut provider, mut json) = (None, false, false);
+    while let Some(arg) = options.next() {
+        match arg {
+            "--home" if home.is_none() => home = Some(Path::new(options.next().ok_or_else(usage)?)),
+            "--provider" if !provider && options.next() == Some("gpg4win") => provider = true,
+            "--json" if !json => json = true,
+            _ => return Err(usage()),
+        }
+    }
+    let inventory = chain_vault::gnupg::discover(home, || true)?;
+    if json || !io::stdout().is_terminal() {
+        return output(serde_json::to_value(inventory)?);
+    }
+    let mut out = io::stdout().lock();
+    writeln!(out, "Gpg4win  ·  {}", inventory.source.home.display())?;
+    if inventory.keys.is_empty() {
+        writeln!(out, "No OpenPGP certificates found.")?;
+    }
+    for key in inventory.keys {
+        let primary = key.primary == key.fingerprint;
+        if primary {
+            writeln!(out, "\n{}", key.identity)?;
+        }
+        let kind = if primary { "Primary" } else { " Subkey" };
+        writeln!(out, "  {kind}  {}  {}", key.fingerprint, key.status)?;
+    }
+    Ok(())
+}
+
 fn failure() -> io::Error {
     io::Error::other("GnuPG could not sign with the selected fingerprint. Check the backup, key validity and pinentry.")
 }

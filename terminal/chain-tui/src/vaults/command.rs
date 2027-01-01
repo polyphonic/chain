@@ -20,7 +20,7 @@ pub(crate) use key_use::{aws_process, ssh_add, ssh_prompt};
 #[cfg(windows)]
 mod signing;
 #[cfg(windows)]
-pub(crate) use signing::sign;
+pub(crate) use signing::{discover, sign};
 
 fn invalid() -> io::Error {
     io::Error::other("Invalid database request. See chain help db.")

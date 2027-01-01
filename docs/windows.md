@@ -44,6 +44,7 @@ $env:CHAIN_KDBX_BINARY = (Resolve-Path target/release/chain-tui.exe).Path
 python Tests/mcp-scoped-read.test.py --portable
 python Tests/kdbx-command.test.py
 python Tests/windows-owner.test.py -v
+python Tests/windows-discovery.test.py -v
 python Tests/windows-terminal.test.py -v
 cargo test --locked --release -p chain-tui keepass_windows_sharing_over_stdio -- --ignored
 ```
@@ -121,6 +122,14 @@ Run `chain key ssh-add ID --file PATH` with the backup’s item ID and the full 
 Chain checks both files if the backup includes a public key. It sends the private key to Git’s `ssh-add` through stdin. If OpenSSH asks for a passphrase, Chain accepts one hidden answer in the same terminal. Keep the matching `opentui.dll` beside `chain.exe` for this prompt.
 
 The agent receives the key and enforces the 15-minute limit. Anyone who can use that agent can use the key during that time. Locking Chain won’t unload it. History records the handoff to `ssh-add` even if you cancel the key passphrase. If the command times out, check the agent before retrying.
+
+## Find an OpenPGP signer
+
+Run `chain key discover` in a trusted terminal. To choose a different keyring, use `chain key discover --home "C:\Keys\Test home"`. The folder must already contain a public keyring. Without `--home`, Chain uses `GNUPGHOME` or asks Gpg4win for its default home.
+
+Look for **signer** or **token** beside the full fingerprint. A certificate can have a separate signing subkey. Check the fingerprint with the key owner. A token entry can still require the hardware. `--json` includes the local profile path and public identities, so keep the output private.
+
+Chain checks the installed programs under `C:\Program Files\GnuPG` and `C:\Program Files\Gpg4win` against the local Windows trust cache and the publisher `g10 Code GmbH`. It requires a private home on a fixed drive. Discovery asks GnuPG for a public listing and local key availability. GnuPG can start its agent and update its own locks and trust database. Chain opens no vault, exports no key and creates no agent grant.
 
 ## Imported OpenPGP keys
 

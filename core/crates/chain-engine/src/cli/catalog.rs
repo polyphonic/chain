@@ -417,6 +417,9 @@ const PORTABLE: &[Section] = &[KDBX,
             .note("Use the absolute KeePass path. Each row contains only the item ID, label and revision."),
         cmd("key export", "ID --output PATH --expected-revision TOKEN --reveal --file PATH [--stdin-json]", KEY_EXPORT).note(KEY_OUTPUT),
         #[cfg(windows)]
+        cmd("key discover", "[--home DIR] [--provider gpg4win]", "Show OpenPGP fingerprints and signing availability").readable()
+            .note("Choose an existing private Gpg4win home on a local drive. Chain uses GNUPGHOME or the installed default when you omit --home. This lists public certificates without opening a vault."),
+        #[cfg(windows)]
         cmd("key sign", "ID --file PATH --expected-revision TOKEN --fingerprint HEX --input PATH --output PATH [--stdin-json]", "Sign a file with a reviewed KeePass OpenPGP backup").note("Use a full signing fingerprint and absolute paths. GnuPG imports the backup into a temporary private home. The detached signature requires a new output file."),
         #[cfg(windows)]
         cmd("key aws-process", "ID --profile NAME --file PATH", "Supply a saved AWS profile to a credential_process pipe")
