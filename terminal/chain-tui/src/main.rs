@@ -48,6 +48,14 @@ fn file_workspace<T: Default>(mut open: impl FnMut() -> io::Result<T>) -> io::Re
 }
 fn run() -> io::Result<()> {
     let mut args: Vec<_> = std::env::args_os().skip(1).collect();
+    #[cfg(windows)]
+    if std::env::var_os("CHAIN_GIT_SIGN").is_some() {
+        return vaults::command::git_helper(&args);
+    }
+    #[cfg(windows)]
+    if std::env::var_os("CHAIN_SSH_PROMPT").is_some() {
+        return vaults::command::ssh_prompt(&args);
+    }
     if args.len() == 1 && (args[0] == "--version" || args[0] == "-V") {
         print!("{}", chain_engine::cli::VERSION);
         return Ok(());
@@ -56,12 +64,42 @@ fn run() -> io::Result<()> {
         return Ok(());
     }
     #[cfg(windows)]
+    if args.starts_with(&["git".into(), "commit".into()]) {
+        return vaults::command::commit(&args[2..]);
+    }
+    #[cfg(windows)]
+    if args.first().is_some_and(|word| word == "git") {
+        return vaults::command::git_agent(&args[1..]);
+    }
+    #[cfg(windows)]
     if args.first().is_some_and(|word| word == "agent") {
         return vaults::agent::command(&args[1..]);
     }
     #[cfg(windows)]
+    if args.starts_with(&["key".into(), "discover".into()]) {
+        return vaults::command::discover(&args[2..]);
+    }
+    #[cfg(windows)]
+    if args.first().is_some_and(|a| a == "key")
+        && args.get(1).is_some_and(|a| {
+            a == "link"
+                || a == "unlink"
+                || (a == "list" && args[2..].iter().any(|s| s == "--links"))
+        })
+    {
+        return vaults::command::signer(&args[1..]);
+    }
+    #[cfg(windows)]
     if args.starts_with(&["key".into(), "sign".into()]) {
         return vaults::command::sign(&args[2..]);
+    }
+    #[cfg(windows)]
+    if args.starts_with(&["key".into(), "aws-process".into()]) {
+        return vaults::command::aws_process(&args[2..]);
+    }
+    #[cfg(windows)]
+    if args.starts_with(&["key".into(), "ssh-add".into()]) {
+        return vaults::command::ssh_add(&args[2..]);
     }
     if args.first().is_some_and(|word| word == "vault") {
         return vaults::aliases::command(&args);

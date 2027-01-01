@@ -23,9 +23,29 @@ pub use mac_policy::MacAgentPolicy;
 #[cfg(windows)]
 mod key_files;
 #[cfg(windows)]
-pub use key_files::KeyExport;
+pub(crate) use key_files::{local_directory, private_parent, safe_name, ssh_companion};
 #[cfg(windows)]
-pub(crate) use key_files::{safe_name, ssh_companion};
+pub use key_files::{KeyBatch, KeyExport, KeyRestore};
+#[cfg(windows)]
+mod signers;
+#[cfg(windows)]
+pub use signers::{SavedSigner, SignatureReview, SignerReview, SigningLink};
+#[cfg(windows)]
+mod windows_policy;
+#[cfg(windows)]
+pub use windows_policy::AgentAccess;
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Policy {
+    version: u8,
+    root: Uuid,
+    image: String,
+    grants: Vec<serde_json::Value>,
+    #[cfg(windows)]
+    #[serde(default)]
+    agents: Option<windows_policy::Switch>,
+}
 
 fn now() -> io::Result<f64> {
     Ok(SystemTime::now()
@@ -295,13 +315,17 @@ impl Access {
     }
 
     fn catalog_binding(&self) -> io::Result<()> {
+        self.current_catalog().map(drop)
+    }
+
+    fn current_catalog(&self) -> io::Result<crate::catalog::Catalog> {
         #[cfg(windows)]
         files::windows::private(&self.catalog)?;
         let bytes = files::read(&self.catalog, 1024 * 1024)?;
         let current: crate::catalog::Catalog = serde_json::from_slice(&bytes)?;
         current.validate()?;
         if !current.entries.iter().any(|e| e.id==self.vault && matches!(&e.location,crate::catalog::Location::Kdbx{path,..} if path==&self.vault_path)) {return Err(denied());}
-        Ok(())
+        Ok(current)
     }
     fn check(&self, session: &Session) -> io::Result<()> {
         if session.root_id() != self.root
@@ -317,27 +341,38 @@ impl Access {
         session.unchanged()
     }
 
-    fn read(&self) -> io::Result<Vec<Grant>> {
+    fn policy(&self) -> io::Result<Option<Policy>> {
         let bytes = match files::read(&self.directory.join("grants.json"), 16 * 1024 * 1024) {
-            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(vec![]),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
             result => result?,
         };
         #[cfg(windows)]
         files::windows::private(&self.directory.join("grants.json"))?;
-        #[derive(serde::Deserialize)]
-        #[serde(deny_unknown_fields)]
-        struct Policy {
-            version: u8,
-            root: Uuid,
-            image: String,
-            grants: Vec<serde_json::Value>,
-        }
         let policy: Policy = serde_json::from_slice(&bytes)?;
-        if policy.version != 1 || policy.root != self.root || policy.grants.len() > 10_000 {
+        #[cfg(windows)]
+        let supported = match (policy.version, policy.agents) {
+            (1, None) => true,
+            (2, Some(s)) => s.vault == self.vault && !s.revision.is_nil(),
+            _ => false,
+        };
+        #[cfg(not(windows))]
+        let supported = policy.version == 1;
+        if !supported || policy.root != self.root || policy.grants.len() > 10_000 {
             return Err(invalid(
                 "Vault identity or local permissions changed. Access denied",
             ));
         }
+        Ok(Some(policy))
+    }
+
+    fn read(&self) -> io::Result<Vec<Grant>> {
+        let Some(policy) = self.policy()? else {
+            return Ok(vec![]);
+        };
+        self.grants(policy)
+    }
+
+    fn grants(&self, policy: Policy) -> io::Result<Vec<Grant>> {
         if policy.image != self.image {
             return Ok(Vec::new());
         }
@@ -356,9 +391,35 @@ impl Access {
     }
 
     fn save(&self, grants: &[Grant], image: &str) -> io::Result<()> {
+        #[cfg(windows)]
+        let agents = self
+            .policy()?
+            .and_then(|policy| policy.agents)
+            .unwrap_or_else(|| windows_policy::Switch::new(self.vault, false));
+        self.save_policy(
+            grants,
+            image,
+            #[cfg(windows)]
+            agents,
+        )
+    }
+
+    fn save_policy(
+        &self,
+        grants: &[Grant],
+        image: &str,
+        #[cfg(windows)] agents: windows_policy::Switch,
+    ) -> io::Result<()> {
+        #[cfg(windows)]
+        let header = format!(
+            r#""version":2,"agents":{}"#,
+            serde_json::to_string(&agents)?
+        );
+        #[cfg(not(windows))]
+        let header = r#""version":1"#;
         let encoded: Vec<_> = grants.iter().map(Grant::encode).collect();
         let bytes = format!(
-            r#"{{"version":1,"root":"{}","image":"{image}","grants":[{}]}}"#,
+            r#"{{{header},"root":"{}","image":"{image}","grants":[{}]}}"#,
             self.root,
             encoded.join(",")
         );
@@ -416,6 +477,23 @@ impl Access {
             return client.lock().map_err(|_| denied())?.versions();
         }
         self.local_backups()?.versions()
+    }
+
+    /// Checkpoint only this authenticated image, without changing the vault,
+    /// catalog or grants. Serialize with edits and other desktop instances.
+    #[cfg(windows)]
+    pub fn local_snapshot(&self, session: &Session, current: impl Fn() -> bool) -> io::Result<bool> {
+        let _guard = files::lock(&self.directory.join("access.lock"))?;
+        self.owner_read(session, "backup", None, || {
+            if !current() {
+                return Err(denied());
+            }
+            let bytes = session.backup_image()?;
+            self.local_backups()?.snapshot(bytes, || {
+                self.check(session)?;
+                current().then_some(()).ok_or_else(denied)
+            })
+        })
     }
 
     fn surviving_grants(&self, session: &Session) -> io::Result<Vec<Grant>> {
@@ -689,24 +767,29 @@ impl Access {
         self.audited_read(|| self.check(session), operation, item, context, read)
     }
 
-    // The codes-only handle has no working copy, database key or other fields.
-    // Check the registered provider image itself on both sides of the receipt.
+    pub(crate) fn check_code_image(&self) -> io::Result<()> {
+        self.catalog_binding()?;
+        let bytes = files::read(&self.vault_path, crate::kdbx::MAX_FILE)?;
+        if files::digest(&bytes) != self.image {
+            return Err(denied());
+        }
+        Ok(())
+    }
+
+    // The codes-only handle has no working copy or database key. Check the
+    // registered provider image itself on both sides of the receipt.
     pub(crate) fn owner_code<T>(
         &self,
         id: Uuid,
         read: impl FnOnce(f64) -> io::Result<T>,
     ) -> io::Result<T> {
-        let check = || {
-            self.catalog_binding()?;
-            let bytes = files::read(&self.vault_path, crate::kdbx::MAX_FILE)?;
-            if files::digest(&bytes) != self.image {
-                return Err(denied());
-            }
-            Ok(())
-        };
-        self.audited_read(check, "read", Some(id), ReceiptContext::Ordinary, || {
-            read(now()?)
-        })
+        self.audited_read(
+            || self.check_code_image(),
+            "read",
+            Some(id),
+            ReceiptContext::Ordinary,
+            || read(now()?),
+        )
     }
 
     fn audited_read<T>(
@@ -1215,6 +1298,8 @@ impl Access {
 /// Material held during an explicitly opened sharing window. It contains only
 /// granted fields and their summaries. The database key and Session stay out of it.
 pub struct Share {
+    #[cfg(windows)]
+    policy: AgentAccess,
     #[cfg(target_os = "macos")]
     policy: MacAgentPolicy,
     access: Access,
@@ -1502,6 +1587,10 @@ impl Access {
         #[cfg(target_os = "macos")]
         device_policy.require(self.vault)?;
         self.check(session)?;
+        #[cfg(windows)]
+        let device_policy = self.agent_access(session)?;
+        #[cfg(windows)]
+        device_policy.require(&self)?;
         let time = now()?;
         let policy = self.read()?;
         let grants: Vec<_> = authz::permitted(&policy, agent, time)
@@ -1547,8 +1636,10 @@ impl Access {
             }
         }
         self.check(session)?;
+        #[cfg(windows)]
+        device_policy.require(&self)?;
         Ok(Share {
-            #[cfg(target_os = "macos")]
+            #[cfg(any(windows, target_os = "macos"))]
             policy: device_policy,
             access: self,
             agent: agent.into(),
@@ -1657,6 +1748,12 @@ impl Share {
         self.policy
             .require(self.access.vault)
             .map_err(|_| record::Code::Denied)?;
+        #[cfg(windows)]
+        let policy = self
+            .policy
+            .grants(&self.access)
+            .map_err(|_| record::Code::Denied)?;
+        #[cfg(not(windows))]
         let policy = self.access.read().map_err(|_| record::Code::Denied)?;
         Ok(authz::permitted(&policy, &self.agent, self.time()?)?
             .into_iter()
@@ -1665,6 +1762,7 @@ impl Share {
             .collect())
     }
     fn check_grants(&self, original: &[Grant]) -> record::Result<()> {
+        #[cfg(not(windows))]
         self.access
             .catalog_binding()
             .map_err(|_| record::Code::Denied)?;

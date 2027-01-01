@@ -14,9 +14,15 @@ use std::{
 };
 use zeroize::{Zeroize, Zeroizing};
 #[cfg(windows)]
+mod key_use;
+#[cfg(windows)]
+pub(crate) use key_use::agent_access;
+#[cfg(windows)]
+pub(crate) use key_use::{aws_process, commit, git_agent, git_helper, signer, ssh_add, ssh_prompt};
+#[cfg(windows)]
 mod signing;
 #[cfg(windows)]
-pub(crate) use signing::sign;
+pub(crate) use signing::{discover, sign};
 
 fn invalid() -> io::Error {
     io::Error::other("Invalid database request. See chain help db.")
@@ -69,7 +75,7 @@ fn nested_key(
             "Use at least 12 bytes for a new master password",
         ));
     }
-    kdbx::key(&password, file.as_deref())
+    kdbx::unlock_key(&password, file.as_deref())
 }
 
 fn input(request: &Request) -> io::Result<Input> {
@@ -188,7 +194,7 @@ fn input(request: &Request) -> io::Result<Input> {
         ));
     }
     Ok(Input {
-        key: kdbx::key(&password, key_file.as_deref())?,
+        key: kdbx::unlock_key(&password, key_file.as_deref())?,
         extra,
         record,
         field_value,
@@ -380,7 +386,11 @@ fn execute(request: Request) -> io::Result<Value> {
                 session.csv_review(source, format)
             })?;
             let rows = plan.rows.into_iter().map(|(row, status)| json!({"row":row,"status":status})).collect::<Vec<_>>();
-            Ok(json!({"revision":plan.revision,"rows":rows,"canApply":plan.can_apply}))
+            let mut response = json!({"revision":plan.revision,"rows":rows,"canApply":plan.can_apply});
+            if plan.document_limit {
+                response["documentLimit"] = json!(true);
+            }
+            Ok(response)
         }
         Merge { base, other, output, review } => {
             let Extra::Merge(base_key, other_key) = extra else { return Err(invalid()) };

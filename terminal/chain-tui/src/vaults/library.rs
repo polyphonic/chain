@@ -48,7 +48,7 @@ fn unlock(
         kdbx::key(&password, None)?
     };
     let session = kdbx::Session::open(path, key, writable_digest.as_deref())?;
-    if std::mem::take(offer_quick) && quick.is_none() {
+    if std::mem::take(offer_quick) && quick.is_none() && !password.is_empty() {
         match prompt("Use quick unlock for the rest of this session? [Y/n] ")?
             .trim()
             .to_ascii_lowercase()

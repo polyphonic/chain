@@ -11,6 +11,7 @@ use std::{
 };
 
 struct FrameState {
+    received: Instant,
     id: Option<String>,
     data: Vec<u8>,
     cancelled: Arc<AtomicBool>,
@@ -75,6 +76,7 @@ impl InputState {
                         }
                     }
                     send.try_send(FrameState {
+                        received: Instant::now(),
                         id,
                         data: bytes,
                         cancelled,
@@ -88,7 +90,31 @@ impl InputState {
 }
 
 pub(crate) fn serve_stdio(vault: Uuid, agent: &str, no_prompt: bool) -> io::Result<()> {
-    let mut state = mcp::State::new(agent, 0.).map_err(|_| denied())?;
+    serve(agent, Some(vault), no_prompt, None)
+}
+
+type Sign<'a> =
+    dyn FnMut(&str, Instant, &mut dyn FnMut() -> io::Result<()>) -> Result<String, Code> + 'a;
+
+#[cfg(windows)]
+pub(crate) fn serve_git(agent: &str, sign: &mut Sign<'_>) -> io::Result<()> {
+    serve(agent, None, false, Some(sign))
+}
+
+fn serve(
+    agent: &str,
+    vault: Option<Uuid>,
+    no_prompt: bool,
+    mut sign: Option<&mut Sign<'_>>,
+) -> io::Result<()> {
+    let mut state = if sign.is_some() {
+        mcp::State::git_only(agent, 0.)
+    } else {
+        mcp::State::new(agent, 0.)
+    }
+    .map_err(|_| denied())?;
+    let mut approvals = chain_engine::authz::ApprovalLimiter::default();
+    let mut used = std::collections::HashSet::new();
     let mut output = output::Output::open()?;
     let start = Instant::now();
     let input = Arc::new(InputState::default());
@@ -130,8 +156,34 @@ pub(crate) fn serve_stdio(vault: Uuid, agent: &str, no_prompt: bool) -> io::Resu
                         start.elapsed().as_secs_f64(),
                     ) {
                         Err(code) => Ok(Some(mcp::tool_call_error(&id, code, &name))),
+                        Ok(mcp::Call::GitCommit { message }) => {
+                            let deadline = frame.received + Duration::from_secs(60);
+                            let result = (|| {
+                                if used.len() >= 512 || !used.insert(id.encode()) {
+                                    return Err(Code::Denied);
+                                }
+                                if Instant::now() >= deadline {
+                                    return Err(Code::Expired);
+                                }
+                                approvals.reserve(start.elapsed().as_secs_f64())?;
+                                let oid = sign.as_mut().ok_or(Code::Denied)?(
+                                    &message, deadline, &mut alive,
+                                )?;
+                                if Instant::now() >= deadline {
+                                    return Err(Code::Expired);
+                                }
+                                mcp::finish_git_commit(&id, &oid)
+                            })();
+                            if alive().is_err() {
+                                Ok(None)
+                            } else {
+                                Ok(Some(result.unwrap_or_else(|code| {
+                                    mcp::tool_call_error(&id, code, &name)
+                                })))
+                            }
+                        }
                         Ok(_) => forward(
-                            vault,
+                            vault.ok_or_else(denied)?,
                             agent,
                             &frame.data,
                             &mut output,
