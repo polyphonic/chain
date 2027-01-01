@@ -68,6 +68,10 @@ fn run() -> io::Result<()> {
         return vaults::command::commit(&args[2..]);
     }
     #[cfg(windows)]
+    if args.first().is_some_and(|word| word == "git") {
+        return vaults::command::git_agent(&args[1..]);
+    }
+    #[cfg(windows)]
     if args.first().is_some_and(|word| word == "agent") {
         return vaults::agent::command(&args[1..]);
     }

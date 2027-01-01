@@ -19,7 +19,7 @@ fn check(value: bool) -> io::Result<()> {
     }
 }
 
-fn write(
+pub(super) fn write(
     stream: &mut LocalSocketStream,
     bytes: &[u8],
     alive: &mut impl FnMut() -> io::Result<()>,
@@ -34,7 +34,7 @@ fn write(
     send(stream, bytes, alive)
 }
 
-fn read(
+pub(super) fn read(
     stream: &mut LocalSocketStream,
     limit: usize,
     alive: &mut impl FnMut() -> io::Result<()>,

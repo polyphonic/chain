@@ -4,6 +4,8 @@ mod output;
 #[cfg(windows)]
 pub(super) use output::Output as PipeOutput;
 mod stdio;
+#[cfg(windows)]
+pub(crate) use stdio::serve_git;
 #[cfg(all(test, windows))]
 mod windows_tests;
 
@@ -136,7 +138,10 @@ fn wait_io<T>(
     }
 }
 
-fn read_available(stream: &mut LocalSocketStream, buffer: &mut [u8]) -> io::Result<usize> {
+pub(crate) fn read_available(
+    stream: &mut LocalSocketStream,
+    buffer: &mut [u8],
+) -> io::Result<usize> {
     #[cfg(windows)]
     {
         use std::os::windows::io::{AsHandle, AsRawHandle};

@@ -8,7 +8,7 @@ pub(crate) use policy::agent_access;
 mod peer;
 mod signers;
 mod ssh;
-pub(crate) use git::{commit, git_helper};
+pub(crate) use git::{commit, git_agent, git_helper};
 pub(crate) use signers::{sign_link, signer};
 pub(crate) use ssh::{ssh_add, ssh_prompt};
 use std::{
@@ -18,7 +18,7 @@ use std::{
     time::{Duration, Instant},
 };
 use windows_sys::Win32::{
-    Foundation::WAIT_OBJECT_0,
+    Foundation::{WAIT_OBJECT_0, WAIT_TIMEOUT},
     System::{
         Console::{
             PeekConsoleInputW, ReadConsoleInputW, WriteConsoleW, FOCUS_EVENT, INPUT_RECORD,
@@ -83,9 +83,11 @@ impl Console {
             ) == 0
                 || n as usize >= pending.len()
                 || pending[..n as usize].iter().any(|event| {
-                    u32::from(event.EventType) == KEY_EVENT
-                        && event.Event.KeyEvent.bKeyDown != 0
-                        && event.Event.KeyEvent.uChar.UnicodeChar != 0
+                    (u32::from(event.EventType) == FOCUS_EVENT
+                        && event.Event.FocusEvent.bSetFocus == 0)
+                        || u32::from(event.EventType) == KEY_EVENT
+                            && event.Event.KeyEvent.bKeyDown != 0
+                            && event.Event.KeyEvent.uChar.UnicodeChar != 0
                 })
             {
                 return Err(denied());
@@ -105,6 +107,15 @@ impl Console {
         label: &str,
         owners: &[std::os::windows::io::OwnedHandle],
     ) -> io::Result<Zeroizing<String>> {
+        self.hidden_checked(label, owners, || true)
+    }
+
+    fn hidden_checked(
+        &self,
+        label: &str,
+        owners: &[std::os::windows::io::OwnedHandle],
+        current: impl Fn() -> bool,
+    ) -> io::Result<Zeroizing<String>> {
         self.show(label)?;
         let input = self.input.as_raw_handle();
         let mut handles = owners
@@ -114,6 +125,9 @@ impl Console {
         handles.push(input);
         let mut units = Zeroizing::new(Vec::<u16>::with_capacity(4096));
         loop {
+            if !current() {
+                return Err(denied());
+            }
             let left = self
                 .deadline
                 .saturating_duration_since(Instant::now())
@@ -123,13 +137,19 @@ impl Console {
             // SAFETY: input is the live console handle, with room for one
             // record. Check the discriminant before reading either union.
             let key = unsafe {
-                if left == 0
-                    || WaitForMultipleObjects(
-                        handles.len() as u32,
-                        handles.as_ptr(),
-                        0,
-                        left as u32,
-                    ) != WAIT_OBJECT_0 + owners.len() as u32
+                if left == 0 {
+                    return Err(denied());
+                }
+                let wake = WaitForMultipleObjects(
+                    handles.len() as u32,
+                    handles.as_ptr(),
+                    0,
+                    left.min(100) as u32,
+                );
+                if wake == WAIT_TIMEOUT {
+                    continue;
+                }
+                if wake != WAIT_OBJECT_0 + owners.len() as u32
                     || ReadConsoleInputW(input, &mut event, 1, &mut count) == 0
                     || count != 1
                 {

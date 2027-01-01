@@ -428,6 +428,12 @@ const PORTABLE: &[Section] = &[KDBX,
         #[cfg(windows)]
         cmd("git commit", "--key NAME -m MESSAGE --file PATH", "Sign staged changes with a linked Gpg4win key")
             .note("Review git diff --cached in a trusted worktree root. Use a one-line subject up to 120 UTF-8 bytes and an absolute KeePass path. Type ALLOW to run Git and local hooks, then review the exact commit before signing. Check Git history before retrying."),
+        #[cfg(windows)]
+        cmd("git share", "--agent NAME --db UUID|ALIAS --key ID --repo DIR", "Review Git signing requests in a separate owner terminal")
+            .note("Enable agent access for the vault. Use the link ID and a trusted worktree root. Check staged changes. Type ALLOW for local hooks, then review and approve the exact commit separately. Esc closes sharing."),
+        #[cfg(windows)]
+        cmd("git mcp", "--agent NAME --db UUID|ALIAS --key ID --repo DIR", "Offer only chain_git_commit over stdio")
+            .note("Use the same arguments as git share. Only a single-line message up to 120 UTF-8 bytes is accepted. The owner must approve Git and the signature. Check git log before retrying."),
         cmd("key export", "ID --output PATH --expected-revision TOKEN --reveal --file PATH [--stdin-json]", KEY_EXPORT).note(KEY_OUTPUT),
         #[cfg(windows)]
         cmd("key discover", "[--home DIR] [--provider gpg4win]", "Show OpenPGP fingerprints and signing availability").readable()

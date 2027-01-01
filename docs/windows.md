@@ -181,6 +181,26 @@ Unlock the vault. The first `ALLOW` lets Git run local hooks. They can change fi
 
 Use a private local worktree and Git for Windows installed under `C:\Program Files\Git`. Start in the worktree root. Chain accepts an initial commit or one parent, matching author and committer, and a single subject up to 120 UTF-8 bytes. It uses the signing helper for this command only. A successful command returns the commit ID. If the command times out or reports a failure, check `git log -1 --show-signature` before retrying.
 
+### Review an agent’s Git request
+
+Enable agent access for the vault. Use `chain key list --links --file "C:\Work\Test.kdbx"` to find the signing link’s ID. In a separate terminal, replace `ID` with that UUID and `work` with the vault’s alias or registration ID:
+
+```powershell
+chain git share --agent builder --db work --key ID --repo "C:\Work\Example"
+```
+
+Unlock the vault and leave that terminal open. In the agent’s stdio configuration, use the same executable and arguments with `git mcp` in place of `git share`:
+
+```powershell
+chain git mcp --agent builder --db work --key ID --repo "C:\Work\Example"
+```
+
+This connection offers only `chain_git_commit`. Its argument is `{"message":"Update the examples"}`. The client can’t choose files, change the repository or read vault fields. Field permissions grant no signing rights. The agent label identifies the launcher. Another local program can use the same label.
+
+Review `git diff --cached` yourself. Approve Git and local hooks first, then check the exact commit before signing. On success the client gets only the commit ID. Chain records the approvals under the agent label in Activity. Check Git history if the connection closes or the request times out.
+
+The owner window lasts up to five minutes. Press Esc to close it. Each connection permits five signing requests per minute. The 60-second request limit includes both approvals and GnuPG.
+
 ## Imported OpenPGP keys
 
 `key sign` signs a file of up to 1 MiB with one reviewed KeePass backup. Use the full signing fingerprint and an unused output path. Chain imports the attachment into a private temporary GnuPG home, checks the signing fingerprint, stops the agent and removes the home. The protected key can exist on disk during the operation. A crash can leave temporary files. Use encrypted local storage. GnuPG must be installed under `C:\Program Files\GnuPG\bin`. Interactive use can open pinentry. `--stdin-json` disables pinentry.

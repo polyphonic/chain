@@ -179,12 +179,44 @@ impl Access {
         &self,
         session: &Session,
         signer: &SavedSigner,
+        agent: Option<(&str, super::AgentAccess)>,
         approve: impl FnOnce() -> io::Result<()>,
     ) -> io::Result<()> {
-        self.owner_read(session, "authentication", Some(signer.id), || {
+        let check = || {
+            if let Some((_, policy)) = agent {
+                policy.require(self)?;
+            }
+            self.require_signer(session, signer)
+        };
+        let Some((label, _)) = agent else {
+            return self.owner_read(session, "authentication", Some(signer.id), || {
+                check()?;
+                approve()?;
+                check()
+            });
+        };
+        if !chain_engine::policy::valid_agent(label.as_bytes()) {
+            return Err(denied());
+        }
+        let actor = format!("agent:{label}");
+        let id = Uuid::new_v4();
+        let receipt =
+            |outcome| self.receipt(&actor, "authentication", Some(signer.id), outcome, id);
+        check()?;
+        receipt("started")?;
+        let result = (|| {
             self.require_signer(session, signer)?;
             approve()?;
-            self.require_signer(session, signer)
+            check()
+        })();
+        receipt(if result.is_ok() {
+            "succeeded"
+        } else {
+            "denied"
+        })?;
+        result?;
+        check().inspect_err(|_| {
+            let _ = receipt("denied");
         })
     }
 

@@ -18,7 +18,7 @@ mod key_use;
 #[cfg(windows)]
 pub(crate) use key_use::agent_access;
 #[cfg(windows)]
-pub(crate) use key_use::{aws_process, commit, git_helper, signer, ssh_add, ssh_prompt};
+pub(crate) use key_use::{aws_process, commit, git_agent, git_helper, signer, ssh_add, ssh_prompt};
 #[cfg(windows)]
 mod signing;
 #[cfg(windows)]

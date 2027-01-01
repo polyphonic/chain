@@ -250,6 +250,14 @@ pub struct State {
     pub last_tool_time: f64,
 }
 impl State {
+    /// The launcher has a separate owner channel for staged Git commits.
+    /// A client cannot enter or leave this profile through negotiation.
+    pub fn git_only(agent: &str, uptime: f64) -> Result<Self> {
+        let mut state = Self::new(agent, uptime)?;
+        state.git_only = true;
+        Ok(state)
+    }
+
     /// A launcher may restrict the connection even if the host omitted the profile.
     pub fn read_only(agent: &str, uptime: f64) -> Result<State> {
         let mut state = Self::new(agent, uptime)?;
@@ -1019,6 +1027,17 @@ pub fn finish_read(id: &RequestId, call: &Call, value: &str, covered: bool) -> R
 }
 pub fn finish_audit(id: &RequestId, events: &Json) -> Result<String> {
     content(id, &serialize(events))
+}
+
+pub fn finish_git_commit(id: &RequestId, oid: &str) -> Result<String> {
+    if !matches!(oid.len(), 40 | 64)
+        || !oid
+            .bytes()
+            .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+    {
+        return Err(Code::InvalidInput);
+    }
+    content(id, &object(&[("commit", serialize_string(oid))]))
 }
 
 #[cfg(test)]

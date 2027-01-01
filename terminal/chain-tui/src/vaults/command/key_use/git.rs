@@ -2,10 +2,12 @@
 //! relay one exact commit to the interactive owner and has no vault session.
 use super::*;
 use chain_vault::{
-    access::{Access, SavedSigner},
+    access::{Access, AgentAccess, SavedSigner},
     gnupg::Signature,
 };
+mod agent;
 mod bridge;
+pub(crate) use agent::git_agent;
 mod payload;
 mod repository;
 use payload::Snapshot;
@@ -53,6 +55,7 @@ fn perform(args: &[OsString]) -> io::Result<()> {
         access: &access,
         session: &session,
         signer: &signer,
+        agent: None,
     };
     let id = request.run(&current, |review| {
         console.show(review)?;
@@ -67,6 +70,7 @@ struct Commit<'a> {
     access: &'a Access,
     session: &'a kdbx::Session,
     signer: &'a SavedSigner,
+    agent: Option<(&'a str, AgentAccess)>,
 }
 
 impl Commit<'_> {
@@ -89,12 +93,13 @@ impl Commit<'_> {
             return Err(failed());
         }
         let approve = |text: &str| {
-            self.access.approve_signer(self.session, self.signer, || {
-                if !current() {
-                    return Err(failed());
-                }
-                approve(text)
-            })
+            self.access
+                .approve_signer(self.session, self.signer, self.agent, || {
+                    if !current() {
+                        return Err(failed());
+                    }
+                    approve(text)
+                })
         };
         approve(&format!("Run Git and local hooks in this trusted repository?\r\nRepository: {root}\r\nSubject: {message}\r\nSigner: {} ({})\r\nHooks can make changes even if you decline the signature. Signing requires a separate review.\r\n", link.name,link.fingerprint))?;
         self.check_link(current)?;
