@@ -7,7 +7,7 @@ mod import;
 #[cfg(windows)]
 mod key_input;
 #[cfg(windows)]
-pub use key_input::{KeyFormat, KeyRevision, KeySelection};
+pub use key_input::{KeyFormat, KeyRevision, KeySearch, KeySelection};
 mod maintenance;
 pub use groups::{GroupChange, GroupInfo, GroupSettings, GroupStyle};
 pub use archive::ArchivedEntry;

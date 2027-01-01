@@ -9,7 +9,7 @@ use chain_engine::{
 };
 use chain_vault::{
     catalog::Store,
-    kdbx::{key, ssh_pair_record, KeyFormat, KeySelection, Session},
+    kdbx::{key, ssh_pair_record, KeyFormat, KeySearch, KeySelection, Session},
 };
 use std::{cell::Cell, fs};
 use uuid::Uuid;
@@ -36,6 +36,124 @@ fn pair(size: usize) -> (Vec<u8>, String) {
         .into_bytes(),
         format!("ssh-ed25519 {} fixture\n", STANDARD.encode(blob)),
     )
+}
+
+#[test]
+fn discovery_is_metadata_only_and_limited_to_the_selected_locations() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    for name in [
+        r".ssh\id_ed25519_demo",
+        r".ssh\service",
+        r".ssh\service.pub",
+        r".ssh\config",
+        r".ssh\id_rsa.bak",
+        r".ssh\nested\id_rsa",
+        r".aws\credentials",
+        r".aws\other.pem",
+        r".kube\config",
+        r".config\gcloud\application_default_credentials.json",
+        r"AppData\Roaming\gnupg\private-keys-v1.d\0123456789abcdef0123456789abcdef01234567.key",
+        r".gnupg\backup.asc",
+        r".gnupg\trustdb.gpg",
+        r".gnupg\pubring.gpg",
+        r".gnupg\tofu.gpg",
+        r".gnupg\unknown.key",
+        r".private_keys\App.p8",
+        r"private_keys\test.mobileprovision",
+        "credentials",
+        "example.PEM",
+        "notes.txt",
+        r"unrelated\.ssh\id_rsa",
+    ] {
+        let path = root.join(name);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, b"not a key").unwrap();
+    }
+    let private = root.join(r".ssh\id_ed25519_demo");
+    // Another handle denies data reads. Attribute-only inspection must still work.
+    let exclusive = fs::OpenOptions::new()
+        .read(true)
+        .share_mode(0)
+        .open(&private)
+        .unwrap();
+    let list = KeySearch::Home.find(root, || true).unwrap();
+    let names: Vec<_> = list
+        .iter()
+        .map(|k| k.path().strip_prefix(root).unwrap().to_str().unwrap())
+        .collect();
+    assert_eq!(
+        names,
+        [
+            r".aws\credentials",
+            r".config\gcloud\application_default_credentials.json",
+            r".gnupg\backup.asc",
+            r".kube\config",
+            r".private_keys\App.p8",
+            r".ssh\id_ed25519_demo",
+            r".ssh\service",
+            r"AppData\Roaming\gnupg\private-keys-v1.d\0123456789abcdef0123456789abcdef01234567.key",
+            r"private_keys\test.mobileprovision",
+        ]
+    );
+    let selected = list.iter().find(|k| k.path() == private).unwrap();
+    assert!(selected.is_current());
+    assert!(selected.draft("Test", KeyFormat::OpenPgpOrOpenSsh).is_err());
+    drop(exclusive);
+    assert!(selected.draft("Test", KeyFormat::OpenPgpOrOpenSsh).is_err());
+    fs::rename(&private, root.join("original")).unwrap();
+    fs::write(&private, b"not a key").unwrap();
+    assert!(!selected.is_current());
+    assert_eq!(KeySearch::Folder.find(root, || true).unwrap().len(), 2);
+    assert_eq!(KeySearch::Ssh.find(root, || true).unwrap().len(), 1);
+    assert_eq!(KeySearch::Aws.find(root, || true).unwrap().len(), 1);
+    assert!(KeySearch::Home
+        .find(&root.join(r".ssh\.."), || true)
+        .is_err());
+    assert!(KeySearch::Folder.find(&private, || true).is_err());
+    let ticks = Cell::new(0);
+    assert!(KeySearch::Home
+        .find(root, || {
+            ticks.set(ticks.get() + 1);
+            ticks.get() < 4
+        })
+        .is_err());
+}
+
+#[test]
+fn discovery_skips_links_and_broad_permissions_and_rejects_overflow() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    let source = root.join("example.pem");
+    fs::write(&source, b"fixture").unwrap();
+    fs::hard_link(&source, root.join("link.pem")).unwrap();
+    let shared = root.join("shared.pem");
+    fs::write(&shared, b"fixture").unwrap();
+    let allow_read = |path: &std::path::Path| {
+        let result = std::process::Command::new(
+            std::path::PathBuf::from(std::env::var_os("SystemRoot").unwrap())
+                .join("System32/icacls.exe"),
+        )
+        .arg(path)
+        .args(["/grant", "*S-1-1-0:(R)"])
+        .output()
+        .unwrap();
+        assert!(result.status.success());
+    };
+    allow_read(&shared);
+    assert!(KeySelection::inspect(&shared).is_err());
+    assert!(KeySearch::Folder.find(root, || true).unwrap().is_empty());
+    let folder = root.join("shared");
+    fs::create_dir(&folder).unwrap();
+    allow_read(&folder);
+    assert!(KeySearch::Folder.find(&folder, || true).is_err());
+    for n in 0..256 {
+        fs::write(root.join(format!("fixture-{n}.pem")), b"x").unwrap();
+    }
+    assert_eq!(KeySearch::Folder.find(root, || true).unwrap().len(), 256);
+    fs::write(root.join("overflow.pem"), b"x").unwrap();
+    assert!(KeySearch::Folder.find(root, || true).is_err());
 }
 
 #[test]

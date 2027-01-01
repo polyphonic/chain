@@ -1,6 +1,8 @@
 //! Owner-selected Windows backups. Inspection reads metadata only. A source
 //! saved inside a vault is never used to select or open a file.
 mod formats;
+mod search;
+pub use search::KeySearch;
 
 use super::{add_companion, file_draft, FileImport, MAX_ATTACHMENT};
 use crate::{
@@ -16,7 +18,8 @@ use std::{
 };
 use windows_sys::Win32::Storage::FileSystem::{
     FileBasicInfo, FileIdInfo, GetFileInformationByHandleEx, FILE_BASIC_INFO,
-    FILE_FLAG_OPEN_REPARSE_POINT, FILE_ID_INFO, FILE_SHARE_READ,
+    FILE_FLAG_OPEN_REPARSE_POINT, FILE_ID_INFO, FILE_READ_ATTRIBUTES, FILE_SHARE_READ,
+    READ_CONTROL,
 };
 use zeroize::Zeroizing;
 
@@ -99,7 +102,7 @@ fn identity(file: &File, limit: u64) -> io::Result<Identity> {
     })
 }
 
-fn open(path: &Path, limit: u64) -> io::Result<(File, Identity)> {
+fn open(path: &Path, limit: u64, metadata_only: bool) -> io::Result<(File, Identity)> {
     let name = path
         .file_name()
         .and_then(|s| s.to_str())
@@ -117,8 +120,13 @@ fn open(path: &Path, limit: u64) -> io::Result<(File, Identity)> {
         return Err(changed());
     }
     private_parent(path.parent().ok_or_else(changed)?)?;
-    let file = OpenOptions::new()
-        .read(true)
+    let mut options = OpenOptions::new();
+    if metadata_only {
+        options.access_mode(FILE_READ_ATTRIBUTES | READ_CONTROL);
+    } else {
+        options.read(true);
+    }
+    let file = options
         .share_mode(FILE_SHARE_READ)
         .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
         .open(path)?;
@@ -137,7 +145,7 @@ fn read(file: &File, reviewed: &Identity) -> io::Result<Zeroizing<Vec<u8>>> {
 
 impl KeySelection {
     pub fn inspect(path: &Path) -> io::Result<Self> {
-        let (_, identity) = open(path, MAX_ATTACHMENT)?;
+        let (_, identity) = open(path, MAX_ATTACHMENT, true)?;
         Ok(Self {
             path: path.to_owned(),
             identity,
@@ -152,13 +160,17 @@ impl KeySelection {
         self.identity.size
     }
 
+    pub fn is_current(&self) -> bool {
+        Self::inspect(&self.path).is_ok_and(|new| self.identity == new.identity)
+    }
+
     /// Only call after the owner confirms the selection and format. Use the
     /// same selection again at commit and require the returned revision to match.
     pub fn draft(&self, label: &str, format: KeyFormat) -> io::Result<(FileImport, KeyRevision)> {
         if record::text::has_control(label) || record::text::blank(label) || label.len() > 256 {
             return Err(changed());
         }
-        let (file, current) = open(&self.path, MAX_ATTACHMENT)?;
+        let (file, current) = open(&self.path, MAX_ATTACHMENT, false)?;
         if current != self.identity {
             return Err(changed());
         }
@@ -176,7 +188,7 @@ impl KeySelection {
                 .and_then(|n| n.to_str())
                 .ok_or_else(changed)?;
             let path = self.path.with_file_name(format!("{name}.pub"));
-            let (other, info) = open(&path, record::validate::INLINE_BYTES as u64)?;
+            let (other, info) = open(&path, record::validate::INLINE_BYTES as u64, false)?;
             let mut public = read(&other, &info)?;
             if !ssh_companion(&bytes, &public) {
                 return Err(changed());

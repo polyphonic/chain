@@ -13,7 +13,10 @@ use std::{
     path::{Component, Path, PathBuf, Prefix},
 };
 use uuid::Uuid;
-use windows_sys::Win32::Storage::FileSystem::FILE_ATTRIBUTE_REPARSE_POINT;
+use windows_sys::Win32::{
+    Storage::FileSystem::{GetDriveTypeW, FILE_ATTRIBUTE_REPARSE_POINT},
+    System::WindowsProgramming::{DRIVE_FIXED, DRIVE_REMOVABLE},
+};
 use zeroize::Zeroizing;
 
 type Contents = Vec<(String, Zeroizing<Vec<u8>>)>;
@@ -29,13 +32,26 @@ pub struct KeyExport {
 }
 
 pub(crate) fn private_parent(path: &Path) -> io::Result<()> {
-    if !path.is_absolute()
-        || !matches!(path.components().next(), Some(Component::Prefix(p)) if matches!(p.kind(), Prefix::Disk(_)))
-        || path.components().any(|p| p == Component::ParentDir)
-    {
+    let Some(Component::Prefix(prefix)) = path.components().next() else {
+        return Err(denied());
+    };
+    let Prefix::Disk(letter) = prefix.kind() else {
+        return Err(denied());
+    };
+    if !path.is_absolute() || path.components().any(|p| p == Component::ParentDir) {
         return Err(denied());
     }
-    for folder in path.ancestors() {
+    let root = [letter as u16, b':' as u16, b'\\' as u16, 0];
+    // SAFETY: root is a NUL-terminated drive root. Mapped network drives can
+    // have a normal drive letter; reject them before querying any directory.
+    if !matches!(
+        unsafe { GetDriveTypeW(root.as_ptr()) },
+        DRIVE_FIXED | DRIVE_REMOVABLE
+    ) {
+        return Err(denied());
+    }
+    // Check the ancestors first, so a junction cannot redirect a later probe.
+    for folder in path.ancestors().collect::<Vec<_>>().into_iter().rev() {
         let meta = fs::symlink_metadata(folder)?;
         if !meta.is_dir() || meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
             return Err(denied());
