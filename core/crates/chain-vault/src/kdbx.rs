@@ -388,13 +388,28 @@ impl Session {
 
     /// Recover the authenticated ciphertext verbatim, without relying on the old device.
     pub(crate) fn restore_copy(&self, destination: &Path) -> io::Result<()> {
+        self.restore_checked(destination, || Ok(()))
+    }
+    pub(crate) fn restore_checked(
+        &self,
+        destination: &Path,
+        check: impl Fn() -> io::Result<()>,
+    ) -> io::Result<()> {
         self.unchanged()?;
-        Self::write_copy(destination, &self.original)
+        Self::write_checked(destination, &self.original, check)
     }
     pub(super) fn write_copy(destination: &Path, bytes: &[u8]) -> io::Result<()> {
+        Self::write_checked(destination, bytes, || Ok(()))
+    }
+    fn write_checked(
+        destination: &Path,
+        bytes: &[u8],
+        check: impl Fn() -> io::Result<()>,
+    ) -> io::Result<()> {
         let dest = absolute_new_path(destination)?;
         files::coordinate(&dest, true, || {
             let copy = files::stage(&dest, bytes)?;
+            check()?;
             copy.persist_noclobber(&dest).map_err(|e| e.error)?;
             files::sync_parent(&dest)?;
             if files::read(&dest, MAX_FILE)? != bytes {

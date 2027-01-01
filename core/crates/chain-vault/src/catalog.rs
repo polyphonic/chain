@@ -534,6 +534,49 @@ impl Store {
     ) -> io::Result<Uuid> {
         let backup = crate::kdbx::RecoverySource::open(backup)?;
         let session = crate::kdbx::Session::open(backup.path(), key, None)?;
+        self.register_recovery(name, &session, destination, || Ok(()))
+    }
+
+    /// A local version may have different unlock factors. Keep the exact
+    /// authenticated session through staging instead of reopening its path.
+    #[cfg(windows)]
+    pub fn restore_local_version(
+        &mut self,
+        vault: Uuid,
+        active: &crate::kdbx::Session,
+        version: &crate::kdbx::Session,
+        destination: PathBuf,
+        current: impl Fn() -> bool,
+    ) -> io::Result<Uuid> {
+        let name = destination
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .ok_or_else(|| invalid("Choose a filename"))?
+            .to_owned();
+        let access = self.access(vault, active)?;
+        let check = || {
+            version.unchanged()?;
+            if active.root_id() != version.root_id()
+                || !access.versions(active)?.iter().any(|p| p == version.path())
+                || !current()
+            {
+                return Err(invalid("Select a current recovery copy of this vault"));
+            }
+            Ok(())
+        };
+        access.owner_read(active, "backup", None, || {
+            check()?;
+            self.register_recovery(name, version, destination, check)
+        })
+    }
+
+    fn register_recovery(
+        &mut self,
+        name: String,
+        session: &crate::kdbx::Session,
+        destination: PathBuf,
+        check: impl Fn() -> io::Result<()>,
+    ) -> io::Result<Uuid> {
         let mut candidate = self.catalog.clone();
         let id = candidate.add(
             name,
@@ -543,7 +586,7 @@ impl Store {
             },
         )?;
         let _guard = self.lock_current()?;
-        session.restore_copy(&destination)?;
+        session.restore_checked(&destination, check)?;
         self.catalog = candidate;
         self.persist().map_err(|_| io::Error::other("The restored file was verified. Catalog registration failed. Use Open at the selected destination."))?;
         Ok(id)

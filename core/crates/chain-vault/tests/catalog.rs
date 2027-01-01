@@ -8,6 +8,52 @@ use std::fs;
 
 #[cfg(windows)]
 #[test]
+fn restore_holds_the_selected_version_through_staging() {
+    use chain_vault::kdbx::{key, Session};
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("Fixture.kdbx");
+    let restored = dir.path().join("Restored.kdbx");
+    let mut store = Store::open(dir.path()).unwrap();
+    let first = password();
+    let second = password();
+    let old = || key(&first, None).unwrap();
+    let new = || key(&second, None).unwrap();
+    let id = store
+        .create_kdbx("Fixture".into(), file.clone(), old())
+        .unwrap();
+    let before = fs::read(&file).unwrap();
+    let mut db = Session::open(&file, old(), Some(&chain_vault::digest(&before))).unwrap();
+    store.save_kdbx(id, &mut db, Some(new())).unwrap();
+    let after = fs::read(&file).unwrap();
+    let db = Session::open(&file, new(), Some(&chain_vault::digest(&after))).unwrap();
+    let versions = store.access(id, &db).unwrap().versions(&db).unwrap();
+    let point = Session::open(&versions[0], old(), None).unwrap();
+    let checked = std::cell::Cell::new(false);
+    assert!(store
+        .restore_local_version(id, &db, &point, restored.clone(), || !checked.replace(true))
+        .is_err());
+    assert!(!restored.exists());
+    assert!(store
+        .restore_local_version(id, &db, &db, restored.clone(), || true)
+        .is_err());
+    assert!(!restored.exists());
+    fs::write(&versions[0], &after).unwrap();
+    assert!(store
+        .restore_local_version(id, &db, &point, restored.clone(), || true)
+        .is_err());
+    assert!(!restored.exists());
+    fs::write(&versions[0], &before).unwrap();
+    store
+        .restore_local_version(id, &db, &point, restored.clone(), || true)
+        .unwrap();
+    assert_eq!(fs::read(&restored).unwrap(), before);
+    assert_eq!(fs::read(&file).unwrap(), after);
+    assert!(Session::open(&restored, old(), None).is_ok());
+    assert!(Session::open(&restored, new(), None).is_err());
+}
+
+#[cfg(windows)]
+#[test]
 fn local_snapshot_uses_the_current_authenticated_image_and_audits_access() {
     use chain_vault::kdbx::{key, Session};
     let dir = tempfile::tempdir().unwrap();
