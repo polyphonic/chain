@@ -13,30 +13,33 @@ fn existing_key_file_only_vault_keeps_its_original_factors() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("Existing.kdbx");
     let file = dir.path().join("Fixture.key");
-    let raw = [23u8; 32];
-    assert!(unlock_key("", None).is_err());
-    assert!(unlock_key("", Some(&file)).is_err());
+    let no_password = String::new();
+    let mut raw = [0u8; 32];
+    getrandom::fill(&mut raw).unwrap();
+    assert!(unlock_key(&no_password, None).is_err());
+    assert!(unlock_key(&no_password, Some(&file)).is_err());
     fs::write(&file, []).unwrap();
-    assert!(unlock_key("", Some(&file)).is_err());
+    assert!(unlock_key(&no_password, Some(&file)).is_err());
     fs::write(&file, raw).unwrap();
-    assert!(key("", Some(&file)).is_err());
+    assert!(key(&no_password, Some(&file)).is_err());
     assert!(unlock_key(&"x".repeat(4097), Some(&file)).is_err());
     let original = DatabaseKey::new()
         .with_keyfile(&mut raw.as_slice())
         .unwrap();
     Session::create(&path, "Fixture", original.clone()).unwrap();
     let image = fs::read(&path).unwrap();
-    let open = |password| Session::open(&path, unlock_key(password, Some(&file)).unwrap(), None);
-    assert!(open("wrong").is_err());
-    let mut db = open("").unwrap();
+    let open = |input: &str| Session::open(&path, unlock_key(input, Some(&file)).unwrap(), None);
+    assert!(open(&password()).is_err());
+    let mut db = open(&no_password).unwrap();
     assert!(fs::read(&path).unwrap() == image);
     let id = db
         .add_record(&Session::login_record("Mail", "demo", &password()).unwrap())
         .unwrap();
     db.save_in(dir.path(), None).unwrap();
     drop(db);
-    fs::write(&file, [24u8; 32]).unwrap();
-    assert!(open("").is_err());
+    raw[0] ^= 1;
+    fs::write(&file, raw).unwrap();
+    assert!(open(&no_password).is_err());
     let saved = Session::open(&path, original, None).unwrap();
     assert_eq!(saved.record(id).unwrap().summary.label, "Mail");
 }
@@ -749,7 +752,7 @@ fn manager_batches_check_limits_and_cancellation_before_installing() {
     let mut db = Session::create(&path, "Synthetic", key.clone()).unwrap();
     let before = fs::read(&path).unwrap();
     let mut records: Vec<_> = (0..5000)
-        .map(|n| Session::login_record(&format!("Mail {n}"), "demo", "synthetic-only").unwrap())
+        .map(|n| Session::login_record(&format!("Mail {n}"), "demo", &password()).unwrap())
         .collect();
     // The exact same row count can fit with fewer fields.
     assert!(db.import_records_fit(&records).unwrap());
