@@ -4,6 +4,10 @@ mod archive;
 mod ffi;
 mod groups;
 mod import;
+#[cfg(windows)]
+mod key_input;
+#[cfg(windows)]
+pub use key_input::{KeyFormat, KeyRevision, KeySelection};
 mod maintenance;
 pub use groups::{GroupChange, GroupInfo, GroupSettings, GroupStyle};
 pub use archive::ArchivedEntry;
@@ -91,21 +95,13 @@ pub fn key_record(source: &str, label: &str) -> io::Result<FileImport> {
 /// Never follow a source path from a stored record.
 #[cfg(windows)]
 pub fn ssh_pair_record(path: &Path, label: &str) -> io::Result<FileImport> {
-    use crate::access::{safe_name, ssh_companion};
+    KeySelection::inspect(path)?.draft(label, KeyFormat::OpenSshPair).map(|(file, _)| file)
+}
+
+#[cfg(windows)]
+fn add_companion(mut file: FileImport, public_path: &Path, public: Vec<u8>) -> io::Result<FileImport> {
     use record::Value;
-    let name = path.file_name().and_then(|n| n.to_str()).ok_or_else(|| invalid("Choose a key file"))?;
-    let companion = format!("{name}.pub");
-    if !path.is_absolute() || !safe_name(name) || !safe_name(&companion) {
-        return Err(invalid("Choose a portable key filename"));
-    }
-    let bytes = zeroize::Zeroizing::new(files::read_private(path, MAX_ATTACHMENT)?);
-    let public_path = path.with_file_name(companion);
-    let public = files::read_private(&public_path, record::validate::INLINE_BYTES as u64)?;
-    if !ssh_companion(&bytes, &public) {
-        return Err(invalid("Choose a matching OpenSSH public key"));
-    }
-    let mut file = file_draft(path, label, bytes, true)?;
-    file.draft.fields.insert("chainPublicKey", encode_attachment(&public_path, public)?);
+    file.draft.fields.insert("chainPublicKey", encode_attachment(public_path, public)?);
     file.draft.field_types.insert("chainPublicKey", chain_engine::policy::FieldType::Attachment);
     if file.binary.is_none() {
         let mut app = file.draft.metadata.get("chain").and_then(Value::as_object)

@@ -28,7 +28,7 @@ pub struct KeyExport {
     files: Vec<(String, usize)>,
 }
 
-fn private_parent(path: &Path) -> io::Result<()> {
+pub(crate) fn private_parent(path: &Path) -> io::Result<()> {
     if !path.is_absolute()
         || !matches!(path.components().next(), Some(Component::Prefix(p)) if matches!(p.kind(), Prefix::Disk(_)))
         || path.components().any(|p| p == Component::ParentDir)

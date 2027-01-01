@@ -37,6 +37,8 @@ rusb = { version = "=0.9.4", features = ["vendored"], optional = true }
 
 [target.'cfg(windows)'.dependencies]
 chain-audit = { path = "../chain-audit" }
+# Already linked through the Windows SQLCipher build. Decode Apple PKCS#8 imports.
+openssl-sys = "=0.9.118"
 windows = { version = "=0.62.2", features = ["Security_Credentials", "Security_Cryptography", "Storage_Streams"] }
 chain-windows = { path = "../../../windows/chain-windows" }
 windows-sys = { version = "=0.101.0", features = ["Win32_Storage_FileSystem", "Win32_Security_Cryptography", "Win32_System_Console", "Win32_System_DataExchange", "Win32_System_Memory", "Win32_UI_WindowsAndMessaging"] }

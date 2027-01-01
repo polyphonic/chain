@@ -9,7 +9,7 @@ use chain_engine::{
 };
 use chain_vault::{
     catalog::Store,
-    kdbx::{key, ssh_pair_record, Session},
+    kdbx::{key, ssh_pair_record, KeyFormat, KeySelection, Session},
 };
 use std::{cell::Cell, fs};
 use uuid::Uuid;
@@ -36,6 +36,129 @@ fn pair(size: usize) -> (Vec<u8>, String) {
         .into_bytes(),
         format!("ssh-ed25519 {} fixture\n", STANDARD.encode(blob)),
     )
+}
+
+#[test]
+fn inspected_sources_reject_replacement_links_and_changed_companions() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("synthetic");
+    let public = temp.path().join("synthetic.pub");
+    let (data, text) = pair(256);
+    fs::write(&path, &data).unwrap();
+    let selected = KeySelection::inspect(&path).unwrap();
+    assert_eq!(selected.size(), data.len() as u64);
+    let check = || selected.draft("Example", KeyFormat::OpenSshPair);
+    assert!(check().is_err());
+    fs::write(&public, &text).unwrap();
+    let (_, before) = check().unwrap();
+    assert!(check().unwrap().1 == before);
+    assert!(selected.draft("Other", KeyFormat::OpenSshPair).unwrap().1 != before);
+    fs::write(&public, text.replace("fixture", "changed")).unwrap();
+    assert!(check().unwrap().1 != before);
+    let original = temp.path().join("original");
+    fs::rename(&path, &original).unwrap();
+    fs::write(&path, &data).unwrap();
+    assert!(check().is_err());
+    let link = temp.path().join("link");
+    fs::hard_link(&path, &link).unwrap();
+    assert!(KeySelection::inspect(&link).is_err());
+    assert!(KeySelection::inspect(&path).is_err());
+    assert!(KeySelection::inspect(temp.path()).is_err());
+    for name in [".env", ".env.dev", "chain-profile-1.part", "zero"] {
+        let source = temp.path().join(name);
+        fs::write(&source, if name == "zero" { &[] } else { data.as_slice() }).unwrap();
+        assert!(KeySelection::inspect(&source).is_err());
+    }
+    let huge = temp.path().join("oversize");
+    fs::File::create(&huge)
+        .unwrap()
+        .set_len(16 * 1024 * 1024 + 1)
+        .unwrap();
+    assert!(KeySelection::inspect(&huge).is_err());
+}
+
+#[test]
+fn selected_configurations_are_backups_only_and_keep_the_original_bytes() {
+    let temp = tempfile::tempdir().unwrap();
+    let file = temp.path().join("fixture.kdbx");
+    let master = common::password();
+    let factors = || key(&master, None).unwrap();
+    let mut store = Store::open(&temp.path().join("device")).unwrap();
+    let vault = store
+        .create_kdbx("Test".into(), file.clone(), factors())
+        .unwrap();
+    let image = chain_vault::digest(&fs::read(&file).unwrap());
+    let mut session = Session::open(&file, factors(), Some(&image)).unwrap();
+    let profile = format!(
+        "0<key>UUID</key><key>Entitlements</key>{}",
+        "x".repeat(17000)
+    );
+    let mut cases = vec![];
+    for (format, kind, name, text) in [
+        (
+            KeyFormat::Aws,
+            "aws",
+            "credentials",
+            "[example]\r\naws_access_key_id=x\r\naws_secret_access_key=y\r\n",
+        ),
+        (
+            KeyFormat::GoogleCloud,
+            "googleCloud",
+            "test.json",
+            r#"{"type":"authorized_user"}"#,
+        ),
+        (
+            KeyFormat::Kubernetes,
+            "kubernetes",
+            "config",
+            "clusters: []\nusers: []\n",
+        ),
+        (
+            KeyFormat::ProvisioningProfile,
+            "apple",
+            "example.mobileprovision",
+            &profile,
+        ),
+        (
+            KeyFormat::GnuPgAgent,
+            "openPGP",
+            "test.key",
+            "Key: (shadowed-private-key (fixture))",
+        ),
+        (
+            KeyFormat::SshPem,
+            "ssh",
+            "example.pem",
+            "-----BEGIN EC PRIVATE KEY-----\nYWJj\n-----END EC PRIVATE KEY-----\n",
+        ),
+    ] {
+        let path = temp.path().join(name);
+        fs::write(&path, text).unwrap();
+        let selected = KeySelection::inspect(&path).unwrap();
+        assert!(selected.draft(name, KeyFormat::OpenPgpOrOpenSsh).is_err());
+        let (draft, _) = selected.draft(name, format).unwrap();
+        let id = draft.insert(&mut session, Uuid::new_v4()).unwrap();
+        cases.push((id, kind, name, text, path));
+    }
+    store.save_kdbx(vault, &mut session, None).unwrap();
+    let digest = chain_vault::digest(&fs::read(&file).unwrap());
+    let session = Session::open(&file, factors(), Some(&digest)).unwrap();
+    let access = store.access(vault, &session).unwrap();
+    assert!(access.list(&session).unwrap().is_empty());
+    for (id, kind, name, text, path) in cases {
+        let item = session.record(id).unwrap();
+        let app = item.metadata.get("chain").unwrap().as_object().unwrap();
+        let source = app.get("keySourceV1").unwrap().as_object().unwrap();
+        assert_eq!(source.get("kind").and_then(Value::as_str), Some(kind));
+        assert!(source.get("path").and_then(Value::as_str) == path.to_str());
+        assert_eq!(item.field("value"), Some(name));
+        assert!(fs::read(&path).unwrap() == text.as_bytes());
+        fs::remove_file(path).unwrap();
+        let bytes = access
+            .reviewed_key(&session, id, &item.summary.revision_token())
+            .unwrap();
+        assert!(bytes.as_slice() == text.as_bytes());
+    }
 }
 
 #[test]

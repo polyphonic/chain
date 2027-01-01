@@ -25,7 +25,7 @@ mod key_files;
 #[cfg(windows)]
 pub use key_files::KeyExport;
 #[cfg(windows)]
-pub(crate) use key_files::{safe_name, ssh_companion};
+pub(crate) use key_files::{private_parent, safe_name, ssh_companion};
 
 fn now() -> io::Result<f64> {
     Ok(SystemTime::now()

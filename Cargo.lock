@@ -298,6 +298,7 @@ dependencies = [
  "hmac",
  "keepass",
  "libc",
+ "openssl-sys",
  "roxmltree",
  "rusb",
  "rust-argon2",
