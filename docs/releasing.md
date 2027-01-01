@@ -1,12 +1,12 @@
 # Release the Chain CLI to npm, Homebrew and WinGet
 
-## Windows x64
+## One release for all channels
 
-Use the same package version and reviewed production commit as macOS. Run the checks in [Windows](windows.md). Put `chain.exe` and the matching `opentui.dll` at the root of `chain-<version>-windows-x64.zip`. Include the project and OpenTUI notices. Check the extracted ZIP on a clean Windows account. The `chain` command runs the CLI, TUI and MCP server.
+Use one signed `v<version>` tag, one immutable GitHub release and one pair of detached signatures. Never add a platform suffix to the tag. The macOS and WinGet dispatches verify the same six assets but retain separate publishing controls.
 
-Use a separate directory for Windows. On the signing Mac, run `node scripts/release-signatures.mjs sign-windows DIRECTORY REVIEWED_SHA256 ML_DSA_KEY`, then `node scripts/release-signatures.mjs verify-windows DIRECTORY`. Sign the annotated `v<version>-windows` tag on the reviewed commit. Include a line with the lowercase SHA-256, two spaces and the ZIP filename. Attach the ZIP, SHA256SUMS and both detached signatures to an immutable GitHub release. Mark betas as prereleases. Keep the five macOS assets on their own tag.
+Run the [Windows checks](windows.md). Put `chain.exe` and the matching `opentui.dll` at the root of `chain-<version>-windows-x64.zip`. Include the project and OpenTUI notices. Check the extracted ZIP on a clean Windows account. Record its SHA-256 and place it with the npm and source archives before signing.
 
-Choose `winget` in `publish.yml` and enter the reviewed ZIP digest. The default run verifies the release and validates the manifests without submitting. Download `winget-manifests`, restore the `manifests/` prefix and test the local install. For submission, the operator needs a fork of `microsoft/winget-pkgs` and a `WINGET_TOKEN` in the `winget` environment restricted to `production`. Grant only fork contents write and upstream PR access. Select `submit_winget` to open the PR. Check the PR before retrying. After Microsoft accepts it, confirm `winget show --moniker chain --exact --source winget` resolves to `Polyphonic.Chain`.
+After publication, choose `winget` in `publish.yml` and enter the reviewed ZIP digest. Leave `submit_winget` off for validation only. Test the generated manifests locally before submission. The operator needs a fork of `microsoft/winget-pkgs` and `WINGET_TOKEN` in the `winget` environment restricted to `production`. Select `submit_winget` to open the PR. After acceptance check `winget show --moniker chain --exact --source winget` resolves to `Polyphonic.Chain`. For npm and Homebrew select `macos` and enter the npm tarball digest.
 
 ## macOS
 
@@ -76,7 +76,7 @@ npm pack --pack-destination "$assets"
 shasum -a 256 "$assets/chain-$version.tgz"
 ```
 
-Package the corresponding source before sign-off. Review both archives and record their SHA-256 values independently. Use a fresh output directory for each build, even if the npm version hasn't changed. Never replace a published asset.
+Package the corresponding source before sign-off. Review all three archives and record their SHA-256 values independently. Use a fresh output directory for each build, even if the npm version hasn't changed. Never replace a published asset.
 
 ## Configure publishing
 
@@ -88,7 +88,7 @@ Maintain a [GitHub Actions trusted publisher](https://docs.npmjs.com/trusted-pub
 
 Provide recipients with the complete corresponding source for that binary, including build scripts, at no additional charge. Link it from the package listing and release alongside the binary. Check the Swift, Rust and native dependency notices in the packed archive before approval.
 
-From the clean release commit, use Python 3.12+ to package the [rebuild instructions](rebuilding.md) and source. Point `OPENTUI` at a Git checkout of `anomalyco/opentui` tag `v0.9.17`. The script verifies the native source tree, locked Cargo archives and Git revisions. Attach `chain-<version>-source.tar.gz` alongside the signed package. The detached signatures cover only the installer. The signed tag annotation must contain both digests.
+From the clean release commit, use Python 3.12+ to package the [rebuild instructions](rebuilding.md) and source. Point `OPENTUI` at a Git checkout of `anomalyco/opentui` tag `v0.9.17`. The script verifies the native source tree, locked Cargo archives and Git revisions. Attach `chain-<version>-source.tar.gz` alongside the signed package. Both signatures and the signed tag cover all three digests.
 
 ```sh
 python3 scripts/package-source.py --opentui "$OPENTUI" --output "$assets"
@@ -96,17 +96,24 @@ python3 scripts/package-source.py --opentui "$OPENTUI" --output "$assets"
 
 ## Sign off
 
-Run `npm ci --prefix site --ignore-scripts` in the reviewed checkout. With both archives in the same directory, prepare the exact notes and tag message before signing:
+Run `npm ci --prefix site --ignore-scripts` in the reviewed checkout. With all three archives in the same directory, prepare the exact notes and tag message before signing:
 
 ```sh
 (cd site && node scripts/review.mjs prepare "../$assets")
 ```
 
-Read the notes and compare both digests with your independent record. Confirm the release commit and the build number. The signing operator must authorize both [detached signatures](release-keys.md). Verify them with `node scripts/release-signatures.mjs verify "$assets"`. Any change to an archive requires fresh review. Use the generated `tag.txt` as the annotation and `release.md` as the GitHub release body. Do not upload those two working files.
+Read the notes and compare all three digests with your independent record. Confirm the release commit and the build number. The signing operator must authorize both [detached signatures](release-keys.md). Use the independent lowercase digests in this order:
+
+```sh
+node scripts/release-signatures.mjs sign "$assets" "$NPM_SHA256" "$SOURCE_SHA256" "$WINDOWS_SHA256" "$ML_DSA_KEY"
+node scripts/release-signatures.mjs verify "$assets"
+```
+
+Any change to an archive requires fresh review. Use the generated `tag.txt` as the annotation and `release.md` as the GitHub release body. Do not upload those two working files.
 
 ## Publish
 
-Create a signed annotated `v<version>` tag on the reviewed `production` commit. GitHub must verify the tag signature. Create a draft named `Chain CLI <version>` and mark betas as prereleases. Attach exactly `chain-<version>.tgz`, `chain-<version>-source.tar.gz`, `SHA256SUMS`, `SHA256SUMS.asc` and `SHA256SUMS.ml-dsa-87`. Check the draft body, uploader and attachments before publishing. The workflow checks those fields against the reviewed notes and signed tag, then shows the notes again in the verification job summary before npm approval. Manually dispatch `publish.yml` from protected `production` with the SHA-256 recorded at review. The workflow requires the tag to point to that exact commit. Before unpacking, the macOS job checks the digest, filename and both signatures against the keys in `signing/`. It compares the package with the checkout and verifies arm64, Developer ID signing, Gatekeeper and the stapled ticket.
+Create a signed annotated `v<version>` tag on the reviewed `production` commit. GitHub must verify the tag signature. Create a draft named `Chain CLI <version>` and mark betas as prereleases. Attach exactly `chain-<version>.tgz`, `chain-<version>-source.tar.gz`, `chain-<version>-windows-x64.zip`, `SHA256SUMS`, `SHA256SUMS.asc` and `SHA256SUMS.ml-dsa-87`. Check the draft body, uploader and attachments before publishing. The workflow checks those fields against the reviewed notes and signed tag, then shows the notes again in the verification job summary before npm approval. Manually dispatch `publish.yml` from protected `production` with the SHA-256 recorded at review. The workflow requires the tag to point to that exact commit. Before unpacking, the macOS job checks the digest, filename and both signatures against the keys in `signing/`. It compares the package with the checkout and verifies arm64, Developer ID signing, Gatekeeper and the stapled ticket.
 
 The job installs the formula from the reviewed tarball, compares the installed bundle byte for byte and runs `brew test polyphonic/chain/tap`. The next job stages those same bytes for `latest` using OIDC. The runner needs npm 11.15.0 or newer. npm provenance requires a public source repository.
 

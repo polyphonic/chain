@@ -37,7 +37,7 @@ PackageName: Chain
 PackageUrl: {repo}
 PublisherSupportUrl: {repo}/issues
 License: GPL-3.0-only
-LicenseUrl: {repo}/blob/v{version}-windows/LICENSE
+LicenseUrl: {repo}/blob/v{version}/LICENSE
 ShortDescription: Manage KeePass databases from the command line, a terminal interface or a scoped MCP server.
 Moniker: chain
 Tags:
@@ -55,5 +55,5 @@ Commands:
   - chain
 Installers:
   - Architecture: x64
-    InstallerUrl: {repo}/releases/download/v{version}-windows/{archive.name}
+    InstallerUrl: {repo}/releases/download/v{version}/{archive.name}
     InstallerSha256: {digest}""")

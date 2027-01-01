@@ -54,28 +54,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           EXPECTED: ${{ inputs.sha256 }}
         run: |
-          [[ "$EXPECTED" =~ ^[0-9a-f]{64}$ ]] || exit 1
-          version=$(node -p 'require("./package.json").version')
-          [[ "$version" =~ ^(0\.5\.0-beta\.[1-9][0-9]*|1\.0\.1)$ ]] || exit 1
-          [[ "$(node -p 'require("./package.json").publishConfig.tag')" == latest ]] || exit 1
-          tag=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v$version" --jq 'select(.object.type == "tag") | .object.sha')
-          [[ "$tag" =~ ^[0-9a-f]{40}$ ]] || exit 1
-          bash scripts/verify-release-git.sh "$tag" "$GITHUB_SHA"
-          gh api "repos/$GITHUB_REPOSITORY/git/tags/$tag" > "$RUNNER_TEMP/tag.json"
-          jq -e --arg ref "v$version" --arg sha "$GITHUB_SHA" \
-            '.tag == $ref and .verification.verified == true and .object.type == "commit" and .object.sha == $sha' "$RUNNER_TEMP/tag.json"
-          jq -er '.verification.payload | split("\n\n")[1:] | join("\n\n")' "$RUNNER_TEMP/tag.json" > "$RUNNER_TEMP/tag.txt"
-          gh api "repos/$GITHUB_REPOSITORY/releases/tags/v$version" > "$RUNNER_TEMP/release.json"
-          assets="$RUNNER_TEMP/chain-release"
-          mkdir "$assets"
-          gh release download "v$version" --dir "$assets" --pattern "chain-$version.tgz" \
-            --pattern "chain-$version-source.tar.gz" --pattern SHA256SUMS --pattern SHA256SUMS.asc --pattern SHA256SUMS.ml-dsa-87
+          bash scripts/verify-published-release.sh macos
           unset GH_TOKEN
-          echo "$EXPECTED  $assets/chain-$version.tgz" | shasum -a 256 --check
-          node scripts/release-signatures.mjs verify "$assets"
-          tar -xOzf "$assets/chain-$version-source.tar.gz" "chain-$version-source/SOURCE_COMMIT" | grep -Fx "$GITHUB_SHA"
-          (cd site && RELEASE_OPERATOR="$GITHUB_ACTOR" node scripts/review.mjs check "$assets" \
-            "$RUNNER_TEMP/release.json" "$RUNNER_TEMP/tag.txt") >> "$GITHUB_STEP_SUMMARY"
+          version=$(node -p 'require("./package.json").version')
+          assets="$RUNNER_TEMP/chain-release"
           mv "$assets/chain-$version.tgz" "$RUNNER_TEMP/reviewed.tgz"
       - name: Check the package contents and Apple signatures
         run: |
@@ -231,39 +213,23 @@ jobs:
           RELEASE_OPERATOR: ${{ vars.RELEASE_OPERATOR }}
         run: |
           [[ -n "$RELEASE_OPERATOR" && "$GITHUB_ACTOR" == "$RELEASE_OPERATOR" && "$GITHUB_TRIGGERING_ACTOR" == "$RELEASE_OPERATOR" ]] || exit 1
+      - run: npm ci --prefix site --ignore-scripts --no-audit --no-fund
       - id: windows
-        name: Verify the Windows tag, immutable ZIP and both release signatures
+        name: Verify the unified release and generate WinGet manifests
         env:
           GH_TOKEN: ${{ github.token }}
           EXPECTED: ${{ inputs.sha256 }}
           RELEASE_OPERATOR: ${{ vars.RELEASE_OPERATOR }}
           RELEASE_GIT_FINGERPRINT: ${{ vars.RELEASE_GIT_FINGERPRINT }}
         run: |
-          set -euo pipefail
-          [[ "$EXPECTED" =~ ^[0-9a-f]{64}$ ]]
-          version=$(node -p 'require("./package.json").version')
-          [[ "$version" =~ ^(0\.5\.0-beta\.[1-9][0-9]*|1\.0\.1)$ ]]
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          ref="v$version-windows"
-          archive="chain-$version-windows-x64.zip"
-          tag=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$ref" --jq 'select(.object.type == "tag") | .object.sha')
-          bash scripts/verify-release-git.sh "$tag" "$GITHUB_SHA"
-          gh api "repos/$GITHUB_REPOSITORY/git/tags/$tag" | jq -e --arg ref "$ref" --arg sha "$GITHUB_SHA" --arg line "$EXPECTED  $archive" '
-            .tag == $ref and .verification.verified and .object.type == "commit" and .object.sha == $sha and
-            (.verification.payload | split("\n") | index($line) != null)'
-          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$ref" | jq -e --arg actor "$RELEASE_OPERATOR" --arg zip "$archive" '
-            .immutable and (.draft | not) and .author.login == $actor and
-            ([.assets[].name] | sort) == ([$zip, "SHA256SUMS", "SHA256SUMS.asc", "SHA256SUMS.ml-dsa-87"] | sort) and
-            all(.assets[]; .state == "uploaded" and .uploader.login == $actor)'
-          gh release download "$ref" --dir "$RUNNER_TEMP/windows" --pattern "$archive" --pattern 'SHA256SUMS*'
+          bash scripts/verify-published-release.sh winget
           unset GH_TOKEN
-          echo "$EXPECTED  $RUNNER_TEMP/windows/$archive" | sha256sum --check
-          node scripts/release-signatures.mjs verify-windows "$RUNNER_TEMP/windows"
-          python3 scripts/winget.py "$RUNNER_TEMP/windows"
+          echo "version=$(node -p 'require("./package.json").version')" >> "$GITHUB_OUTPUT"
+          python3 scripts/winget.py "$RUNNER_TEMP/chain-release"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: winget-manifests
-          path: ${{ runner.temp }}/windows/manifests
+          path: ${{ runner.temp }}/chain-release/manifests
           if-no-files-found: error
 
   validate-winget:
@@ -319,4 +285,4 @@ jobs:
             '{query:$query,variables:{input:{branch:{repositoryNameWithOwner:$repo,branchName:$branch},expectedHeadOid:$head,message:{headline:$title},fileChanges:{additions:$files}}}}' |
             gh api graphql --input -
           gh pr create -R "$upstream" --head "$RELEASE_OPERATOR:$branch" --base master --title "$title" \
-            --body "Chain for Windows x64 (moniker: chain). Release: https://github.com/polyphonic/chain/releases/tag/v$version-windows" >> "$GITHUB_STEP_SUMMARY"
+            --body "Chain for Windows x64 (moniker: chain). Release: https://github.com/polyphonic/chain/releases/tag/v$version" >> "$GITHUB_STEP_SUMMARY"

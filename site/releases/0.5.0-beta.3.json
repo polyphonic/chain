@@ -1,9 +1,9 @@
 {
   "version": "0.5.0-beta.3",
-  "status": "preview",
+  "status": "reviewed",
   "build": 17,
   "title": "Chain for Windows terminals",
   "paragraphs": [
-    "The Windows x64 package includes the command line, terminal interface and MCP server. Run chain tui --demo to try the terminal with sample logins."
+    "The Windows x64 package includes the command line, terminal interface and MCP server. Extract the ZIP and keep chain.exe and opentui.dll together."
   ]
 }

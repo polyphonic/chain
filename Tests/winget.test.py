@@ -8,6 +8,13 @@ from pathlib import Path
 
 
 class WinGet(unittest.TestCase):
+    def test_verified_package_handoff(self):
+        workflow = Path('.github/workflows/publish.yml').read_text(encoding='utf-8')
+        mac = workflow.split('bash scripts/verify-published-release.sh macos\n', 1)[1].split('      - name:', 1)[0]
+        self.assertIn('version=$(node -p \'require("./package.json").version\')', mac.split('mv ')[0])
+        win = workflow.split('bash scripts/verify-published-release.sh winget\n', 1)[1].split('      - uses:', 1)[0]
+        self.assertIn('python3 scripts/winget.py "$RUNNER_TEMP/chain-release"', win)
+
     def test_submission_retry_uses_fresh_branch(self):
         workflow = Path(".github/workflows/publish.yml").read_text(encoding="utf-8")
         submit = workflow.split("\n  submit-winget:", 1)[1]
@@ -28,7 +35,7 @@ class WinGet(unittest.TestCase):
                          "  - RelativeFilePath: chain.exe", f"PackageVersion: {version}"]:
                 self.assertIn(line, text.splitlines())
             self.assertIn(hashlib.sha256(archive.read_bytes()).hexdigest().upper(), text)
-            self.assertIn(f"/releases/download/v{version}-windows/{archive.name}", text)
+            self.assertIn(f"/releases/download/v{version}/{archive.name}", text)
 
 
 if __name__ == "__main__":

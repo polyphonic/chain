@@ -23,6 +23,7 @@ const entry = {
   ],
 };
 const sha = "a".repeat(64);
+const windows = "c".repeat(64);
 const source = "b".repeat(64);
 const author = { login: "maintainer" };
 
@@ -46,8 +47,8 @@ test("only published entries reach the public site", () => {
   );
 });
 
-test("the signed tag binds both archives to the reviewed copy, title, publisher and exact assets", () => {
-  const { body, tag, names, title } = render(entry, sha, source);
+test("the signed tag binds all three archives to the reviewed copy, title, publisher and exact assets", () => {
+  const { body, tag, names, title } = render(entry, sha, source, windows);
   assert.ok(body.includes(entry.paragraphs[0]));
   assert.ok(tag.includes(source) && tag.includes(sha));
   const remote = {
@@ -69,11 +70,15 @@ test("the signed tag binds both archives to the reviewed copy, title, publisher 
       entry,
       sha,
       source,
+      windows,
       { ...remote, ...changes },
       message,
       author.login
     );
   verify({});
+  assert.equal(names.length, 6);
+  assert.ok(tag.includes(`${windows}  chain-${entry.version}-windows-x64.zip`));
+  assert.throws(() => verify({}, tag.replace(windows, sha)));
   for (const changes of [
     { name: "Other" },
     { author: { login: "other" } },
@@ -93,7 +98,7 @@ test("the signed tag binds both archives to the reviewed copy, title, publisher 
     assert.throws(() => verify(changes));
   }
   assert.throws(() => verify({}, tag.replace(source, sha)));
-  assert.throws(() => render({ ...entry, status: "preview" }, sha, source));
+  assert.throws(() => render({ ...entry, status: "preview" }, sha, source, windows));
 });
 
 test("sign-off shows the notes before staging and rejects a reused Apple build", (ctx) => {
@@ -123,7 +128,7 @@ test("sign-off shows the notes before staging and rejects a reused Apple build",
     build: 14,
   });
   const build = join(root, "scripts/build-signed.py");
-  for (const suffix of [".tgz", "-source.tar.gz"]) {
+  for (const suffix of [".tgz", "-source.tar.gz", "-windows-x64.zip"]) {
     writeFileSync(
       join(root, `chain-${version}${suffix}`),
       `test fixture ${suffix}`

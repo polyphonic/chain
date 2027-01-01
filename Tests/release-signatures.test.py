@@ -29,6 +29,11 @@ class ReleaseSignatures(unittest.TestCase):
         self.archive = self.assets / 'chain-1.2.3-test.1.tgz'
         self.archive.write_bytes(b'synthetic package')
         self.digest = hashlib.sha256(self.archive.read_bytes()).hexdigest()
+        self.source = self.assets / 'chain-1.2.3-test.1-source.tar.gz'
+        self.windows = self.assets / 'chain-1.2.3-test.1-windows-x64.zip'
+        self.source.write_bytes(b'synthetic source')
+        self.windows.write_bytes(b'synthetic windows')
+        self.digests = [hashlib.sha256(p.read_bytes()).hexdigest() for p in (self.source, self.windows)]
         self.manifest = self.assets / 'SHA256SUMS'
         self.pgp = self.assets / 'SHA256SUMS.asc'
         self.ml = self.assets / 'SHA256SUMS.ml-dsa-87'
@@ -56,19 +61,18 @@ class ReleaseSignatures(unittest.TestCase):
                             '--passphrase', '', *args)
 
     def sign(self, digest=None, success=True):
-        self.command('node', self.script, 'sign', self.assets, digest or self.digest, self.private, success=success)
+        self.command('node', self.script, 'sign', self.assets, digest or self.digest, *self.digests, self.private, success=success)
 
     def verify(self, success):
         self.command('node', self.script, 'verify', self.assets, success=success)
 
-    def test_windows_signatures_are_specific_to_the_zip(self):
-        archive = self.assets / 'chain-1.2.3-test.1-windows-x64.zip'
-        archive.write_bytes(self.archive.read_bytes())
-        self.command('node', self.script, 'sign-windows', self.assets, self.digest, self.private)
-        self.command('node', self.script, 'verify-windows', self.assets)
-        self.command('node', self.script, 'verify', self.assets, success=False)
-        archive.write_bytes(b'changed')
-        self.command('node', self.script, 'verify-windows', self.assets, success=False)
+    def test_requires_all_reviewed_digests(self):
+        for i in range(2):
+            original = self.digests[i]
+            self.digests[i] = '0' * 64
+            self.sign(success=False)
+            self.assertFalse(self.manifest.exists())
+            self.digests[i] = original
 
     def test_signs_only_the_reviewed_digest_and_preserves_existing_signatures(self):
         self.sign('0' * 64, success=False)
@@ -77,7 +81,9 @@ class ReleaseSignatures(unittest.TestCase):
         self.private.chmod(0o600)
         self.assertFalse(self.manifest.exists())
         self.sign()
-        self.assertEqual(self.manifest.read_text(), f'{self.digest}  {self.archive.name}\n')
+        self.assertEqual(self.manifest.read_text(), ''.join(
+            f'{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.name}\n'
+            for p in (self.archive, self.source, self.windows)))
         self.sign(success=False)
         self.verify(True)
         self.gpg('--verify', self.pgp, self.manifest)
@@ -86,7 +92,7 @@ class ReleaseSignatures(unittest.TestCase):
 
     def test_requires_both_signatures_exact_name_and_unmodified_bytes(self):
         self.sign()
-        for path in (self.archive, self.manifest, self.pgp, self.ml):
+        for path in (self.archive, self.source, self.windows, self.manifest, self.pgp, self.ml):
             with self.subTest(path=path.name):
                 original = path.read_bytes()
                 path.unlink()
