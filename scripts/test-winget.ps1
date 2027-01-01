@@ -41,7 +41,12 @@ if (!(Test-Path "$install/opentui.dll")) { throw 'Missing OpenTUI runtime' }
 $env:Path = [Environment]::GetEnvironmentVariable('Path', 'User') + ';' + $env:Path
 $command = (Get-Command chain.exe -CommandType Application).Source
 if ($command -ne "$install\chain.exe") { throw "Unexpected command location: $command" }
-$installed = pwsh -NoProfile -Command 'chain --version'
+$installed = (pwsh -NoProfile -Command 'chain --version') -join "`n"
 if ($installed -ne $version) { throw "Expected $version, installed $installed" }
 Write-Host "Installed chain $installed via $command"
-chain engine self-test --require-rust
+$result = chain engine self-test --require-rust
+Write-Host $result
+$report = $result | ConvertFrom-Json
+if ($report.engine -ne 'rust' -or $report.passed -ne $true -or $report.vectors -lt 18) {
+    throw 'The installed Rust engine did not pass the required self-test vectors'
+}

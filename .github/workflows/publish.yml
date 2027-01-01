@@ -1,19 +1,24 @@
 name: Publish the Chain CLI to npm, Homebrew and WinGet
+run-name: Chain CLI (${{ inputs.channel }})${{ inputs.channel != 'macos' && inputs.submit_winget && ' + WinGet PR' || '' }}
 on:
   workflow_dispatch:
     inputs:
       channel:
         description: Release channel
         type: choice
-        options: [macos, winget]
-        default: macos
+        options: [all, macos, winget]
+        default: all
       submit_winget:
-        description: Open a WinGet PR after verification
+        description: Open a Microsoft PR after the Windows install test (all or winget)
         type: boolean
         default: false
       sha256:
-        description: SHA-256 of the reviewed macOS tarball or Windows ZIP
+        description: Reviewed SHA-256 of the macOS tarball (Windows ZIP for winget only)
         required: true
+        type: string
+      windows_sha256:
+        description: Reviewed Windows ZIP SHA-256 (required when channel is all)
+        required: false
         type: string
 
 permissions: {}
@@ -23,7 +28,7 @@ concurrency:
 
 jobs:
   verify:
-    if: inputs.channel == 'macos' && github.repository == 'polyphonic/chain' && github.ref == 'refs/heads/production' && github.ref_protected
+    if: (inputs.channel == 'all' || inputs.channel == 'macos') && github.repository == 'polyphonic/chain' && github.ref == 'refs/heads/production' && github.ref_protected
     runs-on: macos-15
     timeout-minutes: 20
     permissions:
@@ -96,8 +101,12 @@ jobs:
           retention-days: 1
 
   stage:
-    needs: verify
-    if: github.actor == vars.RELEASE_OPERATOR && github.triggering_actor == vars.RELEASE_OPERATOR
+    needs: [verify, validate-winget]
+    # A skipped Windows job is expected for macos. Check every required result explicitly.
+    if: >-
+      needs.verify.result == 'success' && !cancelled() &&
+      (inputs.channel == 'macos' || (inputs.channel == 'all' && needs.validate-winget.result == 'success')) &&
+      github.actor == vars.RELEASE_OPERATOR && github.triggering_actor == vars.RELEASE_OPERATOR
     environment: npm
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -133,7 +142,9 @@ jobs:
 
   homebrew:
     needs: [verify, stage]
-    if: github.actor == vars.RELEASE_OPERATOR && github.triggering_actor == vars.RELEASE_OPERATOR
+    if: >-
+      needs.verify.result == 'success' && needs.stage.result == 'success' && !cancelled() &&
+      github.actor == vars.RELEASE_OPERATOR && github.triggering_actor == vars.RELEASE_OPERATOR
     environment: homebrew
     runs-on: ubuntu-24.04
     timeout-minutes: 35
@@ -193,8 +204,9 @@ jobs:
 
   winget:
     outputs:
+      artifact: ${{ steps.manifests.outputs.artifact-id }}
       version: ${{ steps.windows.outputs.version }}
-    if: inputs.channel == 'winget' && github.repository == 'polyphonic/chain' && github.ref == 'refs/heads/production' && github.ref_protected
+    if: (inputs.channel == 'all' || inputs.channel == 'winget') && github.repository == 'polyphonic/chain' && github.ref == 'refs/heads/production' && github.ref_protected
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -218,15 +230,20 @@ jobs:
         name: Verify the unified release and generate WinGet manifests
         env:
           GH_TOKEN: ${{ github.token }}
-          EXPECTED: ${{ inputs.sha256 }}
+          EXPECTED: ${{ inputs.channel == 'winget' && inputs.sha256 || inputs.windows_sha256 }}
           RELEASE_OPERATOR: ${{ vars.RELEASE_OPERATOR }}
           RELEASE_GIT_FINGERPRINT: ${{ vars.RELEASE_GIT_FINGERPRINT }}
         run: |
+          [[ "$EXPECTED" =~ ^[0-9a-f]{64}$ ]] || {
+            echo "::error::Supply the reviewed Windows ZIP SHA-256 in windows_sha256 for all, or sha256 for winget."
+            exit 1
+          }
           bash scripts/verify-published-release.sh winget
           unset GH_TOKEN
           echo "version=$(node -p 'require("./package.json").version')" >> "$GITHUB_OUTPUT"
           python3 scripts/winget.py "$RUNNER_TEMP/chain-release"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+      - id: manifests
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: winget-manifests
           path: ${{ runner.temp }}/chain-release/manifests
@@ -244,14 +261,18 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
-          name: winget-manifests
+          artifact-ids: ${{ needs.winget.outputs.artifact }}
+          merge-multiple: true
           path: manifests
       - name: Validate the manifests and test a clean CLI install
         run: ./scripts/test-winget.ps1 -Manifests manifests
 
   submit-winget:
-    needs: [winget, validate-winget]
-    if: inputs.submit_winget && github.actor == vars.RELEASE_OPERATOR && github.triggering_actor == vars.RELEASE_OPERATOR
+    needs: [verify, winget, validate-winget]
+    if: >-
+      inputs.submit_winget && !cancelled() && needs.winget.result == 'success' && needs.validate-winget.result == 'success' &&
+      (inputs.channel == 'winget' || (inputs.channel == 'all' && needs.verify.result == 'success')) &&
+      github.actor == vars.RELEASE_OPERATOR && github.triggering_actor == vars.RELEASE_OPERATOR
     environment: winget
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -259,7 +280,8 @@ jobs:
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
-          name: winget-manifests
+          artifact-ids: ${{ needs.winget.outputs.artifact }}
+          merge-multiple: true
           path: manifests
       - name: Submit the manifests to microsoft/winget-pkgs
         env:
@@ -268,24 +290,38 @@ jobs:
           RELEASE_OPERATOR: ${{ vars.RELEASE_OPERATOR }}
         run: |
           set -euo pipefail
-          : "${GH_TOKEN:?Configure WINGET_TOKEN for the release operator's WinGet fork}"
+          : "${GH_TOKEN:?Configure WINGET_TOKEN for the WinGet fork of the release operator}"
           [[ "$(gh api user --jq .login)" == "$RELEASE_OPERATOR" ]]
           fork="$RELEASE_OPERATOR/winget-pkgs"
           upstream=microsoft/winget-pkgs
           branch="chain-$version-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
           path="manifests/p/Polyphonic/Chain/$version"
           [[ "$(gh api "repos/$fork" --jq .parent.full_name)" == "$upstream" ]]
-          [[ "$(gh pr list -R "$upstream" --search "Polyphonic.Chain $version in:title" --json number --jq length)" == 0 ]]
-          head=$(gh api "repos/$upstream/git/ref/heads/master" --jq .object.sha)
+          [[ "$(gh pr list -R "$upstream" --state open --search "Polyphonic.Chain $version in:title" --json number --jq length)" == 0 ]]
+          catalog=$(gh api graphql -f query='query($package: String!, $version: String!) {
+            repository(owner: "microsoft", name: "winget-pkgs") {
+              ref(qualifiedName: "refs/heads/master") { target { oid } }
+              package: object(expression: $package) { __typename }
+              version: object(expression: $version) { __typename }
+            }
+          }' -f package="master:${path%/*}" -f version="master:$path" --jq '.data.repository')
+          head=$(jq -er '.ref.target.oid' <<< "$catalog")
+          if jq -e '.version != null' <<< "$catalog" >/dev/null; then
+            echo "::error::Polyphonic.Chain $version is already in the WinGet catalog."
+            exit 1
+          fi
+          title="New package: Polyphonic.Chain version $version"
+          if jq -e '.package != null' <<< "$catalog" >/dev/null; then
+            title="Update: Polyphonic.Chain to $version"
+          fi
           files=$(for file in "$path"/*.yaml; do
             jq -nc --arg path "$file" --arg contents "$(base64 -w0 "$file")" '{path:$path,contents:$contents}'
           done | jq -s '.')
           [[ "$(jq length <<< "$files")" == 3 ]]
           gh api "repos/$fork/git/refs" -f ref="refs/heads/$branch" -f sha="$head"
           query='mutation($input:CreateCommitOnBranchInput!){createCommitOnBranch(input:$input){commit{oid}}}'
-          title="Polyphonic.Chain version $version"
           jq -n --arg query "$query" --arg repo "$fork" --arg branch "$branch" --arg head "$head" --arg title "$title" --argjson files "$files" \
             '{query:$query,variables:{input:{branch:{repositoryNameWithOwner:$repo,branchName:$branch},expectedHeadOid:$head,message:{headline:$title},fileChanges:{additions:$files}}}}' |
             gh api graphql --input -
           gh pr create -R "$upstream" --head "$RELEASE_OPERATOR:$branch" --base master --title "$title" \
-            --body "Chain for Windows x64 (moniker: chain). Release: https://github.com/polyphonic/chain/releases/tag/v$version" >> "$GITHUB_STEP_SUMMARY"
+            --body "Chain CLI for Windows x64 (moniker: chain). [Release](https://github.com/polyphonic/chain/releases/tag/v$version). [Windows validation and install test]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID) checked the command on PATH, its version and the Rust engine." >> "$GITHUB_STEP_SUMMARY"
