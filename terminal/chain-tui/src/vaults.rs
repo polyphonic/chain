@@ -930,8 +930,13 @@ fn tools(store: &mut Store, id: Uuid, quick: &mut Quick) -> io::Result<()> {
             continue;
         }
         if action == "j" {
-            let agent = prompt("Exact agent launcher name: ")?;
             let access = store.access(id, &session)?;
+            #[cfg(windows)]
+            if !access.agent_access(&session)?.active() {
+                notice!("Agent access is off or paused. Use chain help agent access to review the device and vault settings.");
+                continue;
+            }
+            let agent = prompt("Exact agent launcher name: ")?;
             #[cfg(target_os = "macos")]
             let share = access.share(&session, &agent, sharing::agent_policy()?)?;
             #[cfg(not(target_os = "macos"))]

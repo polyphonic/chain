@@ -244,6 +244,8 @@ struct Window<'a> {
     stop: &'a super::TerminalInterrupt,
     end: Instant,
     closed: bool,
+    #[cfg(windows)]
+    size: (u16, u16),
     screen: crate::terminal::Session,
     command: String,
 }
@@ -295,6 +297,9 @@ impl Consent for Window<'_> {
         }
         if event::poll(Duration::from_millis(1))? {
             match event::read()? {
+                // ConPTY repeats the existing size on entry to the alternate screen.
+                #[cfg(windows)]
+                Event::Resize(w, h) if self.size == (w, h) && terminal::size()? == self.size => (),
                 Event::FocusLost | Event::Key(_) | Event::Resize(_, _) | Event::Paste(_) => {
                     self.closed = true;
                     return Err(denied());
@@ -415,6 +420,8 @@ fn serve_window(
         stop: &stop,
         end: Instant::now() + Duration::from_secs(300),
         closed: false,
+        #[cfg(windows)]
+        size: terminal::size()?,
         screen,
         command,
     };

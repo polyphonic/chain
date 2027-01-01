@@ -42,6 +42,9 @@ class WindowsTerminal(unittest.TestCase):
         self.assertIn("--links", help_text("key", "list"))
         self.assertIn("--link", help_text("key", "sign"))
         self.assertIn("git commit", names)
+        self.assertIn("agent access", names)
+        for text in ("--device", "--db", "resume", "pause"):
+            self.assertIn(text, help_text("agent", "access"))
         git = help_text("git", "commit")
         for text in ("--key", "--file", "hooks", "ALLOW", "120 UTF-8 bytes"):
             self.assertIn(text, git)
@@ -144,6 +147,61 @@ class WindowsTerminal(unittest.TestCase):
         expect("Key file path", master + "\r")
         expect(marker, "\r")
         return terminal, expect, capture
+
+    def test_agent_switches_require_a_fresh_review(self):
+        root, home, file, master, secret, db = self.fixture()
+        catalog = Path(home) / "vault-catalog.json"
+        vault = json.loads(catalog.read_bytes())["entries"][0]["id"]
+        before = Path(file).read_bytes()
+
+        def device(action):
+            return json.loads(subprocess.check_output([BIN, "agent", "access", action, "--device"],
+                env=dict(os.environ, CHAIN_HOME=home), stdin=subprocess.DEVNULL, timeout=10))["paused"]
+
+        def access(action, mode="ok"):
+            args = ["agent", "access", action]
+            if action == "resume":
+                args.append("--device")
+            args.extend(["--db", vault])
+            result = subprocess.run([BIN, *args], env=dict(os.environ, CHAIN_HOME=home), capture_output=True,
+                                    input=b"ALLOW\r", timeout=10)
+            self.assertTrue(result.returncode and not result.stdout)
+            ui, expect, capture = self.terminal(home, *args)
+            try:
+                expect("Master password:")
+                expect("Key file path", ("wrong" if mode == "wrong" else master) + "\r")
+                if mode in ("wrong", "queued"):
+                    expect("Check agent access status", "\rALLOW\r" if mode == "queued" else "\r")
+                    return
+                if action == "status":
+                    expect('"active":', "\r")
+                else:
+                    expect("Type ALLOW", "\r")
+                    if mode == "stale":
+                        self.assertTrue(device("pause"))
+                    if mode != "ok":
+                        expect("Check agent access status", "\x1b" if mode == "cancel" else "ALLOW\r")
+                        return
+                    expect('"active":', "ALLOW\r")
+                return tuple(f'"{key}":true' in capture() for key in ("enabled","paused","active"))
+            finally:
+                self.assertFalse(master in capture() or secret in capture())
+                ui.close(True)
+
+        self.assertEqual(access("status"), (False,False,False))
+        access("enable","cancel")
+        access("enable","queued")
+        self.assertEqual(access("status"), (False,False,False))
+        self.assertEqual(access("enable"), (True,False,True))
+        self.assertTrue(device("pause"))
+        access("resume","wrong")
+        access("resume","stale")
+        self.assertTrue(device("status"))
+        self.assertEqual(access("disable"), (False,True,False))
+        self.assertEqual(access("enable"), (True,True,False))
+        self.assertEqual(access("resume"), (True,False,True))
+        self.assertFalse(device("status"))
+        self.assertTrue(Path(file).read_bytes() == before)
 
     def test_keepass_terminal_preferences_survive_restart(self):
         _, home, file, master, _, _ = self.fixture()

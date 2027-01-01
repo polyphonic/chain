@@ -151,6 +151,16 @@ impl Entry {
 #[serde(deny_unknown_fields)]
 pub struct Catalog {
     pub version: u8,
+    // Former Windows sharing windows reparse this strict schema before
+    // disclosing each field. An explicit pause must also stop those readers.
+    #[cfg(windows)]
+    #[serde(
+        default,
+        rename = "windowsAgentPause",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "pause_token"
+    )]
+    windows_agent_pause: Option<Pause>,
     pub selected: Option<Uuid>,
     /// Explicit startup preference, independent of last selection and CLI scope.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -160,10 +170,33 @@ pub struct Catalog {
     pub hidden_apple: Vec<Location>,
     pub entries: Vec<Entry>,
 }
+#[cfg(windows)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Pause {
+    revision: Uuid,
+    registrations: Vec<Uuid>,
+}
+#[cfg(windows)]
+fn pause_token<'de, D: serde::Deserializer<'de>>(de: D) -> Result<Option<Pause>, D::Error> {
+    let value = Pause::deserialize(de)?;
+    if value.revision.is_nil()
+        || value.registrations.len() > 256
+        || value
+            .registrations
+            .windows(2)
+            .any(|pair| pair[0] >= pair[1])
+    {
+        return Err(serde::de::Error::custom("Invalid pause token"));
+    }
+    Ok(Some(value))
+}
 impl Default for Catalog {
     fn default() -> Self {
         Self {
             version: 1,
+            #[cfg(windows)]
+            windows_agent_pause: None,
             selected: None,
             startup: None,
             hidden_apple: Vec::new(),
@@ -172,6 +205,13 @@ impl Default for Catalog {
     }
 }
 impl Catalog {
+    #[cfg(windows)]
+    pub(crate) fn pause_revision(&self) -> Option<Uuid> {
+        self.windows_agent_pause
+            .as_ref()
+            .map(|pause| pause.revision)
+    }
+
     pub fn validate(&self) -> io::Result<()> {
         let mut ids = std::collections::HashSet::new();
         if self.version != 1 || self.entries.len() > 256 {
@@ -326,6 +366,85 @@ pub struct Store {
     pub catalog: Catalog,
 }
 impl Store {
+    #[cfg(windows)]
+    pub fn agent_pause(&self) -> Option<Uuid> {
+        self.catalog.pause_revision()
+    }
+
+    /// A second pause cancels any pending review without expanding the set of
+    /// registrations that can authorize resume.
+    #[cfg(windows)]
+    pub fn pause_agents(&mut self) -> io::Result<()> {
+        let registrations = match &self.catalog.windows_agent_pause {
+            Some(previous) => previous.registrations.clone(),
+            None => {
+                let mut ids: Vec<_> = self
+                    .catalog
+                    .entries
+                    .iter()
+                    .filter(|e| matches!(e.location, Location::Kdbx { .. }))
+                    .map(|e| e.id)
+                    .collect();
+                ids.sort_unstable();
+                ids
+            }
+        };
+        self.set_pause(
+            Some(Pause {
+                revision: Uuid::new_v4(),
+                registrations,
+            }),
+            || true,
+        )
+    }
+
+    /// If the catalog was empty, or the last original registration has been
+    /// removed, no original sharing window can still satisfy its binding.
+    #[cfg(windows)]
+    pub fn can_resume_agents(&self, vault: Uuid) -> bool {
+        self.catalog
+            .windows_agent_pause
+            .as_ref()
+            .is_some_and(|pause| {
+                let prior = |id| pause.registrations.binary_search(&id).is_ok();
+                prior(vault) || !self.catalog.entries.iter().any(|e| prior(e.id))
+            })
+    }
+
+    #[cfg(windows)]
+    pub fn resume_agents(
+        &mut self,
+        vault: Uuid,
+        session: &crate::kdbx::Session,
+        expected: Uuid,
+        current: impl Fn() -> bool,
+    ) -> io::Result<()> {
+        if self.agent_pause() != Some(expected) || !self.can_resume_agents(vault) || !current() {
+            return Err(invalid("Review the current agent pause"));
+        }
+        let access = self.access(vault, session)?;
+        access.owner_read(session, "authentication", None, || {
+            self.set_pause(None, current)
+        })
+    }
+
+    #[cfg(windows)]
+    fn set_pause(&mut self, value: Option<Pause>, current: impl Fn() -> bool) -> io::Result<()> {
+        let _guard = self.lock_current()?;
+        // A settings action must never persist unrelated pending catalog edits.
+        let original = self
+            .original
+            .as_ref()
+            .map(|bytes| serde_json::from_slice::<Catalog>(bytes))
+            .transpose()?
+            .unwrap_or_default();
+        if self.catalog != original || !current() {
+            return Err(invalid("Save catalog edits before changing agent access"));
+        }
+        self.catalog.windows_agent_pause = value;
+        self.persist().inspect_err(|_| self.catalog = original)
+    }
+
     pub fn open(directory: &Path) -> io::Result<Self> {
         files::private_dir(directory)?;
         let path = directory.join("vault-catalog.json");

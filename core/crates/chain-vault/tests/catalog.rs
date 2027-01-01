@@ -1,4 +1,6 @@
 mod common;
+#[cfg(windows)]
+mod windows_agents;
 
 use chain_vault::catalog::{Location, Store};
 use common::password;
@@ -574,9 +576,14 @@ fn exact_field_grants_stay_with_the_authenticated_device_catalog() {
         .join(vault.to_string())
         .join("grants.json");
     let saved = fs::read_to_string(&permissions).unwrap();
-    assert!(saved.starts_with(r#"{"version":1,"#));
-    for replacement in ["", r#""version":2,"#] {
-        let unsupported = saved.replacen(r#""version":1,"#, replacement, 1);
+    let version = if cfg!(windows) {
+        r#""version":2,"#
+    } else {
+        r#""version":1,"#
+    };
+    assert!(saved.starts_with(&format!("{{{version}")));
+    for replacement in ["", r#""version":3,"#] {
+        let unsupported = saved.replacen(version, replacement, 1);
         fs::write(&permissions, unsupported).unwrap();
         assert!(access.list(&session).is_err());
     }

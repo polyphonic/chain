@@ -3,6 +3,8 @@
 use super::*;
 use crate::vaults::sharing::PipeOutput;
 mod git;
+mod policy;
+pub(crate) use policy::agent_access;
 mod peer;
 mod signers;
 mod ssh;
@@ -241,25 +243,27 @@ fn owner(
     console: &Console,
     file: PathBuf,
 ) -> io::Result<(chain_vault::access::Access, kdbx::Session)> {
-    let key = {
-        let password = console.hidden("Master password: ")?;
-        let factor = console.hidden(if password.is_empty() {
-            "Key file path (required): "
-        } else {
-            "Key file path, or Enter for none: "
-        })?;
-        if !factor.is_empty() && !local(&factor) {
-            return Err(denied());
-        }
-        kdbx::unlock_key(
-            &password,
-            (!factor.is_empty()).then(|| Path::new(factor.as_str())),
-        )?
-    };
+    let key = console_factors(console)?;
     let mut store = Store::open(&catalog::default_directory()?)?;
     let (vault, session) = open(&mut store, file, key)?;
     let access = store.access(vault, &session)?;
     Ok((access, session))
+}
+
+fn console_factors(console: &Console) -> io::Result<kdbx::DatabaseKey> {
+    let password = console.hidden("Master password: ")?;
+    let factor = console.hidden(if password.is_empty() {
+        "Key file path (required): "
+    } else {
+        "Key file path, or Enter for none: "
+    })?;
+    if !factor.is_empty() && !local(&factor) {
+        return Err(denied());
+    }
+    kdbx::unlock_key(
+        &password,
+        (!factor.is_empty()).then(|| Path::new(factor.as_str())),
+    )
 }
 
 fn unlock(console: &Console, file: PathBuf, id: Uuid) -> io::Result<Backup> {

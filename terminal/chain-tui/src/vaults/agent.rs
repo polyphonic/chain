@@ -12,6 +12,9 @@ fn invalid() -> io::Error {
 }
 
 pub(crate) fn command(args: &[OsString]) -> io::Result<()> {
+    if args.first().is_some_and(|s| s == "access") {
+        return super::command::agent_access(&args[1..]);
+    }
     let words = args
         .iter()
         .map(|arg| arg.to_str().map(str::to_owned).ok_or_else(invalid))

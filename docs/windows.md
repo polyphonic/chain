@@ -80,7 +80,24 @@ Each vault has its own Recycle Bin. In the KeePass library, press `3`, open an i
 
 Use `db recycle-bin list FILE` or `db list FILE --recycle-bin`. Restore and permanent deletion require the item ID and the revision you reviewed. Permanent deletion also requires `--yes`. Existing scripts can keep using `trash` and `--trash`.
 
-For KeePass, open an item’s actions and choose **Grant one field to an agent**. The grant lasts 1 to 1,440 minutes. Each sharing window lasts at most five minutes. For **Ask on each read**, enable Windows Hello quick unlock in the same terminal session first. Press F2, choose **Open agent sharing window** and enter the same launcher name. Use `chain-tui.exe mcp --db UUID --agent NAME` in the launcher. Adding `--no-prompt` denies reads that need approval. Review or revoke grants under **Agent access**.
+### Control agent access
+
+Vaults start with agent access off. Run `chain vault list` and use the registration ID or alias in place of `work`:
+
+```powershell
+chain agent access status --device
+chain agent access enable --db work
+chain agent access status --db work
+chain agent access disable --db work
+```
+
+Unlock the vault and type `ALLOW` to change its setting. Disabling a vault stops reads and keeps its grants. After enabling it again, open a new sharing window.
+
+Use `chain agent access pause --device` to stop requests across this Windows account’s catalog, even while locked. If you set `CHAIN_HOME`, the pause covers only that catalog. To resume, run `chain agent access resume --device --db work` and type `ALLOW` after unlocking a vault that was registered when you paused. If none remain, use a current registration. This restores access for all enabled vaults. Open field sharing windows can use their remaining time.
+
+Use the current app and CLI together. Older versions can’t open the catalog during a pause. Once you change a vault’s switch or save updated permissions, older versions can’t read that vault’s permissions or carry them forward during edits. The KeePass format stays the same.
+
+To share a field, open an item’s actions and choose **Grant one field to an agent**. The grant lasts 1 to 1,440 minutes. Each sharing window lasts at most five minutes. For **Ask on each read**, enable Windows Hello quick unlock in the same terminal session first. Press F2, choose **Open agent sharing window** and enter the same launcher name. Use `chain-tui.exe mcp --db UUID --agent NAME` in the launcher. Adding `--no-prompt` denies reads that need approval. Review or revoke grants under **Agent access**.
 
 For `db clip`, leave the CLI running until the copy expires. Chain asks Windows to exclude the copy from clipboard history. Before clearing the clipboard, Chain checks the owner and a marker unique to that copy. Copying something else replaces the marker. Crashes, forced termination or a busy clipboard can prevent cleanup.
 

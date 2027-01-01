@@ -450,6 +450,10 @@ const PORTABLE: &[Section] = &[KDBX,
             .note("Choose opencode, claude, cursor or vscode. The preview uses the registered UUID and absolute executable path. Set permissions and open a sharing window in the terminal.")
             .example("chain agent config --db work --agent build --client opencode"),
         #[cfg(windows)]
+        cmd("agent access", "((status|enable|disable) --db UUID|ALIAS | (status|pause) --device | resume --device --db UUID|ALIAS)", "Control agent access for one vault or pause this Windows catalog")
+            .note("New vaults start with access off. Pause works while locked. To resume for all enabled vaults, unlock a vault registered before the pause. If none remain, use a current registration. Earlier versions cannot open a paused catalog or read updated permissions.")
+            .example("chain agent access enable --db work"),
+        #[cfg(windows)]
         cmd("agent config", "--db UUID|ALIAS --agent NAME --client CLIENT [--no-prompt]", "Print an MCP server configuration")
             .note("Clients: opencode, claude, cursor, vscode. The preview uses the vault UUID. It grants no access and never edits client settings."),
         #[cfg(windows)]
