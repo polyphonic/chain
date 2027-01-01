@@ -26,6 +26,46 @@ pub(crate) struct Backups {
 }
 
 impl Backups {
+    // Apple writes "Title YYYY-MM-DDTHH-MM-SSZ-NONCE.SOURCE.kind.kdbx".
+    // Older copies and the CLI use "SOURCE.UUID.kind.kdbx". Reject arbitrary
+    // siblings before they can enter either recovery or retention.
+    pub(crate) fn source_id(name: &str) -> Option<Uuid> {
+        let mut parts = name.split('.');
+        let first = parts.next()?;
+        let second = parts.next()?;
+        if !matches!(
+            parts.next()?,
+            "backup" | "snapshot" | "external" | "edited" | "archived"
+        ) || parts.next()? != "kdbx"
+            || parts.next().is_some()
+            || second.len() != 36
+        {
+            return None;
+        }
+        let token = Uuid::parse_str(second).ok()?;
+        if first.len() == 36 {
+            if let Ok(source) = Uuid::parse_str(first) {
+                return Some(source);
+            }
+        }
+        let (title, stamp) = first.rsplit_once(' ')?;
+        let pattern = b"0000-00-00T00-00-00Z-XXXXXXXX";
+        if title.is_empty()
+            || stamp.len() != pattern.len()
+            || !stamp
+                .bytes()
+                .zip(pattern)
+                .all(|(byte, &expected)| match expected {
+                    b'0' => byte.is_ascii_digit(),
+                    b'X' => byte.is_ascii_hexdigit() && !byte.is_ascii_lowercase(),
+                    other => byte == other,
+                })
+        {
+            return None;
+        }
+        Some(token)
+    }
+
     pub(crate) fn new(home: &Path, source: Uuid) -> Self {
         Self {
             folder: home.join("Backups").join("KeePass"),
@@ -44,24 +84,13 @@ impl Backups {
 
     pub(crate) fn versions(&self) -> io::Result<Vec<PathBuf>> {
         self.prepare()?;
-        let prefix = format!("{}.", self.source.to_string().to_uppercase());
         let mut found = Vec::new();
         for entry in fs::read_dir(&self.folder)? {
             let entry = entry?;
             let name = entry.file_name();
-            let Some(rest) = name.to_str().and_then(|s| s.strip_prefix(&prefix)) else {
-                continue;
-            };
-            let Some(id) = rest
-                .strip_suffix(".backup.kdbx")
-                .or_else(|| rest.strip_suffix(".snapshot.kdbx"))
-                .or_else(|| rest.strip_suffix(".external.kdbx"))
-                .or_else(|| rest.strip_suffix(".edited.kdbx"))
-                .or_else(|| rest.strip_suffix(".archived.kdbx"))
-            else {
-                continue;
-            };
-            if id.len() != 36 || Uuid::parse_str(id).is_err() || !entry.file_type()?.is_file() {
+            if name.to_str().and_then(Self::source_id) != Some(self.source)
+                || !entry.file_type()?.is_file()
+            {
                 continue;
             }
             let meta = entry.metadata()?;
@@ -117,6 +146,30 @@ impl Backups {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn apple_dated_copies_belong_only_to_the_embedded_source() {
+        let home = tempfile::tempdir().unwrap();
+        let id = Uuid::new_v4();
+        let copies = Backups::new(home.path(), id);
+        copies.prepare().unwrap();
+        let name = format!("Test Vault 2026-12-30T08-51-32Z-3AB0CDEF.{id}.snapshot.kdbx");
+        let path = copies.folder.join(&name);
+        fs::write(&path, b"fixture").unwrap();
+        for bad in [
+            name.replace("3AB0CDEF", "invalid!"),
+            name.replace("Z-", "-"),
+            name.replace("snapshot", "extra.snapshot"),
+            format!("Work.{id}.backup.kdbx"),
+        ] {
+            fs::write(copies.folder.join(bad), b"other").unwrap();
+        }
+        assert_eq!(copies.versions().unwrap(), vec![path]);
+        assert!(Backups::new(home.path(), Uuid::new_v4())
+            .versions()
+            .unwrap()
+            .is_empty());
+    }
+
     #[test]
     fn rotation_is_bound_to_root_and_path_and_leaves_conflicts_and_snapshots() {
         let dir = tempfile::tempdir().unwrap();

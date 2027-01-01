@@ -9,6 +9,78 @@ const DESCRIPTOR: &str = "chain.v1.keepass.record";
 const REVISION: &str = "chain.v1.revision";
 
 #[test]
+fn native_logins_can_be_archived_and_recycled_without_preparing_the_database() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("native.kdbx");
+    let master = common::password();
+    let factors = || key(&master, None).unwrap();
+    let mut db = Database::new();
+    db.meta.recyclebin_enabled = Some(true);
+    let mut native = |name: &str| {
+        let mut root = db.root_mut();
+        let mut group = root.add_group();
+        group.name = name.into();
+        let id = group.id();
+        let mut entry = group.add_entry();
+        entry.set_unprotected("Title", name);
+        entry.set_protected("Password", common::password());
+        entry.history = Some(Default::default());
+        (id, entry.id())
+    };
+    let (archive, first) = native("Archive");
+    let (bin, second) = native("Recycle Bin");
+    db.save(&mut fs::File::create(&path).unwrap(), factors())
+        .unwrap();
+    let original = fs::read(&path).unwrap();
+    let open = || Session::open(&path, factors(), None).unwrap();
+    let read = || Database::open(&mut fs::File::open(&path).unwrap(), factors()).unwrap();
+    let mut session = open();
+    let a = session.password_revision(first.uuid()).unwrap();
+    let b = session.password_revision(second.uuid()).unwrap();
+    assert!(fs::read(&path).unwrap() == original);
+    let archived = session
+        .transition(first.uuid(), &a, Action::Archive)
+        .unwrap();
+    session.save_in(dir.path(), None).unwrap();
+    let after = read();
+    assert_ne!(after.entry(first).unwrap().parent().id(), archive);
+    assert!(after.recycle_bin().is_none());
+    let untouched = after.entry(second).unwrap();
+    assert_eq!(untouched.parent().id(), bin);
+    assert!(!untouched.fields.contains_key(DESCRIPTOR));
+    assert!(!untouched.custom_data.contains_key(REVISION));
+    assert!(untouched.history == db.entry(second).unwrap().history);
+
+    let mut session = open();
+    let deleted = session
+        .transition(second.uuid(), &b, Action::Trash)
+        .unwrap();
+    session.save_in(dir.path(), None).unwrap();
+    let after = read();
+    let actual = after.recycle_bin().unwrap().id();
+    assert_ne!(actual, bin);
+    assert_eq!(after.entry(second).unwrap().parent().id(), actual);
+    let mut session = open();
+    session
+        .transition(second.uuid(), &deleted, Action::Restore)
+        .unwrap();
+    session
+        .transition(first.uuid(), &archived, Action::Unarchive)
+        .unwrap();
+    session.save_in(dir.path(), None).unwrap();
+    let restored = read();
+    for (group, id) in [(archive, first), (bin, second)] {
+        let entry = restored.entry(id).unwrap();
+        assert_eq!(entry.parent().id(), group);
+        assert!(entry.get("Password") == db.entry(id).unwrap().get("Password"));
+        assert!(entry.fields["Password"].is_protected());
+        let original = entry.historical(0).unwrap();
+        assert!(original.get_password() == db.entry(id).unwrap().get_password());
+        assert!(original.fields["Password"].is_protected());
+    }
+}
+
+#[test]
 fn new_subgroups_copy_the_icon_and_resolve_the_nearest_native_settings() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("inheritance.kdbx");
@@ -220,6 +292,9 @@ fn native_entries_gain_bindings_once_without_modifying_original_fields() {
         entry.set_unprotected("Notes", "first\nsecond");
         entry.set_protected("otp", "otpauth://totp/Synthetic?secret=JBSWY3DPEHPK3PXP");
         entry.tags = vec!["Synthetic".into()];
+        entry.edit_tracking(|edit| {
+            edit.set_protected("Password", common::password());
+        });
         let login = entry.id();
         let unknown = group.add_entry().id();
         let mut entry = group.add_entry();

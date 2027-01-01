@@ -10,6 +10,188 @@ use std::{
 
 #[test]
 #[ignore = "Requires explicit KEEPASSXC_CLI"]
+fn editing_a_native_login_keeps_history_and_does_not_map_its_sibling() {
+    use keepass::{db::EntryId, Database};
+    let cli = std::env::var_os("KEEPASSXC_CLI").unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("native.kdbx");
+    let file = path.to_str().unwrap();
+    let master = common::password();
+    let factors = || key(&master, None).unwrap();
+    let read = || Database::open(&mut std::fs::File::open(&path).unwrap(), factors()).unwrap();
+    let call = |args: &[&str]| {
+        let mut child = Command::new(&cli)
+            .args(args)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap();
+        writeln!(child.stdin.take().unwrap(), "{master}").unwrap();
+        let output = child.wait_with_output().unwrap();
+        assert!(output.status.success(), "KeePassXC {} failed", args[0]);
+        String::from_utf8(output.stdout).unwrap()
+    };
+    Session::create(&path, "Synthetic", factors())
+        .unwrap()
+        .save_in(dir.path(), None)
+        .unwrap();
+    call(&["add", "-g", "-u", "before", file, "Login"]);
+    call(&["add", "-g", file, "Sibling"]);
+    let before = read();
+    let mut session = Session::open(&path, factors(), None).unwrap();
+    let entries = session.entries();
+    let find = |name: &str| entries.iter().find(|(_, title)| title == name).unwrap().0;
+    let id = find("Login");
+    let sibling = EntryId::from_uuid(find("Sibling"));
+    let old = before.entry(EntryId::from_uuid(id)).unwrap();
+    let original = old.get_password().filter(|value| !value.is_empty()).unwrap();
+    assert!(old.fields["Password"].is_protected());
+    assert!(call(&["show", "-s", "-a", "Password", file, "Login"]).trim_end() == original);
+    assert!(!old.fields.contains_key("chain.v1.keepass.record"));
+    assert!(!old.custom_data.contains_key("chain.v1.revision"));
+    let reviewed = session.password_revision(id).unwrap();
+    let password = common::password();
+    let user = "tést-user";
+    let site = "https://example.invalid/account?a=1&b=2";
+    let notes = "First\nSecond <line>";
+    let changes = [
+        ("username", user),
+        ("url", site),
+        ("notes", notes),
+        ("password", &password),
+    ];
+    let values = Map(
+        changes
+            .map(|(name, value)| (name.into(), value.into()))
+            .into(),
+    );
+    let saved = session
+        .edit(
+            id,
+            &reviewed,
+            Mutation::Fields {
+                values,
+                label: None,
+            },
+        )
+        .unwrap();
+    assert!(session.set_password(id, &reviewed, original).is_err());
+    session.save_in(dir.path(), None).unwrap();
+    drop(session);
+
+    let after = read();
+    let current = after.entry(old.id()).unwrap();
+    assert!(current.fields["Password"].is_protected());
+    assert!(current.get_password() == Some(password.as_str()));
+    let history = current.history.as_ref().unwrap().get_entries();
+    assert_eq!(
+        history.len(),
+        old.history.as_ref().map_or(0, |h| h.get_entries().len()) + 1
+    );
+    let prior = current.historical(history.len() - 1).unwrap();
+    assert!(prior.get_password() == Some(original));
+    assert!(prior.fields["Password"].is_protected());
+    assert_eq!(prior.get("UserName"), Some("before"));
+    assert!(prior.custom_data == old.custom_data);
+    assert!(prior.fields == old.fields);
+    let mapping = &current.fields["chain.v1.keepass.record"];
+    assert!(mapping.is_protected());
+    let descriptor: serde_json::Value = serde_json::from_str(mapping.get()).unwrap();
+    assert_eq!(descriptor["fields"]["password"]["Text"], "Password");
+    assert!(!mapping.get().contains(original) && !mapping.get().contains(&password));
+    assert!(matches!(
+        current.custom_data["chain.v1.revision"].value.as_ref(),
+        Some(keepass::db::CustomDataValue::String(revision)) if revision == &saved
+    ));
+    let untouched = after.entry(sibling).unwrap();
+    let other = before.entry(sibling).unwrap();
+    assert!(untouched.fields == other.fields);
+    assert!(untouched.custom_data == other.custom_data);
+    assert!(untouched.history == other.history);
+    let reopened = Session::open(&path, factors(), None).unwrap();
+    assert_eq!(reopened.password_revision(id).unwrap(), saved);
+    let item = reopened.record(id).unwrap();
+    for (name, value) in changes {
+        assert!(item.field(name) == Some(value));
+    }
+    for (field, value) in [
+        ("UserName", user),
+        ("URL", site),
+        ("Notes", notes),
+        ("Password", &password),
+    ] {
+        let output = call(&["show", "-s", "-a", field, file, "Login"]);
+        assert!(
+            output.trim_end() == value,
+            "Unexpected native {field} value"
+        );
+    }
+    // Check KeePassXC's interpretation of History independently of the Rust
+    // reader. Keep the plaintext export in memory and out of test diagnostics.
+    let xml = call(&["export", "-f", "xml", file]);
+    let document = roxmltree::Document::parse(&xml).unwrap();
+    let field = |entry: roxmltree::Node<'_, '_>, name: &str, value: &str| {
+        entry
+            .children()
+            .filter(|n| n.has_tag_name("String"))
+            .any(|s| {
+                s.children()
+                    .any(|n| n.has_tag_name("Key") && n.text() == Some(name))
+                    && s.children()
+                        .any(|n| n.has_tag_name("Value") && n.text() == Some(value))
+            })
+    };
+    let live = document
+        .descendants()
+        .find(|n| {
+            n.has_tag_name("Entry")
+                && n.parent().is_some_and(|p| p.has_tag_name("Group"))
+                && field(*n, "Title", "Login")
+        })
+        .unwrap();
+    assert!(field(live, "Password", &password));
+    let previous = live
+        .children()
+        .find(|n| n.has_tag_name("History"))
+        .unwrap()
+        .children()
+        .rfind(|n| n.has_tag_name("Entry"))
+        .unwrap();
+    assert!(field(previous, "Password", original));
+    assert!(field(previous, "UserName", "before"));
+
+    // The attachment pool reference has no protected text of its own. Check
+    // both readers after adding one to an entry that already has History.
+    let source = dir.path().join("proof.bin");
+    let output = dir.path().join("exported.bin");
+    let bytes = b"\0synthetic\xff\n";
+    std::fs::write(&source, bytes).unwrap();
+    let mut session = reopened;
+    session.attach(id, &saved, &source).unwrap();
+    assert!(session.remove_attachment(id, &saved, "proof.bin").is_err());
+    session.save_in(dir.path(), None).unwrap();
+    call(&[
+        "attachment-export",
+        file,
+        "Login",
+        "proof.bin",
+        output.to_str().unwrap(),
+    ]);
+    assert!(std::fs::read(&output).unwrap() == bytes);
+    assert!(call(&["show", "-s", "-a", "Password", file, "Login"]).trim_end() == password);
+    let attached = read();
+    let live = attached.entry(old.id()).unwrap();
+    assert!(live.attachment_by_name("proof.bin").unwrap().data.get() == bytes);
+    assert!(live.get_password() == Some(password.as_str()));
+    let last = live.historical(history.len()).unwrap();
+    assert!(last.attachment_by_name("proof.bin").is_none());
+    assert!(last.fields == current.fields);
+    assert!(live.historical(history.len() - 1).unwrap().fields == old.fields);
+}
+
+#[test]
+#[ignore = "Requires explicit KEEPASSXC_CLI"]
 fn keepassxc_created_database_retains_nested_groups_after_chain_edit() {
     let cli = std::env::var_os("KEEPASSXC_CLI").unwrap();
     let dir = tempfile::tempdir().unwrap();

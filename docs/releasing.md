@@ -1,4 +1,14 @@
-# Release the Chain CLI to npm and Homebrew
+# Release the Chain CLI to npm, Homebrew and WinGet
+
+## Windows x64
+
+Use the same package version and reviewed production commit as macOS. Run the checks in [Windows](windows.md). Put `chain.exe` and the matching `opentui.dll` at the root of `chain-<version>-windows-x64.zip`. Include the project and OpenTUI notices. Check the extracted ZIP on a clean Windows account. The `chain` command runs the CLI, TUI and MCP server.
+
+Use a separate directory for Windows. On the signing Mac, run `node scripts/release-signatures.mjs sign-windows DIRECTORY REVIEWED_SHA256 ML_DSA_KEY`, then `node scripts/release-signatures.mjs verify-windows DIRECTORY`. Sign the annotated `v<version>-windows` tag on the reviewed commit. Include a line with the lowercase SHA-256, two spaces and the ZIP filename. Attach the ZIP, SHA256SUMS and both detached signatures to an immutable GitHub release. Mark betas as prereleases. Keep the five macOS assets on their own tag.
+
+Choose `winget` in `publish.yml` and enter the reviewed ZIP digest. The default run verifies the release and validates the manifests without submitting. Download `winget-manifests`, restore the `manifests/` prefix and test the local install. For submission, the operator needs a fork of `microsoft/winget-pkgs` and a `WINGET_TOKEN` in the `winget` environment restricted to `production`. Grant only fork contents write and upstream PR access. Select `submit_winget` to open the PR. Check the PR before retrying. After Microsoft accepts it, confirm `winget show --moniker chain --exact --source winget` resolves to `Polyphonic.Chain`.
+
+## macOS
 
 Both installers use the same signed macOS CLI tarball. The [Homebrew tap](https://github.com/polyphonic/homebrew-chain) tracks npm's `latest` tag. The formula keeps `chain` and `chain-tui` together in `libexec/Chain.app` and links only `chain` into `bin`. The Homebrew CLI runs without Node.js. The optional skill setup script uses Node.js.
 

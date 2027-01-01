@@ -19,7 +19,7 @@ On portable builds, `chain tui --db UUID|ALIAS` opens a registered KeePass vault
 
 <!-- catalog:start -->
 
-The Mac catalog has 141 commands. The portable catalog has 47, including 35 database commands. These counts exclude aliases and startup shortcuts.
+The Mac catalog has 142 commands. The portable catalog has 50, including 38 database commands. These counts exclude aliases and startup shortcuts.
 
 ### MCP arguments
 
@@ -35,7 +35,9 @@ The Mac catalog has 141 commands. The portable catalog has 47, including 35 data
 
 ### Categories
 
-`password`, `api-key`, `secure-note`, `card`, `wallet-recovery`, `totp`, `environment-key`, `vault-password`, `wifi`, `recovery-code`, `deleted`, `passkey`, `loyalty-card`, `drivers-license`, `identity-document`, `passport`, `bank-account`, `server-connection`, `database-connection`, `software-license`.
+`login`, `secret`, `api-key`, `secure-note`, `card`, `wallet-recovery`, `totp`, `environment-key`, `vault-password`, `wifi`, `recovery-code`, `deleted`, `passkey`, `loyalty-card`, `drivers-license`, `identity-document`, `passport`, `bank-account`, `server-connection`, `database-connection`, `software-license`.
+
+These are the `chain_list` filters. The owner CLI also recognizes `archived`.
 
 ### CLI by task
 
@@ -43,7 +45,7 @@ Entries marked **Both** accept the same syntax on Mac and portable builds. Unmar
 
 #### Getting started
 
-- `chain tui [--demo | --kdbx FILE]`: Open the vault manager.
+- `chain tui [--demo | --kdbx FILE]`: Open Vault Manager.
 - **Portable** `chain tui [--demo | --kdbx FILE | --db UUID|ALIAS]`: Open the KeePass vault manager.
 - **Both** `chain menu [--all] [--json]`: Find a command by typing a few words.
 - `chain setup [--name NAME] [--login LABEL [--url URL]]`: Set up a Chain vault in Apple Keychain.
@@ -54,7 +56,7 @@ Entries marked **Both** accept the same syntax on Mac and portable builds. Unmar
 #### Database files
 
 - **Both** `chain db create FILE [--stdin-json]`: Create an encrypted .kdbx file (128 MiB per vault, 16 MiB per import). Alias: `chain db db-create`.
-- **Both** `chain db info FILE [--stdin-json]`: Count groups, items by category, trash and unsupported entries.
+- **Both** `chain db info FILE [--stdin-json]`: Count groups, items by category, deleted items and unsupported entries.
 - **Both** `chain db change-key FILE --expected-revision TOKEN --yes [--stdin-json]`: Replace the master password and optional key file.
 - **Both** `chain db import FILE SOURCE --format FORMAT [--apply --expected-revision TOKEN] [--stdin-json]`: Preview a CSV or import the reviewed rows.
 - **Both** `chain db merge FILE OTHER --base ANCESTOR --output NEW_FILE [--apply --expected-revision TOKEN] [--stdin-json]`: Preview or save independent edits from two copies.
@@ -86,6 +88,9 @@ Entries marked **Both** accept the same syntax on Mac and portable builds. Unmar
 - **Both** `chain db rm FILE ID --expected-revision TOKEN --yes [--stdin-json]`: Move an entry to the trash. Alias: `chain db delete`.
 - **Both** `chain db trash list FILE [--stdin-json] [--json]`: List trashed items and revisions.
 - **Both** `chain db trash restore FILE ID --expected-revision TOKEN [--stdin-json]`: Restore a trashed item.
+- **Both** `chain db archive list FILE [--stdin-json]`: List archived items.
+- **Both** `chain db archive move FILE ID --expected-revision TOKEN --yes [--stdin-json]`: Archive an item and revoke its grants.
+- **Both** `chain db archive restore FILE ID --expected-revision TOKEN --yes [--stdin-json]`: Unarchive an item without restoring grants.
 - **Both** `chain db trash purge FILE ID --expected-revision TOKEN --yes [--stdin-json]`: Permanently delete a trashed item.
 - **Both** `chain db backup FILE [--output] NEW_FILE [--stdin-json]`: Verify and copy an encrypted vault.
 - **Both** `chain db recover BACKUP NEW_FILE [--stdin-json]`: Restore and register a new vault.
@@ -134,6 +139,9 @@ Entries marked **Both** accept the same syntax on Mac and portable builds. Unmar
 - `chain favorite get ITEM_ID`: Check whether an item is a favorite.
 - `chain favorite add ITEM_ID --expected-revision TOKEN`: Mark an item as a favorite.
 - `chain favorite rm ITEM_ID --expected-revision TOKEN`: Remove a favorite. Alias: `chain favorite delete`.
+- `chain archive list`: List archived items.
+- `chain archive move ID --expected-revision TOKEN --yes`: Archive an item and revoke its grants.
+- `chain archive restore ID --expected-revision TOKEN --yes`: Unarchive an item without restoring grants.
 - `chain trash list [--summaries]`: List recently deleted items.
 - `chain trash inspect ID [--expected-revision TOKEN]`: Inspect a deleted item.
 - `chain trash restore ID --yes [--expected-revision TOKEN]`: Restore a deleted item.
@@ -185,7 +193,7 @@ Entries marked **Both** accept the same syntax on Mac and portable builds. Unmar
 - **Portable** `chain key export ID --output PATH --expected-revision TOKEN --reveal --file PATH [--stdin-json]`: Save one reviewed key backup to a new private file.
 - `chain key refresh-label ID --expected-revision TOKEN --vault UUID|ALIAS`: Refresh one key file or signer label in Keychain Access.
 - `chain git commit --key NAME -m MESSAGE --vault UUID|ALIAS`: Sign the staged changes with a linked OpenPGP key.
-- `chain pass config --client opencode|hermes --agent NAME --vault UUID|ALIAS --item ID --operation OP --target NAME`: Preview a Chainpass connection without saving settings or granting access.
+- `chain pass config --client opencode --agent NAME --vault UUID|ALIAS --item ID --operation OP --target NAME`: Preview a Chainpass connection without saving settings or granting access.
 - `chain pass adopt --vault UUID|ALIAS --operation OP --target ID --stdin`: Save one project access token in iCloud Keychain with owner approval.
 - `chain pass mcp --agent NAME --vault UUID|ALIAS --item ID --operation OP --target NAME`: Request one fixed Chainpass operation with Mac approval on every use.
 - `chain git mcp --agent NAME --vault UUID|ALIAS --key ID --repo DIR`: Start a Git-only MCP connection for one trusted repository.
@@ -213,14 +221,6 @@ Entries marked **Both** accept the same syntax on Mac and portable builds. Unmar
 - `chain record replace ID --stdin-json [--expected-revision TOKEN] [--allow-category-change] [--allow-storage-policy-change]`: Replace a complete record.
 - `chain record inspect ID [--json]`: Inspect record metadata.
 - `chain record get ID --reveal`: Reveal a whole record and its revision.
-
-#### Files
-
-- `chain files inspect PATH`: Check the file vault format.
-- `chain files add PATH --label NAME --stdin`: Register a file vault using stdin.
-- `chain files list [--json]`: List registered file vaults.
-- `chain files mounters --engine PATH`: List providers from the selected file vault engine.
-- `chain files unlock ID --engine PATH --mounter PROVIDER [--mount PATH]`: Unlock a registered file vault.
 
 #### Diagnostics and integration
 
@@ -295,8 +295,6 @@ If an alias is missing, run `chain vault list` and check the storage type and re
 
 `backup` and `restore` use a separate recovery password of 16 to 512 UTF-8 bytes. Use the hidden prompt or `--password-stdin`. Preview `restore` before adding `--apply`. Restoring records does not restore grants. Keychain `import` takes the four CSV formats listed above or `chain-json`, from one file or stdin. `--apply` writes the previewed records. `export` writes plaintext; choose `chain-json` for reimport. New credentials and attachments use iCloud Keychain. The `--local-only` option has been removed.
 
-`files` operates on Cryptomator vaults. Use absolute engine and mount paths. Pick a provider from `files mounters`. Use an empty mount directory for a filesystem provider; omit `--mount` for `org.cryptomator.frontend.webdav.mount.FallbackMounter`.
-
 `serve --stdio` starts the locked owner JSON-RPC interface. `--exit-on-lock` ends that process on lock; `--mac-password` selects Mac password authentication. Keep this interface private. Agent clients use MCP.
 
 ## Agents and grants
@@ -305,7 +303,7 @@ Agent names contain 1 to 64 ASCII characters. Start with a letter or digit, then
 
 - Preview the same scope before `grant add`. Use a positive `--ttl` in seconds, up to 86,400 normally or 31,536,000 with `--long-lived`. `--until-revoked` excludes both TTL flags. `--approve-on-use` requires a fresh decision for each use.
 - `grant revoke` takes a single grant ID. `grant revoke-agent --agent NAME` previews the change. Apply with `--expected-revision TOKEN --yes`. `--include-any-agent` also removes shared grants, affecting other agents. Disabling vault access or pausing the device preserves grants.
-- `agent config` supports `opencode`, `hermes`, `claude`, `cursor` and `vscode`. Review its output before installation. `agent reference` and `agent resolve` use `chain://keychain/VAULT_UUID/ITEM_UUID/FIELD` or `chain://db/VAULT_UUID/ITEM_UUID/FIELD`. Use the matching lowercase vault UUID. Reference fields take 1 to 64 ASCII letters, numbers, dots, underscores or hyphens except `.` and `..`. Resolving returns call arguments without reading the field.
+- `agent config` supports `opencode`, `claude`, `cursor` and `vscode`. Review its output before installation. `agent reference` and `agent resolve` use `chain://keychain/VAULT_UUID/ITEM_UUID/FIELD` or `chain://db/VAULT_UUID/ITEM_UUID/FIELD`. Use the matching lowercase vault UUID. Reference fields take 1 to 64 ASCII letters, numbers, dots, underscores or hyphens except `.` and `..`. Resolving returns call arguments without reading the field.
 - `agent monitor` is a single Keychain snapshot, limit 1 to 100 (default 100). `--details` requires Mac authentication and wraps each `event` with receipt metadata. For a Chainpass check the `fields` array contains the tool name. `audit` accepts `human` or `agent:NAME`, item UUID, outcomes `started`, `succeeded`, `denied`, `failed`, ISO 8601 dates and limit 1 to 10,000 (default 100). Keep `--since` before `--until`. `audit verify` and `audit rotate` have no filter flags.
 
 ## Key files

@@ -29,7 +29,7 @@ const targets = new Map([
 const target = targets.get(values.client);
 if (!(target && values.agent) || !!values.vault === !!values.db) {
   console.error(
-    "Choose --client opencode|hermes|claude|cursor|vscode, --agent NAME and either --vault UUID|ALIAS or --db UUID|ALIAS. Run chain vault list for local aliases."
+    "Choose --client opencode|claude|cursor|vscode, --agent NAME and either --vault UUID|ALIAS or --db UUID|ALIAS. Run chain vault list for local aliases."
   );
   process.exit(2);
 }

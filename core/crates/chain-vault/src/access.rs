@@ -20,6 +20,12 @@ fn denied() -> io::Error {
 mod mac_policy;
 #[cfg(target_os = "macos")]
 pub use mac_policy::MacAgentPolicy;
+#[cfg(windows)]
+mod key_files;
+#[cfg(windows)]
+pub use key_files::KeyExport;
+#[cfg(windows)]
+pub(crate) use key_files::{safe_name, ssh_companion};
 
 fn now() -> io::Result<f64> {
     Ok(SystemTime::now()
@@ -507,7 +513,61 @@ impl Access {
         approval: Approval,
     ) -> io::Result<Grant> {
         let _guard = files::lock(&self.directory.join("access.lock"))?;
+        let (id, mut grants) =
+            self.prepare_grants(session, item, &[agent], field, minutes, approval)?;
+        let grant = grants.pop().ok_or_else(denied)?;
+        let mut policy = self.read()?;
+        policy.push(grant.clone());
+        self.change(session, "grant", Some(id), &policy)?;
+        Ok(grant)
+    }
+
+    /// Add a reviewed set of exact grants in one policy write. An overlapping
+    /// automatic grant would defeat a new request for per-read approval.
+    pub fn issue_named(
+        &self,
+        session: &Session,
+        item: &Item,
+        agents: &[&str],
+        field: &str,
+        minutes: u16,
+        approval: Approval,
+    ) -> io::Result<Vec<Grant>> {
+        let _guard = files::lock(&self.directory.join("access.lock"))?;
+        let (id, grants) = self.prepare_grants(session, item, agents, field, minutes, approval)?;
+        let mut policy = self.read()?;
+        let time = now()?;
+        for agent in agents {
+            if authz::select_read_grant(&policy, agent, time, &item.summary.id, field)
+                .map_err(|_| denied())?
+                .is_some()
+            {
+                return Err(io::Error::new(
+                    io::ErrorKind::AlreadyExists,
+                    "Review the existing field permission before granting access",
+                ));
+            }
+        }
+        policy.extend_from_slice(&grants);
+        self.change(session, "grant", Some(id), &policy)?;
+        Ok(grants)
+    }
+
+    fn prepare_grants(
+        &self,
+        session: &Session,
+        item: &Item,
+        agents: &[&str],
+        field: &str,
+        minutes: u16,
+        approval: Approval,
+    ) -> io::Result<(Uuid, Vec<Grant>)> {
         self.check(session)?;
+        if !(1..=32).contains(&agents.len())
+            || agents.iter().collect::<HashSet<_>>().len() != agents.len()
+        {
+            return Err(invalid("Choose 1 to 32 distinct agent names"));
+        }
         if !(1..=1440).contains(&minutes) {
             return Err(invalid("Choose a duration between 1 and 1440 minutes"));
         }
@@ -533,22 +593,23 @@ impl Access {
             ));
         }
         let time = now()?;
-        let grant = Grant::new(
-            &Uuid::new_v4().to_string(),
-            Some(agent),
-            Audience::Exact,
-            Lifetime::Temporary,
-            approval,
-            vec![id.to_string()],
-            fields,
-            Some(time + f64::from(minutes) * 60.),
-            time,
-        )
-        .map_err(|_| invalid("Invalid agent or grant"))?;
-        let mut policy = self.read()?;
-        policy.push(grant.clone());
-        self.change(session, "grant", Some(id), &policy)?;
-        Ok(grant)
+        let mut grants = Vec::with_capacity(agents.len());
+        for &agent in agents {
+            let grant = Grant::new(
+                &Uuid::new_v4().to_string(),
+                Some(agent),
+                Audience::Exact,
+                Lifetime::Temporary,
+                approval,
+                vec![id.to_string()],
+                fields.clone(),
+                Some(time + f64::from(minutes) * 60.),
+                time,
+            )
+            .map_err(|_| invalid("Invalid agent or grant"))?;
+            grants.push(grant);
+        }
+        Ok((id, grants))
     }
 
     pub fn revoke(&self, session: &Session, reviewed: &Grant) -> io::Result<()> {
@@ -1025,6 +1086,35 @@ impl Access {
                 let raw = item.field(field).ok_or_else(denied)?;
                 let (name, data) = record::validate::attachment(raw).map_err(|_| denied())?;
                 Ok(serde_json::json!({"name":name, "data": STANDARD.encode(data)}))
+            },
+        )
+    }
+
+    /// Owner review of an existing recovery list, including ordinary KeePass
+    /// binaries with no Chain field binding. Never stage the codes on disk.
+    #[cfg(windows)]
+    pub fn preview_login_attachment(
+        &self,
+        session: &Session,
+        id: Uuid,
+        revision: &str,
+        name: &str,
+    ) -> io::Result<zeroize::Zeroizing<Vec<u8>>> {
+        self.owner_read_with_context(
+            session,
+            "read",
+            Some(id),
+            ReceiptContext::Attachment { sharing: false },
+            || {
+                if session.record(id)?.summary.category != chain_engine::policy::Category::Login
+                    || !session
+                        .attachments(id)?
+                        .iter()
+                        .any(|(file, size)| file == name && (1..=8192).contains(size))
+                {
+                    return Err(denied());
+                }
+                session.attachment_bytes(id, revision, name)
             },
         )
     }

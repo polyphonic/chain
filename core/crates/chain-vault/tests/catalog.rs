@@ -325,6 +325,48 @@ fn fresh_catalog_restores_exact_version_using_original_factors_without_overwrite
     );
 }
 
+#[cfg(windows)]
+#[test]
+fn login_attachment_preview_checks_revision_size_and_current_image() {
+    use chain_vault::kdbx::{key, Session};
+    let temp = tempfile::tempdir().unwrap();
+    let file = temp.path().join("sample.kdbx");
+    let master = password();
+    let factors = || key(&master, None).unwrap();
+    let mut store = Store::open(&temp.path().join("device")).unwrap();
+    let vault = store
+        .create_kdbx("Test".into(), file.clone(), factors())
+        .unwrap();
+    let image = chain_vault::digest(&fs::read(&file).unwrap());
+    let mut session = Session::open(&file, factors(), Some(&image)).unwrap();
+    let id = session.add_login("Example", "sample", &password()).unwrap();
+    let stale = session.password_revision(id).unwrap();
+    for (name, size) in [("list.txt", 8192), ("large.txt", 8193)] {
+        let path = temp.path().join(name);
+        fs::write(&path, vec![b'x'; size]).unwrap();
+        session
+            .attach(id, &session.password_revision(id).unwrap(), &path)
+            .unwrap();
+        fs::remove_file(path).unwrap();
+    }
+    store.save_kdbx(vault, &mut session, None).unwrap();
+    let access = store.access(vault, &session).unwrap();
+    let revision = session.password_revision(id).unwrap();
+    let preview = |token: &str, name: &str| access.preview_login_attachment(&session, id, token, name);
+    let before = fs::read(&file).unwrap();
+    assert!(preview(&revision, "list.txt").unwrap().as_slice() == [b'x'; 8192]);
+    assert!(preview(&revision, "large.txt").is_err());
+    assert!(preview(&stale, "list.txt").is_err());
+    assert!(preview(&revision, "missing.txt").is_err());
+    let events = access.recent_activity(&session).unwrap();
+    assert!(events
+        .iter()
+        .any(|row| row.operation == "read" && row.outcome == "succeeded"));
+    assert!(fs::read(&file).unwrap() == before);
+    fs::write(&file, b"changed").unwrap();
+    assert!(preview(&revision, "list.txt").is_err());
+}
+
 #[test]
 fn owner_field_access_requires_a_device_receipt_and_keeps_values_out_of_history() {
     use chain_vault::kdbx::{key, Session};
@@ -419,6 +461,68 @@ fn owner_field_access_requires_a_device_receipt_and_keeps_values_out_of_history(
     assert!(access
         .reveal_field(&session, item, &revision, Some("password"))
         .is_err());
+}
+
+#[test]
+fn named_field_permissions_are_atomic_and_individually_revocable() {
+    use chain_engine::authz::{Approval, Audience};
+    use chain_vault::kdbx::{key, Session};
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("fixture.kdbx");
+    let master = password();
+    let factors = || key(&master, None).unwrap();
+    let mut store = Store::open(&temp.path().join("catalog")).unwrap();
+    let vault = store
+        .create_kdbx("Fixture".into(), path.clone(), factors())
+        .unwrap();
+    let original = fs::read(&path).unwrap();
+    let mut session =
+        Session::open(&path, factors(), Some(&chain_vault::digest(&original))).unwrap();
+    let id = session
+        .add_login("Fixture", "fixture", &password())
+        .unwrap();
+    store.save_kdbx(vault, &mut session, None).unwrap();
+    let access = store.access(vault, &session).unwrap();
+    let item = session.record(id).unwrap();
+    let before = fs::read(&path).unwrap();
+    let issue =
+        |names: &[&str]| access.issue_named(&session, &item, names, "password", 5, Approval::OnUse);
+    let labels: Vec<_> = (0..33).map(|i| format!("agent-{i}")).collect();
+    let names: Vec<_> = labels.iter().map(String::as_str).collect();
+    for bad in [
+        &[][..],
+        &["a", "a"],
+        &["a", "*"],
+        &["a", "bad name"],
+        &names,
+    ] {
+        assert!(issue(bad).is_err());
+        assert!(access.list(&session).unwrap().is_empty());
+    }
+    let existing = access
+        .issue(&session, &item, "other", "password", 5, Approval::Automatic)
+        .unwrap();
+    assert_eq!(
+        issue(&["first", "other"]).unwrap_err().kind(),
+        std::io::ErrorKind::AlreadyExists
+    );
+    assert_eq!(access.list(&session).unwrap(), vec![existing.clone()]);
+    let granted = issue(&names[..32]).unwrap();
+    assert_eq!(granted.len(), 32);
+    for (grant, agent) in granted.iter().zip(&names) {
+        assert!(grant.includes(agent) && grant.covers_item(&item.summary.id));
+        assert_eq!(grant.audience, Audience::Exact);
+        assert_eq!(grant.approval, Approval::OnUse);
+        assert_eq!(grant.fields, ["password"]);
+        assert_eq!(grant.expires_at, granted[0].expires_at);
+        assert_eq!(grant.expires_at.unwrap() - grant.issued_at.unwrap(), 300.);
+    }
+    assert!(issue(&["agent-1", "last"]).is_err());
+    access.revoke(&session, &granted[0]).unwrap();
+    let mut remaining = vec![existing];
+    remaining.extend_from_slice(&granted[1..]);
+    assert_eq!(access.list(&session).unwrap(), remaining);
+    assert_eq!(fs::read(&path).unwrap(), before);
 }
 
 #[test]

@@ -1,0 +1,291 @@
+//! Windows owner export of complete Mac key backups. Neither the source path
+//! nor a single part is ever a destination or a signing credential.
+use super::{denied, Access, ReceiptContext};
+use crate::{files, kdbx::Session};
+use base64::{engine::general_purpose::STANDARD, Engine};
+use chain_engine::{
+    policy::FieldType,
+    record::{self, presentation, Value},
+};
+use std::{
+    fs, io,
+    os::windows::fs::MetadataExt,
+    path::{Component, Path, PathBuf, Prefix},
+};
+use uuid::Uuid;
+use windows_sys::Win32::Storage::FileSystem::FILE_ATTRIBUTE_REPARSE_POINT;
+use zeroize::Zeroizing;
+
+type Contents = Vec<(String, Zeroizing<Vec<u8>>)>;
+
+// Keep the review free of key material. The owner must consume it to export.
+pub struct KeyExport {
+    vault: Uuid,
+    image: String,
+    id: Uuid,
+    revision: String,
+    directory: PathBuf,
+    files: Vec<(String, usize)>,
+}
+
+fn private_parent(path: &Path) -> io::Result<()> {
+    if !path.is_absolute()
+        || !matches!(path.components().next(), Some(Component::Prefix(p)) if matches!(p.kind(), Prefix::Disk(_)))
+        || path.components().any(|p| p == Component::ParentDir)
+    {
+        return Err(denied());
+    }
+    for folder in path.ancestors() {
+        let meta = fs::symlink_metadata(folder)?;
+        if !meta.is_dir() || meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+            return Err(denied());
+        }
+    }
+    files::windows::private(path)
+}
+
+impl Access {
+    pub fn review_key_files(
+        &self,
+        session: &Session,
+        id: Uuid,
+        revision: &str,
+        parent: &Path,
+    ) -> io::Result<KeyExport> {
+        private_parent(parent)?;
+        self.owner_metadata(session, Some(id), || {
+            let contents = read_files(session, id, revision)?;
+            Ok(KeyExport {
+                vault: self.vault,
+                image: self.image.clone(),
+                id,
+                revision: revision.into(),
+                directory: parent.join(format!("Chain keys {}", Uuid::new_v4())),
+                files: inventory(&contents),
+            })
+        })
+    }
+}
+
+fn inventory(contents: &Contents) -> Vec<(String, usize)> {
+    contents.iter().map(|(n, b)| (n.clone(), b.len())).collect()
+}
+
+impl KeyExport {
+    pub fn directory(&self) -> &Path {
+        &self.directory
+    }
+
+    pub fn files(&self) -> &[(String, usize)] {
+        &self.files
+    }
+
+    pub fn export(
+        self,
+        access: &Access,
+        session: &Session,
+        current: impl Fn() -> bool,
+    ) -> io::Result<()> {
+        if !current() || self.vault != access.vault || self.image != access.image {
+            return Err(denied());
+        }
+        let parent = self.directory.parent().ok_or_else(denied)?;
+        private_parent(parent)?;
+        if self.directory.try_exists()? {
+            return Err(denied());
+        }
+        let files = access.owner_read_with_context(
+            session,
+            "read",
+            Some(self.id),
+            ReceiptContext::Attachment { sharing: true },
+            || read_files(session, self.id, &self.revision),
+        )?;
+        if inventory(&files) != self.files || !current() {
+            return Err(denied());
+        }
+        // Publish the directory in one rename. Windows refuses an existing
+        // destination directory. A failed or cancelled export drops the stage.
+        let stage = tempfile::tempdir_in(parent)?;
+        files::windows::private(stage.path())?;
+        for (name, data) in files {
+            session.write_attachment(&stage.path().join(name), &data)?;
+        }
+        private_parent(parent)?;
+        files::windows::private(stage.path())?;
+        access.check(session)?;
+        if !current() || self.directory.try_exists()? {
+            return Err(denied());
+        }
+        fs::rename(stage.path(), self.directory)?;
+        let _ = stage.keep();
+        Ok(())
+    }
+}
+
+pub(crate) fn safe_name(name: &str) -> bool {
+    presentation::share_filename(name).as_deref() == Ok(name)
+        && crate::display(name) == name
+        && name.trim() == name
+        && !name.contains(['\u{2028}', '\u{2029}'])
+}
+
+fn read_files(db: &Session, id: Uuid, revision: &str) -> io::Result<Contents> {
+    let item = db.record(id)?;
+    record::require_user_record(&item).map_err(|_| denied())?;
+    let app = item
+        .metadata
+        .get("chain")
+        .and_then(Value::as_object)
+        .ok_or_else(denied)?;
+    let source = app
+        .get("keySourceV1")
+        .and_then(Value::as_object)
+        .ok_or_else(denied)?;
+    let kind = source
+        .get("kind")
+        .and_then(Value::as_str)
+        .ok_or_else(denied)?;
+    let name = item
+        .field("value")
+        .filter(|n| safe_name(n))
+        .ok_or_else(denied)?;
+    if item.summary.revision_token() != revision
+        || presentation::note_kind(&item) != presentation::NoteKind::KeyFile
+        || item.metadata.contains("openPGPSignerV1")
+        || app.get("kind").and_then(Value::as_str) != Some("file")
+        || source.get("provider").and_then(Value::as_str).is_none()
+        || source.get("path").and_then(Value::as_str).is_none()
+    {
+        return Err(denied());
+    }
+    let native = presentation::native_file(&item);
+    let profile = ["attachment", "chainPart2", "chainPart3", "chainPart4"];
+    let index = match app.get("keyFilesV1") {
+        Some(Value::Array(fields)) if native.is_none() => fields
+            .iter()
+            .map(|v| v.as_str().ok_or_else(denied))
+            .collect::<io::Result<Vec<_>>>()?,
+        None if native == Some(name) && kind == "ssh" => vec!["chainPublicKey"],
+        _ => return Err(denied()),
+    };
+    let attachments = db.attachments(id)?;
+    if attachments.len() != index.len() + usize::from(native.is_some())
+        || item.fields.keys().any(|field| {
+            (item.field_type(field) == FieldType::Attachment
+                || field.starts_with("chainPart")
+                || matches!(field, "chainPublicKey" | "attachment"))
+                && !index.contains(&field)
+        })
+    {
+        return Err(denied());
+    }
+    // The descriptor alone is insufficient: verify that each binding names
+    // one distinct KeePass binary with exactly the reviewed bytes.
+    let part = |field: &str, expected: &str| {
+        if item.field_type(field) != FieldType::Attachment {
+            return Err(denied());
+        }
+        let (filename, data) = record::validate::attachment(item.field(field).ok_or_else(denied)?)
+            .map_err(|_| denied())?;
+        let data = Zeroizing::new(data);
+        if filename != expected
+            || data.is_empty()
+            || db.attachment_bytes(id, revision, expected)? != data
+        {
+            return Err(denied());
+        }
+        Ok(data)
+    };
+    match kind {
+        "apple"
+            if (2..=4).contains(&index.len())
+                && index == profile[..index.len()]
+                && (name.ends_with(".mobileprovision") || name.ends_with(".provisionprofile")) =>
+        {
+            let mut data = Zeroizing::new(Vec::with_capacity(8192 * index.len()));
+            for (i, field) in index.iter().enumerate() {
+                let bytes = part(field, &format!("chain-profile-{}.part", i + 1))?;
+                if bytes.len() > 8192 || (i + 1 != index.len() && bytes.len() != 8192) {
+                    return Err(denied());
+                }
+                data.extend_from_slice(&bytes);
+            }
+            Ok(vec![(name.into(), data)])
+        }
+        "ssh" if native.is_some() || index == ["attachment", "chainPublicKey"] => {
+            let public_name = format!("{name}.pub");
+            if !safe_name(&public_name)
+                || attachments
+                    .iter()
+                    .any(|(_, n)| *n as u64 > crate::kdbx::MAX_ATTACHMENT)
+            {
+                return Err(denied());
+            }
+            let key = match native {
+                Some(_) => db.attachment_bytes(id, revision, name)?,
+                None => part("attachment", name)?,
+            };
+            let public = part("chainPublicKey", &public_name)?;
+            if !ssh_companion(&key, &public) {
+                return Err(denied());
+            }
+            Ok(vec![(name.into(), key), (public_name, public)])
+        }
+        _ => Err(denied()),
+    }
+}
+
+// Compare only public data in the OpenSSH envelope, including encrypted keys.
+// This does not unlock the key, validate the private component or grant its use.
+pub(crate) fn ssh_companion(key: &[u8], public: &[u8]) -> bool {
+    fn word(input: &mut &[u8]) -> Option<usize> {
+        let (bytes, rest) = input.split_first_chunk::<4>()?;
+        *input = rest;
+        Some(u32::from_be_bytes(*bytes) as usize)
+    }
+    fn field<'a>(input: &mut &'a [u8]) -> Option<&'a [u8]> {
+        let size = word(input)?;
+        input.split_off(..size)
+    }
+    fn check(key: &[u8], public: &[u8]) -> Option<bool> {
+        let line = std::str::from_utf8(public)
+            .ok()?
+            .trim_end_matches(['\r', '\n']);
+        if line.contains(['\0', '\r', '\n', '\u{0085}', '\u{2028}', '\u{2029}']) {
+            return None;
+        }
+        let mut tokens = line.split_ascii_whitespace();
+        let algorithm = tokens.next()?;
+        if !["ssh-", "ecdsa-", "sk-"]
+            .iter()
+            .any(|p| algorithm.starts_with(p))
+        {
+            return None;
+        }
+        let blob = STANDARD.decode(tokens.next()?).ok()?;
+        let mut contents = blob.as_slice();
+        let mut lines = std::str::from_utf8(key).ok()?.lines();
+        if lines.next()? != "-----BEGIN OPENSSH PRIVATE KEY-----"
+            || lines.next_back()? != "-----END OPENSSH PRIVATE KEY-----"
+        {
+            return None;
+        }
+        let mut encoded = Zeroizing::new(String::with_capacity(key.len()));
+        encoded.extend(lines);
+        let envelope = Zeroizing::new(STANDARD.decode(encoded.as_bytes()).ok()?);
+        let mut rest = envelope.strip_prefix(b"openssh-key-v1\0")?;
+        for _ in 0..3 {
+            field(&mut rest)?;
+        }
+        Some(
+            word(&mut rest)? == 1
+                && field(&mut rest)? == blob
+                && field(&mut contents)? == algorithm.as_bytes()
+                && !contents.is_empty()
+                && !field(&mut rest)?.is_empty()
+                && rest.is_empty(),
+        )
+    }
+    check(key, public) == Some(true)
+}

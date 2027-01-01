@@ -41,7 +41,7 @@ chain db status FILE
 chain db recover BACKUP NEW_FILE
 ```
 
-Use absolute paths. `backup` verifies an encrypted copy at a new `.kdbx` path. Keep a copy off the device. `recover` verifies and registers the restored file at another unused path. You can also choose **Settings → Import → Restore an encrypted copy** in Vault Manager.
+Use absolute paths. `backup` verifies an encrypted copy at a new `.kdbx` path. Keep a copy off the device. `recover` verifies and registers the restored file at another unused path. In the terminal’s Vault Manager, you can also choose **Settings → Import → Restore an encrypted copy**.
 
 Before an edit, Chain verifies an encrypted copy in `Backups/KeePass`. It keeps ten pre-edit versions per database root and path. Signed Mac clients share that folder. The standalone terminal uses its local catalog. To recover an earlier version, use a path from `localBackups` in `chain db status FILE` as `BACKUP`.
 
@@ -49,6 +49,8 @@ Each copy needs the unlock factors it had when you made it. Old copies can still
 
 ## App beta backups
 
-If you have the [app beta](/docs/guide/mac), open **Settings → Vaults**, then choose a vault. **Back Up Now** checks for changes. The app keeps up to seven changed KeePass snapshots separately from the terminal’s pre-edit copies. Automatic Keychain snapshots use a device-only key and omit device-only records and agent permissions.
+In the [Apple app beta](/docs/guide/mac), open the vault and choose **Overview → Sync**. **Back Up Now** checks for local changes. The app keeps up to seven changed KeePass snapshots separately from the terminal’s pre-edit copies. Automatic local Keychain snapshots use a device-only key and omit device-only records and agent permissions.
 
-For recovery after losing a device, turn on **Back up changed vault daily** and save the recovery code independently. **Sync access history** is a separate opt-in. Both use private iCloud storage. Check the last verified date for each before relying on it.
+Turn on **Back up changed vault daily** to keep encrypted copies in private iCloud storage. New setups include this device’s activity. Leave the vault unlocked and check **Last verified backup** and **Activity backed up** before retiring a device. iCloud Drive handles the working file separately.
+
+In Vault Manager, choose **Recover from private iCloud backups**. Use the same Apple Account and allow time for iCloud Keychain to sync. Only older archives may ask for a recovery code you already saved. Restore the vault under a separate name or read the verified activity for a device. Keep a separate encrypted backup in case you lose access to your Apple Account or iCloud Keychain.
