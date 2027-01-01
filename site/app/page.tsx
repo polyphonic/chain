@@ -49,8 +49,8 @@ const schema = {
   url: origin,
   description,
   applicationCategory: "SecurityApplication",
-  operatingSystem: "macOS 15 or later",
-  processorRequirements: "Apple silicon",
+  operatingSystem: ["macOS 15 or later", "Windows"],
+  processorRequirements: "Apple silicon on Mac, x64 on Windows",
   softwareVersion: version,
   license: `${repo}/blob/production/LICENSE`,
   publisher: { "@type": "Organization", name: "Polyphonic" },
@@ -72,8 +72,8 @@ export default function Home() {
             {product} <span>{audience}.</span>
           </h1>
           <p className="lead">
-            Open KeePass files and Chain vaults in iCloud Keychain from your Mac
-            terminal. Choose which fields an agent can read over MCP.
+            Open KeePass files from your Mac or Windows terminal. Choose which
+            fields an agent can read over MCP.
           </p>
           <Install />
         </div>

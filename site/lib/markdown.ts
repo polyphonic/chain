@@ -13,7 +13,9 @@ export const overview = `# Chain
 
 Install the signed CLI (${version}) on Apple silicon with macOS 15 or later. Use Homebrew (\`brew install polyphonic/chain/tap\`) or, with arm64 Node.js 22+, npm (\`npm install -g chain\`). Choose one. Check \`chain --version\` and \`chain help --all\`. Try \`chain tui --demo\` with sample data. The CLI works without the Mac app. It cannot read Apple Passwords.
 
-The owner controls agent access on this Mac and for each vault. New vaults start with access off. Use a separate local stdio connection for each task:
+On [Windows x64](${address}/docs/guide.md#windows-x64), extract the Windows ZIP from the GitHub release. Keep \`chain.exe\` and \`opentui.dll\` together. The ZIP includes the CLI, terminal UI and MCP server for KeePass files.
+
+On Mac, the owner controls agent access for the device and each vault. New vaults start with access off. Use a separate local stdio connection for each task:
 
 - [Read a field](${address}/docs/mcp.md): \`chain mcp\` requires a matching grant for each read. KeePass also needs an open sharing window. The host receives plaintext from \`chain_read\`, even with \`chain/scoped-read\` version \`1\`.
 - [Check a credential](${address}/docs/mcp/chainpass.md): \`chain pass mcp\` offers one owner-approved check for one Keychain item and target. For example, \`chainpass_aws_identity\` returns the account number. The AWS CLI receives the credential.
