@@ -2,8 +2,16 @@
 mod document;
 mod archive;
 mod ffi;
+#[cfg(windows)]
+pub use ffi::CodeReader;
+#[cfg(all(windows, feature = "external-challenge"))]
+pub use ffi::HardwareSlot;
 mod groups;
 mod import;
+#[cfg(windows)]
+mod key_input;
+#[cfg(windows)]
+pub use key_input::{KeyFormat, KeyRevision, KeySearch, KeySelection};
 mod maintenance;
 pub use groups::{GroupChange, GroupInfo, GroupSettings, GroupStyle};
 pub use archive::ArchivedEntry;
@@ -91,21 +99,13 @@ pub fn key_record(source: &str, label: &str) -> io::Result<FileImport> {
 /// Never follow a source path from a stored record.
 #[cfg(windows)]
 pub fn ssh_pair_record(path: &Path, label: &str) -> io::Result<FileImport> {
-    use crate::access::{safe_name, ssh_companion};
+    KeySelection::inspect(path)?.draft(label, KeyFormat::OpenSshPair).map(|(file, _)| file)
+}
+
+#[cfg(windows)]
+fn add_companion(mut file: FileImport, public_path: &Path, public: Vec<u8>) -> io::Result<FileImport> {
     use record::Value;
-    let name = path.file_name().and_then(|n| n.to_str()).ok_or_else(|| invalid("Choose a key file"))?;
-    let companion = format!("{name}.pub");
-    if !path.is_absolute() || !safe_name(name) || !safe_name(&companion) {
-        return Err(invalid("Choose a portable key filename"));
-    }
-    let bytes = zeroize::Zeroizing::new(files::read_private(path, MAX_ATTACHMENT)?);
-    let public_path = path.with_file_name(companion);
-    let public = files::read_private(&public_path, record::validate::INLINE_BYTES as u64)?;
-    if !ssh_companion(&bytes, &public) {
-        return Err(invalid("Choose a matching OpenSSH public key"));
-    }
-    let mut file = file_draft(path, label, bytes, true)?;
-    file.draft.fields.insert("chainPublicKey", encode_attachment(&public_path, public)?);
+    file.draft.fields.insert("chainPublicKey", encode_attachment(public_path, public)?);
     file.draft.field_types.insert("chainPublicKey", chain_engine::policy::FieldType::Attachment);
     if file.binary.is_none() {
         let mut app = file.draft.metadata.get("chain").and_then(Value::as_object)
@@ -189,14 +189,29 @@ fn portable_name(s: &str) -> bool {
 }
 
 pub fn key(password: &str, key_file: Option<&Path>) -> io::Result<DatabaseKey> {
-    if password.is_empty() || password.len() > 4096 {
+    if password.is_empty() {
+        return Err(invalid("Enter a nonempty master password"));
+    }
+    unlock_key(password, key_file)
+}
+
+/// Existing KeePass files can use only a key file. An absent password is
+/// distinct from a password factor containing the empty string.
+pub fn unlock_key(password: &str, key_file: Option<&Path>) -> io::Result<DatabaseKey> {
+    if (password.is_empty() && key_file.is_none()) || password.len() > 4096 {
         return Err(invalid(
-            "Enter a nonempty master password of at most 4096 bytes",
+            "Enter a master password of up to 4096 bytes or select a key file",
         ));
     }
-    let mut key = DatabaseKey::new().with_password(password);
+    let mut key = DatabaseKey::new();
+    if !password.is_empty() {
+        key = key.with_password(password);
+    }
     if let Some(path) = key_file {
         let bytes = zeroize::Zeroizing::new(files::read(path, 1024 * 1024)?);
+        if bytes.is_empty() {
+            return Err(invalid("Choose a nonempty KeePass key file"));
+        }
         key = key
             .with_keyfile(&mut bytes.as_slice())
             .map_err(|_| invalid("Cannot use key file; choose the original KeePass key file"))?;
@@ -354,15 +369,51 @@ impl Session {
         self.catalog_receipt.as_deref()
     }
 
+    /// Validate managed records, including their history, before allowing a
+    /// new snapshot to displace an older recovery point.
+    pub(crate) fn backup_image(&self) -> io::Result<&[u8]> {
+        for entry in self.database.iter_all_entries() {
+            if records::is_managed(&entry) {
+                records::read(&entry)?;
+            }
+            if let Some(history) = &entry.history {
+                for index in 0..history.get_entries().len() {
+                    let old = entry
+                        .historical(index)
+                        .ok_or_else(|| invalid("Unreadable entry history"))?;
+                    if records::is_managed(&old) {
+                        records::read(&old)?;
+                    }
+                }
+            }
+        }
+        Ok(&self.original)
+    }
+
     /// Recover the authenticated ciphertext verbatim, without relying on the old device.
     pub(crate) fn restore_copy(&self, destination: &Path) -> io::Result<()> {
+        self.restore_checked(destination, || Ok(()))
+    }
+    pub(crate) fn restore_checked(
+        &self,
+        destination: &Path,
+        check: impl Fn() -> io::Result<()>,
+    ) -> io::Result<()> {
         self.unchanged()?;
-        Self::write_copy(destination, &self.original)
+        Self::write_checked(destination, &self.original, check)
     }
     pub(super) fn write_copy(destination: &Path, bytes: &[u8]) -> io::Result<()> {
+        Self::write_checked(destination, bytes, || Ok(()))
+    }
+    fn write_checked(
+        destination: &Path,
+        bytes: &[u8],
+        check: impl Fn() -> io::Result<()>,
+    ) -> io::Result<()> {
         let dest = absolute_new_path(destination)?;
         files::coordinate(&dest, true, || {
             let copy = files::stage(&dest, bytes)?;
+            check()?;
             copy.persist_noclobber(&dest).map_err(|e| e.error)?;
             files::sync_parent(&dest)?;
             if files::read(&dest, MAX_FILE)? != bytes {
@@ -461,7 +512,7 @@ impl Session {
         self.insert_with_file(id, record, None)
     }
 
-    fn insert_with_file(&mut self, id: Uuid, record: &Interchange, bytes: Option<&[u8]>) -> io::Result<Uuid> {
+    fn new_record(&self, id: Uuid, record: &Interchange) -> io::Result<Item> {
         if self.database.entry(EntryId::from_uuid(id)).is_some()
             || self
                 .database
@@ -476,7 +527,7 @@ impl Session {
         if record.storage_policy == StoragePolicy::LocalOnly {
             return Err(invalid("This record requires device-only custody"));
         }
-        let item = record
+        record
             .item(
                 &id.to_string(),
                 &Uuid::new_v4().to_string(),
@@ -496,7 +547,11 @@ impl Session {
                     }
                 }
                 edit_error(error)
-            })?;
+            })
+    }
+
+    fn insert_with_file(&mut self, id: Uuid, record: &Interchange, bytes: Option<&[u8]>) -> io::Result<Uuid> {
+        let item = self.new_record(id, record)?;
         let mut candidate = self.portable.clone();
         candidate.insert_many(std::slice::from_ref(&item))?;
         if let Some(bytes) = bytes {
@@ -750,6 +805,12 @@ impl Session {
     }
 
     pub(crate) fn write_attachment(&self, destination: &Path, data: &[u8]) -> io::Result<()> {
+        self.write_attachment_if(destination, data, || Ok(()))
+    }
+
+    pub(crate) fn write_attachment_if(
+        &self, destination: &Path, data: &[u8], before_publish: impl FnOnce() -> io::Result<()>,
+    ) -> io::Result<()> {
         use std::io::Write;
         let mut temp = tempfile::NamedTempFile::new_in(
             destination
@@ -761,6 +822,7 @@ impl Session {
         temp.as_file().sync_all()?;
         self.unchanged()?;
         files::require_private(temp.as_file())?;
+        before_publish()?;
         temp.persist_noclobber(destination).map_err(|e| e.error)?;
         files::sync_parent(destination)
     }

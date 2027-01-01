@@ -679,7 +679,11 @@ class KeePassCommands(unittest.TestCase):
         factor = self.root / "Synthetic.key"
         factor.write_bytes(bytes(range(32)))
         data = {"masterPassword": MASTER, "keyFile": str(factor)}
+        key_only = json.dumps(dict(data, masterPassword=""))
+        self.command("create", raw=key_only, reject=True)
+        self.assertFalse(self.file.exists())
         self.command("create", raw=json.dumps(data))
+        self.command("list", raw=key_only, reject=True)
 
         def xc(verb, *args, options=()):
             result = subprocess.run([os.environ["CHAIN_KEEPASSXC_CLI"], verb, "-q", "-k", factor, *options,
@@ -1007,6 +1011,38 @@ class KeePassCommands(unittest.TestCase):
         self.command(*args, "--yes", raw=revert, reject=True)
         self.command("db-edit", "--expected-revision", self.command("db-info", raw=json.dumps(new))["revision"], "--yes", raw=revert)
         self.assertEqual(self.command("list"), [])
+
+    def test_csv_preview_checks_projected_and_combined_document_limits(self):
+        self.command("create")
+        csv = self.root / "synthetic.csv"
+        args = ("import", csv, "--format", "generic-csv")
+        def rows(start, end):
+            csv.write_text("title,url,username,password\n" + "".join(
+                f"Example {i},https://example.test,account-{i},{LOGIN}\n" for i in range(start, end)))
+
+        def too_large(start, end):
+            rows(start, end)
+            before = self.file.read_bytes()
+            preview = self.command(*args)
+            self.assertEqual(len(preview["rows"]), end - start)
+            self.assertFalse(preview["canApply"])
+            self.assertTrue(preview["documentLimit"])
+            self.command(*args, "--apply", "--expected-revision", preview["revision"], reject=True)
+            self.assertTrue(self.file.read_bytes() == before)
+
+        too_large(0, 5000)
+        rows(0, 4097)
+        preview = self.command(*args)
+        self.assertTrue(preview["canApply"])
+        self.assertNotIn("documentLimit", preview)
+        applied = self.command(*args, "--apply", "--expected-revision", preview["revision"])
+        self.assertEqual(applied["imported"], 4097)
+        too_large(4097, 5000)
+        rows(0, 4097)
+        preview = self.command(*args)
+        self.assertFalse(preview["canApply"])
+        self.assertNotIn("documentLimit", preview)
+        self.assertTrue(all(row["status"] == "unchanged" for row in preview["rows"]))
 
     def test_csv_review_is_bound_to_both_images(self):
         self.command("create")

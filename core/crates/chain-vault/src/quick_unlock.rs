@@ -51,6 +51,9 @@ impl QuickUnlock {
         password: &str,
         device: Option<&std::path::Path>,
     ) -> io::Result<Self> {
+        if password.is_empty() {
+            return Err(unavailable());
+        }
         let native = native::Handle::new(vault, device)?;
         let key = native.key()?;
         let mut nonce = [0u8; 12];

@@ -3,6 +3,8 @@ pub mod access;
 #[cfg(windows)]
 pub mod activity;
 pub mod aliases;
+#[cfg(windows)]
+mod aws;
 mod backups;
 pub mod catalog;
 mod files;
@@ -32,6 +34,8 @@ pub mod clipboard;
 mod document_audit;
 #[cfg(windows)]
 mod dpapi;
+#[cfg(windows)]
+pub mod gnupg;
 #[cfg(windows)]
 pub mod hello;
 pub mod quick_unlock;

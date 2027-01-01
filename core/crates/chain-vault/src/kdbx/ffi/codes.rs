@@ -11,6 +11,11 @@ use std::{
 use uuid::Uuid;
 use zeroize::Zeroize;
 
+#[cfg(windows)]
+mod windows;
+#[cfg(windows)]
+pub use windows::CodeReader;
+
 type Receive = extern "C" fn(*mut c_void, *const u8, usize);
 
 struct Code(OtpProfile);
@@ -164,16 +169,21 @@ unsafe extern "C" fn chain_document_codes_current(
 }
 
 fn current(otp: &OtpProfile, time: f64) -> std::io::Result<zeroize::Zeroizing<Vec<u8>>> {
+    let (code, expiry) = digits(otp, time)?;
+    Ok(zeroize::Zeroizing::new(serde_json::to_vec(&(
+        code.as_str(),
+        expiry,
+    ))?))
+}
+
+fn digits(otp: &OtpProfile, time: f64) -> std::io::Result<(zeroize::Zeroizing<String>, f64)> {
     let code = zeroize::Zeroizing::new(
         validate::otp_code(&otp.secret, otp.algorithm, otp.digits, otp.period, time)
             .map_err(edit_error)?,
     );
     let period = otp.period as f64;
     let expiry = ((time / period).floor() + 1.) * period;
-    Ok(zeroize::Zeroizing::new(serde_json::to_vec(&(
-        code.as_str(),
-        expiry,
-    ))?))
+    Ok((code, expiry))
 }
 
 #[no_mangle]

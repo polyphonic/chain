@@ -1,7 +1,11 @@
 //! A short-lived, owner-opened field broker. Request traffic has no path to the
 //! owner protocol. The stdio client receives neither the database nor its key.
 mod output;
+#[cfg(windows)]
+pub(super) use output::Output as PipeOutput;
 mod stdio;
+#[cfg(windows)]
+pub(crate) use stdio::serve_git;
 #[cfg(all(test, windows))]
 mod windows_tests;
 
@@ -134,7 +138,10 @@ fn wait_io<T>(
     }
 }
 
-fn read_available(stream: &mut LocalSocketStream, buffer: &mut [u8]) -> io::Result<usize> {
+pub(crate) fn read_available(
+    stream: &mut LocalSocketStream,
+    buffer: &mut [u8],
+) -> io::Result<usize> {
     #[cfg(windows)]
     {
         use std::os::windows::io::{AsHandle, AsRawHandle};
@@ -166,7 +173,7 @@ fn read_available(stream: &mut LocalSocketStream, buffer: &mut [u8]) -> io::Resu
     stream.read(buffer)
 }
 
-fn receive(
+pub(super) fn receive(
     stream: &mut LocalSocketStream,
     mut bytes: &mut [u8],
     alive: &mut impl FnMut() -> io::Result<()>,
@@ -180,7 +187,7 @@ fn receive(
     }
     Ok(())
 }
-fn send(
+pub(super) fn send(
     stream: &mut LocalSocketStream,
     mut bytes: &[u8],
     alive: &mut impl FnMut() -> io::Result<()>,
@@ -242,6 +249,8 @@ struct Window<'a> {
     stop: &'a super::TerminalInterrupt,
     end: Instant,
     closed: bool,
+    #[cfg(windows)]
+    size: (u16, u16),
     screen: crate::terminal::Session,
     command: String,
 }
@@ -293,6 +302,9 @@ impl Consent for Window<'_> {
         }
         if event::poll(Duration::from_millis(1))? {
             match event::read()? {
+                // ConPTY repeats the existing size on entry to the alternate screen.
+                #[cfg(windows)]
+                Event::Resize(w, h) if self.size == (w, h) && terminal::size()? == self.size => (),
                 Event::FocusLost | Event::Key(_) | Event::Resize(_, _) | Event::Paste(_) => {
                     self.closed = true;
                     return Err(denied());
@@ -413,6 +425,8 @@ fn serve_window(
         stop: &stop,
         end: Instant::now() + Duration::from_secs(300),
         closed: false,
+        #[cfg(windows)]
+        size: terminal::size()?,
         screen,
         command,
     };

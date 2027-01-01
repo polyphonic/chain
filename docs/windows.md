@@ -44,6 +44,8 @@ $env:CHAIN_KDBX_BINARY = (Resolve-Path target/release/chain-tui.exe).Path
 python Tests/mcp-scoped-read.test.py --portable
 python Tests/kdbx-command.test.py
 python Tests/windows-owner.test.py -v
+python Tests/windows-discovery.test.py -v
+python Tests/windows-signers.test.py -v
 python Tests/windows-terminal.test.py -v
 cargo test --locked --release -p chain-tui keepass_windows_sharing_over_stdio -- --ignored
 ```
@@ -72,11 +74,30 @@ From the CLI, `db list FILE --tag Team` matches the exact tag, including case. Y
 
 The app and terminal share a local KeePass catalog under `%LOCALAPPDATA%\Chain`. Keep your master password and any key file safe.
 
+If an existing vault uses only a key file, leave the password blank and select the original key file. In the terminal’s startup prompt, press F3 to include it. For `db` commands with `--stdin-json`, supply an empty `masterPassword` and the `keyFile` path. Creating a vault, changing its unlock settings or enrolling in quick unlock still requires a master password.
+
 Each vault has its own Recycle Bin. In the KeePass library, press `3`, open an item’s actions and choose **Restore item** or **Delete permanently**. To delete it, type `PURGE` followed by a space and the item UUID. This removes the entry and its history from the current file. Encrypted backups can still contain it.
 
 Use `db recycle-bin list FILE` or `db list FILE --recycle-bin`. Restore and permanent deletion require the item ID and the revision you reviewed. Permanent deletion also requires `--yes`. Existing scripts can keep using `trash` and `--trash`.
 
-For KeePass, open an item’s actions and choose **Grant one field to an agent**. The grant lasts 1 to 1,440 minutes. Each sharing window lasts at most five minutes. For **Ask on each read**, enable Windows Hello quick unlock in the same terminal session first. Press F2, choose **Open agent sharing window** and enter the same launcher name. Use `chain-tui.exe mcp --db UUID --agent NAME` in the launcher. Adding `--no-prompt` denies reads that need approval. Review or revoke grants under **Agent access**.
+### Control agent access
+
+Vaults start with agent access off. Run `chain vault list` and use the registration ID or alias in place of `work`:
+
+```powershell
+chain agent access status --device
+chain agent access enable --db work
+chain agent access status --db work
+chain agent access disable --db work
+```
+
+Unlock the vault and type `ALLOW` to change its setting. Disabling a vault stops reads and keeps its grants. After enabling it again, open a new sharing window.
+
+Use `chain agent access pause --device` to stop requests across this Windows account’s catalog, even while locked. If you set `CHAIN_HOME`, the pause covers only that catalog. To resume, run `chain agent access resume --device --db work` and type `ALLOW` after unlocking a vault that was registered when you paused. If none remain, use a current registration. This restores access for all enabled vaults. Open field sharing windows can use their remaining time.
+
+Use the current app and CLI together. Older versions can’t open the catalog during a pause. Once you change a vault’s switch or save updated permissions, older versions can’t read that vault’s permissions or carry them forward during edits. The KeePass format stays the same.
+
+To share a field, open an item’s actions and choose **Grant one field to an agent**. The grant lasts 1 to 1,440 minutes. Each sharing window lasts at most five minutes. For **Ask on each read**, enable Windows Hello quick unlock in the same terminal session first. Press F2, choose **Open agent sharing window** and enter the same launcher name. Use `chain-tui.exe mcp --db UUID --agent NAME` in the launcher. Adding `--no-prompt` denies reads that need approval. Review or revoke grants under **Agent access**.
 
 For `db clip`, leave the CLI running until the copy expires. Chain asks Windows to exclude the copy from clipboard history. Before clearing the clipboard, Chain checks the owner and a marker unique to that copy. Copying something else replaces the marker. Crashes, forced termination or a busy clipboard can prevent cleanup.
 
@@ -101,6 +122,84 @@ Run `chain-tui.exe agent config --db UUID --agent build --client opencode --no-p
 Use `chain-tui.exe agent reference ID --field username --db UUID` to generate `chain://db/VAULT_UUID/ITEM_UUID/username`. `chain-tui.exe agent resolve URI --db UUID` validates the reference and prints `chain_read` arguments. A reference contains no value and grants no access. The owner still has to grant that field and open the sharing window.
 
 Never put unlock factors in an MCP configuration. The receiving host can keep any field it reads.
+
+## Use a saved AWS profile
+
+Open a saved AWS credentials backup in Chain, choose **AWS profiles** and select the profile you want. Copy the configuration into your AWS config file. Check both paths and give the section a unique name. The command uses the matching `chain.exe`, the item ID, `--profile NAME` and `--file PATH`. Anyone who can read the configuration can see those details.
+
+Run the requesting program in a trusted terminal. Chain asks for the master password and, if you use one, the full path to your KeePass key file. Check the vault, item and profile. Type `ALLOW` only for a request you started. Press Esc to cancel. You have one minute.
+
+`key aws-process` sends the selected access key ID, secret access key and optional session token to the requesting program through a pipe. That program can keep them. Chain cannot verify who started the request. It reads the saved backup each time, leaves the original file alone and creates no agent grant. The command rejects configuration directives, duplicate profiles, incomplete credentials and `--stdin-json`.
+
+## Load a saved SSH key for 15 minutes
+
+Use Git for Windows installed under `C:\Program Files\Git`. Start a trusted Git for Windows `ssh-agent` and set `SSH_AUTH_SOCK` to its private local socket in the same terminal. The Windows OpenSSH service can’t enforce the time limit.
+
+Run `chain key ssh-add ID --file PATH` with the backup’s item ID and the full KeePass path. Unlock the file, then check the backup name and socket before you type `ALLOW`. Press Esc to cancel. Chain gives you one minute and accepts no redirected input.
+
+Chain checks both files if the backup includes a public key. It sends the private key to Git’s `ssh-add` through stdin. If OpenSSH asks for a passphrase, Chain accepts one hidden answer in the same terminal. Keep the matching `opentui.dll` beside `chain.exe` for this prompt.
+
+The agent receives the key and enforces the 15-minute limit. Anyone who can use that agent can use the key during that time. Locking Chain won’t unload it. History records the handoff to `ssh-add` even if you cancel the key passphrase. If the command times out, check the agent before retrying.
+
+## Find an OpenPGP signer
+
+Run `chain key discover` in a trusted terminal. To choose a different keyring, use `chain key discover --home "C:\Keys\Test home"`. The folder must already contain a public keyring. Without `--home`, Chain uses `GNUPGHOME` or asks Gpg4win for its default home.
+
+Look for **signer** or **token** beside the full fingerprint. A certificate can have a separate signing subkey. Check the fingerprint with the key owner. A token entry can still require the hardware. `--json` includes the local profile path and public identities, so keep the output private.
+
+Chain checks the installed programs under `C:\Program Files\GnuPG` and `C:\Program Files\Gpg4win` against the local Windows trust cache and the publisher `g10 Code GmbH`. It requires a private home on a fixed drive. Discovery asks GnuPG for a public listing and local key availability. GnuPG can start its agent and update its own locks and trust database. Chain opens no vault, exports no key and creates no agent grant.
+
+### Keep a signing link on this PC
+
+Use `chain key link NAME --fingerprint HEX --file PATH` with the full signing fingerprint and an absolute KeePass path. If you used `--home DIR` for discovery, pass the same folder here. Choose a name of up to 48 ASCII letters, digits, dots, hyphens or underscores. Start with a letter or digit.
+
+Unlock in the terminal and check the vault, home, primary fingerprint and signer. Type `ALLOW` to save the public reference. Press Esc to cancel. Windows protects the link for your account and PC. The private key stays with GnuPG. A link grants no signing permission and makes no change to the KeePass file.
+
+`chain key list --links --file PATH --json` shows the saved links after you unlock. To remove one, use `chain key unlink ID --expected-revision TOKEN --file PATH` with its `id` and `revision`. Check the name and fingerprint before typing `ALLOW`. Removal works even when the keyring is offline. To list backups, leave out `--links`.
+
+### Sign a file with a link
+
+Use the link’s `id` and `revision` from `key list --links`. Choose a file of 1 byte to 1 MiB and a new path for the detached signature. Both folders must be private and on fixed local drives.
+
+```powershell
+chain key sign --link ID --file "C:\Work\Test.kdbx" --expected-revision TOKEN --input "C:\Work\Release.txt" --output "C:\Work\Release.txt.asc"
+```
+
+Unlock the vault in the terminal. Check the signing fingerprint, input path, byte count, SHA-256 and output path. Type `ALLOW` to sign or press Esc to cancel. Chain checks the file again before it sends the reviewed bytes to GnuPG. A changed installation or keyring folder can require a new link.
+
+Use a GnuPG home and agent configuration you trust. GnuPG handles passphrases, pinentry and hardware tokens. It can use a cached passphrase. Chain allows one minute for the request and up to 30 seconds for each GnuPG process. A failed delivery can still leave a signing operation in the local history.
+
+### Sign a staged Git commit
+
+Open a trusted worktree in a terminal. Review `git diff --cached`, check the branch and make sure you trust the repository’s configuration and hooks. Use the name of a link saved on this PC:
+
+```powershell
+chain git commit --key Example -m "Update the examples" --file "C:\Work\Test.kdbx"
+```
+
+Unlock the vault. The first `ALLOW` lets Git run local hooks. They can change files even if you cancel later. At the second prompt, check the subject, branch, tree, parent, author, committer and signing fingerprint. Type `ALLOW` to sign or press Esc to cancel. GnuPG may ask for a passphrase or token.
+
+Use a private local worktree and Git for Windows installed under `C:\Program Files\Git`. Start in the worktree root. Chain accepts an initial commit or one parent, matching author and committer, and a single subject up to 120 UTF-8 bytes. It uses the signing helper for this command only. A successful command returns the commit ID. If the command times out or reports a failure, check `git log -1 --show-signature` before retrying.
+
+### Review an agent’s Git request
+
+Enable agent access for the vault. Use `chain key list --links --file "C:\Work\Test.kdbx"` to find the signing link’s ID. In a separate terminal, replace `ID` with that UUID and `work` with the vault’s alias or registration ID:
+
+```powershell
+chain git share --agent builder --db work --key ID --repo "C:\Work\Example"
+```
+
+Unlock the vault and leave that terminal open. In the agent’s stdio configuration, use the same executable and arguments with `git mcp` in place of `git share`:
+
+```powershell
+chain git mcp --agent builder --db work --key ID --repo "C:\Work\Example"
+```
+
+This connection offers only `chain_git_commit`. Its argument is `{"message":"Update the examples"}`. The client can’t choose files, change the repository or read vault fields. Field permissions grant no signing rights. The agent label identifies the launcher. Another local program can use the same label.
+
+Review `git diff --cached` yourself. Approve Git and local hooks first, then check the exact commit before signing. On success the client gets only the commit ID. Chain records the approvals under the agent label in Activity. Check Git history if the connection closes or the request times out.
+
+The owner window lasts up to five minutes. Press Esc to close it. Each connection permits five signing requests per minute. The 60-second request limit includes both approvals and GnuPG.
 
 ## Imported OpenPGP keys
 

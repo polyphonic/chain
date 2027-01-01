@@ -187,6 +187,14 @@ fn keepass_windows_sharing_over_stdio() {
         .issue(&session, &code, AGENT, "value", 5, Approval::Automatic)
         .is_err());
     assert!(owner.list(&session).unwrap().is_empty());
+    let initial = owner.agent_access(&session).unwrap();
+    assert!(!initial.enabled() && !initial.active());
+    owner
+        .set_agent_access(&session, initial, true, || true)
+        .unwrap();
+    assert!(owner
+        .set_agent_access(&session, initial, false, || true)
+        .is_err());
     for version in ["2025-06-18", "2025-11-25"] {
         let grant = owner
             .issue(&session, &record, AGENT, "password", 5, Approval::OnUse)
@@ -239,6 +247,24 @@ fn keepass_windows_sharing_over_stdio() {
         let payload: Value =
             serde_json::from_str(result["content"][0]["text"].as_str().unwrap()).unwrap();
         assert!(payload == json!({"value": SECRET.as_str()}));
+        let device = std::cell::RefCell::new(Store::open(home).unwrap());
+        client.read(12, item, "password");
+        respond(true, &|| {
+            device.borrow_mut().pause_agents().unwrap();
+            true
+        });
+        assert_eq!(client.reply(12)["isError"], true);
+        client.read(13, item, "password");
+        respond(false, &|| true);
+        assert_eq!(client.reply(13)["isError"], true);
+        assert_eq!(owner.list(&session).unwrap(), vec![grant.clone()]);
+        let token = device.borrow().agent_pause().unwrap();
+        device
+            .borrow_mut()
+            .resume_agents(vault, &session, token, || true)
+            .unwrap();
+        // The unattended attempt also spends an approval slot. Leave the
+        // fifth slot for the in-flight revocation below.
         let mut full = Client::launch(home, channel, version, AGENT, true, false);
         full.send(json!({"jsonrpc":"2.0","id":11,"method":"tools/call",
             "params":{"name":"chain_audit","arguments":{}}}));
@@ -282,6 +308,16 @@ fn keepass_windows_sharing_over_stdio() {
         client.read(6, item, "password");
         respond(false, &|| false);
         assert_eq!(client.reply(6)["isError"], true);
+        let active = owner.agent_access(&session).unwrap();
+        owner
+            .set_agent_access(&session, active, false, || true)
+            .unwrap();
+        assert!(active.require(&owner).is_err());
+        let disabled = owner.agent_access(&session).unwrap();
+        owner
+            .set_agent_access(&session, disabled, true, || true)
+            .unwrap();
+        assert!(active.require(&owner).is_err());
         for remaining in owner.list(&session).unwrap() {
             owner.revoke(&session, &remaining).unwrap();
         }
