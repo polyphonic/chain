@@ -32,7 +32,7 @@ use windows_sys::Win32::{
 mod inventory;
 mod signing;
 pub(crate) use signing::signature;
-pub use signing::DetachedReview;
+pub use signing::{DetachedReview, Signature};
 
 const BIN: &str = r"C:\Program Files\GnuPG\bin";
 const PINENTRY: &str = r"C:\Program Files\Gpg4win\bin";

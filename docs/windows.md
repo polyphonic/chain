@@ -152,6 +152,18 @@ Unlock the vault in the terminal. Check the signing fingerprint, input path, byt
 
 Use a GnuPG home and agent configuration you trust. GnuPG handles passphrases, pinentry and hardware tokens. It can use a cached passphrase. Chain allows one minute for the request and up to 30 seconds for each GnuPG process. A failed delivery can still leave a signing operation in the local history.
 
+### Sign a staged Git commit
+
+Open a trusted worktree in a terminal. Review `git diff --cached`, check the branch and make sure you trust the repository’s configuration and hooks. Use the name of a link saved on this PC:
+
+```powershell
+chain git commit --key Example -m "Update the examples" --file "C:\Work\Test.kdbx"
+```
+
+Unlock the vault. The first `ALLOW` lets Git run local hooks. They can change files even if you cancel later. At the second prompt, check the subject, branch, tree, parent, author, committer and signing fingerprint. Type `ALLOW` to sign or press Esc to cancel. GnuPG may ask for a passphrase or token.
+
+Use a private local worktree and Git for Windows installed under `C:\Program Files\Git`. Start in the worktree root. Chain accepts an initial commit or one parent, matching author and committer, and a single subject up to 120 UTF-8 bytes. It uses the signing helper for this command only. A successful command returns the commit ID. If the command times out or reports a failure, check `git log -1 --show-signature` before retrying.
+
 ## Imported OpenPGP keys
 
 `key sign` signs a file of up to 1 MiB with one reviewed KeePass backup. Use the full signing fingerprint and an unused output path. Chain imports the attachment into a private temporary GnuPG home, checks the signing fingerprint, stops the agent and removes the home. The protected key can exist on disk during the operation. A crash can leave temporary files. Use encrypted local storage. GnuPG must be installed under `C:\Program Files\GnuPG\bin`. Interactive use can open pinentry. `--stdin-json` disables pinentry.

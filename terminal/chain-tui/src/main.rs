@@ -49,6 +49,10 @@ fn file_workspace<T: Default>(mut open: impl FnMut() -> io::Result<T>) -> io::Re
 fn run() -> io::Result<()> {
     let mut args: Vec<_> = std::env::args_os().skip(1).collect();
     #[cfg(windows)]
+    if std::env::var_os("CHAIN_GIT_SIGN").is_some() {
+        return vaults::command::git_helper(&args);
+    }
+    #[cfg(windows)]
     if std::env::var_os("CHAIN_SSH_PROMPT").is_some() {
         return vaults::command::ssh_prompt(&args);
     }
@@ -58,6 +62,10 @@ fn run() -> io::Result<()> {
     }
     if commands::discover(&args)? {
         return Ok(());
+    }
+    #[cfg(windows)]
+    if args.starts_with(&["git".into(), "commit".into()]) {
+        return vaults::command::commit(&args[2..]);
     }
     #[cfg(windows)]
     if args.first().is_some_and(|word| word == "agent") {

@@ -168,7 +168,7 @@ fn read_available(stream: &mut LocalSocketStream, buffer: &mut [u8]) -> io::Resu
     stream.read(buffer)
 }
 
-fn receive(
+pub(super) fn receive(
     stream: &mut LocalSocketStream,
     mut bytes: &mut [u8],
     alive: &mut impl FnMut() -> io::Result<()>,
@@ -182,7 +182,7 @@ fn receive(
     }
     Ok(())
 }
-fn send(
+pub(super) fn send(
     stream: &mut LocalSocketStream,
     mut bytes: &[u8],
     alive: &mut impl FnMut() -> io::Result<()>,

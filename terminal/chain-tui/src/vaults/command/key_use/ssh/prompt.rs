@@ -1,22 +1,13 @@
 //! With stdin redirected, MSYS can echo a passphrase in ConPTY. Use a
 //! single hidden prompt in the original console. The private control pipe
 //! carries only the approved ssh-add PID, never the key or passphrase.
+use super::peer::{companion, live, process};
 use super::*;
 use interprocess::{
     local_socket::{prelude::*, GenericNamespaced, ListenerNonblockingMode, ListenerOptions, Name},
     os::windows::{local_socket::ListenerOptionsExt, security_descriptor::SecurityDescriptor},
 };
-use std::os::windows::io::{FromRawHandle, OwnedHandle};
-use windows_sys::Win32::{
-    Foundation::WAIT_TIMEOUT,
-    System::{
-        Pipes::GetNamedPipeServerProcessId,
-        Threading::{
-            OpenProcess, QueryFullProcessImageNameW, WaitForSingleObject,
-            PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE,
-        },
-    },
-};
+use windows_sys::Win32::System::Pipes::GetNamedPipeServerProcessId;
 
 fn endpoint(id: Uuid) -> io::Result<Name<'static>> {
     format!("chain-ssh-{id}").to_ns_name::<GenericNamespaced>()
@@ -46,44 +37,6 @@ pub(super) fn prepare(program: &mut Command) -> io::Result<LocalSocketListener> 
             "D:P(D;;GA;;;NU)(A;;GA;;;OW)"
         ))?)
         .create_sync()
-}
-
-fn live(process: &OwnedHandle) -> bool {
-    // SAFETY: the process handle has SYNCHRONIZE access and stays open.
-    unsafe { WaitForSingleObject(process.as_raw_handle(), 0) == WAIT_TIMEOUT }
-}
-
-fn process(pid: u32, expected: &Path) -> io::Result<OwnedHandle> {
-    let mut path = [0u16; 32768];
-    let mut n = path.len() as u32;
-    // SAFETY: on success the new handle transfers to OwnedHandle. The buffer
-    // length is in UTF-16 units. Keep the handle through the console wait.
-    unsafe {
-        let raw = OpenProcess(
-            PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_SYNCHRONIZE,
-            0,
-            pid,
-        );
-        if raw.is_null() {
-            return Err(unavailable());
-        }
-        let process = OwnedHandle::from_raw_handle(raw);
-        chain_windows::same_user_pid(pid)?;
-        if QueryFullProcessImageNameW(raw, 0, path.as_mut_ptr(), &mut n) == 0
-            || Path::new(&OsString::from_wide(&path[..n as usize])) != expected
-            || !live(&process)
-        {
-            return Err(unavailable());
-        }
-        Ok(process)
-    }
-}
-
-fn companion(stream: &LocalSocketStream) -> io::Result<OwnedHandle> {
-    process(
-        stream.peer_creds()?.pid().ok_or_else(unavailable)?,
-        &std::env::current_exe()?,
-    )
 }
 
 pub(super) fn permit(

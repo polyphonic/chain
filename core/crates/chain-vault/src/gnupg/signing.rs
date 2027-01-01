@@ -106,7 +106,7 @@ impl DetachedReview {
         let check = || current() && unused(&self.destination).is_ok();
         let saved = self.review.signer().clone();
         let signature = access.sign_reviewed(session, self.review, &bytes, check)?;
-        let stage = files::stage(&self.destination, &signature)?;
+        let stage = files::stage(&self.destination, &signature.armor)?;
         chain_windows::private_file(stage.as_file())?;
         access.publish_signature(session, &saved, || {
             chain_windows::private_file(&file)?;
@@ -122,13 +122,19 @@ impl DetachedReview {
     }
 }
 
+/// The only GnuPG outputs Git needs. Other diagnostics remain private.
+pub struct Signature {
+    pub armor: Vec<u8>,
+    pub status: String,
+}
+
 pub(crate) fn signature(
     link: &SigningLink,
     token: bool,
     bytes: &[u8],
     current: &impl Fn() -> bool,
     check: impl Fn() -> io::Result<()>,
-) -> io::Result<Vec<u8>> {
+) -> io::Result<Signature> {
     let source = &link.source;
     if !source.valid() || !(1..=1_048_576).contains(&bytes.len()) {
         return Err(failure());
@@ -164,7 +170,7 @@ pub(crate) fn signature(
     Ok(armor)
 }
 
-fn validate(out: &[u8], status: &[u8], fingerprint: &str) -> io::Result<Vec<u8>> {
+fn validate(out: &[u8], status: &[u8], fingerprint: &str) -> io::Result<Signature> {
     let mut created = status
         .split(|&b| b == b'\n')
         .filter_map(|line| line.strip_prefix(b"[GNUPG:] SIG_CREATED "));
@@ -172,7 +178,8 @@ fn validate(out: &[u8], status: &[u8], fingerprint: &str) -> io::Result<Vec<u8>>
     let fields: Vec<_> = record.split_ascii_whitespace().collect();
     if created.next().is_some()
         || !matches!(fields.as_slice(),
-        ["D", _, _, "00", _, fp] if *fp == fingerprint)
+        ["D", algo, hash, "00", timestamp, fp] if *fp == fingerprint
+            && [algo,hash,timestamp].iter().all(|s| s.len() <= 16 && s.bytes().all(|b| b.is_ascii_digit())))
     {
         return Err(failure());
     }
@@ -189,7 +196,10 @@ fn validate(out: &[u8], status: &[u8], fingerprint: &str) -> io::Result<Vec<u8>>
     {
         return Err(failure());
     }
-    Ok(text.into_bytes())
+    Ok(Signature {
+        armor: text.into_bytes(),
+        status: format!("[GNUPG:] SIG_CREATED {}\n", fields.join(" ")),
+    })
 }
 
 #[cfg(test)]
@@ -201,7 +211,17 @@ mod tests {
         let armor =
             b"-----BEGIN PGP SIGNATURE-----\r\n\r\nfixture\r\n-----END PGP SIGNATURE-----\r\n";
         let status = b"[GNUPG:] SIG_CREATED D 22 10 00 123 ABCDEF\r\n";
-        assert!(validate(armor, status, "ABCDEF").is_ok());
+        let result = validate(armor, status, "ABCDEF").unwrap();
+        assert_eq!(
+            result.status,
+            "[GNUPG:] SIG_CREATED D 22 10 00 123 ABCDEF\n"
+        );
+        assert!(validate(
+            armor,
+            b"[GNUPG:] SIG_CREATED D x 10 00 123 ABCDEF",
+            "ABCDEF"
+        )
+        .is_err());
         assert!(validate(armor, status, "CDEF").is_err());
         assert!(validate(armor, &status.repeat(2), "ABCDEF").is_err());
         assert!(validate(&armor.repeat(2), status, "ABCDEF").is_err());

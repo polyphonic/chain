@@ -2,8 +2,11 @@
 //! Read the owner's approval and factors only from the attached console.
 use super::*;
 use crate::vaults::sharing::PipeOutput;
+mod git;
+mod peer;
 mod signers;
 mod ssh;
+pub(crate) use git::{commit, git_helper};
 pub(crate) use signers::{sign_link, signer};
 pub(crate) use ssh::{ssh_add, ssh_prompt};
 use std::{

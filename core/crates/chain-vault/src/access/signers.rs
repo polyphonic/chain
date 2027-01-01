@@ -161,7 +161,7 @@ impl Access {
         self.owner_metadata(session, None, || self.load_signers())
     }
 
-    fn require_signer(&self, session: &Session, saved: &SavedSigner) -> io::Result<()> {
+    pub fn require_signer(&self, session: &Session, saved: &SavedSigner) -> io::Result<()> {
         self.check(session)?;
         if !self
             .load_signers()?
@@ -171,6 +171,21 @@ impl Access {
             return Err(denied());
         }
         Ok(())
+    }
+
+    /// Audit each explicit owner decision without recording repository paths,
+    /// messages, identities or signatures. A changed link cancels the decision.
+    pub fn approve_signer(
+        &self,
+        session: &Session,
+        signer: &SavedSigner,
+        approve: impl FnOnce() -> io::Result<()>,
+    ) -> io::Result<()> {
+        self.owner_read(session, "authentication", Some(signer.id), || {
+            self.require_signer(session, signer)?;
+            approve()?;
+            self.require_signer(session, signer)
+        })
     }
 
     pub(crate) fn publish_signature(
@@ -224,7 +239,7 @@ impl Access {
         review: SignatureReview,
         bytes: &[u8],
         current: impl Fn() -> bool,
-    ) -> io::Result<Vec<u8>> {
+    ) -> io::Result<gnupg::Signature> {
         if review.vault != self.vault
             || review.image != self.image
             || !(1..=1_048_576).contains(&bytes.len())

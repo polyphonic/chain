@@ -41,6 +41,11 @@ class WindowsTerminal(unittest.TestCase):
             self.assertIn(text, discovery)
         self.assertIn("--links", help_text("key", "list"))
         self.assertIn("--link", help_text("key", "sign"))
+        self.assertIn("git commit", names)
+        git = help_text("git", "commit")
+        for text in ("--key", "--file", "hooks", "ALLOW", "120 UTF-8 bytes"):
+            self.assertIn(text, git)
+        self.assertNotIn("--stdin-json", git)
         for verb in ("link", "unlink"):
             self.assertIn("key " + verb, names)
             self.assertIn("ALLOW", help_text("key", verb))

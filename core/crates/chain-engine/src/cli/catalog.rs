@@ -425,6 +425,9 @@ const PORTABLE: &[Section] = &[KDBX,
         #[cfg(windows)]
         cmd("key unlink", "ID --expected-revision TOKEN --file PATH", "Remove a signing link from this PC")
             .note("Get the ID and revision from key list --links --json. Unlock in a terminal and type ALLOW to remove only the link. The GnuPG key stays in its original home."),
+        #[cfg(windows)]
+        cmd("git commit", "--key NAME -m MESSAGE --file PATH", "Sign staged changes with a linked Gpg4win key")
+            .note("Review git diff --cached in a trusted worktree root. Use a one-line subject up to 120 UTF-8 bytes and an absolute KeePass path. Type ALLOW to run Git and local hooks, then review the exact commit before signing. Check Git history before retrying."),
         cmd("key export", "ID --output PATH --expected-revision TOKEN --reveal --file PATH [--stdin-json]", KEY_EXPORT).note(KEY_OUTPUT),
         #[cfg(windows)]
         cmd("key discover", "[--home DIR] [--provider gpg4win]", "Show OpenPGP fingerprints and signing availability").readable()
