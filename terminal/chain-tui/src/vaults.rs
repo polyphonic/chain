@@ -850,6 +850,10 @@ fn tools(store: &mut Store, id: Uuid, quick: &mut Quick) -> io::Result<()> {
         let session = kdbx::Session::open(&path, key, writable_digest.as_deref())?;
         if action == "b" {
             drop(session);
+            if password.is_empty() {
+                notice!("Quick unlock requires a master password.");
+                continue;
+            }
             #[cfg(target_os = "linux")]
             let device = Some(PathBuf::from(prompt(
                 "Biometric FIDO2 device path (/dev/hidrawN): ",
@@ -1147,8 +1151,12 @@ fn factors(create: bool) -> io::Result<kdbx::DatabaseKey> {
 }
 
 fn with_key_file(password: &str) -> io::Result<kdbx::DatabaseKey> {
-    let key_file = prompt("Key file path, or Enter for password only: ")?;
-    kdbx::key(
+    let key_file = prompt(if password.is_empty() {
+        "Key file path (required): "
+    } else {
+        "Key file path, or Enter for password only: "
+    })?;
+    kdbx::unlock_key(
         password,
         if key_file.is_empty() {
             None

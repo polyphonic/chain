@@ -8,6 +8,40 @@ use common::password;
 use std::fs;
 
 #[test]
+fn existing_key_file_only_vault_keeps_its_original_factors() {
+    use chain_vault::kdbx::{unlock_key, DatabaseKey};
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("Existing.kdbx");
+    let file = dir.path().join("Fixture.key");
+    let raw = [23u8; 32];
+    assert!(unlock_key("", None).is_err());
+    assert!(unlock_key("", Some(&file)).is_err());
+    fs::write(&file, []).unwrap();
+    assert!(unlock_key("", Some(&file)).is_err());
+    fs::write(&file, raw).unwrap();
+    assert!(key("", Some(&file)).is_err());
+    assert!(unlock_key(&"x".repeat(4097), Some(&file)).is_err());
+    let original = DatabaseKey::new()
+        .with_keyfile(&mut raw.as_slice())
+        .unwrap();
+    Session::create(&path, "Fixture", original.clone()).unwrap();
+    let image = fs::read(&path).unwrap();
+    let open = |password| Session::open(&path, unlock_key(password, Some(&file)).unwrap(), None);
+    assert!(open("wrong").is_err());
+    let mut db = open("").unwrap();
+    assert!(fs::read(&path).unwrap() == image);
+    let id = db
+        .add_record(&Session::login_record("Mail", "demo", &password()).unwrap())
+        .unwrap();
+    db.save_in(dir.path(), None).unwrap();
+    drop(db);
+    fs::write(&file, [24u8; 32]).unwrap();
+    assert!(open("").is_err());
+    let saved = Session::open(&path, original, None).unwrap();
+    assert_eq!(saved.record(id).unwrap().summary.label, "Mail");
+}
+
+#[test]
 fn protected_sites_override_an_older_plaintext_mapping() {
     use chain_engine::{policy::FieldType, record::Interchange};
     use keepass::db::EntryId;

@@ -185,14 +185,29 @@ fn portable_name(s: &str) -> bool {
 }
 
 pub fn key(password: &str, key_file: Option<&Path>) -> io::Result<DatabaseKey> {
-    if password.is_empty() || password.len() > 4096 {
+    if password.is_empty() {
+        return Err(invalid("Enter a nonempty master password"));
+    }
+    unlock_key(password, key_file)
+}
+
+/// Existing KeePass files can use only a key file. An absent password is
+/// distinct from a password factor containing the empty string.
+pub fn unlock_key(password: &str, key_file: Option<&Path>) -> io::Result<DatabaseKey> {
+    if (password.is_empty() && key_file.is_none()) || password.len() > 4096 {
         return Err(invalid(
-            "Enter a nonempty master password of at most 4096 bytes",
+            "Enter a master password of up to 4096 bytes or select a key file",
         ));
     }
-    let mut key = DatabaseKey::new().with_password(password);
+    let mut key = DatabaseKey::new();
+    if !password.is_empty() {
+        key = key.with_password(password);
+    }
     if let Some(path) = key_file {
         let bytes = zeroize::Zeroizing::new(files::read(path, 1024 * 1024)?);
+        if bytes.is_empty() {
+            return Err(invalid("Choose a nonempty KeePass key file"));
+        }
         key = key
             .with_keyfile(&mut bytes.as_slice())
             .map_err(|_| invalid("Cannot use key file; choose the original KeePass key file"))?;

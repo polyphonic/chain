@@ -235,14 +235,15 @@ struct Backup {
 fn unlock(console: &Console, file: PathBuf, id: Uuid) -> io::Result<Backup> {
     let key = {
         let password = console.hidden("Master password: ")?;
-        if password.is_empty() {
-            return Err(denied());
-        }
-        let factor = console.hidden("Key file path, or Enter for none: ")?;
+        let factor = console.hidden(if password.is_empty() {
+            "Key file path (required): "
+        } else {
+            "Key file path, or Enter for none: "
+        })?;
         if !factor.is_empty() && !local(&factor) {
             return Err(denied());
         }
-        kdbx::key(
+        kdbx::unlock_key(
             &password,
             (!factor.is_empty()).then(|| Path::new(factor.as_str())),
         )?

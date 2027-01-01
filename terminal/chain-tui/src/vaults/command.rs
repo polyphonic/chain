@@ -73,7 +73,7 @@ fn nested_key(
             "Use at least 12 bytes for a new master password",
         ));
     }
-    kdbx::key(&password, file.as_deref())
+    kdbx::unlock_key(&password, file.as_deref())
 }
 
 fn input(request: &Request) -> io::Result<Input> {
@@ -192,7 +192,7 @@ fn input(request: &Request) -> io::Result<Input> {
         ));
     }
     Ok(Input {
-        key: kdbx::key(&password, key_file.as_deref())?,
+        key: kdbx::unlock_key(&password, key_file.as_deref())?,
         extra,
         record,
         field_value,

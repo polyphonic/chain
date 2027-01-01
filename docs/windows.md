@@ -72,6 +72,8 @@ From the CLI, `db list FILE --tag Team` matches the exact tag, including case. Y
 
 The app and terminal share a local KeePass catalog under `%LOCALAPPDATA%\Chain`. Keep your master password and any key file safe.
 
+If an existing vault uses only a key file, leave the password blank and select the original key file. In the terminal’s startup prompt, press F3 to include it. For `db` commands with `--stdin-json`, supply an empty `masterPassword` and the `keyFile` path. Creating a vault, changing its unlock settings or enrolling in quick unlock still requires a master password.
+
 Each vault has its own Recycle Bin. In the KeePass library, press `3`, open an item’s actions and choose **Restore item** or **Delete permanently**. To delete it, type `PURGE` followed by a space and the item UUID. This removes the entry and its history from the current file. Encrypted backups can still contain it.
 
 Use `db recycle-bin list FILE` or `db list FILE --recycle-bin`. Restore and permanent deletion require the item ID and the revision you reviewed. Permanent deletion also requires `--yes`. Existing scripts can keep using `trash` and `--trash`.

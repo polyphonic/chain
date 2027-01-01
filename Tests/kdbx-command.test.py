@@ -679,7 +679,11 @@ class KeePassCommands(unittest.TestCase):
         factor = self.root / "Synthetic.key"
         factor.write_bytes(bytes(range(32)))
         data = {"masterPassword": MASTER, "keyFile": str(factor)}
+        key_only = json.dumps(dict(data, masterPassword=""))
+        self.command("create", raw=key_only, reject=True)
+        self.assertFalse(self.file.exists())
         self.command("create", raw=json.dumps(data))
+        self.command("list", raw=key_only, reject=True)
 
         def xc(verb, *args, options=()):
             result = subprocess.run([os.environ["CHAIN_KEEPASSXC_CLI"], verb, "-q", "-k", factor, *options,
