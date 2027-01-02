@@ -16,6 +16,8 @@ jobs:
       github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-24.04
     timeout-minutes: 35
+    outputs:
+      merged_sha: ${{ steps.update.outputs.merged_sha }}
     permissions:
       actions: read
       checks: read
@@ -31,7 +33,17 @@ jobs:
           sparse-checkout: scripts/merge-dependabot.py
           sparse-checkout-cone-mode: false
       - name: Check the signed update and merge the tested commit
+        id: update
         env:
           GH_TOKEN: ${{ github.token }}
           TESTED_SHA: ${{ github.event.workflow_run.head_sha }}
         run: python3 scripts/merge-dependabot.py
+  # GITHUB_TOKEN merges don't start push workflows. GitHub still runs default CodeQL.
+  verify:
+    needs: merge
+    if: needs.merge.outputs.merged_sha != ''
+    permissions:
+      security-events: read
+    uses: ./.github/workflows/production-code-scanning.yml
+    with:
+      merged_sha: ${{ needs.merge.outputs.merged_sha }}

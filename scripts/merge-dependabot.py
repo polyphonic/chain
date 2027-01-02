@@ -104,6 +104,10 @@ def main():
     result = api(path + "/merge", "--method", "PUT", "-f", "sha=" + head, "-f", "merge_method=merge")
     if not result["merged"]:
         raise SystemExit("GitHub declined the merge")
+    if not re.fullmatch(r"[0-9a-f]{40}", result.get("sha") or ""):
+        raise SystemExit("Missing merge SHA for production scanning")
+    with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+        output.write(f"merged_sha={result['sha']}\n")
     print(f"Merged #{number} at {result['sha']}")
 
 
