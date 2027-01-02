@@ -69,6 +69,8 @@ test("the Mac guide is discoverable through search and Markdown", async ({
   const text = await guide.text();
   expect(text).toContain("chain vault drive-folder");
   expect(text).toContain("TestFlight");
+  expect(text).toContain("https://chainpasswords.com/downloads");
+  expect(text).toContain("brew install --cask polyphonic/tap/chain`");
   expect(text).toContain("https://chainpasswords.com/#apps");
 });
 
@@ -82,7 +84,8 @@ test("the setup and MCP guides describe the public CLI", async ({
   );
   for (const text of [intro, setup, catalog]) {
     expect(text).not.toContain("chainpasswords.com/beta");
-    expect(text).toContain("brew install polyphonic/chain/tap");
+    expect(text).toContain("brew install polyphonic/tap/chain");
+    expect(text).toContain("brew install --cask polyphonic/tap/chain");
     expect(text).toContain("npm install -g chain");
     expect(text).not.toMatch(staleSetup);
   }

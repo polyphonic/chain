@@ -72,6 +72,12 @@ def main():
             return text
 
     source = Path(run([installed, '--repository']).strip()).resolve()
+    # Newer brew requires its signed package index even for an unrelated local
+    # tap. Seed only the public index, never the user's taps or download cache.
+    for index in (Path.home() / 'Library/Caches/Homebrew/api/internal').glob('packages.*.jws.json'):
+        target = output / 'cache/api/internal' / index.name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(index, target)
     run(['git', 'clone', '--local', '--no-hardlinks', '--quiet', source, prefix])
     run(['/usr/bin/ditto', source / 'Library/Homebrew/vendor', prefix / 'Library/Homebrew/vendor'], timeout=120)
     brew = prefix / 'bin/brew'
@@ -85,12 +91,12 @@ def main():
     history = preserved / 'audit.jsonl'
     history.write_text('{"synthetic":"preserve-on-uninstall"}\n')
     history_bytes = history.read_bytes()
-    tap = prefix / 'Library/Taps/polyphonic/homebrew-chain'
-    formula = tap / 'Formula/tap.rb'
+    tap = prefix / 'Library/Taps/polyphonic/homebrew-tap'
+    formula = tap / 'Formula/chain.rb'
     formula.parent.mkdir(parents=True)
-    cellar = prefix / 'Cellar/tap'
+    cellar = prefix / 'Cellar/chain'
     installed_binary = prefix / 'bin/chain'
-    token = 'polyphonic/chain/tap'
+    token = 'polyphonic/tap/chain'
     archive_digests = {}
 
     def prepare(version, *, wrong_checksum=False):

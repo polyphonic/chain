@@ -140,6 +140,6 @@ Run `chain agent instructions` for client guidance. `chain agent monitor --vault
 
 ## Install the Chain skill
 
-From a reviewed checkout, run `npx skills add . --skill chain` and choose the clients you want. For a release that includes the skill, use the local directory `$(npm root -g)/chain` or `$(brew --prefix polyphonic/chain/tap)/share/chain` in place of `.`.
+From a reviewed checkout, run `npx skills add . --skill chain` and choose the clients you want. For a release that includes the skill, use the local directory `$(npm root -g)/chain` or `$(brew --prefix polyphonic/tap/chain)/share/chain` in place of `.`.
 
 Installing the skill adds instructions only. It starts no server, creates no grant and makes no edits to your MCP configuration. Set up a connection separately and keep the vault UUID in saved launchers.

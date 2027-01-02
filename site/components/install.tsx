@@ -8,18 +8,18 @@ import { CopyAction } from "./copy-action";
 
 const methods = [
   {
-    name: "Homebrew",
-    command: "brew install polyphonic/chain/tap",
-    note: "Apple silicon · macOS 15+",
-    check:
-      "Check that Homebrew is installed. Verify the tap formula in polyphonic/homebrew-chain against the release in polyphonic/chain on GitHub.",
-  },
-  {
     name: "npm",
     command: "npm install -g chain",
     note: "Apple silicon · macOS 15+ · arm64 Node.js 22+",
     check:
       "Check for arm64 Node.js 22 or later. Use npm view chain@latest version bin repository.url to verify the CLI against the polyphonic/chain release on GitHub.",
+  },
+  {
+    name: "Homebrew",
+    command: "brew install polyphonic/tap/chain",
+    note: "Apple silicon · macOS 15+",
+    check:
+      "Check that Homebrew is installed. Verify the chain formula in polyphonic/homebrew-tap against the release in polyphonic/chain on GitHub.",
   },
 ];
 

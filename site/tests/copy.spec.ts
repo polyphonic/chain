@@ -19,7 +19,7 @@ test("a release page cannot write over the next setup prompt", async ({
   await expect(page).toHaveURL("/");
   const promptButton = page.getByRole("button", { name: "Copy agent prompt" });
   await expect(page.getByRole("tab")).toHaveCount(2);
-  await expect(page.getByRole("tab", { name: "Homebrew" })).toHaveAttribute(
+  await expect(page.getByRole("tab", { name: "npm" })).toHaveAttribute(
     "aria-selected",
     "true"
   );
@@ -28,7 +28,7 @@ test("a release page cannot write over the next setup prompt", async ({
     .poll(clipboard)
     .toBe(await page.locator(".prompt p").textContent());
   for (const [name, command] of [
-    ["Homebrew", "brew install polyphonic/chain/tap"],
+    ["Homebrew", "brew install polyphonic/tap/chain"],
     ["npm", "npm install -g chain"],
   ]) {
     await page.getByRole("tab", { name, exact: true }).click();

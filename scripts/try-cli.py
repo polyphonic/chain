@@ -42,7 +42,7 @@ def main():
     parser.add_argument('--demo', action='store_true', help='open only the comparison build in demo mode')
     parser.add_argument('--tests', action='store_true', help='exercise both launchers in synthetic terminals')
     options = parser.parse_args()
-    prefix = Path(output('/opt/homebrew/bin/brew', '--prefix', 'polyphonic/chain/tap'))
+    prefix = Path(output('/opt/homebrew/bin/brew', '--prefix', 'polyphonic/tap/chain'))
     app = prefix / 'libexec/Chain.app'
     exercise('Homebrew', prefix / 'bin/chain', app, False, options.tests)
     if options.dev:

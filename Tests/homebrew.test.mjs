@@ -13,6 +13,7 @@ const unwantedInstallSteps =
 
 test("formula installs the reviewed CLI and optional skill without running setup", () => {
   const formula = renderFormula("0.5.0-beta.1", digest);
+  assert.ok(formula.includes("\nclass Chain < Formula\n"));
   assert.ok(formula.includes('version "0.5.0-beta.1"'));
   assert.ok(formula.includes("depends_on arch: :arm64"));
   assert.ok(formula.includes(`sha256 "${digest}"`));
