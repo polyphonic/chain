@@ -11,7 +11,7 @@ export const branch =
 export const product = "Open-source password manager";
 export const audience = "for humans and agents";
 export const title = `Chain · ${product} ${audience}`;
-export const description = `${product} ${audience}. Open KeePass files or iCloud Keychain vaults from your Mac terminal. Choose which fields agents can read over MCP.`;
+export const description = `${product} ${audience}. Open KeePass files from your Mac or Windows terminal. Choose which fields agents can read over MCP.`;
 
 export function metadata(
   path: string,

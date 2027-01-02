@@ -135,7 +135,12 @@ In npm’s [Staged Packages](https://docs.npmjs.com/staged-publishing/) tab, che
 
 The `homebrew` job waits up to 30 minutes for `chain@latest` to point to the reviewed version. It downloads the public tarball and checks its SHA-256 before updating `Formula/chain.rb` in `homebrew-tap` and `Formula/tap.rb` in `homebrew-chain`. If approval takes longer or either update fails, use **Re-run failed jobs** after resolving the issue. This resumes Homebrew without staging npm again. If the digest differs, investigate the published package before retrying.
 
-After both channels pass installation checks, change only the matching entry’s status to `released`. Run `(cd site && node scripts/releases.mjs && npm test)` and commit the JSON and generated `site/content/docs/guide/releases.mdx` together. Deploy the approved production revision and check [the public notes](https://chainpass.dev/docs/guide/releases). The site build never calls the drafting model.
+## Update the websites
+
+After both channels pass installation checks, review each site separately:
+
+1. **Developer site.** Change only the matching entry’s status to `released`. Run `(cd site && node scripts/releases.mjs && npm test)` and commit the JSON and generated `site/content/docs/guide/releases.mdx` together. The build generates the homepage version from the newest released entry. After the approved deployment, compare [the homepage](https://chainpass.dev), [latest.json](https://chainpass.dev/latest.json) and [release notes](https://chainpass.dev/docs/guide/releases) with `chain --version`.
+2. **Chain Support.** GitHub’s `release.published` webhook creates a changelog draft. Review the title, download links and platform requirements before approving publication. Check the [changelog](https://support.chainpasswords.com/changelog) and [RSS feed](https://support.chainpasswords.com/changelog.rss) for the new version. Review [installation help](https://support.chainpasswords.com/help/install-chain) and [platform availability](https://support.chainpasswords.com/help/app-availability) separately. Publishing the changelog leaves Help articles unchanged.
 
 ## Check installation
 

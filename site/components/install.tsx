@@ -45,7 +45,8 @@ export function Install() {
               <CopyAction kind="command" value={command} />
             </div>
             <p>
-              {note} · <Link href="/docs/guide">Setup guide</Link>
+              {note} · <Link href="/docs/guide">Setup guide</Link> ·{" "}
+              <Link href="/docs/guide#windows-x64">Windows x64</Link>
             </p>
           </Tabs.Content>
         ))}

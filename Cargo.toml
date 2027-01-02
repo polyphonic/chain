@@ -8,7 +8,7 @@ members = [
     "terminal/chain-tui",
     "windows/chain-windows",
 ]
-exclude = ["core/vendor/keepass"]
+exclude = ["core/vendor/keepass", "core/vendor/challenge_response"]
 resolver = "2"
 
 [workspace.package]

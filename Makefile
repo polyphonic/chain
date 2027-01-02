@@ -26,8 +26,8 @@ endif
 help:
 	@echo "Everyday:"
 	@echo "  make preview                     Rust terminal app on synthetic data (no signing)"
-	@echo "  make linux                       Build the portable Linux CLI, TUI and MCP server"
 	@echo "  make production                  signed Polyphonic CLI on your vault"
+	@echo "  make linux                       Build the portable Linux CLI, TUI and MCP server"
 	@echo "Also: build, signed, signed-dry-run, demo, demo-tui, demo-rust-tui, rust-engine,"
 	@echo "      test, test-rust, test-owner, test-key-use, test-mcp, test-tui, check, package, brand-*"
 .PHONY: linux install-linux
