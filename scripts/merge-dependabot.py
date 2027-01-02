@@ -80,14 +80,20 @@ def main():
         return
     number = str(int(prs[0]["number"]))
     path = f"pulls/{number}"
-    if not eligible(api(path), api(f"commits/{head}"), head, base):
+    commit = api(f"commits/{head}")
+    if not eligible(api(path), commit, head, base):
         print("Outside the automatic update policy. Leave for review.")
         return
     checks = ["gh", "pr", "checks", number, "--repo", REPO]
     subprocess.run([*checks, "--watch", "--interval", "20", "--fail-fast"], check=True)
     results = json.loads(subprocess.check_output([*checks, "--json", "name,state"]))
     passed = {c["name"] for c in results if c["state"] == "SUCCESS"}
-    if not {"Chain preflight", "Analyze Swift", "advise"} <= passed or any(
+    required = {"Chain preflight", "advise"}
+    # Only the independent SDK host needs the Swift fixture. Use verified files,
+    # not the bot's branch naming convention, to decide which checks must pass.
+    if any(f["filename"] == "Tests/host/package.json" for f in commit["files"]):
+        required.add("Analyze Swift")
+    if not required <= passed or any(
             c["state"] not in ("SUCCESS", "NEUTRAL", "SKIPPED") for c in results):
         return
     pr = api(path)

@@ -3,21 +3,61 @@ on:
   push:
     # Every maintainer branch needs a check on the exact signed commit.
     branches: ['**']
+concurrency:
+  group: preflight-${{ github.ref == 'refs/heads/production' && github.run_id || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/production' }}
 permissions:
   contents: read
 jobs:
   site:
     name: Chain preflight
+    if: github.event.deleted == false
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 2
+      - name: Compare the whole branch with production
+        id: changes
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          # A later push can cancel an earlier check. Include all unmerged changes.
+          base="$BEFORE"
+          if [[ "$GITHUB_REF" != refs/heads/production ]]; then
+            base=""
+            if git fetch --no-tags --depth=1 origin refs/heads/production; then
+              base=$(git rev-parse FETCH_HEAD)
+            fi
+          fi
+          # Missing history or a failed comparison must run the full checks.
+          changed() {
+            if [[ -n "$base" ]] && git diff --quiet --no-renames "$base" HEAD -- .github/workflows/site.yml "$@"; then
+              echo false
+            else
+              echo true
+            fi
+          }
+          echo "tools=$(changed package.json package-lock.json .npmrc .gitignore biome.json)" >> "$GITHUB_OUTPUT"
+          echo "site=$(changed site packaging/brand LICENSE package.json .npmrc rust-toolchain.toml core/crates/chain-engine/src/cli/catalog.rs)" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
           package-manager-cache: false
+      - name: Check root development tools when their pins change
+        if: steps.changes.outputs.tools != 'false'
+        run: |
+          # The CLI package targets Apple silicon. Install just its tools on Linux.
+          tools=$(mktemp -d "$RUNNER_TEMP/tools.XXXXXXXX")
+          jq '{name, version, devDependencies, private: true}' package.json > "$tools/package.json"
+          jq '.packages[""] |= {name, version, devDependencies}' package-lock.json > "$tools/package-lock.json"
+          cd "$tools"
+          npm ci --ignore-scripts --no-audit --no-fund
+          cp "$GITHUB_WORKSPACE"/{package.json,biome.json,.gitignore} .
+          node_modules/.bin/biome check package.json
+          node_modules/.bin/ultracite --version
       - name: Check the distribution scripts and the brand kit
         run: |
           bash -n scripts/verify-release-git.sh
@@ -27,15 +67,20 @@ jobs:
           node --check scripts/release-signatures.mjs
           node --test Tests/homebrew.test.mjs
           python3 packaging/brand/scripts/check-kit.py
-      - run: npm ci --prefix site --no-audit --no-fund
-      - run: npm run catalog --prefix site
-      - run: npm test --prefix site
-      - run: npm run check --prefix site
-      - run: npm run build:test --prefix site
+      - name: Generate, test and build the developer site
+        if: steps.changes.outputs.site != 'false'
+        run: |
+          npm ci --prefix site --no-audit --no-fund
+          npm run catalog --prefix site
+          npm test --prefix site
+          npm run check --prefix site
+          npm run build:test --prefix site
       - name: Check guide links, discovery, analytics and clipboard behavior in Chromium
+        if: steps.changes.outputs.site != 'false'
         working-directory: site
         run: |
           npx playwright install chromium --only-shell
           npm run test:browser
       - name: Check generated reference and release pages
+        if: steps.changes.outputs.site != 'false'
         run: git diff --exit-code -- site/content
