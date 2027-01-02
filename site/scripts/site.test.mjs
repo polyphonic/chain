@@ -175,3 +175,54 @@ test("retry rejected drafts once and validate cleaned command examples", async (
   );
   assert.equal(attempts, 2);
 });
+
+test("keep original paragraphs when a draft quotes a source description", async () => {
+  const change = "unlock existing vaults with a key file alone";
+  const facts = [{ change, areas: ["KeePass"] }];
+  const paragraph = "Choose your key file when you open the KeePass database.";
+  const output = {
+    title: "Open KeePass with a key file",
+    paragraphs: [`You can now ${change}.`, paragraph],
+  };
+  let calls = 0;
+  const generate = () => {
+    calls += 1;
+    return Promise.resolve({ output });
+  };
+  const warnings = [];
+  const entry = await generateDraft(facts, generate, (msg) =>
+    warnings.push(msg)
+  );
+  assert.equal(calls, 1);
+  assert.deepEqual(entry.paragraphs, [paragraph]);
+  assert.equal(entry.status, "preview");
+  assert.equal(warnings.length, 1);
+  assert.ok(!warnings[0].includes(change));
+  await assert.rejects(
+    generateDraft([{ ...facts[0], breaking: true }], generate),
+    { name: "CopiedTextError" }
+  );
+});
+
+test("retry with a specific correction and never reuse rejected text", async () => {
+  const change = "verify and rotate local KeePass snapshots";
+  const facts = [{ change, areas: ["KeePass"] }];
+  const requests = [];
+  const result = await generateDraft(facts, (request) => {
+    requests.push(request);
+    return Promise.resolve({
+      output: {
+        title: "Recover a KeePass database",
+        paragraphs: [
+          requests.length === 1
+            ? `Rejected wording: ${change}.`
+            : "Chain checks your local snapshots before rotating them.",
+        ],
+      },
+    });
+  });
+  assert.equal(requests.length, 2);
+  assert.ok(requests[1].system.includes("source description 1"));
+  assert.ok(!JSON.stringify(requests[1]).includes("Rejected wording"));
+  assert.equal(result.status, "preview");
+});
