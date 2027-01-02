@@ -19,7 +19,7 @@ test("a release page cannot write over the next setup prompt", async ({
   await expect(page).toHaveURL("/");
   const promptButton = page.getByRole("button", { name: "Copy agent prompt" });
   await expect(page.getByRole("tab")).toHaveCount(2);
-  await expect(page.getByRole("tab", { name: "Homebrew" })).toHaveAttribute(
+  await expect(page.getByRole("tab", { name: "npm" })).toHaveAttribute(
     "aria-selected",
     "true"
   );
