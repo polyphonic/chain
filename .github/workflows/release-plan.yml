@@ -1,23 +1,5 @@
 name: Draft CLI release notes
 on:
-  push:
-    branches: [production]
-    paths:
-      - 'apple/**'
-      - 'core/**'
-      - 'windows/**'
-      - 'linux/**'
-      - 'terminal/**'
-      - 'integrations/**'
-      - 'packaging/bin/**'
-      - 'Cargo.toml'
-      - 'Cargo.lock'
-      - 'Package.swift'
-      - 'package.json'
-      - '.github/workflows/release-plan.yml'
-      - 'site/scripts/draft.mjs'
-      - 'site/scripts/releases.mjs'
-      - 'site/releases/**'
   workflow_dispatch:
 permissions:
   contents: read
