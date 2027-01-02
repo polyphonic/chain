@@ -1,5 +1,11 @@
 # Chain design changelog
 
+## 1.1.1 · 2027-01-02
+
+Theme names
+
+- The guide now uses the same theme names as the apps: 18K and 999. Each supports light and dark appearances.
+
 ## 1.1.0 · 2026-12-26
 
 Veil banners

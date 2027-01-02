@@ -3,6 +3,7 @@
 - Use signed Conventional Commits: `type(scope): short summary`. Group a complete feature with its tests. Leave the body empty unless a crucial detail, such as a security invariant or an incompatible migration, would otherwise be lost. Roughly five commits in a hundred should need a body; this is a guideline, not a quota.
 
 - Use the `humanizer` skill on all prose for notes, documentation, release notes, package listings and websites, including drafts produced by release tools. Check the edited copy against the actual build and install commands.
+- The only theme names are **18K** and **999**, including in the terminal, design guide and accessible labels. Use uppercase K and never add a metal name. Describe light and dark appearance separately. Preserve compatibility with saved preferences.
 
 - Sign every commit with the user's configured GPG key. Never disable `commit.gpgsign`, use `--no-gpg-sign`, or substitute another signing identity. If GPG access fails, keep the changes uncommitted and report the access error; do not publish unsigned commits.
 - Read README.md, docs/mcp.md, and docs/threat-model.md before changing credential behavior.

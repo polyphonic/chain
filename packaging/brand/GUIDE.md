@@ -1,6 +1,6 @@
 # Chain design guide
 
-Version 1.1.0 · 26 December 2026
+Version 1.1.1 · 2 January 2027
 
 Chain’s identity is a single Cuban link in gold or silver. Most of the interface is neutral, with familiar controls and enough contrast to read passwords and account details clearly.
 
@@ -36,7 +36,9 @@ The polished PNG is artwork. The interactive model is a separate 3D interpretati
 
 ## Color
 
-Gold and Silver are complete themes, each with light and dark appearances. Silver replaces the gold logo and accent colors. Status colors remain unchanged. Gold is the default for new installations; saved preferences stay intact.
+Use **18K** and **999** as the complete theme names everywhere, including controls, accessible labels, screenshots and release notes. Keep the K uppercase and never add a metal name.
+
+Both themes support light and dark appearances. The theme changes the logo and accent colors. Status colors stay the same. New installations start with 18K. Existing installations keep their saved preferences.
 
 | Role                | Dark    | Light   |
 | ------------------- | ------- | ------- |
@@ -44,14 +46,14 @@ Gold and Silver are complete themes, each with light and dark appearances. Silve
 | Surface             | #151619 | #FFFFFF |
 | Text                | #E7E9ED | #17181B |
 | Secondary text      | #9DA3AD | #60656E |
-| Gold accent         | #E5C45B | #735819 |
-| Silver accent       | #C3C8D0 | #505864 |
+| 18K accent          | #E5C45B | #735819 |
+| 999 accent          | #C3C8D0 | #505864 |
 | Success             | #83CEAA | #236746 |
 | Error / destructive | #FF8F8F | #B32636 |
 | Warning             | #F2BC79 | #865018 |
 | Information         | #93B8FF | #2358A9 |
 
-Red indicates an error or destructive action. Green confirms success, amber calls for attention and blue accompanies information. Status messages include an icon and a label. Gold and silver identify the theme and do not indicate credential safety.
+Red indicates an error or destructive action. Green confirms success, amber calls for attention and blue accompanies information. Status messages include an icon and a label. Never use the theme accent to indicate credential safety.
 
 Ordinary text targets at least 4.5:1 contrast. Large text and essential control boundaries target at least 3:1. Input outlines use a stronger border than decorative separators. These targets follow [WCAG 2.2 text contrast](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html) and [non-text contrast](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html).
 
@@ -95,11 +97,11 @@ Native navigation, sharing and destructive actions use platform symbols. Chain i
 | macOS    | Native sidebars, toolbars, menus, shortcuts and window controls                                         | Accent selection and monochrome item symbols                                           |
 | Windows  | WinUI navigation and dialogs, Segoe UI Variable and standard keyboard behavior                          | Theme accent in normal mode; system colors in contrast themes                          |
 | Linux    | Host GTK or Qt conventions, desktop fonts, scaling and dialogs                                          | Scalable symbolic assets and the desktop’s color preferences                           |
-| Terminal | Terminal font, keyboard controls and available colors                                                   | Gold or Silver focus; bold text and reverse-video selection in monochrome              |
+| Terminal | Terminal font, keyboard controls and available colors                                                   | 18K or 999 focus; bold text and reverse-video selection in monochrome                  |
 
 Apple’s [Human Interface Guidelines](https://developer.apple.com/design/human-interface-guidelines/accessibility) covers system text sizing and accessibility preferences. [Microsoft Fluent](https://fluent2.microsoft.design/accessibility) covers focus and keyboard navigation. [GNOME HIG](https://developer.gnome.org/hig/guidelines/accessibility.html) covers accessible names and desktop controls.
 
-The terminal’s Gold accent is #E5C45B; Silver is #C3C8D0 on dark surfaces and #505864 on light ones. Suggested ANSI-256 values are 185 and 251. Limited-color terminals use bright yellow or bright white, whose actual shades depend on the terminal palette. Red errors and green success messages retain their meaning when color is available.
+The terminal uses #E5C45B for 18K. For 999, it uses #C3C8D0 on dark surfaces and #505864 on light ones. Suggested ANSI-256 values are 185 and 251. Limited-color terminals use bright yellow or bright white, whose actual shades depend on the terminal palette. Red errors and green success messages retain their meaning when color is available.
 
 These are design specifications. Feature availability varies by application.
 
