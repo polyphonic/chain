@@ -3,6 +3,7 @@ import json
 import os
 from pathlib import Path
 import runpy
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -46,23 +47,39 @@ class DependabotTests(unittest.TestCase):
                            files=[dict(filename=f, status="modified") for f in ("package.json", "package-lock.json")])
         self.checks = [dict(name=n, state="SUCCESS") for n in ("Chain preflight", "Analyze Swift", "advise")]
 
-    def exercise(self, **latest):
+    def exercise(self, *, merged=True, merge_sha="a" * 40, **latest):
         requests = []
         def api(path, *args):
             if args:
                 requests.append((path, *args))
-                return dict(merged=True, sha="merged")
+                return dict(merged=merged, sha=merge_sha)
             if path == "pulls/12":
                 return next(revisions)
             return {"commits/head/pulls": [self.pr], "commits/head": self.commit}[path]
         revisions = iter([self.pr, {**self.pr, **latest}])
         data = [{"devDependencies": {"tool": v}} for v in ("1.0.0", "1.1.0")] + [EMPTY, EMPTY]
-        with (patch.dict(os.environ, TESTED_SHA="head", GITHUB_SHA="base"),
+        with (tempfile.TemporaryDirectory() as folder,
+              patch.dict(os.environ, TESTED_SHA="head", GITHUB_SHA="base", GITHUB_OUTPUT=str(Path(folder, "out"))),
               patch.dict(main.__globals__, api=api), patch("subprocess.run"), patch("builtins.print"),
               patch("subprocess.check_output", return_value=json.dumps(self.checks)),
               patch.dict(main.__globals__, read_json=lambda *_: data.pop(0))):
-            main()
+            output = Path(folder, "out")
+            try:
+                main()
+            except SystemExit:
+                self.assertFalse(output.exists())
+                raise
+            if requests:
+                self.assertEqual(output.read_text(), "merged_sha=" + "a" * 40 + "\n")
+            else:
+                self.assertFalse(output.exists())
         return requests
+
+    def test_no_scan_output_for_failed_or_invalid_merge(self):
+        with self.assertRaisesRegex(SystemExit, "declined"):
+            self.exercise(merged=False)
+        with self.assertRaisesRegex(SystemExit, "Missing merge SHA"):
+            self.exercise(merge_sha="a" * 40 + "\nother=value")
 
     def test_only_merges_tested_head(self):
         self.assertEqual(self.exercise(), [("pulls/12/merge", "--method", "PUT", "-f", "sha=head",

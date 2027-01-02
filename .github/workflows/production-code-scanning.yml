@@ -3,6 +3,11 @@ on:
   push:
     branches: [production]
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      merged_sha:
+        type: string
+        required: true
 
 permissions:
   security-events: read
@@ -19,12 +24,13 @@ jobs:
       - name: Check the merged commit and open alerts
         env:
           GH_TOKEN: ${{ github.token }}
+          SCAN_SHA: ${{ inputs.merged_sha || github.sha }}
         run: |
           python3 - <<'PY'
           import json, os, subprocess, time
 
           repo = os.environ["GITHUB_REPOSITORY"]
-          sha = os.environ["GITHUB_SHA"]
+          sha = os.environ["SCAN_SHA"]
           ref = "refs/heads/production"
           expected = {"/language:" + lang for lang in (
               "actions", "c-cpp", "java-kotlin", "javascript-typescript", "python", "rust"
