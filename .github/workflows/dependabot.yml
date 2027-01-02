@@ -1,0 +1,37 @@
+name: Merge verified npm updates
+on:
+  workflow_run:
+    workflows: [Check developer site]
+    types: [completed]
+    branches: ['dependabot/npm_and_yarn/**']
+permissions: {}
+jobs:
+  merge:
+    if: >-
+      github.repository == 'polyphonic/chain' &&
+      github.ref == 'refs/heads/production' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.actor.login == 'dependabot[bot]' &&
+      github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    permissions:
+      actions: read
+      checks: read
+      statuses: read
+      contents: write
+      pull-requests: read
+    steps:
+      # Only the trusted default branch supplies executable code. Never load PR artifacts.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: scripts/merge-dependabot.py
+          sparse-checkout-cone-mode: false
+      - name: Check the signed update and merge the tested commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TESTED_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: python3 scripts/merge-dependabot.py

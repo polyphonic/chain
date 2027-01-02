@@ -10,6 +10,12 @@ Before starting, contact [Chain support](mailto:support@chainpasswords.com?subje
 
 The [Core verification check](.github/workflows/verification.yml) lists sensitive areas in its run summary. For pull requests from forks and Dependabot, look there for the warning. On other pull requests, the bot also updates a comment. If the check flags an unrelated file, revert that file or split the changes into separate pull requests. If the change needs that file, explain why and link the public discussion if there is one. The warning is advisory. Maintainers verify the final diff, including changes outside the flagged paths.
 
+## Dependency updates
+
+Dependabot opens Cargo pull requests for security fixes only. Review routine Rust upgrades monthly. Check native library pins on each platform, regenerate the Rust notices and run the workspace and integration tests before merging. Review security alerts as they arrive.
+
+For npm, Dependabot waits seven days before proposing routine updates. The site, root development tools and independent test host can receive automatic patch and minor updates after preflight, Swift analysis and the host checks pass. Only signed Dependabot changes to an existing set of exact pins and its lockfile qualify. Major updates, minor updates below 1.0, lockfile-only changes and GitHub Actions updates need review.
+
 ## Testing
 
 [Report a bug](https://github.com/polyphonic/chain/issues) with a reproducible example, or ask about the project on Discord. For build instructions and terminal examples, see the [terminal guide](docs/terminal-guide.md). [Test a candidate beside Homebrew](docs/try-cli.md) without replacing your installed CLI.

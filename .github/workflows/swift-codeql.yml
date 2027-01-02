@@ -47,3 +47,21 @@ jobs:
               if length == 0 then true else error(tojson) end
             end
           ' "${RESULTS:?}"/*.sarif
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: github.event.pull_request.user.login == 'dependabot[bot]' && startsWith(github.head_ref, 'dependabot/npm_and_yarn/')
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Exercise npm tooling and the independent host on Dependabot updates
+        if: github.event.pull_request.user.login == 'dependabot[bot]' && startsWith(github.head_ref, 'dependabot/npm_and_yarn/')
+        env:
+          CHAIN_HOME: ${{ runner.temp }}/chain-dependency-test
+        run: |
+          mkdir -m 700 "$CHAIN_HOME"
+          npm ci --ignore-scripts --no-audit --no-fund
+          node_modules/.bin/biome check package.json
+          node_modules/.bin/ultracite --version
+          npm ci --prefix Tests/host --ignore-scripts --no-audit --no-fund
+          swift build --force-resolved-versions --arch arm64 --product ChainMCPFixture
+          export CHAIN_MCP_FIXTURE_BINARY="$(swift build --arch arm64 --show-bin-path)/ChainMCPFixture"
+          node Tests/host/memory-proof.mjs

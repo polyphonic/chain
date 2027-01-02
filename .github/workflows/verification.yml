@@ -51,10 +51,16 @@ jobs:
           areas = ', '.join(f'`{g}`' for g in sorted(groups))
           with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
               print('areas=' + areas, file=output)
-          if groups:
+          npm_update = (os.environ['GITHUB_HEAD_REF'].startswith('dependabot/npm_and_yarn/')
+                        and os.environ['GITHUB_ACTOR'] == 'dependabot[bot]'
+                        and groups == {'build or dependency manifest'})
+          if groups and not npm_update:
               print('::warning::Maintainer verification required for ' + ', '.join(sorted(groups)))
           with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as summary:
-              if groups:
+              if npm_update:
+                  print('The npm update policy checks eligibility after preflight. '
+                        'Updates outside that policy require maintainer review.', file=summary)
+              elif groups:
                   print('**Maintainer verification required**\n\nAffected areas: ' + areas, file=summary)
                   print('\nSee [CONTRIBUTING.md](https://github.com/polyphonic/chain/blob/production/CONTRIBUTING.md) '
                         'to arrange verification.', file=summary)

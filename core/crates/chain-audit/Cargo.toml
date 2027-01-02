@@ -16,7 +16,7 @@ serde = { version = "=1.0.228", features = ["derive"] }
 serde_json = { version = "=1.0.157", features = ["float_roundtrip"] }
 sha2 = "=0.11.1"
 zeroize = "=1.9.2"
-tempfile = "=3.23.0"
+tempfile = "=3.27.0"
 
 [target.'cfg(not(windows))'.dependencies]
 rusqlite = { version = "=0.43.0", default-features = false, features = ["bundled-sqlcipher"] }

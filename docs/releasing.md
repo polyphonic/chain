@@ -38,11 +38,11 @@ Keep the OIDC stage on a [GitHub-hosted runner supported by npm](https://docs.np
 
 ## Review the release notes
 
-[Draft CLI release notes](../.github/workflows/release-plan.yml) runs on changes to the CLI, release tooling and notes on protected `production`. The job proposes a stable version from Conventional Commits and the last stable tag. During the beta, increment the beta counter manually. Keep the package lock, plugin manifests, CLI version and Apple build in sync.
+Write the notes by hand or choose [Draft CLI release notes](https://github.com/polyphonic/chain/actions/workflows/release-plan.yml) → **Run workflow** on `production`. Drafting is optional. Production pushes no longer start the job. A manual run also proposes a stable version from Conventional Commits and the last stable tag. During the beta, increment the beta counter manually. Keep the package lock, plugin manifests, CLI version and Apple build in sync.
 
-Read the draft in the Actions summary. The `release-notes` environment supplies the existing AI Gateway credential for the drafting step only. It sends filtered CLI changes since the previous native tag and short excerpts of the relevant public guides. The job has no publishing permissions. If it finds no eligible changes or drafting fails, write the entry manually. Never paste a Git log into the changelog.
+If you request a draft, read the Actions summary and download `review-cli-notes` when available. The `release-notes` environment supplies the AI Gateway credential for the drafting step only. It sends filtered CLI changes since the previous native tag and short excerpts of the relevant public guides. The job has no publishing permissions. If it finds no eligible changes or drafting fails, write the entry manually. Never paste a Git log into the changelog.
 
-Download `review-cli-notes`, check each claim against the candidate and edit the text. Explain what a user can do differently, any migration or recovery steps and who gets a credential. Commit `site/releases/<version>.json` with the exact `version`, the new Apple `build` as a number, a `title`, one to five plain `paragraphs` and `status` set to `reviewed`. Check the rendered Actions summary for that revision. Only `released` entries reach the public changelog and version badge. The repository and workflow summaries are public, so keep private material out of them.
+Check each claim against the candidate. Explain what a user can do differently, any migration or recovery steps and who gets a credential. Commit `site/releases/<version>.json` with the exact `version`, the new Apple `build` as a number, a `title`, one to five plain `paragraphs` and `status` set to `reviewed`. Only `released` entries reach the public changelog and version badge. The repository and workflow summaries are public, so keep private material out of them.
 
 ## Prepare the release
 
