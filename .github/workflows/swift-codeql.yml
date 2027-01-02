@@ -2,11 +2,31 @@ name: Swift CodeQL
 on:
   pull_request:
     branches: [production]
+    # Include the Rust library linked into the CLI and the independent MCP host.
+    paths: &native
+      - '**/*.swift'
+      - '**/Package.resolved'
+      - '.swiftpm/**'
+      - 'apple/**'
+      - 'integrations/ChainTransport/**'
+      - 'Tests/host/**'
+      - 'core/crates/**'
+      - 'core/vendor/**'
+      - '**/Cargo.toml'
+      - 'Cargo.lock'
+      - '.cargo/**'
+      - 'rust-toolchain*'
+      - 'scripts/build-rust-engine.py'
+      - '.github/workflows/swift-codeql.yml'
   push:
     branches: [production]
+    paths: *native
   schedule:
     - cron: '23 5 * * 2'
   workflow_dispatch:
+concurrency:
+  group: swift-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 permissions:
   contents: read
 jobs:
@@ -52,15 +72,12 @@ jobs:
         with:
           node-version: '24'
           package-manager-cache: false
-      - name: Exercise npm tooling and the independent host on Dependabot updates
+      - name: Exercise the independent MCP host on SDK updates
         if: github.event.pull_request.user.login == 'dependabot[bot]' && startsWith(github.head_ref, 'dependabot/npm_and_yarn/')
         env:
           CHAIN_HOME: ${{ runner.temp }}/chain-dependency-test
         run: |
           mkdir -m 700 "$CHAIN_HOME"
-          npm ci --ignore-scripts --no-audit --no-fund
-          node_modules/.bin/biome check package.json
-          node_modules/.bin/ultracite --version
           npm ci --prefix Tests/host --ignore-scripts --no-audit --no-fund
           swift build --force-resolved-versions --arch arm64 --product ChainMCPFixture
           export CHAIN_MCP_FIXTURE_BINARY="$(swift build --arch arm64 --show-bin-path)/ChainMCPFixture"

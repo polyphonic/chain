@@ -75,6 +75,20 @@ class DependabotTests(unittest.TestCase):
         self.checks = self.checks[:1]
         self.assertFalse(self.exercise())
 
+    def test_native_checks_follow_the_verified_files(self):
+        self.checks = [dict(name=n, state="SUCCESS") for n in ("Chain preflight", "advise")]
+        for prefix in ("", "site/", "Tests/host/"):
+            with self.subTest(prefix=prefix):
+                self.commit["files"] = [dict(filename=prefix+f, status="modified")
+                                        for f in ("package.json", "package-lock.json")]
+                self.assertEqual(bool(self.exercise()), prefix != "Tests/host/")
+                with patch.object(self, "checks", self.checks + [dict(name="Analyze Swift", state="SKIPPED")]):
+                    self.assertEqual(bool(self.exercise()), prefix != "Tests/host/")
+                with patch.object(self, "checks", self.checks + [dict(name="Analyze Swift", state="SUCCESS")]):
+                    self.assertTrue(self.exercise())
+                with patch.object(self, "checks", self.checks + [dict(name="Analyze Swift", state="FAILURE")]):
+                    self.assertFalse(self.exercise())
+
     def test_rejects_untrusted_heads_and_paths(self):
         for changes in (dict(commits=2), dict(user=dict(login="someone")), dict(draft=True),
                         dict(head={**self.pr["head"], "repo": dict(full_name="fork/chain")})):

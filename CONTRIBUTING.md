@@ -14,7 +14,11 @@ The [Core verification check](.github/workflows/verification.yml) lists sensitiv
 
 Dependabot opens Cargo pull requests for security fixes only. Review routine Rust upgrades monthly. Check native library pins on each platform, regenerate the Rust notices and run the workspace and integration tests before merging. Review security alerts as they arrive.
 
-For npm, Dependabot waits seven days before proposing routine updates. The site, root development tools and independent test host can receive automatic patch and minor updates after preflight, Swift analysis and the host checks pass. Only signed Dependabot changes to an existing set of exact pins and its lockfile qualify. Major updates, minor updates below 1.0, lockfile-only changes and GitHub Actions updates need review.
+For npm, Dependabot waits seven days before proposing routine updates. The site, root development tools and independent test host can receive automatic patch and minor updates after preflight and PR checks pass. Only signed Dependabot changes to an existing set of exact pins and its lockfile qualify. Major updates, minor updates below 1.0, lockfile-only changes and GitHub Actions updates need review.
+
+Every branch runs the distribution, dependency policy and brand checks on Linux. Preflight tests the root npm tools when their pins change. Changes to the site or its inputs also trigger a site build and Chromium tests.
+
+Swift CodeQL runs on pull requests and production pushes that touch native code, its build inputs or `Tests/host`. For Dependabot SDK updates, the Mac job also tests the host against a Swift fixture. GitHub checks only the first 300 changed files for workflow triggers. If a large native change misses the scan, start Swift CodeQL manually on the branch. It also runs weekly on `production`.
 
 ## Testing
 
