@@ -83,7 +83,12 @@ test("the home logo copies the original SVG, downloads the kit and opens the gui
   const pending = page.waitForEvent("download");
   await menu.getByRole("menuitem", { name: "Download brand assets" }).click();
   const download = await pending;
-  expect(download.suggestedFilename()).toBe("chain-brand-kit-v1.1.0.zip");
+  const { releases } = JSON.parse(
+    await readFile("../packaging/brand/releases.json", "utf8")
+  );
+  expect(download.suggestedFilename()).toBe(
+    `chain-brand-kit-v${releases[0].version}.zip`
+  );
   const kit = await readFile(
     "../packaging/brand/downloads/chain-brand-kit.zip"
   );
@@ -193,6 +198,8 @@ test("the brand guide includes Veil and the original release, and the wordmark r
 }) => {
   await page.goto("/brand/");
   const notes = page.locator('[data-section="changelog"]');
+  await expect(notes).toContainText("v1.1.1");
+  await expect(notes).toContainText("18K and 999");
   await expect(notes).toContainText("v1.1.0");
   await expect(notes).toContainText("Veil banners");
   await expect(notes).toContainText("v1.0.0");
@@ -211,7 +218,12 @@ test("the interactive brand guide and its downloads resolve under /brand/", asyn
   await expect(page).toHaveURL("/brand/");
   await expect(page.locator("main [data-section]")).toHaveCount(10);
   await expect(page.locator("#palette button").first()).toBeVisible();
-  await page.getByRole("button", { name: "Silver", exact: true }).click();
+  const themes = page.getByRole("group", { name: "Brand theme" });
+  await expect(themes.getByRole("button")).toHaveText(["18K", "999"]);
+  await expect(themes.getByRole("button", { pressed: true })).toHaveText("18K");
+  await themes.getByRole("button", { name: "999", exact: true }).click();
+  await expect(themes.getByRole("button", { pressed: true })).toHaveText("999");
+  await expect(page.locator("#palette strong").last()).toHaveText("999 accent");
   await expect(page.locator(".hero-poster")).toHaveAttribute(
     "src",
     "assets/chain-silver.png"
