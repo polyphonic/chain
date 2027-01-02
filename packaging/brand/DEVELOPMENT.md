@@ -8,7 +8,7 @@ Start with [the design guide](GUIDE.md). Serve this directory over HTTP and open
 python3 -m http.server 8765 --bind 127.0.0.1 --directory brand
 ```
 
-Open `http://127.0.0.1:8765/`. Use **Rotate logo** to activate the real model. Drag or use the arrow keys; Home and Reset return to the face view. Gold/Silver in the header changes the entire brand theme and product icon; the 3D finish follows that preference. Both theme and light/dark appearance are remembered locally. Still image restores the art-directed raster. There is no automatic animation. The standalone presentation is at `geometry/`.
+Open `http://127.0.0.1:8765/`. Use **Rotate logo** to activate the real model. Drag or use the arrow keys; Home and Reset return to the face view. Choose **18K** or **999** in the header to change the accent, product icon and 3D finish. The guide remembers the theme and light or dark appearance separately. Still image restores the original artwork. There is no automatic animation. The standalone presentation is at `geometry/`.
 
 ## Files
 
@@ -53,7 +53,7 @@ For artwork changes only, the optional Python geometry environment needs the pin
 
 Use `assets/` for product artwork. Right-click the header logo and choose **Open design guide** to jump to the identity section.
 
-Native UI adoption remains separate. The Chain and Silver terminal presets are implemented in the core repository; the guide does not change credential behavior or release acceptance gates.
+The terminal offers 18K and 999. Keep these names consistent in the guide, terminal and native apps.
 
 ## Guide versions
 

@@ -106,7 +106,7 @@ fn bright(r: u8, g: u8, b: u8) -> Color {
         _ => Color::BRIGHT_MAGENTA,
     }
 }
-pub const PRESETS: [(&str, (u8, u8, u8)); 2] = [("18k", (229, 196, 91)), ("999", (195, 200, 208))];
+pub const PRESETS: [(&str, (u8, u8, u8)); 2] = [("18K", (229, 196, 91)), ("999", (195, 200, 208))];
 
 fn system_light() -> bool {
     static LIGHT: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
@@ -337,7 +337,7 @@ impl Theme {
     /// Persist the accent and mode atomically with owner-only permissions.
     #[cfg(any(unix, windows))]
     pub fn save(self) -> bool {
-        let body = serde_json::json!({"version": 1, "accent": PRESETS[self.preset].0, "light": (!self.system).then_some(self.light)}).to_string();
+        let body = serde_json::json!({"version": 1, "accent": PRESETS[self.preset].0.to_ascii_lowercase(), "light": (!self.system).then_some(self.light)}).to_string();
         #[cfg(windows)]
         return TerminalPreference::Appearance.save(body.as_bytes()).is_ok();
         #[cfg(unix)]
@@ -617,7 +617,8 @@ mod tests {
     use super::*;
     #[test]
     fn chain_default_has_readable_neutral_surfaces_and_terminal_fallbacks() {
-        assert_eq!(PRESETS[Theme::new().preset].0, "18k");
+        assert_eq!(PRESETS[Theme::new().preset].0, "18K");
+        assert_eq!(PRESETS.map(|(name, _)| name), ["18K", "999"]);
         // Check the emitted (including quantized) colours, not just source RGB.
         let luminance_of = |c: Color| luminance(c.r, c.g, c.b);
         for light in [false, true] {

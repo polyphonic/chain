@@ -214,7 +214,7 @@ class WindowsTerminal(unittest.TestCase):
             if general:
                 expect("Lock after inactivity", "\r")
             else:
-                expect("Metal", "\x1b[B\r")
+                expect("Theme", "\x1b[B\r")
             if keys:
                 terminal.write(keys)
             expect("Enter Unlock", "\r")
@@ -228,6 +228,8 @@ class WindowsTerminal(unittest.TestCase):
         self.assertEqual(json.loads(appearance.read_bytes()), expected)
         save(False, "")
         self.assertEqual(json.loads(appearance.read_bytes()), expected)
+        save(False, "\x1b[D")
+        self.assertEqual(json.loads(appearance.read_bytes()), {**expected, "accent": "18k"})
         save(True, "")
         self.assertEqual(idle.read_bytes(), b"60")
         idle.write_bytes(b"86400")
