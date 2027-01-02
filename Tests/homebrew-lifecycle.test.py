@@ -185,19 +185,9 @@ def main():
     run([brew, 'uninstall', token], timeout=120)
     assert not cellar.exists() and not installed_binary.exists() and not installed_binary.is_symlink()
     assert history.read_bytes() == history_bytes
-    legacy = prefix / 'Library/Taps/polyphonic/homebrew-chain/Formula/tap.rb'
-    legacy.parent.mkdir(parents=True)
-    legacy.write_text(formula.read_text().replace('class Chain < Formula', 'class Tap < Formula'))
-    token = 'polyphonic/chain/tap'
-    cellar = prefix / 'Cellar/tap'
-    install()
-    check_install('0.0.0-synthetic.2', second)
-    run([brew, 'uninstall', token], timeout=120)
-    assert not cellar.exists() and not installed_binary.is_symlink() and history.read_bytes() == history_bytes
-    print('Original tap still installs the same CLI alongside a checkout of the new tap', flush=True)
     report = {'homebrew': brew_version, 'syntheticOnly': True, 'signatureVerified': False, 'payloadLaunched': True,
               'nativeCustodyAccessed': False, 'checks': ['checksum refusal', 'existing command preserved',
-               'install', 'version', 'upgrade', 'uninstall', 'original tap', 'external state preserved'], 'archiveSHA256': archive_digests}
+               'install', 'version', 'upgrade', 'uninstall', 'external state preserved'], 'archiveSHA256': archive_digests}
     (output / 'report.json').write_text(json.dumps(report, indent=2) + '\n')
     print('Uninstall removed the CLI and preserved external state; report.json written', flush=True)
 

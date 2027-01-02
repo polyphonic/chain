@@ -172,7 +172,7 @@ jobs:
           done
           echo "::error::After npm approval, re-run failed jobs to finish Homebrew."
           exit 1
-      - name: Update polyphonic/tap/chain and existing installs on the original tap
+      - name: Update polyphonic/tap/chain
         env:
           GH_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
           FORMULA: ${{ needs.verify.outputs.formula }}
@@ -181,33 +181,26 @@ jobs:
           : "${GH_TOKEN:?Configure HOMEBREW_TAP_TOKEN in the homebrew environment}"
           : "${FORMULA:?Missing verified formula}"
           # GitHub signs the commit and rejects it if main changed after our read.
-          update() {
-          local repo=$1 path=$2 formula=$3 tap head
-          tap=$(gh api graphql -f name="$repo" -f ref="main:$path" -f query='query($name: String!, $ref: String!) {
-            repository(owner: "polyphonic", name: $name) {
+          tap=$(gh api graphql -f query='query {
+            repository(owner: "polyphonic", name: "homebrew-tap") {
               ref(qualifiedName: "refs/heads/main") { target { oid } }
-              object(expression: $ref) { ... on Blob { text } }
+              object(expression: "main:Formula/chain.rb") { ... on Blob { text } }
             }
           }' --jq '.data.repository')
-          if [[ "$(jq -j '.object.text // ""' <<< "$tap" | base64 | tr -d '\n')" == "$formula" ]]; then
-            echo "$repo already matches chain@$VERSION."
-            return 0
+          if [[ "$(jq -j '.object.text // ""' <<< "$tap" | base64 | tr -d '\n')" == "$FORMULA" ]]; then
+            echo "Formula already matches chain@$VERSION."
+            exit 0
           fi
           head=$(jq -er '.ref.target.oid' <<< "$tap")
-          gh api graphql -f repo="polyphonic/$repo" -f path="$path" -f query='mutation($head: GitObjectID!, $message: String!, $formula: Base64String!, $repo: String!, $path: String!) {
+          gh api graphql -f query='mutation($head: GitObjectID!, $message: String!, $formula: Base64String!) {
             createCommitOnBranch(input: {
-              branch: { repositoryNameWithOwner: $repo, branchName: "main" }
+              branch: { repositoryNameWithOwner: "polyphonic/homebrew-tap", branchName: "main" }
               expectedHeadOid: $head
               message: { headline: $message }
-              fileChanges: { additions: [{ path: $path, contents: $formula }] }
+              fileChanges: { additions: [{ path: "Formula/chain.rb", contents: $formula }] }
             }) { commit { url } }
           }' -f head="$head" -f message="build(formula): update chain to $VERSION" \
-            -f formula="$formula" --jq '.data.createCommitOnBranch.commit.url'
-          }
-          legacy=$(printf %s "$FORMULA" | base64 -d | sed 's/^class Chain < Formula$/class Tap < Formula/' | base64 -w0)
-          test "$legacy" != "$FORMULA"
-          update homebrew-tap Formula/chain.rb "$FORMULA"
-          update homebrew-chain Formula/tap.rb "$legacy"
+            -f formula="$FORMULA" --jq '.data.createCommitOnBranch.commit.url'
 
   winget:
     outputs:

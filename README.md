@@ -40,11 +40,7 @@ npm install -g chain
 brew install polyphonic/tap/chain
 ```
 
-Already using the original tap? Run `brew upgrade polyphonic/chain/tap`. Both formulas link the same `chain` command, so install only one.
-
-**Mac app:** [Download Chain Beta](https://chainpasswords.com/downloads) for Apple silicon with macOS 26 or later, or run `brew install --cask polyphonic/tap/chain-beta`. The app and CLI install separately.
-
-Chain’s first native npm release was `0.5.0-beta.1`. Versions through `0.4.2` and `1.0.0` belong to a different project.
+**Mac app:** [Download Chain for Mac](https://chainpasswords.com/downloads) for Apple silicon with macOS 26 or later, or run `brew install --cask polyphonic/tap/chain`. The app and CLI install separately.
 
 **Windows x64:** Download the [CLI beta ZIP](https://github.com/polyphonic/chain/releases/tag/v0.5.0-beta.3) and extract it. Keep `chain.exe` and `opentui.dll` together.
 

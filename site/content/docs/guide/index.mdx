@@ -13,7 +13,7 @@ We recommend Homebrew. It runs the native CLI without Node.js.
 brew install polyphonic/tap/chain
 ```
 
-If you installed the CLI from the original tap, keep using `brew upgrade polyphonic/chain/tap`. To switch, run `brew uninstall polyphonic/chain/tap` before installing from the new tap. Both formulas link the same `chain` command.
+For the [Mac app](/docs/guide/mac) on Apple silicon with macOS 26 or later, run `brew install --cask polyphonic/tap/chain`.
 
 ## npm
 
@@ -22,8 +22,6 @@ Use arm64 Node.js 22 or later. Check `node -p process.arch` for `arm64` and `nod
 ```sh
 npm install -g chain
 ```
-
-`0.5.0-beta.1` is the first native CLI release. The npm versions `0.4.2` and `1.0.0` belong to an unrelated package. If you use a mirror, check `npm view chain@latest version bin repository.url` for the `chain` executable and the `polyphonic/chain` repository before installing.
 
 ## Windows x64
 
