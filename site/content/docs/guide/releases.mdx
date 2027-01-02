@@ -3,7 +3,19 @@ title: Release notes
 description: Changes to the Chain CLI, terminal library and local MCP server.
 ---
 
-Package: `chain@0.5.0-beta.3`. Check [installation and availability](/docs/guide) before choosing a package manager. [View the repository](https://github.com/polyphonic/chain).
+Package: `chain@0.5.0-beta.4`. Check [installation and availability](/docs/guide) before choosing a package manager. [View the repository](https://github.com/polyphonic/chain).
+
+## 0.5.0-beta.4: Open KeePass files with a key file alone and review agent access on Windows
+
+If an existing KeePass vault uses only a key file, leave the master password blank and choose the original key file. Chain also respects protected usernames and website fields when matching accounts.
+
+On Windows, agent access starts off for each vault. You can pause access across the PC, then resume it from a vault you registered before the pause. Review requests to sign Git changes in a separate terminal.
+
+The Windows CLI can find key files in a folder you choose, back them up in KeePass and restore missing files without overwriting existing ones. You can also link a Gpg4win key and review each signing request.
+
+On Apple silicon, install the CLI through npm or Homebrew. On Windows x64, extract the ZIP and keep chain.exe and opentui.dll together.
+
+[GitHub release](https://github.com/polyphonic/chain/releases/tag/v0.5.0-beta.4) · [npm package](https://www.npmjs.com/package/chain/v/0.5.0-beta.4)
 
 ## 0.5.0-beta.3: Chain for Windows terminals
 

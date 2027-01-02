@@ -1,6 +1,6 @@
 {
   "version": "0.5.0-beta.4",
-  "status": "reviewed",
+  "status": "released",
   "build": 18,
   "title": "Open KeePass files with a key file alone and review agent access on Windows",
   "paragraphs": [
