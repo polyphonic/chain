@@ -22,7 +22,7 @@ The operator needs a fork of `microsoft/winget-pkgs` and `WINGET_TOKEN` in the `
 
 ## macOS
 
-For beta.3, npm and Homebrew use the same signed Apple silicon CLI tarball. The Windows x64 CLI ships separately as a ZIP. The [original tap](https://github.com/polyphonic/homebrew-chain) tracks npm's `latest` tag. The formula keeps `chain` and `chain-tui` together in `libexec/Chain.app` and links only `chain` into `bin`. The Homebrew CLI runs without Node.js. The optional skill setup script uses Node.js.
+For beta.3, npm and Homebrew use the same signed Apple silicon CLI tarball. The Windows x64 CLI ships separately as a ZIP. The [Polyphonic tap](https://github.com/polyphonic/homebrew-tap) and [original tap](https://github.com/polyphonic/homebrew-chain) track npm's `latest` tag. The formula keeps `chain` and `chain-tui` together in `libexec/Chain.app` and links only `chain` into `bin`. The Homebrew CLI runs without Node.js. The optional skill setup script uses Node.js. The Mac app cask has its own release process.
 
 ## Version policy
 

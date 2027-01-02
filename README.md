@@ -20,7 +20,7 @@ Find a login, copy a verification code or manage your SSH keys without leaving t
       height="48"
       alt=""
     ><br><br>
-    <strong>Join the iOS early preview</strong>
+    <strong>Request iOS Early Access</strong>
   </a>
 </p>
 
@@ -39,6 +39,10 @@ npm install -g chain
 ```sh
 brew install polyphonic/tap/chain
 ```
+
+Already using the original tap? Run `brew upgrade polyphonic/chain/tap`. Both formulas link the same `chain` command, so install only one.
+
+**Mac app:** [Download Chain Beta](https://chainpasswords.com/downloads) for Apple silicon with macOS 26 or later, or run `brew install --cask polyphonic/tap/chain-beta`. The app and CLI install separately.
 
 Chain’s first native npm release was `0.5.0-beta.1`. Versions through `0.4.2` and `1.0.0` belong to a different project.
 

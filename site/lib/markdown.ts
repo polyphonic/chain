@@ -28,7 +28,7 @@ Never request credentials in chat, change grants on the owner’s behalf or retr
 - [Backups](${address}/docs/guide/recovery.md)
 - [Security and history](${address}/docs/guide/security.md)
 - [Mac clients](${address}/docs/guide/mac.md)
-- [Mac, iPhone and iPad apps](${apps}/#apps) (private beta)
+- [Chain Beta for Mac](${apps}/downloads) and [iOS Early Access](${apps}/#apps)
 - [Support](https://support.chainpasswords.com/)
 - [Documentation index](${address}/llms.txt)
 - [Complete documentation](${address}/llms-full.txt)
